@@ -1,0 +1,297 @@
+:root {
+  font-family:
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    system-ui,
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --font-sans:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  --font-serif:
+    ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Times New Roman', serif;
+
+  --radius-control: 6px;
+  /* 所有可点击按钮统一胶囊圆角，视觉上不再出现直角按钮。 */
+  --radius-pill: 999px;
+  --radius-surface: 12px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-ui:
+    transform 160ms var(--ease-out), opacity 160ms var(--ease-out), background-color 140ms ease-out,
+    border-color 140ms ease-out, color 140ms ease-out;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --z-topbar: 20;
+  --z-resizer: 15;
+  --z-overlay: 60;
+  --z-drawer: 80;
+  --z-toast: 100;
+}
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface-0: #000000;
+  --surface-1: #0b0d0f;
+  --surface-2: #131619;
+  --surface-3: #1b1f23;
+  --text-primary: #f2eee6;
+  --text-secondary: #c2c4bf;
+  --text-muted: #a8aaa6;
+  --text-tertiary: #919792;
+  --accent: #f2884a;
+  --accent-strong: #f79a63;
+  --on-accent: #1b1410;
+  --success: #93b79e;
+  --warning: #d6b36a;
+  --danger: #e08a80;
+  --line: rgb(242 238 230 / 12%);
+  --line-strong: rgb(242 238 230 / 20%);
+  --line-focus: #f2884a;
+  --scrim: rgb(0 0 0 / 52%);
+  --shadow-drawer: -20px 0 60px rgb(0 0 0 / 32%);
+  --track: rgb(242 238 230 / 10%);
+  --hover: rgb(242 238 230 / 4%);
+  --selected: rgb(223 160 113 / 11%);
+  --accent-soft: rgb(242 136 74 / 13%);
+  --success-soft: rgb(147 183 158 / 11%);
+  --warning-soft: rgb(214 179 106 / 11%);
+  --danger-soft: rgb(224 138 128 / 11%);
+  /* 玻璃浮层：边缘成像（顶缘高光 + 内缘细线 + 外发丝线 + 紧凑下投影） */
+  --glass-bg: rgb(20 23 26 / 66%);
+  --glass-bg-strong: rgb(25 28 31 / 88%);
+  --glass-hairline: rgb(255 255 255 / 12%);
+  --glass-rim: rgb(255 255 255 / 18%);
+  --glass-edge: rgb(255 255 255 / 8%);
+  --glass-shadow: 0 1px 1px rgb(0 0 0 / 32%), 0 10px 26px rgb(0 0 0 / 55%);
+  --glass-selected: rgb(255 255 255 / 12%);
+  --glass-blur: 20px;
+  /* 液态玻璃：斜面高光 + 内描边 + 双层投影，用于分栏/侧栏与按钮的玻璃模拟 */
+  --lg-sheen: linear-gradient(
+    158deg,
+    rgb(255 255 255 / 7%) 0%,
+    rgb(255 255 255 / 2%) 34%,
+    rgb(255 255 255 / 0%) 58%
+  );
+  --lg-inner:
+    inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 rgb(0 0 0 / 30%),
+    inset 0 0 0 1px rgb(255 255 255 / 5%);
+  --lg-elev: 0 2px 6px rgb(0 0 0 / 24%), 0 24px 64px rgb(0 0 0 / 40%);
+  /* 大面积玻璃容器（分栏/侧栏）比顶栏更透，让底层流动背景透出来。 */
+  --lg-bg: rgb(8 9 11 / 62%);
+  /* 首页扉页与监控页顶部光带 */
+  --hero-veil: rgb(0 0 0 / 68%);
+  --hero-veil-soft: rgb(0 0 0 / 34%);
+  --fluid-fallback: radial-gradient(72% 62% at 22% 84%, #2a0b03 0%, #000000 70%);
+  --cover-title-image: linear-gradient(
+    135deg,
+    #ffffff 0%,
+    #e6ecf0 28%,
+    #ffffff 48%,
+    #aab6bf 74%,
+    #f2f6f8 100%
+  );
+  --cover-title-filter:
+    drop-shadow(0 2px 1px rgb(0 0 0 / 45%)), drop-shadow(0 18px 48px rgb(0 0 0 / 60%));
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --surface-0: #f1eee8;
+  --surface-1: #f8f6f1;
+  --surface-2: #ffffff;
+  --surface-3: #ece9e2;
+  --text-primary: #202426;
+  --text-secondary: #454b48;
+  --text-muted: #626865;
+  --text-tertiary: #626865;
+  --accent: #9a4e2b;
+  --accent-strong: #844021;
+  --on-accent: #fff9f1;
+  --success: #326b4b;
+  --warning: #805b16;
+  --danger: #a23b32;
+  --line: rgb(32 36 38 / 13%);
+  --line-strong: rgb(32 36 38 / 22%);
+  --line-focus: #9a4e2b;
+  --scrim: rgb(31 28 24 / 32%);
+  --shadow-drawer: -20px 0 60px rgb(48 40 31 / 16%);
+  --track: rgb(32 36 38 / 10%);
+  --hover: rgb(32 36 38 / 4%);
+  --selected: rgb(154 78 43 / 8%);
+  --accent-soft: rgb(154 78 43 / 9%);
+  --success-soft: rgb(50 107 75 / 9%);
+  --warning-soft: rgb(128 91 22 / 10%);
+  --danger-soft: rgb(162 59 50 / 9%);
+  --glass-bg: rgb(255 255 255 / 64%);
+  --glass-bg-strong: rgb(255 255 255 / 88%);
+  --glass-hairline: rgb(32 36 38 / 10%);
+  --glass-rim: rgb(255 255 255 / 80%);
+  --glass-edge: rgb(32 36 38 / 6%);
+  --glass-shadow: 0 1px 1px rgb(48 40 31 / 6%), 0 10px 24px rgb(48 40 31 / 14%);
+  --glass-selected: rgb(32 36 38 / 8%);
+  --glass-blur: 20px;
+  --lg-sheen: linear-gradient(
+    158deg,
+    rgb(255 255 255 / 72%) 0%,
+    rgb(255 255 255 / 24%) 36%,
+    rgb(255 255 255 / 0%) 60%
+  );
+  --lg-inner:
+    inset 0 1px 0 rgb(255 255 255 / 90%), inset 0 -1px 0 rgb(32 36 38 / 8%),
+    inset 0 0 0 1px rgb(255 255 255 / 40%);
+  --lg-elev: 0 2px 6px rgb(48 40 31 / 8%), 0 24px 64px rgb(48 40 31 / 16%);
+  --lg-bg: rgb(255 255 255 / 64%);
+  --hero-veil: rgb(241 238 232 / 72%);
+  --hero-veil-soft: rgb(241 238 232 / 38%);
+  --fluid-fallback: radial-gradient(72% 62% at 22% 84%, #e3c39a 0%, #f1eee8 70%);
+  --cover-title-image: linear-gradient(135deg, #23282c 0%, #465055 30%, #1d2226 52%, #3c4449 100%);
+  --cover-title-filter:
+    drop-shadow(0 2px 1px rgb(255 255 255 / 55%)), drop-shadow(0 18px 44px rgb(255 255 255 / 55%));
+}
+
+/* 系统要求降低透明度时，玻璃退化为不透明的分层表面，仍保留边缘与层级。 */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme='dark'] {
+    --glass-bg: var(--surface-1);
+    --glass-bg-strong: var(--surface-2);
+    --glass-blur: 0px;
+    --lg-bg: var(--surface-1);
+    --lg-sheen: none;
+  }
+
+  :root[data-theme='light'] {
+    --glass-bg: var(--surface-2);
+    --glass-bg-strong: var(--surface-1);
+    --glass-blur: 0px;
+    --lg-bg: var(--surface-2);
+    --lg-sheen: none;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+/* 滚动条：页面的滚动条由 shell/ScrollRail.tsx 自绘覆盖条（极细、滚动浮现、
+   不占布局宽度）；原生页面条彻底隐藏——它会预留约 11px 槽位，浅色下就是一条
+   不能滚动的空白竖条。内层滚动容器仍用极细原生条并在滚动时浮现。 */
+html {
+  scrollbar-width: none;
+}
+
+html * {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+html[data-scrolling='true'] * {
+  scrollbar-color: color-mix(in srgb, var(--text-primary) 24%, transparent) transparent;
+}
+
+html::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+}
+
+body {
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  color: inherit;
+}
+
+button:not(:disabled):not([aria-disabled='true']),
+[role='button']:not([aria-disabled='true']) {
+  cursor: pointer;
+}
+
+button:is(:disabled, [aria-disabled='true']) {
+  cursor: not-allowed;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.numeric,
+code,
+.score-value,
+.job-time,
+.job-attempts {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.muted,
+.subtle {
+  color: var(--text-muted);
+}

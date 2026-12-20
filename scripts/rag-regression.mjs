@@ -1,0 +1,81 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const goldPath = join(process.cwd(), 'tests/fixtures/rag2/gold_set_v2.json');
+const reportPath = join(process.cwd(), 'reports/rag-regression.json');
+const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8010';
+const threshold = Number.parseFloat(process.env.RAG_RET_COV_MIN ?? '0.95');
+const live = process.argv.includes('--live');
+
+function fail(message) {
+  process.stderr.write(`rag-regression: ${message}\n`);
+  process.exit(1);
+}
+
+function loadGold() {
+  const data = JSON.parse(readFileSync(goldPath, 'utf8'));
+  if (!Array.isArray(data.items) || data.items.length !== 31) {
+    fail(`gold set 应有 31 题，实际 ${data.items?.length ?? 0}`);
+  }
+  for (const item of data.items) {
+    if (!item.id || !item.q || !item.type) {
+      fail(`题目字段缺失：${JSON.stringify(item).slice(0, 120)}`);
+    }
+    if (item.type === 'fact' || item.type === 'multi') {
+      if (!Array.isArray(item.doc) || item.doc.length === 0) {
+        fail(`${item.id} 缺少期望文档`);
+      }
+    }
+  }
+  return data;
+}
+
+async function search(question) {
+  const response = await fetch(`${baseUrl}/search`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query: question, topn: 8 }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) fail(`/search 返回 ${response.status}`);
+  const data = await response.json();
+  return Array.isArray(data.hits) ? data.hits : [];
+}
+
+async function main() {
+  const gold = loadGold();
+  if (!live) {
+    process.stdout.write(`rag-regression: offline schema ok (${gold.items.length} items)\n`);
+    return;
+  }
+
+  const scoreable = gold.items.filter((item) => item.type === 'fact' || item.type === 'multi');
+  const misses = [];
+  for (const item of scoreable) {
+    const hits = await search(item.q);
+    const docs = new Set(hits.map((hit) => hit.doc));
+    const covered = item.doc.some((doc) => docs.has(doc));
+    if (!covered) misses.push({ id: item.id, expected: item.doc, got: [...docs] });
+  }
+
+  const coverage = (scoreable.length - misses.length) / scoreable.length;
+  const report = {
+    generatedAt: new Date().toISOString(),
+    baseUrl,
+    gold: goldPath,
+    items: gold.items.length,
+    scoreable: scoreable.length,
+    retCov: Number(coverage.toFixed(4)),
+    threshold,
+    misses,
+  };
+  mkdirSync(dirname(reportPath), { recursive: true });
+  writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+
+  process.stdout.write(
+    `rag-regression: retCov=${report.retCov} (${scoreable.length - misses.length}/${scoreable.length}) threshold=${threshold}\n`,
+  );
+  if (coverage < threshold) fail(`retCov ${report.retCov} < ${threshold}`);
+}
+
+main().catch((error) => fail(error.message));

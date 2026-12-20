@@ -10,6 +10,7 @@ logs/*.log
 src-tauri/target/
 test-results/
 playwright-report/
+reports/
 
 # 编辑器与系统
 .DS_Store

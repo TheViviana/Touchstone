@@ -26,6 +26,35 @@
 
 ## 三、记录（倒序）
 
+### CL-002 · 2026-12-20 · 工程基线 · 移除旧历史、补 ADR/CI/门禁/用户文档
+
+- 依据：外部评估文档《Touchstone 项目文档通读与工程化评估》；`Prompt.md` 第一节单一事实、第七节质量门；`Plan.md` M0；需求方 2026-12-20 指令"优先修复版本管理两套事实、用户文档、CI 与回归"。
+- 改动文件：
+  - git 历史：以孤儿提交 `98004af docs: 建立 v1.0 单一事实基线` 重建 `main`；旧演示的两个提交被移除，`git gc --prune=now` 清理旧对象。
+  - 新增 ADR：`docs/adr/0001-sidecar-rag.md`、`0002-sqlite-derived-store.md`、`0003-publish-file-contract.md`、`0004-editor-codemirror6.md`、`0005-no-global-state-library.md`。
+  - 新增分层契约：`docs/02-MODULES.md`。
+  - 新增工程骨架：`package.json`、`tsconfig.json`、`vite.config.ts`、`eslint.config.js`、`.prettierrc.json`、`.prettierignore`、`pnpm-workspace.yaml`、`index.html`、`src/` 六层骨架、`src/ui/App.tsx`、`src/styles/`（Crucible 令牌）、`src/test/setup.ts`。
+  - 新增门禁与 CI：`scripts/bootstrap.mjs`、`scripts/check.mjs`、`scripts/gates/{file-size,deps,docs,license,bundle-size,coverage-delta}.mjs`、`scripts/gates/gates.test.mjs`、`.github/workflows/ci.yml`。
+  - 新增回归：`tests/fixtures/rag2/gold_set_v2.json`（31 题）、`tests/contract/rag2-fixture.test.mjs`、`scripts/rag-regression.mjs`（离线结构 + `--live` 检索覆盖率）。
+  - 新增治理文档：`docs/03-COMMITS.md`、`docs/06-TESTING.md`、`docs/07-RELEASE.md`、`docs/08-RAG-REGRESSION.md`、`docs/flaky.md`、`docs/baselines/coverage.json`、`docs/reviews/2026-12-20-baseline-review.md`、`.github/PULL_REQUEST_TEMPLATE.md`。
+  - 新增用户文档：`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`。
+  - 更新 `README.md` 入口；更新 `Prompt.md` 第七节基线数字与 `Plan.md` M0 完成记录栏。
+- 验证命令与结果：
+  - `pnpm check` → 全绿；依次通过 format:check、lint、typecheck、gate:deps、gate:file-size、gate:docs、gate:license、test:gates、test:unit、test:contract、test:rag-regression、build、gate:bundle-size
+  - `pnpm build` → `dist/assets/index-kePINCXZ.js` 223.93 kB / gzip 69.92 kB；`dist/assets/index-CDEN8WA8.css` 7.40 kB / gzip 2.52 kB；31 modules；287–303 ms
+  - `pnpm test:unit` → 1 file / 1 passed
+  - `pnpm test:gates` → 7 passed
+  - `pnpm test:contract` → 3 passed
+  - `pnpm test:rag-regression` → `offline schema ok (31 items)`
+  - `pnpm test:coverage` → 1 file / 1 passed；kernel/services 尚无代码，覆盖率 0%
+  - `git log --oneline` → 仅 `98004af docs: 建立 v1.0 单一事实基线`（本轮改动提交后新增一条）
+- 结论：通过。R1–R8 缺口均已落地可执行证据；版本历史只剩 v1.0 基线，旧演示不再存在于任何提交。
+- 遗留项：
+  - Rust/Tauri 壳、SQLite 迁移、假服务与契约适配器尚未实现，M0 仍为 ⬜。
+  - `pnpm test:smoke:isolated` 与真实发布链路未实现（M3）。
+  - `pnpm test:rag-regression --live` 未运行，31 题真实检索覆盖率待 M3 记录。
+  - `pnpm release:check` 未运行；发布说明与版本流程待首个发布版本启用。
+
 ### CL-001 · 2026-12-20 · 文档基线 · 建立 v1.0 单一事实并清理旧演示
 
 - 依据：`Prompt.md` 第一节「单一事实」；`docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 第十二节「起点与仓库纪律」；需求方 2026-12-20 指令"只保留一套事实，清理修改前的内容，文档纯净，不保留生成标记"。
@@ -43,5 +72,5 @@
   - 生成器元数据与生成声明检索（frontmatter 键、声明脚注）→ 无匹配
   - 旧事实检索（旧版本号、旧数据路径、旧演示适配器、旧故障演练文档名）→ 无匹配
   - 文档相对链接检查 → `MISSING_LINKS 0`
-- 结论：通过（文档阶段）。仓库只剩 v1.0 一套事实；旧代码、旧文档、旧日志、旧数据与生成标记均已清除；未运行代码测试，因为本轮不涉及代码，且 M0 尚未开工。
+- 结论：通过（文档阶段）。仓库只剩 v1.0 一套事实；旧代码、旧文档、旧日志、旧数据与生成标记均已清除。清理结果已提交为 `98004af`，旧演示的两个提交已从历史移除。未运行代码测试，因为本轮不涉及代码。
 - 遗留项：无。

@@ -1,0 +1,77 @@
+import js from '@eslint/js';
+import prettier from 'eslint-config-prettier';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+const deny = (patterns) => ({
+  'no-restricted-imports': ['error', { patterns }],
+});
+
+const layerRules = [
+  {
+    files: ['src/kernel/**/*.{ts,tsx}'],
+    rules: deny([
+      {
+        group: ['@ports', '@adapters', '@services', '@ui', '@theme'],
+        message: 'kernel 只能依赖自身。',
+      },
+      { group: ['react', 'react-dom', '@tauri-apps/*', 'node:*'], message: 'kernel 必须零依赖。' },
+    ]),
+  },
+  {
+    files: ['src/ports/**/*.{ts,tsx}'],
+    rules: deny([
+      { group: ['@adapters', '@services', '@ui', '@theme'], message: 'ports 只能依赖 kernel。' },
+      { group: ['react', 'react-dom', '@tauri-apps/*', 'node:*'], message: 'ports 只有类型。' },
+    ]),
+  },
+  {
+    files: ['src/adapters/**/*.{ts,tsx}'],
+    rules: deny([
+      { group: ['@services', '@ui', '@theme'], message: 'adapters 不得依赖 services/ui/theme。' },
+    ]),
+  },
+  {
+    files: ['src/services/**/*.{ts,tsx}'],
+    rules: deny([
+      { group: ['@adapters', '@ui', '@theme'], message: 'services 只认 kernel + ports。' },
+      {
+        group: ['react', 'react-dom', '@tauri-apps/*'],
+        message: 'services 不得直接接触 UI 或宿主。',
+      },
+    ]),
+  },
+  {
+    files: ['src/ui/**/*.{ts,tsx}'],
+    rules: deny([
+      { group: ['@adapters', '@ports', '@tauri-apps/*'], message: 'ui 只认 services 暴露的契约。' },
+    ]),
+  },
+  {
+    files: ['src/theme/**/*.{ts,tsx}'],
+    rules: deny([
+      { group: ['@kernel', '@ports', '@adapters', '@services', '@ui'], message: 'theme 独立。' },
+    ]),
+  },
+];
+
+export default tseslint.config(
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'src-tauri/target/**'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    languageOptions: {
+      globals: { ...globals.browser, ...globals.node },
+    },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  ...layerRules,
+  {
+    files: ['src/main.tsx', '**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  prettier,
+);

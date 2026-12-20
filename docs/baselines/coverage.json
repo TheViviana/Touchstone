@@ -1,0 +1,9 @@
+{
+  "note": "M0 尚无领域代码，基线为 0；M1 首次产生 kernel/services 代码后更新。",
+  "metrics": {
+    "lines": 0,
+    "statements": 0,
+    "functions": 0,
+    "branches": 0
+  }
+}

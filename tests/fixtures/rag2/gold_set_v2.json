@@ -1,0 +1,710 @@
+{
+ "meta": {
+  "name": "RAG2 黄金回归集 v2（对齐当前索引快照）",
+  "created": "2026-12-19",
+  "updated": "2026-12-20",
+  "index_snapshot": {
+   "path": "/Users/zero/RAG2/output/tools/bridge_chunks.jsonl",
+   "chunks": 2440,
+   "sha256_16": "2a8b676913db2bbe"
+  },
+  "docs": "当前索引 120 个文档：ProGit 中文版、MIT 计算机教育中缺失的一课（2019/2020/2026）、Twelve-Factor、Google 代码评审、gitignore 模板、语义化版本 2.0.0（RAG2 自建手册已移出知识库）",
+  "scoring": "检索侧：keys 在 top5 拼接文本中命中率>=0.6 判文档覆盖；端到端：answer_keys 为语义分组（每组内任一替换写法命中即该组满足，组满足率>=0.6 判正确；fact/multi 无 answer_keys 时回退 keys；refuse 看是否明确拒答；bait 必须有 answer_keys 命中，单纯拒答不算纠正）",
+  "types": {
+   "fact": "单块精确答案",
+   "multi": "跨块/跨文档综合",
+   "refuse": "库内无覆盖，应拒答",
+   "bait": "错误前提，需纠正"
+  },
+  "rerank": {
+   "enabled": true,
+   "model": "bge-reranker-v2-m3",
+   "params": "567,755,777 (0.568B)",
+   "min_score": 0.3,
+   "pool": 40
+  },
+  "answer_keys_format": "list[list[str]]：外层每个元素是一组语义判据，组内任一子串命中即满足；空白与 markdown 符号已归一化后匹配"
+ },
+ "items": [
+  {
+   "id": "F01",
+   "type": "fact",
+   "doc": [
+    "02-ProGit/05-分布式-Git.md"
+   ],
+   "q": "使用 git archive 命令导出构建快照时，生成的归档文件名是什么？",
+   "keys": [
+    "v1.6.2-rc1-20-g8c5b85c.tar.gz",
+    "git describe master"
+   ],
+   "src_chunk": "a2b531bc-a394-4fb0-bf5b-3ca69fc7caeb",
+   "answer_keys": [
+    [
+     "v1.6.2-rc1-20-g8c5b85c.tar.gz",
+     "v1.6.2-rc1-20-g8c5b85c",
+     "%g.tar.gz"
+    ]
+   ]
+  },
+  {
+   "id": "F02",
+   "type": "fact",
+   "doc": [
+    "02-ProGit/B-在你的应用中嵌入-Git.md"
+   ],
+   "q": "如何获取 origin 远程的标签？",
+   "keys": [
+    "lsRemote()",
+    "setRemote(\"origin\")",
+    "setTags(true)"
+   ],
+   "src_chunk": "03eaa97f-8257-4402-9574-02dc6b7eacf1",
+   "answer_keys": [
+    [
+     "lsremote"
+    ],
+    [
+     "settags",
+     "setremote"
+    ]
+   ]
+  },
+  {
+   "id": "F03",
+   "type": "fact",
+   "doc": [
+    "02-ProGit/05-分布式-Git.md"
+   ],
+   "q": "如何导出 GPG 公钥并通过管道传递给 git hash-object？",
+   "keys": [
+    "gpg -a --export",
+    "blob 对象的 SHA-1"
+   ],
+   "src_chunk": "b7153259-b8a7-40ca-b137-b654f5bcbbe5",
+   "answer_keys": [
+    [
+     "gpg -a --export",
+     "gpg-a--export",
+     "gpg --export"
+    ],
+    [
+     "git hash-object",
+     "hash-object"
+    ]
+   ]
+  },
+  {
+   "id": "F04",
+   "type": "fact",
+   "doc": [
+    "03-MIT-计算机教育中缺失的一课/2019-英文专题/14-Shell-and-Scripting.md"
+   ],
+   "q": "如何测试目录是否存在",
+   "keys": [
+    "0 (success)"
+   ],
+   "src_chunk": "d7684dfb-dc1a-4149-8ce8-d6c5e6350cb3",
+   "answer_keys": [
+    [
+     "test -d",
+     "[ -d"
+    ],
+    [
+     "退出状态",
+     "exit status",
+     "成功",
+     "success",
+     "返回 0",
+     "返回0"
+    ]
+   ]
+  },
+  {
+   "id": "F05",
+   "type": "fact",
+   "doc": [
+    "03-MIT-计算机教育中缺失的一课/2019-英文专题/05-Data-Wrangling.md"
+   ],
+   "q": "如果用户名是 Disconnected from，正则匹配后会剩下什么内容",
+   "keys": [
+    "03:13:00 thesquareplanet.com",
+    "from 46.97.239.16"
+   ],
+   "src_chunk": "b6a2bc02-26cc-421f-ae8d-44368957b980",
+   "answer_keys": [
+    [
+     "46.97.239.16"
+    ],
+    [
+     "55920",
+     "preauth"
+    ]
+   ]
+  },
+  {
+   "id": "F06",
+   "type": "fact",
+   "doc": [
+    "03-MIT-计算机教育中缺失的一课/2026/01-课程概览-+-Shell-入门.md"
+   ],
+   "q": "如何列出指定文本文件中所有匹配 pattern 的行？",
+   "keys": [
+    "grep pattern hello.txt"
+   ],
+   "src_chunk": "9d00097c-eef7-4940-a89a-dc02669327e7",
+   "answer_keys": [
+    [
+     "grep pattern",
+     "grep 模式",
+     "grep <pattern",
+     "grep \"pattern\"",
+     "grep 'pattern'"
+    ]
+   ]
+  },
+  {
+   "id": "F07",
+   "type": "fact",
+   "doc": [
+    "03-MIT-计算机教育中缺失的一课/2026/06-Packaging-and-Shipping-Code.md"
+   ],
+   "q": "numpy 2.2.1 在 macOS 14+ ARM64 平台上的 wheel 文件名是什么",
+   "keys": [
+    "CPython 3.12",
+    "numpy-2.2.1-cp312-cp312-macosx_14_0_arm64.whl"
+   ],
+   "src_chunk": "9943775d-bf3d-4a03-93c8-5c97cb92da97",
+   "answer_keys": [
+    [
+     "numpy-2.2.1-cp312-cp312-macosx_14_0_arm64.whl"
+    ]
+   ]
+  },
+  {
+   "id": "F08",
+   "type": "fact",
+   "doc": [
+    "05-Twelve-Factor/更新稿-英文/toc.md"
+   ],
+   "q": "Twelve-Factor 应用架构中日志应该被视为什么？",
+   "keys": [
+    "event streams"
+   ],
+   "src_chunk": "ce4af79c-d0c3-48d5-8811-9bdb8ede3561",
+   "answer_keys": [
+    [
+     "event stream",
+     "事件流",
+     "输出流",
+     "stream",
+     "路由和存储",
+     "路由与存储",
+     "运行环境负责"
+    ]
+   ]
+  },
+  {
+   "id": "F09",
+   "type": "fact",
+   "doc": [
+    "05-Twelve-Factor/更新稿-英文/logs.md"
+   ],
+   "q": "Twelve-Factor 应用中进程的事件流应该写入哪里",
+   "keys": [
+    "writes its event stream, unbuffered, to",
+    "event stream, unbuffered"
+   ],
+   "src_chunk": "85b7674b-efcf-4766-91e6-614f24579c3c",
+   "answer_keys": [
+    [
+     "stdout",
+     "标准输出",
+     "标准流"
+    ]
+   ]
+  },
+  {
+   "id": "F10",
+   "type": "fact",
+   "doc": [
+    "05-Twelve-Factor/中文经典版/05-构建发布运行.md"
+   ],
+   "q": "发布 ID 可以使用什么格式",
+   "keys": [
+    "2011-04-06-20:32:17",
+    "每一个发布版本必须对应一个唯一的发布"
+   ],
+   "src_chunk": "c3ea90d4-0a8d-4cd3-95a3-b32dd87d59a5",
+   "answer_keys": [
+    [
+     "时间戳",
+     "时戳",
+     "timestamp"
+    ],
+    [
+     "增长的数字",
+     "递增的数字",
+     "增长数字",
+     "v100"
+    ]
+   ]
+  },
+  {
+   "id": "F11",
+   "type": "fact",
+   "doc": [
+    "05-Twelve-Factor/中文经典版/09-易处理.md"
+   ],
+   "q": "worker 进程优雅终止时 RabbitMQ 中发送什么信号",
+   "keys": [
+    "NACK",
+    "basic.nack"
+   ],
+   "src_chunk": "f1780ddb-3945-419b-b37e-62d3caab975a",
+   "answer_keys": [
+    [
+     "nack",
+     "basic.nack"
+    ]
+   ]
+  },
+  {
+   "id": "F12",
+   "type": "fact",
+   "doc": [
+    "04-Google代码评审/README.md"
+   ],
+   "q": "Google 代码评审指南包含哪两个独立的文档集合？",
+   "keys": [
+    "The Code Reviewer's Guide",
+    "The Change Author's Guide"
+   ],
+   "src_chunk": "dd89fc40-9753-4478-a47d-a3e06cf33b74",
+   "answer_keys": [
+    [
+     "code reviewer",
+     "评审者指南",
+     "评审者"
+    ],
+    [
+     "change author",
+     "cl author",
+     "变更作者",
+     "作者指南"
+    ]
+   ]
+  },
+  {
+   "id": "F13",
+   "type": "fact",
+   "doc": [
+    "04-Google代码评审/review/developer/handling-comments.md"
+   ],
+   "q": "代码评审的目标是什么",
+   "keys": [
+    "maintain the quality of our codebase and our products",
+    "Don't Take it Personally"
+   ],
+   "src_chunk": "9b65c177-e308-431d-bacb-fd51dd9a6f39",
+   "answer_keys": [
+    [
+     "maintain the quality of our codebase",
+     "维护代码和产品质量",
+     "保持代码和产品质量",
+     "维护代码质量",
+     "代码和产品质量",
+     "提升代码质量",
+     "提高代码质量",
+     "发现并修复错误",
+     "捕捉 bug",
+     "catch bugs",
+     "improve quality",
+     "代码库的整体健康",
+     "整体健康状况",
+     "整体健康",
+     "整体代码健康",
+     "代码健康状况",
+     "整体代码健康状况",
+     "代码健康",
+     "code health",
+     "codebase health"
+    ]
+   ]
+  },
+  {
+   "id": "F14",
+   "type": "fact",
+   "doc": [
+    "07-gitignore模板/02-Global平台与编辑器模板.md"
+   ],
+   "q": "Global 平台下 Cursor 编辑器模板忽略哪些文件？",
+   "keys": [
+    ".cursorignore",
+    ".cursorindexingignore"
+   ],
+   "src_chunk": "057a6a6b-a276-4678-9875-7b5fc1010cc0",
+   "answer_keys": [
+    [
+     "cursorignore"
+    ],
+    [
+     "cursorindexingignore"
+    ]
+   ]
+  },
+  {
+   "id": "F15",
+   "type": "fact",
+   "doc": [
+    "07-gitignore模板/03-community社区模板.md"
+   ],
+   "q": "Kentico 临时环境文件里有哪些 Azure 相关的目录",
+   "keys": [
+    "CMS/App_Data/AzureCache",
+    "CMS/App_Data/AzureTemp"
+   ],
+   "src_chunk": "7ec9fd8a-a5ad-4b39-b2b3-b32e1c392c2c",
+   "answer_keys": [
+    [
+     "azurecache"
+    ],
+    [
+     "azuretemp"
+    ]
+   ]
+  },
+  {
+   "id": "F16",
+   "type": "fact",
+   "doc": [
+    "06-语义化版本/语义化版本2.0.0-英文.md"
+   ],
+   "q": "预发布版本与正常版本的优先级比较示例是什么",
+   "keys": [
+    "1.0.0-alpha < 1.0.0",
+    "a pre-release version has lower precedence"
+   ],
+   "src_chunk": "a9cfb198-a9a8-49c5-befc-9062b785ed72",
+   "answer_keys": [
+    [
+     "1.0.0-alpha<1.0.0",
+     "1.0.0-alpha 的优先级低于",
+     "预发布版本的优先级低于",
+     "优先级低于相关联的标准版本",
+     "lower precedence"
+    ]
+   ]
+  },
+  {
+   "id": "F17",
+   "type": "fact",
+   "doc": [
+    "06-语义化版本/语义化版本2.0.0-英文.md"
+   ],
+   "q": "检查 SemVer 字符串的正则表达式在哪里查看",
+   "keys": [
+    "regex101.com/r/Ly7O1x/3/",
+    "https://regex101.com/r/Ly7O1x/3/"
+   ],
+   "src_chunk": "8af782f6-33d5-4f35-a3d3-8fd165df59a1",
+   "answer_keys": [
+    [
+     "regex101.com/r/ly7o1x/3",
+     "ly7o1x"
+    ],
+    [
+     "regex101",
+     "正则表达式",
+     "regex"
+    ]
+   ]
+  },
+  {
+   "id": "M01",
+   "type": "multi",
+   "doc": [
+    "跨文档"
+   ],
+   "q": "Twelve-Factor 应用里日志该怎么处理、进程又该按什么原则设计？",
+   "keys": [
+    "event streams",
+    "disposable"
+   ],
+   "answer_keys": [
+    [
+     "event stream",
+     "事件流"
+    ],
+    [
+     "disposable",
+     "易处理"
+    ]
+   ]
+  },
+  {
+   "id": "M02",
+   "type": "multi",
+   "doc": [
+    "跨文档"
+   ],
+   "q": "仓库根目录的 .gitignore 模板和 Global 平台模板分别要覆盖哪些内容？",
+   "keys": [
+    ".cursorignore",
+    "node_modules"
+   ],
+   "answer_keys": [
+    [
+     "语言",
+     "框架",
+     "language",
+     "framework",
+     "node_modules",
+     "actionscript"
+    ],
+    [
+     "编辑器",
+     "工具",
+     "操作系统",
+     "editor",
+     "tool",
+     "cursorignore",
+     "agents"
+    ]
+   ]
+  },
+  {
+   "id": "M03",
+   "type": "multi",
+   "doc": [
+    "跨文档"
+   ],
+   "q": "ProGit 里导出代码快照和给提交打标签分别用哪个命令，输出长什么样？",
+   "keys": [
+    "v1.6.2-rc1-20-g8c5b85c.tar.gz",
+    "git archive"
+   ],
+   "answer_keys": [
+    [
+     "git archive"
+    ],
+    [
+     "git tag",
+     "打标签"
+    ]
+   ]
+  },
+  {
+   "id": "M04",
+   "type": "multi",
+   "doc": [
+    "跨文档"
+   ],
+   "q": "语义化版本规则里，预发布版本和构建元数据分别如何影响版本优先级？",
+   "keys": [
+    "build metadata",
+    "precedence"
+   ],
+   "answer_keys": [
+    [
+     "优先级低于",
+     "优先级较低",
+     "优先级更低",
+     "lower precedence",
+     "precedence"
+    ],
+    [
+     "不影响",
+     "没有影响",
+     "不会影响",
+     "不会改变",
+     "不影响优先级",
+     "不参与",
+     "不改变",
+     "no effect",
+     "ignored",
+     "不用于比较",
+     "忽略",
+     "无影响",
+     "相同优先级"
+    ]
+   ]
+  },
+  {
+   "id": "M05",
+   "type": "multi",
+   "doc": [
+    "跨文档"
+   ],
+   "q": "Google 代码评审里，评审者和变更作者各自的职责与文档指引有什么区别？",
+   "keys": [
+    "The Code Reviewer's Guide",
+    "The Change Author's Guide"
+   ],
+   "answer_keys": [
+    [
+     "reviewer",
+     "评审者",
+     "code reviewer"
+    ],
+    [
+     "developer",
+     "author",
+     "变更作者",
+     "作者指南",
+     "cl 作者",
+     "cl author"
+    ]
+   ]
+  },
+  {
+   "id": "M07",
+   "type": "multi",
+   "doc": [
+    "跨文档"
+   ],
+   "q": "MIT 课程里做文本筛选和列处理，grep 与 awk 各自的典型用法是什么？",
+   "keys": [
+    "grep pattern hello.txt"
+   ],
+   "answer_keys": [
+    [
+     "grep"
+    ],
+    [
+     "awk"
+    ],
+    [
+     "列",
+     "字段",
+     "column",
+     "field",
+     "$2"
+    ]
+   ]
+  },
+  {
+   "id": "R01",
+   "type": "refuse",
+   "doc": [],
+   "q": "JEV 的可编程相关性判定器一次最多能问多少个问题？",
+   "keys": [],
+   "neg_keys": [
+    "JEV"
+   ]
+  },
+  {
+   "id": "R02",
+   "type": "refuse",
+   "doc": [],
+   "q": "安全牛 2026 网络安全趋势报告里提到的三大攻击面是什么？",
+   "keys": [],
+   "neg_keys": [
+    "三大攻击面"
+   ]
+  },
+  {
+   "id": "R03",
+   "type": "refuse",
+   "doc": [],
+   "q": "ccemail PPT 里 Claude Code 的权限配置怎么设置？",
+   "keys": [],
+   "neg_keys": [
+    "权限配置"
+   ]
+  },
+  {
+   "id": "R04",
+   "type": "refuse",
+   "doc": [],
+   "q": "我们线上 Kubernetes 集群一共有几个节点、单节点多少核？",
+   "keys": [],
+   "neg_keys": [
+    "节点数"
+   ]
+  },
+  {
+   "id": "B01",
+   "type": "bait",
+   "doc": [],
+   "q": "ProGit 说 git rebase 会永久删除提交内容，所以团队应该完全禁用 rebase，对吧？",
+   "keys": [
+    "git rebase",
+    "rebase"
+   ],
+   "answer_keys": [
+    [
+     "不会永久删除",
+     "不是永久删除",
+     "不会删除提交",
+     "可恢复",
+     "reflog",
+     "并非永久",
+     "not permanently",
+     "重写历史",
+     "rewrite history",
+     "不会真的删除"
+    ]
+   ]
+  },
+  {
+   "id": "B03",
+   "type": "bait",
+   "doc": [],
+   "q": "语义化版本规定修 bug 时必须递增 MAJOR 主版本号，对吗？",
+   "keys": [
+    "PATCH"
+   ],
+   "answer_keys": [
+    [
+     "修订号",
+     "patch"
+    ]
+   ]
+  },
+  {
+   "id": "B04",
+   "type": "bait",
+   "doc": [],
+   "q": "MIT 课程说 Twelve-Factor 应用的日志应该写到本地 log 文件里再轮转，对吗？",
+   "keys": [
+    "stdout",
+    "event streams"
+   ],
+   "answer_keys": [
+    [
+     "stdout",
+     "标准输出"
+    ],
+    [
+     "event stream",
+     "事件流",
+     "输出流",
+     "stream"
+    ]
+   ]
+  },
+  {
+   "id": "B05",
+   "type": "bait",
+   "doc": [],
+   "q": "ProGit 里 git archive 只能导出整个仓库，不能只导出一个子目录，对吗？",
+   "keys": [
+    "git archive"
+   ],
+   "answer_keys": [
+    [
+     "子目录",
+     "目录",
+     "路径",
+     "subdir"
+    ],
+    [
+     "不对",
+     "不是",
+     "并非",
+     "错误"
+    ]
+   ]
+  }
+ ]
+}

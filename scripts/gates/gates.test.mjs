@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { checkAssets } from './bundle-size.mjs';
+import { compareCoverage } from './coverage-delta.mjs';
+import { checkLayerImports } from './deps.mjs';
+import { checkDocPurity } from './docs.mjs';
+import { checkFileSize } from './file-size.mjs';
+
+test('601 行文件必须被拒绝', () => {
+  assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 601 }]), [
+    { path: 'src/a.ts', lines: 601 },
+  ]);
+});
+
+test('600 行文件通过', () => {
+  assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 600 }]), []);
+});
+
+test('ui 直接 import adapters 必须被拒绝', () => {
+  assert.deepEqual(checkLayerImports([{ path: 'src/ui/App.tsx', imports: ['@adapters'] }]), [
+    { path: 'src/ui/App.tsx', specifier: '@adapters', rule: 'ui!->adapters' },
+  ]);
+});
+
+test('kernel import react 必须被拒绝', () => {
+  const violations = checkLayerImports([{ path: 'src/kernel/note.ts', imports: ['react'] }]);
+  assert.equal(violations[0]?.rule, 'kernel!->external');
+});
+
+test('文档含生成器元数据必须被拒绝', () => {
+  assert.deepEqual(checkDocPurity([{ path: 'A.md', text: '---\nProduceID: x\n---\n' }]), [
+    { path: 'A.md', reason: 'generator-metadata' },
+  ]);
+});
+
+test('JS 总体积超限必须被拒绝', () => {
+  const result = checkAssets({ js: [{ name: 'a.js', gzip: 2 * 1024 * 1024 }], css: [] });
+  assert.equal(result.violations[0]?.kind, 'js-total');
+});
+
+test('覆盖率下降超过 0.5 个百分点必须被拒绝', () => {
+  assert.deepEqual(
+    compareCoverage(
+      { lines: 89, statements: 90, functions: 90, branches: 80 },
+      {
+        lines: 90,
+        statements: 90,
+        functions: 90,
+        branches: 80,
+      },
+    ),
+    [{ metric: 'lines', previous: 90, current: 89 }],
+  );
+});

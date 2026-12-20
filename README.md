@@ -11,4 +11,26 @@
 - 任务计划：[docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md](./docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md)
 - 变更记录：[docs/ChangeLog.md](./docs/ChangeLog.md)
 
+## 工程
+
+- 模块与依赖规则：[docs/02-MODULES.md](./docs/02-MODULES.md)
+- 提交规范：[docs/03-COMMITS.md](./docs/03-COMMITS.md)
+- 测试治理：[docs/06-TESTING.md](./docs/06-TESTING.md)
+- 发布工程：[docs/07-RELEASE.md](./docs/07-RELEASE.md)
+- RAG 31 题回归：[docs/08-RAG-REGRESSION.md](./docs/08-RAG-REGRESSION.md)
+- ADR：[docs/adr/](./docs/adr/)
+
+## 使用
+
+- 操作手册：[docs/04-USER-GUIDE.md](./docs/04-USER-GUIDE.md)
+- FAQ：[docs/05-FAQ.md](./docs/05-FAQ.md)
+
+## 命令
+
+```bash
+pnpm bootstrap   # 安装依赖并检查文档
+pnpm dev         # 启动开发服务器
+pnpm check       # 全量检查：格式、lint、类型、门禁、测试、构建
+```
+
 许可：[LICENSE](./LICENSE)（PolyForm Noncommercial 1.0.0）

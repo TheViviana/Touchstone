@@ -18,13 +18,13 @@
 - `docs/ChangeLog.md` 只记录已经发生的事实（改了什么、用什么命令验证、结论），不得定义需求。
 - `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 是已批准的设计，解释"为什么这样建"；与本文件冲突时以本文件为准。
 
-| 文件 | 谁写 | 谁读 | 与本文件的关系 |
-| --- | --- | --- | --- |
-| `Prompt.md` | 需求方（人） | 所有下游 | 唯一规格来源 |
-| `Plan.md` | 需求方 + 编码轮次（只改状态与记录栏） | 编码轮次 | 只拆解，不新增需求 |
-| `docs/superpowers/plans/*` | 编码轮次（需求方批准） | 编码轮次 | 只落实，不改变需求 |
-| `Implement.md` | 需求方 | 编码轮次 | 只定流程 |
-| `docs/ChangeLog.md` | 编码轮次 | 需求方 + 编码轮次 | 只记事实 |
+| 文件                       | 谁写                                  | 谁读              | 与本文件的关系     |
+| -------------------------- | ------------------------------------- | ----------------- | ------------------ |
+| `Prompt.md`                | 需求方（人）                          | 所有下游          | 唯一规格来源       |
+| `Plan.md`                  | 需求方 + 编码轮次（只改状态与记录栏） | 编码轮次          | 只拆解，不新增需求 |
+| `docs/superpowers/plans/*` | 编码轮次（需求方批准）                | 编码轮次          | 只落实，不改变需求 |
+| `Implement.md`             | 需求方                                | 编码轮次          | 只定流程           |
+| `docs/ChangeLog.md`        | 编码轮次                              | 需求方 + 编码轮次 | 只记事实           |
 
 **冲突处理**：出现矛盾时以本文件为准；当轮必须在 `docs/ChangeLog.md` 记一条不一致及修正动作。编码代理不得修改本文件的阈值或范围让任务"看起来完成"，违反者该轮改动一律无效。
 
@@ -48,25 +48,25 @@
 
 ### 2.2 两类知识
 
-| 类别 | 位置 | 是否进入 RAG | 引用行为 |
-| --- | --- | --- | --- |
-| 金石笔记 | `library/<note-id>.md`，`status=published` 且哈希匹配 | 是 | 100% 可回跳；过期显示版本提示 |
-| 历史文档 | AnythingLLM `custom-documents` 中既有 118 篇 | 已在库中，保留 | 显示「历史文档，无对应笔记」，不假装可回跳，不计入回跳验收 |
+| 类别     | 位置                                                  | 是否进入 RAG   | 引用行为                                                   |
+| -------- | ----------------------------------------------------- | -------------- | ---------------------------------------------------------- |
+| 金石笔记 | `library/<note-id>.md`，`status=published` 且哈希匹配 | 是             | 100% 可回跳；过期显示版本提示                              |
+| 历史文档 | AnythingLLM `custom-documents` 中既有 118 篇          | 已在库中，保留 | 显示「历史文档，无对应笔记」，不假装可回跳，不计入回跳验收 |
 
 ---
 
 ## 三、目标
 
-| 编号 | 目标 | 可观察的完成标准 |
-| --- | --- | --- |
-| G1 | 单窗口闭环 | 阅读、编辑、导入、审核、发布、问答、引用回跳都在同一窗口完成 |
-| G2 | Markdown 是唯一真相 | 笔记以 `.md` 落盘；SQLite 与索引可重建；删除数据库不丢内容 |
-| G3 | 清洗可验证、可回退 | 每次转换有覆盖报告；原件不可变；删除块可查看、可恢复；不达标不能发布 |
-| G4 | 预备区与正式区分离 | `inbox/`、`staging/` 不进 RAG；只有已发布且哈希匹配的版本进入 RAG |
-| G5 | RAG 旁路集成 | 不 fork AnythingLLM；发布写其 `custom-documents`，触发 RAG2 重建/重载/校验；失败可回滚；历史文档保留可问答但明确标注 |
-| G6 | 翻译与写作非破坏 | 译文、生成内容以独立文件或差异预览存在，永不覆盖原文；提示词可编辑、可版本化 |
-| G7 | 项目全景 | 能从已发布知识生成带笔记 ID 引用的全景文档与结构图 |
-| G8 | 工程化确定性 | 干净环境一条命令拉起；单元/集成/契约/UI/E2E/Rust/导入金样/隔离烟雾全部可重复；文档与代码可追溯 |
+| 编号 | 目标                | 可观察的完成标准                                                                                                     |
+| ---- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| G1   | 单窗口闭环          | 阅读、编辑、导入、审核、发布、问答、引用回跳都在同一窗口完成                                                         |
+| G2   | Markdown 是唯一真相 | 笔记以 `.md` 落盘；SQLite 与索引可重建；删除数据库不丢内容                                                           |
+| G3   | 清洗可验证、可回退  | 每次转换有覆盖报告；原件不可变；删除块可查看、可恢复；不达标不能发布                                                 |
+| G4   | 预备区与正式区分离  | `inbox/`、`staging/` 不进 RAG；只有已发布且哈希匹配的版本进入 RAG                                                    |
+| G5   | RAG 旁路集成        | 不 fork AnythingLLM；发布写其 `custom-documents`，触发 RAG2 重建/重载/校验；失败可回滚；历史文档保留可问答但明确标注 |
+| G6   | 翻译与写作非破坏    | 译文、生成内容以独立文件或差异预览存在，永不覆盖原文；提示词可编辑、可版本化                                         |
+| G7   | 项目全景            | 能从已发布知识生成带笔记 ID 引用的全景文档与结构图                                                                   |
+| G8   | 工程化确定性        | 干净环境一条命令拉起；单元/集成/契约/UI/E2E/Rust/导入金样/隔离烟雾全部可重复；文档与代码可追溯                       |
 
 ---
 
@@ -89,13 +89,13 @@
 
 ### 4.2 反目标（技术上都成立，但这样算失败）
 
-| 编号 | 反目标 | 为什么算失败 |
-| --- | --- | --- |
-| A1 | 答案引用了来源却点不回去或回错版本 | 问答不可核对，知识无法内化 |
-| A2 | 清洗静默丢掉表格、脚注、图注 | 知识库被污染且无从发现 |
-| A3 | 发布失败无法恢复，或重试产生重复文档 | 用户不敢发布，正式库逐渐失真 |
-| A4 | 未审核草稿进入 RAG | 问答引用半成品 |
-| A5 | 干净克隆后要手工装依赖、改配置才能跑 | 回归无法复现，工程化不成立 |
+| 编号 | 反目标                               | 为什么算失败                 |
+| ---- | ------------------------------------ | ---------------------------- |
+| A1   | 答案引用了来源却点不回去或回错版本   | 问答不可核对，知识无法内化   |
+| A2   | 清洗静默丢掉表格、脚注、图注         | 知识库被污染且无从发现       |
+| A3   | 发布失败无法恢复，或重试产生重复文档 | 用户不敢发布，正式库逐渐失真 |
+| A4   | 未审核草稿进入 RAG                   | 问答引用半成品               |
+| A5   | 干净克隆后要手工装依赖、改配置才能跑 | 回归无法复现，工程化不成立   |
 
 ---
 
@@ -132,16 +132,16 @@
 ---
 id: note-01J8Z3K4M5N6P7Q8R9S0T1
 title: 示例笔记
-status: draft              # draft | cleaned | reviewed | published | withdrawn
-verdict: open              # supported | refuted | open
+status: draft # draft | cleaned | reviewed | published | withdrawn
+verdict: open # supported | refuted | open
 tags: [方法, 备份]
 source:
-  kind: pdf                # pdf | html | epub | markdown | manual
+  kind: pdf # pdf | html | epub | markdown | manual
   path: inbox/originals/3f2a....pdf
   sha256: 3f2a...
   imported_at: 2026-12-20T10:00:00+08:00
 cleaning:
-  mode: fidelity           # fidelity | clean
+  mode: fidelity # fidelity | clean
   report: .touchstone/coverage/note-01J8....json
   coverage: 0.999
 rag:
@@ -173,14 +173,14 @@ draft ──clean──→ cleaned ──review──→ reviewed ──publish�
                                                      republish ←────────────────────────┘
 ```
 
-| 迁移 | 守卫 | 副作用 |
-| --- | --- | --- |
-| draft → cleaned | 导入成功且覆盖报告生成；手写笔记生成保真基线 | 写 `staging/<id>.md` |
-| cleaned → reviewed | 覆盖达标且用户确认；手写基线由用户确认 | 移入 `library/` |
-| reviewed → published | RAG 桥与 oMLX 均可用、发布锁空闲 | 写文档、重建、重载、校验、写记录 |
-| published → withdrawn | 发布记录存在 | 移出文档、重建、重载、校验 |
-| published → published | 内容哈希或发布标题变化 | 先撤回旧版再发布新版；失败回滚 |
-| 任意 → draft | 显式"撤回审核" | 保留历史版本 |
+| 迁移                  | 守卫                                         | 副作用                           |
+| --------------------- | -------------------------------------------- | -------------------------------- |
+| draft → cleaned       | 导入成功且覆盖报告生成；手写笔记生成保真基线 | 写 `staging/<id>.md`             |
+| cleaned → reviewed    | 覆盖达标且用户确认；手写基线由用户确认       | 移入 `library/`                  |
+| reviewed → published  | RAG 桥与 oMLX 均可用、发布锁空闲             | 写文档、重建、重载、校验、写记录 |
+| published → withdrawn | 发布记录存在                                 | 移出文档、重建、重载、校验       |
+| published → published | 内容哈希或发布标题变化                       | 先撤回旧版再发布新版；失败回滚   |
+| 任意 → draft          | 显式"撤回审核"                               | 保留历史版本                     |
 
 铁律：只有 `published` 且 `rag.content_hash === hash(body)` 的文档被视为"进入知识库"；RAG 侧文件存在只是结果，不是依据。
 
@@ -206,20 +206,38 @@ export interface NoteMeta {
   status: NoteStatus;
   verdict: Verdict;
   tags: string[];
-  source: { kind: 'pdf' | 'html' | 'epub' | 'markdown' | 'manual'; path: string; sha256: string; importedAt: string };
+  source: {
+    kind: 'pdf' | 'html' | 'epub' | 'markdown' | 'manual';
+    path: string;
+    sha256: string;
+    importedAt: string;
+  };
   cleaning: { mode: 'fidelity' | 'clean'; report: string; coverage: number };
-  rag: { docId: string | null; publishedTitle: string | null; publishedAt: string | null; contentHash: string | null; workspace: string };
+  rag: {
+    docId: string | null;
+    publishedTitle: string | null;
+    publishedAt: string | null;
+    contentHash: string | null;
+    workspace: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
 
-export interface Note extends NoteMeta { body: string }
+export interface Note extends NoteMeta {
+  body: string;
+}
 
 export function stripFrontmatter(raw: string): string;
 export function searchNotes(notes: Note[], query: string): Note[];
 export function excerpt(body: string, query: string, length?: number): string; // 默认 96
 export function verdictLabel(v: Verdict): '支持' | '证伪' | '待验证';
-export function noteStats(notes: Note[]): { notes: number; tags: number; verified: number; open: number };
+export function noteStats(notes: Note[]): {
+  notes: number;
+  tags: number;
+  verified: number;
+  open: number;
+};
 export function docIdFor(noteId: string): string; // 'kb-' + uuidv5(noteId).slice(0, 8)
 export function publishedTitle(note: Note): string; // 金石/<首个标签或 未分类>/<安全标题>.md
 export function locateSnippet(body: string, snippet: string): { start: number; end: number } | null;
@@ -235,9 +253,16 @@ export function locateSnippet(body: string, snippet: string): { start: number; e
 ### 6.2 ports
 
 ```ts
-export interface Clock { now(): string }
-export interface IdGenerator { next(prefix: string): string }
-export interface Workspace { root(): string; ensureLayout(): Promise<void> }
+export interface Clock {
+  now(): string;
+}
+export interface IdGenerator {
+  next(prefix: string): string;
+}
+export interface Workspace {
+  root(): string;
+  ensureLayout(): Promise<void>;
+}
 
 export interface NoteRepository {
   list(): Promise<NoteMeta[]>;
@@ -255,7 +280,11 @@ export interface Importer {
 
 export interface Cleaner {
   readonly mode: 'fidelity' | 'clean';
-  clean(input: { body: string; noteId: string; origin: 'import' | 'manual' }): Promise<CoverageReport>;
+  clean(input: {
+    body: string;
+    noteId: string;
+    origin: 'import' | 'manual';
+  }): Promise<CoverageReport>;
 }
 
 export interface RagProvider {
@@ -263,13 +292,22 @@ export interface RagProvider {
   docs(): Promise<RagDoc[]>;
   search(q: { query: string; topn: number }): Promise<SearchResult>;
   ask(q: { query: string; stream: boolean }, onEvent?: (e: AskEvent) => void): Promise<AskResult>;
-  verify(input: { answer: string; traceId: string; mode?: 'balanced' | 'strict' }): Promise<VerifyResult>;
+  verify(input: {
+    answer: string;
+    traceId: string;
+    mode?: 'balanced' | 'strict';
+  }): Promise<VerifyResult>;
   reload(): Promise<{ reloaded: boolean; loadedFp: string }>;
   feedback(input: { traceId: string; vote: 'up' | 'down' }): Promise<void>;
 }
 
 export interface RagPublisher {
-  publish(input: { note: Note; docId: string; title: string; contentHash: string }): Promise<PublishRecord>;
+  publish(input: {
+    note: Note;
+    docId: string;
+    title: string;
+    contentHash: string;
+  }): Promise<PublishRecord>;
   withdraw(record: PublishRecord): Promise<void>;
   rollback(record: PublishRecord): Promise<void>;
 }
@@ -293,9 +331,30 @@ export interface CoverageReport {
   noteId: string;
   mode: 'fidelity' | 'clean';
   origin: 'import' | 'manual';
-  source: { chars: number; headings: number; links: number; images: number; tables: number; footnotes: number };
-  output: { chars: number; headings: number; links: number; images: number; tables: number; footnotes: number };
-  ratios: { chars: number; headings: number; links: number; images: number; tables: number; footnotes: number };
+  source: {
+    chars: number;
+    headings: number;
+    links: number;
+    images: number;
+    tables: number;
+    footnotes: number;
+  };
+  output: {
+    chars: number;
+    headings: number;
+    links: number;
+    images: number;
+    tables: number;
+    footnotes: number;
+  };
+  ratios: {
+    chars: number;
+    headings: number;
+    links: number;
+    images: number;
+    tables: number;
+    footnotes: number;
+  };
   removedBlocks: { kind: string; text: string; sourceOffset: [number, number]; reason: string }[];
   warnings: string[];
   verdict: 'pass' | 'fail' | 'needs-confirmation';
@@ -304,24 +363,24 @@ export interface CoverageReport {
 
 判定阈值：
 
-| 模式 | 字符 | 标题 | 链接 | 表格 | 图片 | 脚注 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `fidelity` | ≥ 0.999 | 100% | 100% | 100% | 100% | 100% |
-| `clean` | ≥ 0.98 | 100% | ≥ 0.99 | 100% 或逐项确认 | 100% | ≥ 0.95 或逐项确认 |
+| 模式       | 字符    | 标题 | 链接   | 表格            | 图片 | 脚注              |
+| ---------- | ------- | ---- | ------ | --------------- | ---- | ----------------- |
+| `fidelity` | ≥ 0.999 | 100% | 100%   | 100%            | 100% | 100%              |
+| `clean`    | ≥ 0.98  | 100% | ≥ 0.99 | 100% 或逐项确认 | 100% | ≥ 0.95 或逐项确认 |
 
 任一硬指标不达标 → `verdict = 'fail'`，禁止进入 `reviewed`；用户逐项确认的删除记入报告，未确认不能放行；`fidelity` 字符不达标必须修解析器，不允许手动放行。
 
 ### 6.4 RAG2 HTTP 契约
 
-| 方法 | 路径 | 用途 | 关键字段 |
-| --- | --- | --- | --- |
-| GET | `/health` | 健康与漂移 | `chunks`、`drift`、`chunks_file_fp`、`loaded_fp`、`strategy`、`rerank_status` |
-| GET | `/docs` | 文档清单 | 标题、块数、字数、摘要 |
-| POST | `/search` | 只检索 | `hits[].doc/title/chunk_id/text/section/rr_score`、`no_evidence`、`gate` |
-| POST | `/ask` | 检索 + 生成 | 同上 + `answer`、`sources`、`trace_id` |
-| POST | `/verify` | 出处校验 | 句级 `match`、`token_recall`、`verdict` |
-| POST | `/reload` | 重载索引 | `reloaded`、`loaded_fp` |
-| POST | `/feedback` | 反馈 | `trace_id` + `up/down` |
+| 方法 | 路径        | 用途        | 关键字段                                                                      |
+| ---- | ----------- | ----------- | ----------------------------------------------------------------------------- |
+| GET  | `/health`   | 健康与漂移  | `chunks`、`drift`、`chunks_file_fp`、`loaded_fp`、`strategy`、`rerank_status` |
+| GET  | `/docs`     | 文档清单    | 标题、块数、字数、摘要                                                        |
+| POST | `/search`   | 只检索      | `hits[].doc/title/chunk_id/text/section/rr_score`、`no_evidence`、`gate`      |
+| POST | `/ask`      | 检索 + 生成 | 同上 + `answer`、`sources`、`trace_id`                                        |
+| POST | `/verify`   | 出处校验    | 句级 `match`、`token_recall`、`verdict`                                       |
+| POST | `/reload`   | 重载索引    | `reloaded`、`loaded_fp`                                                       |
+| POST | `/feedback` | 反馈        | `trace_id` + `up/down`                                                        |
 
 `hit.doc` 实测等于文档 `title`；引用映射必须经 `published_title → doc_id → note_id`，不得用标题前缀猜测。
 
@@ -351,14 +410,30 @@ export interface CoverageReport {
 
 ```ts
 export type ErrorCode =
-  | 'WORKSPACE_INVALID' | 'FILE_ESCAPE' | 'FILE_TOO_LARGE'
-  | 'IMPORT_UNSUPPORTED' | 'IMPORT_NO_TEXT' | 'IMPORT_PARSE_FAILED'
-  | 'COVERAGE_FAILED' | 'STATE_INVALID'
-  | 'RAG_UNAVAILABLE' | 'RAG_PUBLISH_FAILED' | 'RAG_VERIFY_FAILED' | 'RAG_ROLLBACK_FAILED'
-  | 'LLM_UNAVAILABLE' | 'LLM_AUTH_FAILED' | 'LLM_STREAM_ABORTED'
-  | 'DB_MIGRATION_FAILED' | 'CONFIG_INVALID' | 'CANCELLED';
+  | 'WORKSPACE_INVALID'
+  | 'FILE_ESCAPE'
+  | 'FILE_TOO_LARGE'
+  | 'IMPORT_UNSUPPORTED'
+  | 'IMPORT_NO_TEXT'
+  | 'IMPORT_PARSE_FAILED'
+  | 'COVERAGE_FAILED'
+  | 'STATE_INVALID'
+  | 'RAG_UNAVAILABLE'
+  | 'RAG_PUBLISH_FAILED'
+  | 'RAG_VERIFY_FAILED'
+  | 'RAG_ROLLBACK_FAILED'
+  | 'LLM_UNAVAILABLE'
+  | 'LLM_AUTH_FAILED'
+  | 'LLM_STREAM_ABORTED'
+  | 'DB_MIGRATION_FAILED'
+  | 'CONFIG_INVALID'
+  | 'CANCELLED';
 
-export interface TouchstoneError { code: ErrorCode; message: string; detail?: unknown }
+export interface TouchstoneError {
+  code: ErrorCode;
+  message: string;
+  detail?: unknown;
+}
 ```
 
 面向用户的文案中文且可操作；日志保留原始错误；`RAG_ROLLBACK_FAILED` 必须把知识库置为"不一致"并阻断后续发布。
@@ -369,26 +444,27 @@ export interface TouchstoneError { code: ErrorCode; message: string; detail?: un
 
 > 基线由 M0 首次真实构建记录；表中"待记录"不是达标声明。任何阈值调整必须先改本文件并立 ADR，禁止编码代理自行放宽。
 
-| 指标 | 阈值 | 测量命令 | 当前基线 | 不达标怎么办 |
-| --- | --- | --- | --- | --- |
-| 类型检查 | 0 error | `pnpm typecheck` | 待 M0 记录 | 回到类型定义修；禁止 `any`/`@ts-ignore` |
-| Lint | 0 error、0 warning | `pnpm lint` | 待 M0 记录 | 修 import 方向；不得放宽 `ALLOWED` 表 |
-| 格式 | 通过 | `pnpm format:check` | 待 M0 记录 | `pnpm format` 后重跑 |
-| 单元测试 | 全绿，用例数不得减少 | `pnpm test:unit` | 待 M0 记录 | 恢复被删用例；不得改断言迁就实现 |
-| 覆盖率 | kernel/services ≥ 90% 行；整体 ≥ 80% | `pnpm test:coverage` | 待 M0 记录 | 补测试；不得排除文件凑数 |
-| 依赖方向 | 0 违规 | `pnpm gate:deps` | 待 M0 记录 | 按六层矩阵改 import |
-| 文件长度 | 源码单文件 ≤ 600 行（文档不计） | `pnpm gate:file-size` | 待 M0 记录 | 拆分文件，不得调阈值 |
-| 初始 JS 体积（gzip） | ≤ 1.5 MB | `pnpm build`，读 `dist/assets/*.js` | 待 M0 记录 | 定位新增模块，懒加载或回退 |
-| CSS 体积（gzip） | ≤ 60 KB | `pnpm build`，读 `dist/assets/*.css` | 待 M0 记录 | 删除未使用选择器 |
-| 导入器懒加载块 | 单个 ≤ 500 KB（gzip） | `pnpm build`，读异步 chunk | 待 M0 记录 | 拆分导入器依赖 |
-| 构建 | 成功 | `pnpm build` | 待 M0 记录 | 修构建错误，不得跳过 |
-| Rust | fmt + clippy `-D warnings` + test | `pnpm check:rust` | 待 M0 记录 | 修代码；不得 `#[allow]` 掩盖 |
-| 导入金样 | 固定样本逐字一致 | `pnpm test:import` | 待 M0 记录 | 有意变更需更新快照并说明 |
-| 契约测试 | 全绿 | `pnpm test:contract` | 待 M0 记录 | 修适配器或契约 |
-| 文档一致性 | 0 缺失引用、0 生成器元数据 | `pnpm gate:docs` | 待 M0 记录 | 改文档或补文件；删除生成器头/脚注 |
-| 许可 | 依赖白名单通过 | `pnpm gate:license` | 待 M0 记录 | 移除不合规依赖或立 ADR |
-| 发布超时 | ≤ 180 s，超时即失败并回滚 | `pnpm test:smoke:isolated` | 待 M0 记录 | 定位重建命令；不得静默延长 |
-| 生产库写入 | 自动化测试 0 次 | 见 9.4 演示流程 D | 待 M0 记录 | 立即停止，检查测试指向的端口与目录 |
+| 指标                 | 阈值                                 | 测量命令                   | 当前基线                            | 不达标怎么办                            |
+| -------------------- | ------------------------------------ | -------------------------- | ----------------------------------- | --------------------------------------- |
+| 类型检查             | 0 error                              | `pnpm typecheck`           | 0 error                             | 回到类型定义修；禁止 `any`/`@ts-ignore` |
+| Lint                 | 0 error、0 warning                   | `pnpm lint`                | 0 error / 0 warning                 | 修 import 方向；不得放宽 `ALLOWED` 表   |
+| 格式                 | 通过                                 | `pnpm format:check`        | 通过                                | `pnpm format` 后重跑                    |
+| 单元测试             | 全绿，用例数不得减少                 | `pnpm test:unit`           | 1 文件 / 1 用例                     | 恢复被删用例；不得改断言迁就实现        |
+| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80% | `pnpm test:coverage`       | 0%（领域层尚无代码；M1 起执行阈值） | 补测试；不得排除文件凑数                |
+| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点          | `pnpm gate:coverage-delta` | 基线 0                              | 补测试；不得只改基线                    |
+| 依赖方向             | 0 违规                               | `pnpm gate:deps`           | 0 违规                              | 按六层矩阵改 import                     |
+| 文件长度             | 源码单文件 ≤ 600 行（文档不计）      | `pnpm gate:file-size`      | 0 违规                              | 拆分文件，不得调阈值                    |
+| 初始 JS 体积（gzip） | ≤ 1.5 MB                             | `pnpm gate:bundle-size`    | 69.92 kB（223.93 kB raw）           | 定位新增模块，懒加载或回退              |
+| CSS 体积（gzip）     | ≤ 60 KB                              | `pnpm gate:bundle-size`    | 2.52 kB（7.40 kB raw）              | 删除未使用选择器                        |
+| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                | `pnpm gate:bundle-size`    | 尚未接入（M2）                      | 拆分导入器依赖                          |
+| 构建                 | 成功                                 | `pnpm build`               | 成功，287 ms，31 modules            | 修构建错误，不得跳过                    |
+| Rust                 | fmt + clippy `-D warnings` + test    | `pnpm check:rust`          | 未启用（无 src-tauri）              | 修代码；不得 `#[allow]` 掩盖            |
+| 导入金样             | 固定样本逐字一致                     | `pnpm test:import`         | 未启用（M2）                        | 有意变更需更新快照并说明                |
+| 契约测试             | 全绿                                 | `pnpm test:contract`       | 3 passed（31 题结构）               | 修适配器或契约                          |
+| 文档一致性           | 0 缺失引用、0 生成器元数据           | `pnpm gate:docs`           | 0 / 0                               | 改文档或补文件；删除生成器头/脚注       |
+| 许可                 | 依赖白名单通过                       | `pnpm gate:license`        | 通过（含 devDependencies）          | 移除不合规依赖或立 ADR                  |
+| 发布超时             | ≤ 180 s，超时即失败并回滚            | `pnpm test:smoke:isolated` | 未启用（M3）                        | 定位重建命令；不得静默延长              |
+| 生产库写入           | 自动化测试 0 次                      | 见 9.4 演示流程 D          | 未启用（M3）                        | 立即停止，检查测试指向的端口与目录      |
 
 ---
 
