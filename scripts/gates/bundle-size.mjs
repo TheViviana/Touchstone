@@ -33,6 +33,13 @@ export function measureAssets(dir) {
   return assets;
 }
 
+export function missingAssetKinds(assets) {
+  const missing = [];
+  if (assets.js.length === 0) missing.push('js');
+  if (assets.css.length === 0) missing.push('css');
+  return missing;
+}
+
 export function checkAssets(assets, limits = LIMITS) {
   const violations = [];
   const jsTotal = assets.js.reduce((sum, item) => sum + item.gzip, 0);
@@ -57,7 +64,15 @@ export function checkAssets(assets, limits = LIMITS) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const result = checkAssets(measureAssets(join(process.cwd(), 'dist/assets')));
+  const assets = measureAssets(join(process.cwd(), 'dist/assets'));
+  const missing = missingAssetKinds(assets);
+  if (missing.length > 0) {
+    process.stderr.write(
+      `BUNDLE_MISSING ${missing.join(',')}：dist/assets 缺少构建产物，请先运行 pnpm build\n`,
+    );
+    process.exit(1);
+  }
+  const result = checkAssets(assets);
   if (result.violations.length > 0) {
     for (const item of result.violations) {
       process.stderr.write(

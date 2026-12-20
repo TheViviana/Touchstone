@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkAssets } from './bundle-size.mjs';
+import { checkAssets, missingAssetKinds } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
 import { checkLayerImports } from './deps.mjs';
 import { checkDocPurity, checkThresholdText } from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
+import { checkLicenses } from './license.mjs';
 
 test('601 行文件必须被拒绝', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 601 }]), [
@@ -36,6 +37,28 @@ test('文档含生成器元数据必须被拒绝', () => {
 test('JS 总体积超限必须被拒绝', () => {
   const result = checkAssets({ js: [{ name: 'a.js', gzip: 2 * 1024 * 1024 }], css: [] });
   assert.equal(result.violations[0]?.kind, 'js-total');
+});
+
+test('缺少构建产物时门禁必须失败而不是报 0 B', () => {
+  assert.deepEqual(missingAssetKinds({ js: [], css: [] }), ['js', 'css']);
+  assert.deepEqual(
+    missingAssetKinds({ js: [{ name: 'a.js', gzip: 1 }], css: [{ name: 'a.css', gzip: 1 }] }),
+    [],
+  );
+});
+
+test('不合规许可证必须被拒绝', () => {
+  assert.deepEqual(checkLicenses({ 'GPL-3.0': [{ name: 'copyleft-pkg', version: '1.0.0' }] }), [
+    { license: 'GPL-3.0', name: 'copyleft-pkg', version: '1.0.0' },
+  ]);
+});
+
+test('白名单内单许可证与 OR 表达式放行', () => {
+  assert.deepEqual(checkLicenses({ MIT: [{ name: 'a', version: '1.0.0' }] }), []);
+  assert.deepEqual(checkLicenses({ 'MIT OR GPL-3.0': [{ name: 'b', version: '1.0.0' }] }), []);
+  assert.deepEqual(checkLicenses({ 'MIT AND GPL-3.0': [{ name: 'c', version: '1.0.0' }] }), [
+    { license: 'MIT AND GPL-3.0', name: 'c', version: '1.0.0' },
+  ]);
 });
 
 test('覆盖率下降超过 0.5 个百分点必须被拒绝', () => {

@@ -1,0 +1,87 @@
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { TouchstoneError, toTouchstoneError } from '@kernel';
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  kind: 'file' | 'dir';
+  size: number;
+}
+
+export interface FsStat {
+  exists: boolean;
+  isFile: boolean;
+  isDir: boolean;
+  size: number;
+  path: string;
+}
+
+export interface FsWriteResult {
+  hash: string;
+  bytes: number;
+}
+
+export interface FsPort {
+  readText(path: string): Promise<string>;
+  writeAtomic(path: string, contents: string): Promise<FsWriteResult>;
+  list(path: string): Promise<FsEntry[]>;
+  stat(path: string): Promise<FsStat>;
+  moveToTrash(path: string): Promise<string>;
+  hashFile(path: string): Promise<string>;
+}
+
+export type InvokeFn = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+
+function assertRelative(path: string): void {
+  if (
+    !path.trim() ||
+    path.startsWith('/') ||
+    path.includes('\\') ||
+    path.includes('\0') ||
+    path.split('/').includes('..')
+  ) {
+    throw new TouchstoneError('FILE_ESCAPE', `路径必须位于工作区内：${path}`);
+  }
+}
+
+export function createTauriFs(invoke: InvokeFn = tauriInvoke as unknown as InvokeFn): FsPort {
+  async function call<T>(command: string, args: Record<string, unknown>): Promise<T> {
+    try {
+      return (await invoke(command, args)) as T;
+    } catch (error) {
+      throw toTouchstoneError(error);
+    }
+  }
+
+  return {
+    async readText(path) {
+      assertRelative(path);
+      return call<string>('fs_read_text', { path });
+    },
+
+    async writeAtomic(path, contents) {
+      assertRelative(path);
+      return call<FsWriteResult>('fs_write_atomic', { path, contents });
+    },
+
+    async list(path) {
+      assertRelative(path);
+      return call<FsEntry[]>('fs_list', { path });
+    },
+
+    async stat(path) {
+      assertRelative(path);
+      return call<FsStat>('fs_stat', { path });
+    },
+
+    async moveToTrash(path) {
+      assertRelative(path);
+      return call<string>('fs_move_to_trash', { path });
+    },
+
+    async hashFile(path) {
+      assertRelative(path);
+      return call<string>('hash_file', { path });
+    },
+  };
+}

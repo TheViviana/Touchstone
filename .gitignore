@@ -8,8 +8,10 @@ dist-ssr/
 backups/
 logs/*.log
 src-tauri/target/
+src-tauri/gen/
 test-results/
 playwright-report/
+.trae-html-share-packages/
 reports/
 
 # 编辑器与系统

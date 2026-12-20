@@ -15,10 +15,20 @@ const ALLOWED = new Set([
   'CC-BY-4.0',
 ]);
 
+function isAllowed(license) {
+  const expression = license.trim();
+  if (ALLOWED.has(expression)) return true;
+  const orParts = expression.split(/\s+OR\s+/i);
+  if (orParts.length > 1) return orParts.some((part) => isAllowed(part));
+  const andParts = expression.split(/\s+AND\s+/i);
+  if (andParts.length > 1) return andParts.every((part) => isAllowed(part));
+  return ALLOWED.has(expression.replace(/[()]/g, '').trim());
+}
+
 export function checkLicenses(data) {
   const violations = [];
   for (const [license, packages] of Object.entries(data)) {
-    if (ALLOWED.has(license)) continue;
+    if (isAllowed(license)) continue;
     for (const pkg of packages) {
       violations.push({ license, name: pkg.name, version: pkg.version ?? '' });
     }

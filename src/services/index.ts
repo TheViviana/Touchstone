@@ -1,1 +1,4 @@
-export {};
+export { createWindowService } from './window-service';
+export type { WindowDrag, WindowService } from './window-service';
+export { createWorkspaceStore } from './workspace-store';
+export type { WorkspaceDeps, WorkspaceSnapshot, WorkspaceStore } from './workspace-store';

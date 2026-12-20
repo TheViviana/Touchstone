@@ -18,6 +18,10 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: true,
   },
+  server: {
+    port: 1420,
+    strictPort: true,
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
@@ -25,7 +29,20 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
-      include: ['src/kernel/**', 'src/services/**'],
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx'],
+      thresholds: {
+        lines: 80,
+        functions: 80,
+        statements: 80,
+        branches: 60,
+        'src/kernel/**': {
+          lines: 90,
+        },
+        'src/services/**': {
+          lines: 90,
+        },
+      },
     },
   },
 });

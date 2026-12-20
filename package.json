@@ -22,9 +22,8 @@
     "test:coverage": "vitest run --coverage",
     "test:gates": "node --test scripts/gates/gates.test.mjs",
     "test:contract": "node --test tests/contract/*.test.mjs",
-    "test:import": "node --test tests/import/*.test.mjs",
+    "test:e2e": "playwright test",
     "test:rag-regression": "node scripts/rag-regression.mjs",
-    "test:smoke:isolated": "node scripts/test-smoke-isolated.mjs",
     "test:live": "node scripts/test-live.mjs",
     "gate:deps": "node scripts/gates/deps.mjs",
     "gate:file-size": "node scripts/gates/file-size.mjs",
@@ -40,12 +39,19 @@
     "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy -- -D warnings && cargo test"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@playwright/test": "^1.66.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",

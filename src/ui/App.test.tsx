@@ -1,11 +1,106 @@
-import { render, screen } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { createMemoryNoteRepository } from '@adapters';
+import type { Note } from '@kernel';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { createWorkspaceStore } from '@services';
 import { App } from './App';
 
-test('渲染三栏工作台与标题', () => {
-  render(<App />);
-  expect(screen.getByText('金石 Touchstone')).toBeInTheDocument();
-  expect(screen.getByRole('complementary', { name: '工作区' })).toBeInTheDocument();
-  expect(screen.getByRole('region', { name: '编辑区' })).toBeInTheDocument();
-  expect(screen.getByRole('complementary', { name: '辅助面板' })).toBeInTheDocument();
+vi.mock('./editor/MarkdownEditor', () => ({
+  default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
+    <textarea
+      aria-label="Markdown 正文"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
+const clock = { now: () => '2026-12-20T00:00:00.000Z' };
+const ids = { next: (prefix: string) => `${prefix}-1` };
+
+function sample(overrides: Partial<Note> = {}): Note {
+  return {
+    id: 'n1',
+    title: '备份策略',
+    status: 'draft',
+    verdict: 'open',
+    tags: ['备份'],
+    source: { kind: 'manual', path: '', sha256: '', importedAt: clock.now() },
+    cleaning: { mode: 'fidelity', report: '', coverage: 1 },
+    rag: {
+      docId: null,
+      publishedTitle: null,
+      publishedAt: null,
+      contentHash: null,
+      workspace: 'rag2',
+    },
+    createdAt: clock.now(),
+    updatedAt: clock.now(),
+    body: '| 项目 | 频率 |\n| --- | --- |\n| 全量 | 每周 |',
+    ...overrides,
+  };
+}
+
+test('工作台可打开笔记、编辑正文、保存并渲染表格', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+
+  render(<App store={store} />);
+  expect(screen.getByLabelText('笔记标题')).toHaveValue('备份策略');
+  expect(screen.getByRole('table')).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '每周' })).toBeInTheDocument();
+
+  const body = await screen.findByLabelText('Markdown 正文');
+  await userEvent.clear(body);
+  await userEvent.type(body, '新的正文');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await waitFor(() => expect(store.getSnapshot().dirty).toBe(false));
+  expect((await repository.read('n1')).body).toBe('新的正文');
+});
+
+test('搜索过滤笔记列表', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  render(<App store={store} />);
+
+  await userEvent.type(screen.getByLabelText('搜索笔记'), '不存在');
+  expect(screen.queryByRole('button', { name: /备份策略/ })).not.toBeInTheDocument();
+});
+
+test('列表摘录在命中点开窗并使用默认 96 窗口', async () => {
+  const body = `${'前置内容'.repeat(30)}备份策略${'后续内容'.repeat(30)}`;
+  const repository = createMemoryNoteRepository([sample({ body })], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  render(<App store={store} />);
+
+  await userEvent.type(screen.getByLabelText('搜索笔记'), '备份策略');
+  const excerptNode = screen.getByTestId('note-excerpt');
+  expect(excerptNode.textContent).toContain('备份策略');
+  expect(excerptNode.textContent?.length ?? 0).toBeGreaterThanOrEqual(90);
+});
+
+test('证伪台统计等于逐篇重算并随结论同步', async () => {
+  const repository = createMemoryNoteRepository(
+    [sample(), sample({ id: 'n2', title: '恢复演练', verdict: 'supported', tags: ['恢复'] })],
+    clock,
+  );
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  render(<App store={store} />);
+
+  expect(screen.getByTestId('stat-notes')).toHaveTextContent('2');
+  expect(screen.getByTestId('stat-tags')).toHaveTextContent('2');
+  expect(screen.getByTestId('stat-verified')).toHaveTextContent('1');
+  expect(screen.getByTestId('stat-open')).toHaveTextContent('1');
+
+  await userEvent.click(screen.getByRole('button', { name: '支持' }));
+  expect(screen.getByTestId('stat-verified')).toHaveTextContent('2');
+  expect(screen.getByTestId('stat-open')).toHaveTextContent('0');
 });

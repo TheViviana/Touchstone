@@ -1,0 +1,190 @@
+import { createMemoryNoteRepository } from '@adapters';
+import type { Note } from '@kernel';
+import { TouchstoneError } from '@kernel';
+import { expect, test } from 'vitest';
+import { createWorkspaceStore } from './workspace-store';
+
+const clock = { now: () => '2026-12-20T00:00:00.000Z' };
+const ids = { next: (prefix: string) => `${prefix}-1` };
+
+function sample(overrides: Partial<Note> = {}): Note {
+  return {
+    id: 'n1',
+    title: '备份策略',
+    status: 'draft',
+    verdict: 'open',
+    tags: ['备份'],
+    source: { kind: 'manual', path: '', sha256: '', importedAt: clock.now() },
+    cleaning: { mode: 'fidelity', report: '', coverage: 1 },
+    rag: {
+      docId: null,
+      publishedTitle: null,
+      publishedAt: null,
+      contentHash: null,
+      workspace: 'rag2',
+    },
+    createdAt: clock.now(),
+    updatedAt: clock.now(),
+    body: '每周做一次全量备份。',
+    ...overrides,
+  };
+}
+
+test('REG-001 新建笔记后可编辑并保存到仓库', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+
+  await store.load();
+  await store.create();
+  store.updateTitle('新标题');
+  store.updateBody('正文');
+  await expect(store.save()).resolves.toBe(true);
+
+  const saved = await repository.read('note-1');
+  expect(saved.title).toBe('新标题');
+  expect(saved.body).toBe('正文');
+  expect(store.getSnapshot().dirty).toBe(false);
+});
+
+test('REG-002 外部修改后保存进入冲突态，强制覆盖可恢复', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+
+  store.updateBody('本地修改');
+  await repository.write(sample({ body: '外部修改' }));
+  await expect(store.save()).resolves.toBe(false);
+  expect(store.getSnapshot().conflict).toBe(true);
+
+  await store.overwrite();
+  expect(store.getSnapshot().conflict).toBe(false);
+  expect((await repository.read('n1')).body).toBe('本地修改');
+});
+
+test('REG-003 搜索匹配正文且保持当前打开笔记', async () => {
+  const repository = createMemoryNoteRepository(
+    [sample(), sample({ id: 'n2', title: '恢复演练', body: '每季度演练一次。', tags: ['恢复'] })],
+    clock,
+  );
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  store.setQuery('演练');
+
+  expect(store.search().map((note) => note.id)).toEqual(['n2']);
+  expect(store.getSnapshot().active?.id).toBe('n1');
+});
+
+test('REG-004 切换笔记前先保存未保存修改', async () => {
+  const repository = createMemoryNoteRepository(
+    [sample(), sample({ id: 'n2', title: '恢复演练' })],
+    clock,
+  );
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  store.updateBody('切换前保存');
+
+  await store.open('n2');
+  expect((await repository.read('n1')).body).toBe('切换前保存');
+  expect(store.getSnapshot().active?.id).toBe('n2');
+});
+
+test('REG-005 重新加载磁盘版本并清除冲突', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  store.updateBody('本地修改');
+  await repository.write(sample({ body: '外部修改' }));
+  await store.save();
+
+  await store.reloadActive();
+  expect(store.getSnapshot().active?.body).toBe('外部修改');
+  expect(store.getSnapshot().conflict).toBe(false);
+  expect(store.getSnapshot().dirty).toBe(false);
+});
+
+test('REG-006 状态修改可保存', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  store.setStatus('reviewed');
+  await store.save();
+
+  expect((await repository.read('n1')).status).toBe('reviewed');
+});
+
+test('REG-007 读取失败进入错误态而不是伪造空列表', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  repository.list = async () => {
+    throw new TouchstoneError('IO_ERROR', '磁盘不可读');
+  };
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+
+  expect(store.getSnapshot().status).toBe('error');
+  expect(store.getSnapshot().error).toBe('磁盘不可读');
+});
+
+test('REG-008 打开不存在的笔记不改变当前状态', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('missing');
+
+  expect(store.getSnapshot().active).toBeNull();
+});
+
+test('REG-009 创建或覆盖失败保留错误信息', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  repository.write = async () => {
+    throw new TouchstoneError('IO_ERROR', '磁盘已满');
+  };
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.create();
+  expect(store.getSnapshot().error).toBe('磁盘已满');
+
+  const second = createMemoryNoteRepository([sample()], clock);
+  const secondStore = createWorkspaceStore({ repository: second, clock, ids });
+  await secondStore.load();
+  await secondStore.open('n1');
+  second.write = async () => {
+    throw new TouchstoneError('IO_ERROR', '只读');
+  };
+  await secondStore.overwrite();
+  expect(secondStore.getSnapshot().error).toBe('只读');
+});
+
+test('REG-010 冲突时可另存副本并保留本地内容', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  store.updateBody('本地副本内容');
+  await store.saveCopy();
+
+  expect(store.getSnapshot().active?.title).toBe('备份策略（副本）');
+  expect((await repository.read('note-1')).body).toBe('本地副本内容');
+  expect(store.getSnapshot().conflict).toBe(false);
+});
+
+test('REG-011 保存后新建 store 重新加载内容一致', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const first = createWorkspaceStore({ repository, clock, ids });
+  await first.load();
+  await first.create();
+  first.updateTitle('重开验证');
+  first.updateBody('关闭前正文');
+  await first.save();
+
+  const second = createWorkspaceStore({ repository, clock, ids });
+  await second.load();
+  await second.open('note-1');
+
+  expect(second.getSnapshot().active?.title).toBe('重开验证');
+  expect(second.getSnapshot().active?.body).toBe('关闭前正文');
+});

@@ -1,28 +1,205 @@
-export function App() {
+import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
+import { excerpt, noteStats } from '@kernel';
+import type { WorkspaceStore } from '@services';
+import { MarkdownView } from './markdown/MarkdownView';
+import { TitleBar } from './shell/TitleBar';
+
+const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'));
+
+interface AppProps {
+  store: WorkspaceStore;
+  onDragStart?: () => Promise<void>;
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: '草稿',
+  cleaned: '已清洗',
+  reviewed: '已审核',
+  published: '已发布',
+  withdrawn: '已撤回',
+};
+
+const VERDICT_LABEL: Record<string, string> = {
+  supported: '支持',
+  refuted: '证伪',
+  open: '待验证',
+};
+
+function noteExcerpt(body: string, query: string): string {
+  const plain = body
+    .replace(/^---[\s\S]*?---\n?/, '')
+    .replace(/[#>*`|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return excerpt(plain, query);
+}
+
+export function App({ store, onDragStart }: AppProps) {
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const notes = store.search();
+  const active = snapshot.active;
+  const stats = noteStats(snapshot.notes.map((note) => (note.id === active?.id ? active : note)));
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void store.save();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [store]);
+
   return (
     <div className="app-shell">
-      <header className="app-titlebar" data-drag-region="true">
-        <span className="app-brand">金石 Touchstone</span>
-        <span className="app-status">v0.3.0 · 地基阶段</span>
-      </header>
-      <main className="app-body">
-        <aside className="app-column app-column--left" aria-label="工作区">
-          <p className="app-column-title">工作区</p>
-          <p className="app-placeholder">收件箱 / 预备 / 知识库 / 项目 / 提示词</p>
+      <TitleBar status="v0.3.0 · M1 工作台" onDragStart={onDragStart} />
+      <div className="app-body">
+        <aside className="sidebar" aria-label="知识库">
+          <div className="sidebar-head">
+            <h1 className="sidebar-title">知识库</h1>
+            <button className="button button--accent" onClick={() => void store.create()}>
+              新建
+            </button>
+          </div>
+          <input
+            className="input"
+            aria-label="搜索笔记"
+            placeholder="搜索标题、正文或标签"
+            value={snapshot.query}
+            onChange={(event) => store.setQuery(event.target.value)}
+          />
+          <div className="stats" aria-label="知识库统计">
+            <span data-testid="stat-notes">{stats.notes} 篇</span>
+            <span data-testid="stat-tags">{stats.tags} 标签</span>
+            <span data-testid="stat-verified">{stats.verified} 已验证</span>
+            <span data-testid="stat-open">{stats.open} 待验证</span>
+          </div>
+          <div className="note-list">
+            {notes.map((note) => (
+              <button
+                key={note.id}
+                data-testid="note-row"
+                className={`note-item${note.id === active?.id ? ' note-item--active' : ''}`}
+                onClick={() => void store.open(note.id)}
+              >
+                <span className="note-item__title">{note.title || '未命名笔记'}</span>
+                <span className="note-item__meta">
+                  {STATUS_LABEL[note.status] ?? note.status} ·{' '}
+                  {VERDICT_LABEL[note.verdict] ?? note.verdict}
+                  {note.tags.length > 0 ? ` · ${note.tags.join(' / ')}` : ''}
+                </span>
+                <span className="note-item__excerpt" data-testid="note-excerpt">
+                  {noteExcerpt(note.body, snapshot.query)}
+                </span>
+              </button>
+            ))}
+            {snapshot.status === 'ready' && notes.length === 0 && (
+              <p className="empty-hint">
+                {snapshot.query ? '没有匹配的笔记。' : '还没有笔记，点「新建」开始。'}
+              </p>
+            )}
+          </div>
         </aside>
-        <section className="app-column app-column--center" aria-label="编辑区">
-          <h1 className="app-heading">知识工作台</h1>
-          <p className="app-placeholder">编辑器与阅读视图将在 M1 接入。</p>
+
+        <main className="editor" aria-label="编辑区">
+          {snapshot.status === 'loading' && <p className="empty-hint">正在读取工作区…</p>}
+          {snapshot.status === 'error' && (
+            <p className="error-banner" role="alert">
+              {snapshot.error}
+            </p>
+          )}
+          {active ? (
+            <>
+              <div className="editor-toolbar">
+                <input
+                  className="input input--title"
+                  aria-label="笔记标题"
+                  value={active.title}
+                  onChange={(event) => store.updateTitle(event.target.value)}
+                />
+                <select
+                  className="input input--select"
+                  aria-label="笔记状态"
+                  value={active.status}
+                  onChange={(event) => store.setStatus(event.target.value as typeof active.status)}
+                >
+                  <option value="draft">草稿</option>
+                  <option value="cleaned">已清洗</option>
+                  <option value="reviewed">已审核</option>
+                </select>
+                <button
+                  className="button button--accent"
+                  disabled={!snapshot.dirty}
+                  onClick={() => void store.save()}
+                >
+                  保存
+                </button>
+              </div>
+              <div className="verdict-row" aria-label="结论检验">
+                {(['supported', 'refuted', 'open'] as const).map((verdict) => (
+                  <button
+                    key={verdict}
+                    className={`button button--chip${active.verdict === verdict ? ' button--chip-active' : ''}`}
+                    onClick={() => store.setVerdict(verdict)}
+                  >
+                    {VERDICT_LABEL[verdict]}
+                  </button>
+                ))}
+                <span className="editor-meta">
+                  {snapshot.dirty ? '未保存' : snapshot.message || '已保存'}
+                </span>
+              </div>
+              {snapshot.conflict && (
+                <div className="conflict-banner" role="alert">
+                  <span>磁盘文件已被外部修改，当前编辑未覆盖。</span>
+                  <button className="button" onClick={() => void store.reloadActive()}>
+                    放弃本地
+                  </button>
+                  <button className="button" onClick={() => void store.saveCopy()}>
+                    另存副本
+                  </button>
+                  <button className="button" onClick={() => void store.overwrite()}>
+                    强制覆盖
+                  </button>
+                </div>
+              )}
+              <Suspense fallback={<p className="empty-hint">正在加载编辑器…</p>}>
+                <MarkdownEditor
+                  value={active.body}
+                  onChange={(body) => store.updateBody(body)}
+                  onSave={() => void store.save()}
+                />
+              </Suspense>
+            </>
+          ) : (
+            <div className="empty-state">
+              <h2>从左侧开始</h2>
+              <p>新建一篇 Markdown 笔记，或打开已有笔记。所有内容只保存在本地工作区。</p>
+              <button className="button button--accent" onClick={() => void store.create()}>
+                新建笔记
+              </button>
+            </div>
+          )}
+        </main>
+
+        <section className="preview" aria-label="阅读区">
+          <p className="column-title">阅读</p>
+          {active ? (
+            <>
+              <h2 className="preview-title">{active.title || '未命名笔记'}</h2>
+              <MarkdownView source={active.body} />
+            </>
+          ) : (
+            <p className="empty-hint">打开一篇笔记后在这里阅读渲染结果。</p>
+          )}
         </section>
-        <aside className="app-column app-column--right" aria-label="辅助面板">
-          <p className="app-column-title">辅助</p>
-          <p className="app-placeholder">覆盖报告 / 引用 / 翻译 / 写作</p>
-        </aside>
-      </main>
+      </div>
       <footer className="app-statusbar">
-        <span>RAG 桥：未连接</span>
-        <span>索引漂移：未知</span>
-        <span>待发布：0</span>
+        <span>{snapshot.notes.length} 篇笔记</span>
+        <span>{snapshot.dirty ? '有未保存修改' : '已同步到磁盘'}</span>
+        <span>本地 Markdown</span>
       </footer>
     </div>
   );

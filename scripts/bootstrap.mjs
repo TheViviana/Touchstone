@@ -1,6 +1,26 @@
 import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 const MIN_NODE = [22, 18, 0];
+
+const LAYOUT = [
+  'inbox/originals',
+  'inbox/imports',
+  'staging',
+  'library',
+  'projects',
+  'prompts',
+  'attachments',
+  'translations',
+  '.touchstone/coverage',
+  '.touchstone/publish-log',
+  '.touchstone/jobs',
+  '.touchstone/trash',
+  '.touchstone/locks',
+  '.touchstone/cache/translation',
+];
 
 function parseVersion(text) {
   return text
@@ -33,4 +53,11 @@ process.stdout.write(`Node ${process.versions.node} / pnpm ${pnpmVersion.stdout.
 
 run('pnpm', ['install']);
 run('pnpm', ['gate:docs']);
+
+const workspace =
+  process.env.TOUCHSTONE_WORKSPACE ?? join(homedir(), 'Documents', 'Touchstone Vault');
+for (const relative of LAYOUT) {
+  mkdirSync(join(workspace, relative), { recursive: true });
+}
+process.stdout.write(`workspace: ${workspace}\n`);
 process.stdout.write('bootstrap: ok\n');
