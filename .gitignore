@@ -1,0 +1,22 @@
+# 依赖与构建产物
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# 本地产物
+backups/
+logs/*.log
+src-tauri/target/
+test-results/
+playwright-report/
+
+# 编辑器与系统
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# 测试
+coverage/

@@ -1,0 +1,325 @@
+# 金石 Touchstone · Plan.md —— 里程碑与验证步骤（v1.0）
+
+> **用途**：把 `Prompt.md` 拆成一圈一圈能做完、能验证的里程碑，并为每个里程碑写好验收标准与验证命令。
+> **谁来读**：每轮执行编码的 AI 代理、验收人。
+> **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
+> **最后更新**：2026-12-20
+> **当前状态**：计划已写到可执行，**尚未开工**。里程碑从 M0 起编号。
+
+**上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
+
+**任务级计划**：M0–M3 的逐任务步骤见 [`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md`](./docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md)。本文件不复制任务步骤，只定里程碑边界与验收。M4/M5 在 M3 验收后另立任务计划。
+
+---
+
+## 一、状态图例与推进铁律
+
+| 图例 | 含义 |
+| --- | --- |
+| ⬜ | 待做：尚未开始，或尚未走完验收 |
+| 🔄 | 进行中：本轮正在改，只能有一个 |
+| ✅ | 已验收：验收标准全部满足，验证输出已登记 |
+| ⛔ | 阻塞：撞上外部依赖或规格矛盾，已上报等决策 |
+
+**推进铁律**
+
+1. **一次只推进一个里程碑**：同一轮不允许出现两个 🔄。
+2. **验证失败先修完再往下**：当前里程碑未 ✅ 之前，不得开始下一个里程碑的任何代码改动，也不得"顺手"带上下一个里程碑的文件。
+3. **验收逐条勾选**：每条都要有命令输出或测试断言支撑，不允许"看起来没问题"。
+4. **状态只由验证结果改写**：⬜ → ✅ 的前提是当轮真跑过验证命令并通过，并填完成记录栏。
+5. **开工需要明确指令**：计划完成不等于开工。需求方明确说"开始 M0"之前，不写产品代码、不装依赖、不执行 `pnpm bootstrap`。
+
+---
+
+## 二、里程碑概览
+
+| ID | 里程碑 | 状态 | 依据 | 任务计划 |
+| --- | --- | --- | --- | --- |
+| M0 | 地基与门禁 | ⬜ | `Prompt.md` 三·G8、七、8.1 | M0–M3 计划 Task 1–5 |
+| M1 | Markdown 核心 | ⬜ | `Prompt.md` 三·G1/G2、8.2 | Task 3、6、7 |
+| M2 | 导入与清洗 | ⬜ | `Prompt.md` 三·G3、五·5.2、六·6.3、8.3 | Task 8–11 |
+| M3 | 发布与 RAG 闭环（首个可用版本） | ⬜ | `Prompt.md` 三·G4/G5、九·9.2–9.6、8.4 | Task 12–14 |
+| M4 | 翻译与 AI 写作 | ⬜ | `Prompt.md` 三·G6、8.5 | M3 后另立 |
+| M5 | 全景、模块与诊断 | ⬜ | `Prompt.md` 三·G7、8.5 | M3 后另立 |
+
+---
+
+## M0 · 地基与门禁 ⬜
+
+**目标**：建立可复现的工程底座：Tauri 壳与窗口、六层骨架、配置外置、SQLite 迁移、门禁脚本、假服务与 CI。M0 结束时，干净环境能一条命令检查，窗口能启动且可拖拽，但还没有知识工作功能。
+
+**范围**：允许创建/修改 `src-tauri/`、`src/` 六层骨架、`scripts/`、`package.json`、`tsconfig.json`、`vite.config.ts`、`vitest.config.ts`、`eslint.config.js`、`.github/workflows/ci.yml`、`src/styles/tokens.css`、`index.html`、`docs/02-MODULES.md`、`docs/adr/*`。
+**不做**：不实现导入、发布、问答；不写业务 UI。
+
+**验收标准**
+
+- [ ] `pnpm bootstrap` 在干净环境完成依赖安装、版本校验与工作区骨架创建；重复执行不覆盖已有配置
+- [ ] `pnpm check` 退出码 0，覆盖 format/lint/typecheck/gate/test/build/Rust
+- [ ] `pnpm gate:file-size`、`gate:deps`、`gate:docs`、`gate:license` 均退出码 0，且各有失败用例测试
+- [ ] `gate:docs` 能拒绝生成器 frontmatter/元数据；仓库无旧演示代码、旧文档、旧日志、旧截图、旧备份
+- [ ] 六层 `index.ts` 存在，`eslint.config.js` 的 `ALLOWED` 表能拦截违规 import；`docs/02-MODULES.md` 与 ESLint 表逐项对应
+- [ ] Tauri 窗口 `titleBarStyle=Overlay`、`hiddenTitle=true`、`decorations=true`；拖拽区只调用 `startDragging()`，capability 含 `core:window:allow-start-dragging`
+- [ ] 无 `-webkit-app-region`、无全屏透明拖拽层；输入框与按钮不在拖拽区
+- [ ] 配置外置：默认配置生成在用户配置目录，环境变量可覆盖；测试不读用户真实配置
+- [ ] SQLite 迁移可重复执行；`schema_migrations` 有记录；空库可启动并写入最小元数据
+- [ ] 假 RAG/LLM/AnythingLLM 服务与契约测试全绿；测试不访问真实 3000/8010/8000
+- [ ] `pnpm check:rust` 通过（fmt、clippy `-D warnings`、test）
+- [ ] 把 M0 首次构建的真实体积、测试数、覆盖率写入 `docs/ChangeLog.md`，并只更新 `Prompt.md` 第七节的"当前基线"数字，不改阈值
+
+**验证命令**
+
+```bash
+pnpm bootstrap
+pnpm check
+pnpm gate:deps
+pnpm gate:file-size
+pnpm gate:docs
+pnpm gate:license
+pnpm test:contract
+pnpm check:rust
+```
+
+**手工烟雾**
+
+```bash
+pnpm tauri dev
+```
+
+判定：窗口无系统标题文字；拖拽顶栏空白可移动；点击按钮不触发拖拽；关闭后重开窗口尺寸恢复。
+
+**遇错即停规则**：`pnpm check` 任一环节失败即停止，不进入 M1。Tauri 构建失败先确认 Rust 工具链与 Xcode Command Line Tools，再重试一次；仍失败按 `Implement.md` 第五节上报。
+
+**完成记录栏**
+
+| 日期 | 验证输出摘要 | ChangeLog 条目 |
+| --- | --- | --- |
+| — | — | — |
+
+---
+
+## M1 · Markdown 核心 ⬜
+
+**目标**：把"打开、编辑、保存、检索、证伪"做成可重复验证的日常动作。M1 结束时，用户可以在真实工作区里读写笔记，外部改动不会静默覆盖。
+
+**范围**：`src/kernel/`、`src/ports/`、`src/adapters/tauri/`、`src/adapters/memory/`、`src/services/`、`src/ui/editor/`、`src/ui/library/`、`src/ui/shell/`、`src/theme/`。
+**不做**：不做导入、清洗、发布、问答、翻译、写作。
+
+**验收标准**
+
+- [ ] 工作区目录按 `Prompt.md` 5.1 创建；路径逃逸（`..`、绝对路径、符号链接）被拒绝为 `FILE_ESCAPE`
+- [ ] 保存走"备份 → 临时文件 → fsync → rename"；覆盖前旧版本出现在 `.touchstone/trash/`
+- [ ] 外部改动后保存进入 `conflict`，提供"另存副本/放弃本地/二次确认覆盖"，测试覆盖三条路径
+- [ ] CodeMirror 6 可编辑 Markdown；`Cmd+S` 保存；关闭重开内容一致
+- [ ] 知识库列表显示标题、标签、verdict 徽标、摘录；空查询保持原顺序
+- [ ] 检索 `备份` 收敛为命中的笔记，摘录在命中点开窗；大小写不敏感
+- [ ] verdict 可改为支持/证伪/待验证；统计等于逐篇重算
+- [ ] 删除 `state.db` 后重启，列表仍能从 `library/` 的 Markdown 重建
+- [ ] `pnpm test:unit` 全绿，用例数不少于 M0 记录值；kernel/services 覆盖率达到阈值
+- [ ] `pnpm gate:file-size` 通过；没有 > 600 行的源码文件
+
+**验证命令**
+
+```bash
+pnpm check
+pnpm test:unit
+pnpm test:coverage
+pnpm gate:deps
+pnpm gate:file-size
+```
+
+**手工烟雾**
+
+1. 新建一篇笔记，输入中文与代码块，`Cmd+S`；
+2. 在 Finder 里用其他编辑器改同一文件，回到金石保存 → 出现冲突提示；
+3. 检索一个只出现在正文里的词 → 列表命中并显示摘录；
+4. 改 verdict → 概览统计同步变化。
+
+**遇错即停规则**：冲突处理未通过测试前，不得进入 M2；不得用"关闭自动保存"绕过冲突问题。
+
+**完成记录栏**
+
+| 日期 | 验证输出摘要 | ChangeLog 条目 |
+| --- | --- | --- |
+| — | — | — |
+
+---
+
+## M2 · 导入与清洗 ⬜
+
+**目标**：把 PDF/HTML/EPUB/Markdown 变成可审核的 Markdown，并且让"丢没丢内容"可测、可看、可回退。M2 结束时，不达标的导入无法进入审核。
+
+**范围**：`src/adapters/importers/`、`src/adapters/cleaners/`、`src/kernel/coverage.ts`、`src/services/import-service.ts`、`src/services/clean-service.ts`、`src/ui/staging/`、`fixtures/import/`、`src-tauri/src/commands/jobs.rs`。
+**不做**：不做 OCR；不做版面分析；不做发布。
+
+**验收标准**
+
+- [ ] 同一哈希重复导入不生成第二份原件；不支持类型返回 `IMPORT_UNSUPPORTED`
+- [ ] PDF 文本层导入保留页锚点与标题；扫描件返回 `IMPORT_NO_TEXT`，不产出空笔记
+- [ ] HTML 导入去掉脚本/导航，保留表格、链接、代码块；相对链接转绝对
+- [ ] EPUB 按 spine 顺序输出章节；图片落 `attachments/` 并带哈希
+- [ ] Markdown 导入只规范化格式，不改正文
+- [ ] 四个导入器的 `fixtures/import/expected/*.md` 金样逐字一致
+- [ ] `fidelity` 模式字符保留 < 0.999 判 fail；`clean` 模式按 `Prompt.md` 6.3 阈值判定
+- [ ] 被删块带源偏移、文本、理由；界面可查看并逐块恢复
+- [ ] 手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核
+- [ ] 不达标时"进入审核"按钮禁用，界面写明失败项
+- [ ] `pnpm test:import` 全绿；`pnpm check` 全绿
+
+**验证命令**
+
+```bash
+pnpm test:import
+pnpm test:unit
+pnpm check
+```
+
+**手工烟雾**
+
+1. 导入 `fixtures/import/pdf/text-layer.pdf`，查看覆盖报告；
+2. 用测试夹具把脚注保留率降到 0.90，确认按钮禁用；
+3. 恢复达标夹具，确认后笔记出现在 `library/`；
+4. 打开 `coverage/<note-id>.json`，确认 `removedBlocks` 有源偏移。
+
+**遇错即停规则**：金样不一致时先判断是解析器缺陷还是有意变更；有意变更必须更新快照并在 ChangeLog 说明，不得直接覆盖期望文件。扫描件不得通过"输出空正文 + 警告"放行。
+
+**完成记录栏**
+
+| 日期 | 验证输出摘要 | ChangeLog 条目 |
+| --- | --- | --- |
+| — | — | — |
+
+---
+
+## M3 · 发布与 RAG 闭环（首个可用版本）⬜
+
+**目标**：完成"审核 → 发布 → 重建 → 重载 → 校验 → 问答 → 引用回跳 → 撤回"的真实闭环，并保证失败可回滚、生产库零写入。
+
+**范围**：`src/ports/rag-*.ts`、`src/adapters/rag/`、`src/adapters/publishers/anythingllm.ts`、`src/services/publish-service.ts`、`publish-verifier.ts`、`ask-service.ts`、`src/kernel/publish.ts`、`citation.ts`、`src/ui/ask/`、`scripts/test-smoke-isolated.mjs`、`e2e/`、`playwright.config.ts`。
+**不做**：不做翻译、写作、全景；不做 AnythingLLM API 集成（只走文件契约）；不写生产库。
+
+**验收标准**
+
+- [ ] `docIdFor(noteId)` 只由笔记 ID 决定；正文变化不换 `doc_id`，重复发布覆盖同一文件
+- [ ] 发布写入格式符合 `Prompt.md` 6.5；`publish-log` 保存 `published_title`、`content_hash`、`previous_doc_path`
+- [ ] 发布前检查 RAG 桥与 oMLX；任一不可用返回 `RAG_PUBLISH_FAILED` 且 `detail.cause=LLM_UNAVAILABLE`，不写半成品、不 reload
+- [ ] 重建成功但 `/health.drift=true` 或 `/docs` 无该文档 → `RAG_VERIFY_FAILED` 并回滚
+- [ ] 回滚恢复旧文档、重建、重载、`/health` 无漂移；回滚失败抛 `RAG_ROLLBACK_FAILED` 并阻断后续发布
+- [ ] 改名/改标签重发：旧 `published_title` 仍映射到笔记，历史答案可回跳并显示版本提示
+- [ ] 问答流式展示；引用卡片显示标题、章节、块 ID、`rr_score`；点击定位正文片段
+- [ ] 笔记已修改时引用显示"基于旧版本"；定位失败展示片段，不跳到错误位置
+- [ ] 历史文档显示「历史文档，无对应笔记」，不显示"打开笔记"
+- [ ] 撤回后 `/docs` 文档消失，`library/` 原文仍在，状态 `withdrawn`
+- [ ] `pnpm test:smoke:isolated` 在 8011 + 临时目录通过，生产 8010 与 `custom-documents` 零写入
+- [ ] Playwright 假宿主 E2E 覆盖导入 → 审核 → 发布 → 提问 → 引用 → 撤回
+- [ ] `pnpm check`、`pnpm test:coverage`、`pnpm test:contract` 全绿
+
+**验证命令**
+
+```bash
+pnpm check
+pnpm test:coverage
+pnpm test:contract
+pnpm exec playwright test
+pnpm test:smoke:isolated
+```
+
+**手工烟雾（需求方在场）**
+
+1. 启动隔离桥 8011，应用配置指向 8011；
+2. 导入一篇 Markdown，审核，发布；
+3. 界面依次显示重建、重载、`drift=false`、文档命中；
+4. 提问并点击引用，回到对应段落；
+5. 修改正文不发布，再提旧问题，确认版本提示；
+6. 撤回，确认 `/docs` 消失且原文仍在。
+
+**遇错即停规则**：任何一步写入生产 `custom-documents` 立即停止，检查配置与端口；回滚失败时不得继续发布，必须先人工处置并在 ChangeLog 记录事故。
+
+**完成记录栏**
+
+| 日期 | 验证输出摘要 | ChangeLog 条目 |
+| --- | --- | --- |
+| — | — | — |
+
+---
+
+## M4 · 翻译与 AI 写作 ⬜
+
+**目标**：在不覆盖原文的前提下，提供分块翻译、提示词包与 AI 写作。
+
+**范围**：`src/adapters/llm/`、`src/services/translate-service.ts`、`writing-service.ts`、`src/ui/translate/`、`src/ui/write/`、`prompts/`。
+**不做**：不做译文自动入库；不自动接受生成内容。
+
+**验收标准**
+
+- [ ] oMLX API Key 只存 Keychain；未配置时功能禁用并提示
+- [ ] 翻译按标题/段落分块，代码块与 URL 不送模型；失败只重试该块
+- [ ] 译文写 `translations/<note-id>/<lang>.md` 与对齐映射，原文哈希不变
+- [ ] 缓存命中不再请求模型；取消后已完成块保留
+- [ ] 提示词包 YAML 可校验、可编辑；生成先进入差异预览，接受才写入
+- [ ] 每次生成记录模型、提示词哈希、耗时、token 估算
+- [ ] 默认测试全部使用 fixture，不依赖真实模型输出
+
+**验证命令**
+
+```bash
+pnpm check
+pnpm test:unit
+pnpm test:contract
+```
+
+**完成记录栏**
+
+| 日期 | 验证输出摘要 | ChangeLog 条目 |
+| --- | --- | --- |
+| — | — | — |
+
+---
+
+## M5 · 全景、模块与诊断 ⬜
+
+**目标**：从已发布知识生成可追溯的全景，并把导入器/清洗器/翻译器/RAG 提供者变成可校验的内置模块；设置页能定位服务与索引问题。
+
+**范围**：`src/services/panorama-service.ts`、`src/ui/panorama/`、`src/services/module-registry.ts`、`src/ui/settings/`、`docs/`。
+**不做**：不加载第三方 JS 插件；不自动把全景写回 `library/`。
+
+**验收标准**
+
+- [ ] 全景节点全部带 `note_id`；模型推断与知识库事实分开标注
+- [ ] 全景可重跑、可 diff；另存为笔记时走审核闸门
+- [ ] 模块清单校验 ID 唯一、kind 合法、entry 存在；失败模块禁用且不影响其他模块
+- [ ] 设置页显示三个服务健康、索引漂移、工作区路径、日志位置
+- [ ] 诊断页能触发"从 Markdown 重建数据库"并给出结果
+- [ ] `pnpm check` 全绿；文档一致性门通过
+
+**验证命令**
+
+```bash
+pnpm check
+pnpm gate:docs
+```
+
+**完成记录栏**
+
+| 日期 | 验证输出摘要 | ChangeLog 条目 |
+| --- | --- | --- |
+| — | — | — |
+
+---
+
+## 三、里程碑粒度规则与反例
+
+**粒度规则**：一个里程碑内的任务必须能在一轮循环里完成并验证；任务级步骤以 `docs/superpowers/plans/` 为准。出现以下情况立即停：
+
+- 需要改 `Prompt.md` 的目标、非目标、阈值或契约；
+- 需要新增运行时依赖但没有 ADR；
+- 验收标准无法用命令或断言验证；
+- 当前里程碑未 ✅，却想"顺手"完成下一个里程碑的文件。
+
+**反例（出现即视为越界）**
+
+1. "先把发布做了，导入以后补"——跳过 M2 的覆盖闸门。
+2. "先接真实 AnythingLLM API，文件契约以后再说"——改变已批准的发布方式。
+3. "测试太慢，先跳过隔离烟雾"——降低验收标准。
+4. "这个文件 700 行但逻辑集中，先不拆"——违反 600 行门。
+5. "历史文档也补个假回跳"——违反 A1 与 G5。
+6. "译文直接写回原文，省一个文件"——违反 G6 与"永不覆盖原文"。
