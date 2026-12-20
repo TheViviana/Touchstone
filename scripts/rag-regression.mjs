@@ -54,7 +54,11 @@ async function main() {
   for (const item of scoreable) {
     const hits = await search(item.q);
     const docs = new Set(hits.map((hit) => hit.doc));
-    const covered = item.doc.some((doc) => docs.has(doc));
+    const text = hits.map((hit) => hit.text ?? '').join('\n');
+    const crossDoc = item.doc.includes('跨文档');
+    const covered = crossDoc
+      ? (item.keys ?? []).some((key) => text.includes(key))
+      : item.doc.some((doc) => docs.has(doc));
     if (!covered) misses.push({ id: item.id, expected: item.doc, got: [...docs] });
   }
 

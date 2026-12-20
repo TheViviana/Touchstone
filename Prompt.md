@@ -461,6 +461,7 @@ export interface TouchstoneError {
 | Rust                 | fmt + clippy `-D warnings` + test    | `pnpm check:rust`          | 未启用（无 src-tauri）              | 修代码；不得 `#[allow]` 掩盖            |
 | 导入金样             | 固定样本逐字一致                     | `pnpm test:import`         | 未启用（M2）                        | 有意变更需更新快照并说明                |
 | 契约测试             | 全绿                                 | `pnpm test:contract`       | 3 passed（31 题结构）               | 修适配器或契约                          |
+| RAG 31 题检索覆盖    | `fact                                | multi` ≥ 0.95              | `pnpm test:rag-regression --live`   | 0.9565（22/23）                         | 定位检索/切块；不得删题 |
 | 文档一致性           | 0 缺失引用、0 生成器元数据           | `pnpm gate:docs`           | 0 / 0                               | 改文档或补文件；删除生成器头/脚注       |
 | 许可                 | 依赖白名单通过                       | `pnpm gate:license`        | 通过（含 devDependencies）          | 移除不合规依赖或立 ADR                  |
 | 发布超时             | ≤ 180 s，超时即失败并回滚            | `pnpm test:smoke:isolated` | 未启用（M3）                        | 定位重建命令；不得静默延长              |

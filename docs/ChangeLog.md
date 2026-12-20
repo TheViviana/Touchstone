@@ -41,11 +41,12 @@
   - 更新 `README.md` 入口；更新 `Prompt.md` 第七节基线数字与 `Plan.md` M0 完成记录栏。
 - 验证命令与结果：
   - `pnpm check` → 全绿；依次通过 format:check、lint、typecheck、gate:deps、gate:file-size、gate:docs、gate:license、test:gates、test:unit、test:contract、test:rag-regression、build、gate:bundle-size
-  - `pnpm build` → `dist/assets/index-kePINCXZ.js` 223.93 kB / gzip 69.92 kB；`dist/assets/index-CDEN8WA8.css` 7.40 kB / gzip 2.52 kB；31 modules；287–303 ms
+  - `pnpm build` → `dist/assets/index-kePINCXZ.js` 223.93 kB / gzip 69.92 kB；`dist/assets/index-CDEN8WA8.css` 7.40 kB / gzip 2.52 kB；31 modules；287–318 ms
   - `pnpm test:unit` → 1 file / 1 passed
   - `pnpm test:gates` → 7 passed
   - `pnpm test:contract` → 3 passed
   - `pnpm test:rag-regression` → `offline schema ok (31 items)`
+  - `pnpm test:rag-regression --live` → `retCov=0.9565 (22/23) threshold=0.95`，生产 8010 只读
   - `pnpm test:coverage` → 1 file / 1 passed；kernel/services 尚无代码，覆盖率 0%
   - `git log --oneline` → 仅 `98004af docs: 建立 v1.0 单一事实基线`（本轮改动提交后新增一条）
 - 结论：通过。R1–R8 缺口均已落地可执行证据；版本历史只剩 v1.0 基线，旧演示不再存在于任何提交。

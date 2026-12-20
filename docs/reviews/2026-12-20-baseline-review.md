@@ -37,6 +37,7 @@ pnpm check → 全绿
 pnpm test:coverage → 1 file / 1 test；领域层尚无代码，覆盖率 0%
 pnpm test:contract → 3 passed
 pnpm test:rag-regression → offline schema ok (31 items)
+pnpm test:rag-regression --live → retCov=0.9565 (22/23)，生产 8010 只读
 pnpm build → JS 223.93 kB / gzip 69.92 kB；CSS 7.40 kB / gzip 2.52 kB
 ```
 
