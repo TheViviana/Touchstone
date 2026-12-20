@@ -26,6 +26,20 @@
 
 ## 三、记录（倒序）
 
+### CL-010 · 2026-12-21 · CI · 修复工作流 startup_failure 并跑通远程流水线
+
+- 依据：首次推送远程后 GitHub Actions 每次 0 秒失败（`startup_failure`，无 job）；需求方要求上传远程仓库。
+- 问题与修复：
+  - `.github/workflows/ci.yml` 在 job 级使用 `hashFiles`，GitHub 只允许在 step 级使用，工作流被判无效；移除该条件，`src-tauri` 始终存在。
+  - 私有仓库使用 `macos-latest` 的可见性问题与成本，Rust 与 E2E 作业改用 `ubuntu-latest`。
+  - ubuntu 缺 glib/gtk/webkit 开发库导致 `cargo clippy` 失败；Rust 作业增加 Tauri v2 Linux 依赖安装（webkit2gtk-4.1、gtk-3、ayatana-appindicator3、librsvg2、libssl、libxdo、patchelf）。
+- 验证：
+  - `actionlint .github/workflows/ci.yml` → 退出码 0
+  - GitHub Actions run `50685159313` → `success`；quality、rust、e2e、rag-regression-schema 四个 job 全绿
+  - 本地 `pnpm check` 仍全绿（14 文件 64 单测、门禁 11、契约 8、Rust 17、bundle ok）
+- 结论：远程 CI 与本地质量门一致。
+- 遗留项：Actions 提示 `actions/checkout@v4`、`actions/setup-node@v4`、`pnpm/action-setup@v4` 的 Node 20 弃用警告，属于非阻塞告警，后续统一升级到 Node 24 兼容版本。
+
 ### CL-009 · 2026-12-21 · M0 复核 · 门禁负向用例、环境变量、最小元数据与窗口尺寸恢复
 
 - 依据：需求方 2026-12-21 对 M0 标准层的逐条复核（2 条实质缺口、2 条口径/文档偏差、手工烟雾“关闭重开尺寸恢复”）；`Plan.md` M0 验收 12 条。
