@@ -74,7 +74,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     try {
       return (await response.json()) as ChatCompletionResponse;
     } catch {
-      throw new TouchstoneError('LLM_INVALID_RESPONSE', 'oMLX 响应不是合法 JSON');
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 响应不是合法 JSON');
     }
   }
 
@@ -91,10 +91,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
       const payload = await readJson(response);
       const content = payload.choices?.[0]?.message?.content;
       if (typeof content !== 'string') {
-        throw new TouchstoneError(
-          'LLM_INVALID_RESPONSE',
-          'oMLX 响应缺少 choices[0].message.content',
-        );
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 响应缺少 choices[0].message.content');
       }
       return {
         content,
@@ -113,7 +110,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
       });
       if (!response.ok) mapHttpError(response);
       if (!response.body) {
-        throw new TouchstoneError('LLM_INVALID_RESPONSE', 'oMLX 流式响应没有 body');
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式响应没有 body');
       }
 
       const reader = response.body.getReader();
@@ -134,7 +131,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
             const delta = payload.choices?.[0]?.delta?.content;
             if (delta) yield delta;
           } catch {
-            throw new TouchstoneError('LLM_INVALID_RESPONSE', 'oMLX 流式分片不是合法 JSON');
+            throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式分片不是合法 JSON');
           }
         }
       }

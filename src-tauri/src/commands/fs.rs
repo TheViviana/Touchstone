@@ -10,7 +10,7 @@ pub async fn fs_read_text(path: String) -> Result<String, AppError> {
         fs_ops::read_text(&root, &path)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
@@ -20,7 +20,7 @@ pub async fn fs_write_atomic(path: String, contents: String) -> Result<WriteResu
         fs_ops::write_atomic(&root, &path, &contents)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
@@ -30,7 +30,7 @@ pub async fn fs_list(path: String) -> Result<Vec<Entry>, AppError> {
         fs_ops::list(&root, &path)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
@@ -40,7 +40,7 @@ pub async fn fs_stat(path: String) -> Result<Value, AppError> {
         fs_ops::stat(&root, &path)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
@@ -50,7 +50,7 @@ pub async fn fs_move_to_trash(path: String) -> Result<String, AppError> {
         fs_ops::move_to_trash(&root, &path)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
@@ -60,5 +60,5 @@ pub async fn hash_file(path: String) -> Result<String, AppError> {
         fs_ops::hash_file(&root, &path)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }

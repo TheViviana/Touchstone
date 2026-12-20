@@ -1,7 +1,7 @@
 import { createMemoryNoteRepository } from '@adapters';
 import type { Note } from '@kernel';
 import { TouchstoneError } from '@kernel';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createWorkspaceStore } from './workspace-store';
 
 const clock = { now: () => '2026-12-20T00:00:00.000Z' };
@@ -120,7 +120,7 @@ test('REG-006 状态修改可保存', async () => {
 test('REG-007 读取失败进入错误态而不是伪造空列表', async () => {
   const repository = createMemoryNoteRepository([], clock);
   repository.list = async () => {
-    throw new TouchstoneError('IO_ERROR', '磁盘不可读');
+    throw new TouchstoneError('WORKSPACE_INVALID', '磁盘不可读');
   };
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
@@ -141,7 +141,7 @@ test('REG-008 打开不存在的笔记不改变当前状态', async () => {
 test('REG-009 创建或覆盖失败保留错误信息', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   repository.write = async () => {
-    throw new TouchstoneError('IO_ERROR', '磁盘已满');
+    throw new TouchstoneError('WORKSPACE_INVALID', '磁盘已满');
   };
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
@@ -153,7 +153,7 @@ test('REG-009 创建或覆盖失败保留错误信息', async () => {
   await secondStore.load();
   await secondStore.open('n1');
   second.write = async () => {
-    throw new TouchstoneError('IO_ERROR', '只读');
+    throw new TouchstoneError('WORKSPACE_INVALID', '只读');
   };
   await secondStore.overwrite();
   expect(secondStore.getSnapshot().error).toBe('只读');
@@ -170,6 +170,84 @@ test('REG-010 冲突时可另存副本并保留本地内容', async () => {
   expect(store.getSnapshot().active?.title).toBe('备份策略（副本）');
   expect((await repository.read('note-1')).body).toBe('本地副本内容');
   expect(store.getSnapshot().conflict).toBe(false);
+});
+
+function createFakeWatcher() {
+  const callbacks = new Map<string, () => void>();
+  const stopped: string[] = [];
+  return {
+    watcher: {
+      async watch(id: string, onChange: () => void) {
+        callbacks.set(id, onChange);
+        return () => {
+          callbacks.delete(id);
+          stopped.push(id);
+        };
+      },
+    },
+    trigger(id: string) {
+      callbacks.get(id)?.();
+    },
+    stopped,
+  };
+}
+
+test('REG-012 外部修改且无本地改动时自动重载', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const fake = createFakeWatcher();
+  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  await store.load();
+  await store.open('n1');
+
+  await repository.write({ ...sample(), body: '外部内容' });
+  fake.trigger('n1');
+
+  await vi.waitFor(() => expect(store.getSnapshot().active?.body).toBe('外部内容'));
+  expect(store.getSnapshot().dirty).toBe(false);
+});
+
+test('REG-013 外部修改且本地有改动时进入冲突并保留本地内容', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const fake = createFakeWatcher();
+  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  await store.load();
+  await store.open('n1');
+  store.updateBody('本地内容');
+
+  await repository.write({ ...sample(), body: '外部内容' });
+  fake.trigger('n1');
+
+  await vi.waitFor(() => expect(store.getSnapshot().conflict).toBe(true));
+  expect(store.getSnapshot().active?.body).toBe('本地内容');
+});
+
+test('REG-014 自身保存不会触发外部冲突', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const fake = createFakeWatcher();
+  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  await store.load();
+  await store.open('n1');
+  store.updateBody('保存内容');
+  await expect(store.save()).resolves.toBe(true);
+
+  fake.trigger('n1');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(store.getSnapshot().conflict).toBe(false);
+  expect(store.getSnapshot().active?.body).toBe('保存内容');
+});
+
+test('REG-015 切换笔记时停止上一个监听', async () => {
+  const repository = createMemoryNoteRepository(
+    [sample(), sample({ id: 'n2', title: '第二篇' })],
+    clock,
+  );
+  const fake = createFakeWatcher();
+  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  await store.load();
+  await store.open('n1');
+  await store.open('n2');
+
+  expect(fake.stopped).toContain('n1');
 });
 
 test('REG-011 保存后新建 store 重新加载内容一致', async () => {

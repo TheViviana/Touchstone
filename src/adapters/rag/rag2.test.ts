@@ -78,20 +78,20 @@ test('reload 与 feedback 调用对应端点', async () => {
   ]);
 });
 
-test('非 2xx 映射为 RAG_HTTP_ERROR', async () => {
+test('非 2xx 映射为 RAG_UNAVAILABLE', async () => {
   const rag = createRag2Adapter({
     baseUrl: 'http://127.0.0.1:1',
     fetch: async () => jsonResponse({ detail: 'boom' }, 500),
   });
-  await expect(rag.health()).rejects.toMatchObject({ code: 'RAG_HTTP_ERROR' });
+  await expect(rag.health()).rejects.toMatchObject({ code: 'RAG_UNAVAILABLE' });
 });
 
-test('非法 JSON 映射为 RAG_INVALID_RESPONSE', async () => {
+test('非法 JSON 映射为 RAG_VERIFY_FAILED', async () => {
   const rag = createRag2Adapter({
     baseUrl: 'http://127.0.0.1:1',
     fetch: async () => new Response('not json', { status: 200 }),
   });
-  await expect(rag.health()).rejects.toMatchObject({ code: 'RAG_INVALID_RESPONSE' });
+  await expect(rag.health()).rejects.toMatchObject({ code: 'RAG_VERIFY_FAILED' });
 });
 
 test('桥超时映射为 RAG_UNAVAILABLE', async () => {

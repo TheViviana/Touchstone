@@ -1,6 +1,6 @@
 import type { Note, NoteStatus, Verdict } from '@kernel';
 import { searchNotes, toTouchstoneError } from '@kernel';
-import type { Clock, IdGenerator, NoteRepository } from '@ports';
+import type { Clock, FileWatcher, IdGenerator, NoteRepository } from '@ports';
 
 export interface WorkspaceSnapshot {
   status: 'loading' | 'ready' | 'error';
@@ -35,6 +35,7 @@ export interface WorkspaceDeps {
   repository: NoteRepository;
   clock: Clock;
   ids: IdGenerator;
+  watcher?: FileWatcher;
 }
 
 function clone(note: Note): Note {
@@ -82,6 +83,8 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     error: null,
   };
   let savedHash: string | undefined;
+  let stopWatch: (() => void) | null = null;
+  let writing = false;
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<WorkspaceSnapshot>) {
@@ -95,11 +98,65 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     return notes.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   }
 
+  async function reloadActive(): Promise<void> {
+    const active = snapshot.active;
+    if (!active) return;
+    try {
+      const note = await deps.repository.read(active.id);
+      savedHash = await deps.repository.hash(active.id);
+      set({
+        active: clone(note),
+        notes: snapshot.notes.map((item) => (item.id === note.id ? note : item)),
+        dirty: false,
+        conflict: false,
+        message: '已重新加载磁盘版本',
+        error: null,
+      });
+    } catch (error) {
+      set({ error: toTouchstoneError(error).message, message: '重新加载失败' });
+    }
+  }
+
+  function stopWatching() {
+    stopWatch?.();
+    stopWatch = null;
+  }
+
+  async function startWatching(id: string) {
+    stopWatching();
+    if (!deps.watcher) return;
+    try {
+      const stop = await deps.watcher.watch(id, () => {
+        void handleExternalChange(id);
+      });
+      if (snapshot.active?.id === id) {
+        stopWatch = stop;
+      } else {
+        stop();
+      }
+    } catch {
+      // 监听不可用时不阻塞打开；保存时仍有哈希冲突校验。
+    }
+  }
+
+  async function handleExternalChange(id: string) {
+    const active = snapshot.active;
+    if (!active || active.id !== id || writing) return;
+    const diskHash = await deps.repository.hash(id).catch(() => null);
+    if (diskHash === null || diskHash === savedHash) return;
+    if (!snapshot.dirty) {
+      await reloadActive();
+      return;
+    }
+    set({ conflict: true, dirty: true, message: '文件已在外部修改，需选择处理方式' });
+  }
+
   async function saveCurrent(): Promise<boolean> {
     const active = snapshot.active;
     if (!active) return true;
     const next = { ...clone(active), updatedAt: deps.clock.now() };
     try {
+      writing = true;
       const result = await deps.repository.write(next, { expectedHash: savedHash });
       savedHash = result.hash;
       const notes = snapshot.notes.map((note) => (note.id === next.id ? next : note));
@@ -120,6 +177,8 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         set({ error: mapped.message, message: '保存失败' });
       }
       return false;
+    } finally {
+      writing = false;
     }
   }
 
@@ -158,6 +217,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       try {
         savedHash = await deps.repository.hash(id);
         set({ active: clone(note), dirty: false, conflict: false, error: null, message: '' });
+        await startWatching(id);
       } catch (error) {
         set({ error: toTouchstoneError(error).message, message: '打开失败' });
       }
@@ -178,6 +238,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           error: null,
           message: '已新建笔记',
         });
+        await startWatching(note.id);
       } catch (error) {
         set({ error: toTouchstoneError(error).message, message: '新建失败' });
       }
@@ -231,6 +292,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           message: '已另存副本',
           error: null,
         });
+        await startWatching(copy.id);
       } catch (error) {
         set({ error: toTouchstoneError(error).message, message: '另存副本失败' });
       }
@@ -241,6 +303,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       if (!active) return;
       const next = { ...clone(active), updatedAt: deps.clock.now() };
       try {
+        writing = true;
         const result = await deps.repository.write(next);
         savedHash = result.hash;
         set({
@@ -253,27 +316,12 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         });
       } catch (error) {
         set({ error: toTouchstoneError(error).message, message: '覆盖失败' });
+      } finally {
+        writing = false;
       }
     },
 
-    async reloadActive() {
-      const active = snapshot.active;
-      if (!active) return;
-      try {
-        const note = await deps.repository.read(active.id);
-        savedHash = await deps.repository.hash(active.id);
-        set({
-          active: clone(note),
-          notes: snapshot.notes.map((item) => (item.id === note.id ? note : item)),
-          dirty: false,
-          conflict: false,
-          message: '已重新加载磁盘版本',
-          error: null,
-        });
-      } catch (error) {
-        set({ error: toTouchstoneError(error).message, message: '重新加载失败' });
-      }
-    },
+    reloadActive,
 
     search() {
       return searchNotes(snapshot.notes, snapshot.query);

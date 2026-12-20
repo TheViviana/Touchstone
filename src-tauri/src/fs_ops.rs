@@ -25,7 +25,7 @@ pub fn read_text(root: &Path, relative: &str) -> Result<String, AppError> {
     let path = resolve_inside(root, relative)?;
     if !path.is_file() {
         return Err(AppError::new(
-            "FILE_NOT_FOUND",
+            "STATE_INVALID",
             format!("文件不存在：{relative}"),
         ));
     }
@@ -65,7 +65,7 @@ pub fn list(root: &Path, relative: &str) -> Result<Vec<Entry>, AppError> {
     let directory = resolve_inside(root, relative)?;
     if !directory.is_dir() {
         return Err(AppError::new(
-            "FILE_NOT_FOUND",
+            "STATE_INVALID",
             format!("目录不存在：{relative}"),
         ));
     }
@@ -112,7 +112,7 @@ pub fn move_to_trash(root: &Path, relative: &str) -> Result<String, AppError> {
     let path = resolve_inside(root, relative)?;
     if !path.exists() {
         return Err(AppError::new(
-            "FILE_NOT_FOUND",
+            "STATE_INVALID",
             format!("文件不存在：{relative}"),
         ));
     }
@@ -166,7 +166,7 @@ fn sha256_bytes(bytes: &[u8]) -> String {
 
 fn io_error(relative: &str, error: std::io::Error) -> AppError {
     if error.kind() == std::io::ErrorKind::NotFound {
-        AppError::new("FILE_NOT_FOUND", format!("文件不存在：{relative}"))
+        AppError::new("STATE_INVALID", format!("文件不存在：{relative}"))
     } else {
         error.into()
     }
@@ -221,6 +221,6 @@ mod tests {
         let root = tempdir().unwrap();
         ensure_layout(root.path()).unwrap();
         let error = hash_file(root.path(), "library/missing.md").unwrap_err();
-        assert_eq!(error.code, "FILE_NOT_FOUND");
+        assert_eq!(error.code, "STATE_INVALID");
     }
 }

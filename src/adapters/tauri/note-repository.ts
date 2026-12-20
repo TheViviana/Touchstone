@@ -42,12 +42,8 @@ export function createTauriNoteRepository(deps: { fs: FsPort; clock: Clock }): N
 
   async function writeNote(note: Note, options?: { expectedHash?: string }) {
     const path = notePath(note.id);
-    let currentHash: string | undefined;
-    try {
-      currentHash = await fs.hashFile(path);
-    } catch (error) {
-      if (!(error instanceof TouchstoneError) || error.code !== 'FILE_NOT_FOUND') throw error;
-    }
+    const stat = await fs.stat(path);
+    const currentHash = stat.exists ? await fs.hashFile(path) : undefined;
     if (options?.expectedHash !== undefined && options.expectedHash !== currentHash) {
       throw new TouchstoneError('STATE_INVALID', `笔记已被外部修改：${note.id}`);
     }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { excerpt, noteStats } from '@kernel';
 import type { WorkspaceStore } from '@services';
+import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
 import { TitleBar } from './shell/TitleBar';
 
@@ -39,6 +40,12 @@ export function App({ store, onDragStart }: AppProps) {
   const notes = store.search();
   const active = snapshot.active;
   const stats = noteStats(snapshot.notes.map((note) => (note.id === active?.id ? active : note)));
+  const persisted = active ? snapshot.notes.find((note) => note.id === active.id) : undefined;
+  const autosave = useAutosave({
+    value: active?.body ?? '',
+    savedValue: persisted?.body ?? null,
+    save: () => store.save(),
+  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -148,7 +155,13 @@ export function App({ store, onDragStart }: AppProps) {
                   </button>
                 ))}
                 <span className="editor-meta">
-                  {snapshot.dirty ? '未保存' : snapshot.message || '已保存'}
+                  {autosave.status === 'saving'
+                    ? '自动保存中…'
+                    : autosave.status === 'error'
+                      ? '自动保存失败'
+                      : snapshot.dirty
+                        ? '未保存 · 将自动保存'
+                        : snapshot.message || '已保存'}
                 </span>
               </div>
               {snapshot.conflict && (

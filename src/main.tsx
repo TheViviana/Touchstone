@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   createMemoryNoteRepository,
+  createTauriFileWatcher,
   createTauriFs,
   createTauriNoteRepository,
   startWindowDrag,
@@ -19,11 +20,13 @@ const clock = { now: () => new Date().toISOString() };
 const ids = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-const repository = isTauri
-  ? createTauriNoteRepository({ fs: createTauriFs(), clock })
+const fs = isTauri ? createTauriFs() : null;
+const repository = fs
+  ? createTauriNoteRepository({ fs, clock })
   : createMemoryNoteRepository([], clock);
+const watcher = fs ? createTauriFileWatcher({ fs }) : undefined;
 
-const workspace = createWorkspaceStore({ repository, clock, ids });
+const workspace = createWorkspaceStore({ repository, clock, ids, watcher });
 void workspace.load();
 
 createRoot(root).render(

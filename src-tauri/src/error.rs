@@ -26,13 +26,13 @@ impl std::error::Error for AppError {}
 
 impl From<std::io::Error> for AppError {
     fn from(error: std::io::Error) -> Self {
-        Self::new("IO_ERROR", error.to_string())
+        Self::new("WORKSPACE_INVALID", error.to_string())
     }
 }
 
 impl From<rusqlite::Error> for AppError {
     fn from(error: rusqlite::Error) -> Self {
-        Self::new("DB_ERROR", error.to_string())
+        Self::new("DB_MIGRATION_FAILED", error.to_string())
     }
 }
 

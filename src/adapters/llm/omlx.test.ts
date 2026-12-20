@@ -38,13 +38,13 @@ test('chat 发送鉴权并解析内容', async () => {
   expect(JSON.parse(init?.body as string)).toMatchObject({ model: 'm1', stream: false });
 });
 
-test('非法 JSON 映射为 LLM_INVALID_RESPONSE', async () => {
+test('非法 JSON 映射为 LLM_UNAVAILABLE', async () => {
   const llm = createOmlxAdapter({
     baseUrl: 'http://127.0.0.1:1',
     fetch: async () => new Response('not json', { status: 200 }),
   });
   await expect(llm.chat({ messages: [] })).rejects.toMatchObject({
-    code: 'LLM_INVALID_RESPONSE',
+    code: 'LLM_UNAVAILABLE',
   });
 });
 

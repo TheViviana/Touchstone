@@ -9,7 +9,7 @@ pub async fn db_migrate() -> Result<Vec<String>, AppError> {
         db::migrate(&root)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
@@ -19,5 +19,5 @@ pub async fn db_stats() -> Result<DbStats, AppError> {
         db::stats(&root)
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }

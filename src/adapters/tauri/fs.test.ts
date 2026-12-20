@@ -11,10 +11,10 @@ test('工作区外的路径被拒绝', async () => {
 
 test('Rust 错误对象映射为 TouchstoneError', async () => {
   const fs = createTauriFs(async () => {
-    throw { code: 'FILE_NOT_FOUND', message: '文件不存在' };
+    throw { code: 'STATE_INVALID', message: '文件不存在' };
   });
   await expect(fs.readText('library/a.md')).rejects.toMatchObject({
-    code: 'FILE_NOT_FOUND',
+    code: 'STATE_INVALID',
     message: '文件不存在',
   });
 });

@@ -26,7 +26,7 @@ export function createMemoryNoteRepository(
 
     async read(id) {
       const note = store.get(id);
-      if (!note) throw new TouchstoneError('FILE_NOT_FOUND', `笔记不存在：${id}`);
+      if (!note) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
       return note;
     },
 
@@ -45,13 +45,13 @@ export function createMemoryNoteRepository(
 
     async move(id, to) {
       const note = store.get(id);
-      if (!note) throw new TouchstoneError('FILE_NOT_FOUND', `笔记不存在：${id}`);
+      if (!note) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
       store.set(id, { ...note, status: to, updatedAt: clock.now() });
     },
 
     async hash(id) {
       const note = store.get(id);
-      if (!note) throw new TouchstoneError('FILE_NOT_FOUND', `笔记不存在：${id}`);
+      if (!note) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
       return sha256(note.body);
     },
   };

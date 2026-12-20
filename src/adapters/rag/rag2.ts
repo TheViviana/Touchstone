@@ -66,13 +66,13 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     }
 
     if (!response.ok) {
-      throw new TouchstoneError('RAG_HTTP_ERROR', `RAG 返回 ${response.status}`);
+      throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 返回 ${response.status}`);
     }
 
     try {
       return (await response.json()) as T;
     } catch {
-      throw new TouchstoneError('RAG_INVALID_RESPONSE', 'RAG 响应不是合法 JSON');
+      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG 响应不是合法 JSON');
     }
   }
 
@@ -87,7 +87,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     health: async () => {
       const payload = await request<Partial<RagHealth>>('/health');
       if (typeof payload.chunks !== 'number' || typeof payload.drift !== 'boolean') {
-        throw new TouchstoneError('RAG_INVALID_RESPONSE', 'RAG health 缺少 chunks/drift');
+        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG health 缺少 chunks/drift');
       }
       return {
         chunks: payload.chunks,
@@ -114,7 +114,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         body: JSON.stringify({ question }),
       });
       if (typeof payload.answer !== 'string') {
-        throw new TouchstoneError('RAG_INVALID_RESPONSE', 'RAG answer 缺失');
+        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG answer 缺失');
       }
       return { answer: payload.answer, citations: payload.citations ?? [] };
     },

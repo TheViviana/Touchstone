@@ -1,0 +1,75 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { useAutosave } from './useAutosave';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test('正文变化后去抖自动保存', async () => {
+  vi.useFakeTimers();
+  const save = vi.fn().mockResolvedValue(true);
+  const { result, rerender } = renderHook((props) => useAutosave(props), {
+    initialProps: { value: 'A', savedValue: 'A', save, delayMs: 100 },
+  });
+
+  expect(result.current.status).toBe('idle');
+  rerender({ value: 'B', savedValue: 'A', save, delayMs: 100 });
+  expect(result.current.status).toBe('dirty');
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(result.current.status).toBe('idle');
+});
+
+test('保存冲突时返回 conflict', async () => {
+  vi.useFakeTimers();
+  const save = vi.fn().mockResolvedValue(false);
+  const { result } = renderHook(() =>
+    useAutosave({ value: 'B', savedValue: 'A', save, delayMs: 50 }),
+  );
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(result.current.status).toBe('conflict');
+});
+
+test('保存抛错时返回 error', async () => {
+  vi.useFakeTimers();
+  const save = vi.fn().mockRejectedValue(new Error('boom'));
+  const { result } = renderHook(() =>
+    useAutosave({ value: 'B', savedValue: 'A', save, delayMs: 50 }),
+  );
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(result.current.status).toBe('error');
+});
+
+test('未变化时不触发保存', async () => {
+  vi.useFakeTimers();
+  const save = vi.fn().mockResolvedValue(true);
+  renderHook(() => useAutosave({ value: 'A', savedValue: 'A', save, delayMs: 50 }));
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200);
+  });
+  expect(save).not.toHaveBeenCalled();
+});
+
+test('saveNow 立即保存并返回结果', async () => {
+  const save = vi.fn().mockResolvedValue(true);
+  const { result } = renderHook(() => useAutosave({ value: 'B', savedValue: 'A', save }));
+
+  let outcome = false;
+  await act(async () => {
+    outcome = await result.current.saveNow();
+  });
+  expect(outcome).toBe(true);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(result.current.status).toBe('idle');
+});

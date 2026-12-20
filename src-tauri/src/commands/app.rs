@@ -21,14 +21,14 @@ pub async fn app_info() -> Result<AppInfo, AppError> {
         })
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
 pub async fn config_load() -> Result<AppConfig, AppError> {
     tauri::async_runtime::spawn_blocking(|| config::load_or_create().map(|(config, _)| config))
         .await
-        .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+        .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
@@ -39,5 +39,5 @@ pub async fn workspace_resolve() -> Result<String, AppError> {
         Ok(root.to_string_lossy().to_string())
     })
     .await
-    .map_err(|error| AppError::new("INTERNAL", error.to_string()))?
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }

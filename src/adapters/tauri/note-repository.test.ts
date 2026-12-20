@@ -14,7 +14,7 @@ function fakeFs(): FsPort {
   return {
     async readText(path) {
       const value = files.get(path);
-      if (value === undefined) throw new TouchstoneError('FILE_NOT_FOUND', path);
+      if (value === undefined) throw new TouchstoneError('STATE_INVALID', path);
       return value;
     },
     async writeAtomic(path, contents): Promise<FsWriteResult> {
@@ -32,8 +32,14 @@ function fakeFs(): FsPort {
         }));
     },
     async stat(path): Promise<FsStat> {
-      if (!files.has(path)) throw new TouchstoneError('FILE_NOT_FOUND', path);
-      return { exists: true, isFile: true, isDir: false, size: files.get(path)!.length, path };
+      const value = files.get(path);
+      return {
+        exists: value !== undefined,
+        isFile: value !== undefined,
+        isDir: false,
+        size: value?.length ?? 0,
+        path,
+      };
     },
     async moveToTrash(path) {
       files.delete(path);
@@ -41,7 +47,7 @@ function fakeFs(): FsPort {
     },
     async hashFile(path) {
       const value = files.get(path);
-      if (value === undefined) throw new TouchstoneError('FILE_NOT_FOUND', path);
+      if (value === undefined) throw new TouchstoneError('STATE_INVALID', path);
       return hash(value);
     },
   };
