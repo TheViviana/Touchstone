@@ -4,7 +4,7 @@
 > **谁来读**：需求方、每轮开工的 AI 编码代理、接手代码的人类开发者。
 > **何时读**：每轮编码开始前读一遍；需求变更时改这里；验收前用第九节逐条对照。
 > **最后更新**：2026-12-20
-> **当前阶段**：M0 地基进行中。六层骨架、最小构建、CI、门禁、真实基线已落地；Tauri 壳、SQLite 迁移、假服务与契约适配器尚未实现。继续 M0 需需求方确认。
+> **当前阶段**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 未开工。
 
 ---
 
@@ -192,7 +192,7 @@ draft ──clean──→ cleaned ──review──→ reviewed ──publish�
 
 ## 六、接口契约（目标契约）
 
-> 以下是 v1.0 的目标签名。当前仓库处于计划阶段，下列契约尚未实现；M0–M3 实现后以源码为准，任何变更先改本节并立 ADR。
+> 以下是 v1.0 的目标签名。M0 已实现 kernel 笔记模型、ports、工作区/文件/笔记适配器与 RAG/LLM 适配器；M1–M3 的目标契约仍以本节为准，任何变更先改本节并立 ADR。
 
 ### 6.1 kernel
 
@@ -444,28 +444,29 @@ export interface TouchstoneError {
 
 > 基线由 M0 首次真实构建记录；表中"待记录"不是达标声明。任何阈值调整必须先改本文件并立 ADR，禁止编码代理自行放宽。
 
-| 指标                 | 阈值                                 | 测量命令                   | 当前基线                            | 不达标怎么办                            |
-| -------------------- | ------------------------------------ | -------------------------- | ----------------------------------- | --------------------------------------- |
-| 类型检查             | 0 error                              | `pnpm typecheck`           | 0 error                             | 回到类型定义修；禁止 `any`/`@ts-ignore` |
-| Lint                 | 0 error、0 warning                   | `pnpm lint`                | 0 error / 0 warning                 | 修 import 方向；不得放宽 `ALLOWED` 表   |
-| 格式                 | 通过                                 | `pnpm format:check`        | 通过                                | `pnpm format` 后重跑                    |
-| 单元测试             | 全绿，用例数不得减少                 | `pnpm test:unit`           | 1 文件 / 1 用例                     | 恢复被删用例；不得改断言迁就实现        |
-| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80% | `pnpm test:coverage`       | 0%（领域层尚无代码；M1 起执行阈值） | 补测试；不得排除文件凑数                |
-| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点          | `pnpm gate:coverage-delta` | 基线 0                              | 补测试；不得只改基线                    |
-| 依赖方向             | 0 违规                               | `pnpm gate:deps`           | 0 违规                              | 按六层矩阵改 import                     |
-| 文件长度             | 源码单文件 ≤ 600 行（文档不计）      | `pnpm gate:file-size`      | 0 违规                              | 拆分文件，不得调阈值                    |
-| 初始 JS 体积（gzip） | ≤ 1.5 MB                             | `pnpm gate:bundle-size`    | 69.92 kB（223.93 kB raw）           | 定位新增模块，懒加载或回退              |
-| CSS 体积（gzip）     | ≤ 60 KB                              | `pnpm gate:bundle-size`    | 2.52 kB（7.40 kB raw）              | 删除未使用选择器                        |
-| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                | `pnpm gate:bundle-size`    | 尚未接入（M2）                      | 拆分导入器依赖                          |
-| 构建                 | 成功                                 | `pnpm build`               | 成功，287 ms，31 modules            | 修构建错误，不得跳过                    |
-| Rust                 | fmt + clippy `-D warnings` + test    | `pnpm check:rust`          | 未启用（无 src-tauri）              | 修代码；不得 `#[allow]` 掩盖            |
-| 导入金样             | 固定样本逐字一致                     | `pnpm test:import`         | 未启用（M2）                        | 有意变更需更新快照并说明                |
-| 契约测试             | 全绿                                 | `pnpm test:contract`       | 3 passed（31 题结构）               | 修适配器或契约                          |
-| RAG 31 题检索覆盖    | `fact                                | multi` ≥ 0.95              | `pnpm test:rag-regression --live`   | 0.9565（22/23）                         | 定位检索/切块；不得删题 |
-| 文档一致性           | 0 缺失引用、0 生成器元数据           | `pnpm gate:docs`           | 0 / 0                               | 改文档或补文件；删除生成器头/脚注       |
-| 许可                 | 依赖白名单通过                       | `pnpm gate:license`        | 通过（含 devDependencies）          | 移除不合规依赖或立 ADR                  |
-| 发布超时             | ≤ 180 s，超时即失败并回滚            | `pnpm test:smoke:isolated` | 未启用（M3）                        | 定位重建命令；不得静默延长              |
-| 生产库写入           | 自动化测试 0 次                      | 见 9.4 演示流程 D          | 未启用（M3）                        | 立即停止，检查测试指向的端口与目录      |
+| 指标                 | 阈值                                 | 测量命令                          | 当前基线                                         | 不达标怎么办                            |
+| -------------------- | ------------------------------------ | --------------------------------- | ------------------------------------------------ | --------------------------------------- |
+| 类型检查             | 0 error                              | `pnpm typecheck`                  | 0 error                                          | 回到类型定义修；禁止 `any`/`@ts-ignore` |
+| Lint                 | 0 error、0 warning                   | `pnpm lint`                       | 0 error / 0 warning                              | 修 import 方向；不得放宽 `ALLOWED` 表   |
+| 格式                 | 通过                                 | `pnpm format:check`               | 通过                                             | `pnpm format` 后重跑                    |
+| 单元测试             | 全绿，用例数不得减少                 | `pnpm test:unit`                  | 14 文件 / 64 用例                                | 恢复被删用例；不得改断言迁就实现        |
+| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80% | `pnpm test:coverage`              | 88.18% 行 / 85.15% 语句 / 68.58% 分支（全源码）  | 补测试；不得排除文件凑数                |
+| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点          | `pnpm gate:coverage-delta`        | 基线 88.18% 行                                   | 补测试；不得只改基线                    |
+| 依赖方向             | 0 违规                               | `pnpm gate:deps`                  | 0 违规                                           | 按六层矩阵改 import                     |
+| 文件长度             | 源码单文件 ≤ 600 行（文档不计）      | `pnpm gate:file-size`             | 0 违规                                           | 拆分文件，不得调阈值                    |
+| 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）           | `pnpm gate:bundle-size`           | 首屏 79.70 kB＋编辑器懒加载 176.52 kB＝250.22 kB | 定位新增模块，懒加载或回退              |
+| CSS 体积（gzip）     | ≤ 60 KB                              | `pnpm gate:bundle-size`           | 3.42 kB（11.84 kB raw）                          | 删除未使用选择器                        |
+| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                | `pnpm gate:bundle-size`           | 尚未接入（M2）                                   | 拆分导入器依赖                          |
+| 构建                 | 成功                                 | `pnpm build`                      | 成功，703 ms，76 modules                         | 修构建错误，不得跳过                    |
+| Rust                 | fmt + clippy `-D warnings` + test    | `pnpm check:rust`                 | 通过，17 个测试                                  | 修代码；不得 `#[allow]` 掩盖            |
+| E2E                  | 工作台主流程可重复                   | `pnpm test:e2e`                   | 2 passed（新建/CodeMirror 编辑/保存/表格/搜索）  | 修 UI 或补假宿主；不得跳过              |
+| 导入金样             | 固定样本逐字一致                     | M2 接入后提供                     | M2 前不适用                                      | 有意变更需更新快照并说明                |
+| 契约测试             | 全绿                                 | `pnpm test:contract`              | 8 passed（含假服务健康/搜索/401/超时）           | 修适配器或契约                          |
+| RAG 31 题检索覆盖    | `fact + multi` ≥ 0.95                | `pnpm test:rag-regression --live` | 0.9565（22/23）                                  | 定位检索/切块；不得删题                 |
+| 文档一致性           | 0 缺失引用、0 生成器元数据           | `pnpm gate:docs`                  | 0 / 0                                            | 改文档或补文件；删除生成器头/脚注       |
+| 许可                 | 依赖白名单通过                       | `pnpm gate:license`               | 通过（含 devDependencies）                       | 移除不合规依赖或立 ADR                  |
+| 发布超时             | ≤ 180 s，超时即失败并回滚            | M3 接入后提供                     | M3 前不适用                                      | 定位重建命令；不得静默延长              |
+| 生产库写入           | 自动化测试 0 次                      | 见 9.4 演示流程 D                 | 未启用（M3）                                     | 立即停止，检查测试指向的端口与目录      |
 
 ---
 

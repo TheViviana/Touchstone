@@ -2,7 +2,7 @@
 
 本地优先的单窗口知识工作台：Markdown 阅读与编辑、多格式导入与可验证清洗、审核后发布到本地 RAG、带引用回跳的问答、翻译与 AI 写作。
 
-当前状态：M0 地基进行中。最小构建、CI、门禁与真实基线已落地；Tauri 壳、SQLite、发布链路尚未实现。
+当前状态：M0 地基与 M1 Markdown 核心已验收（CodeMirror 6 编辑、保存、冲突处理、检索、结论统计、删库重建、E2E）。导入、发布、问答、翻译与写作仍未开工。
 
 - 规格：[Prompt.md](./Prompt.md)
 - 里程碑：[Plan.md](./Plan.md)
@@ -28,9 +28,10 @@
 ## 命令
 
 ```bash
-pnpm bootstrap   # 安装依赖并检查文档
-pnpm dev         # 启动开发服务器
-pnpm check       # 全量检查：格式、lint、类型、门禁、测试、构建
+pnpm bootstrap       # 安装依赖并检查文档
+pnpm tauri dev       # 启动桌面应用
+pnpm check           # 全量检查：格式、lint、类型、门禁、测试、构建
+pnpm test:e2e        # Playwright 工作台流程
 ```
 
 许可：[LICENSE](./LICENSE)（PolyForm Noncommercial 1.0.0）

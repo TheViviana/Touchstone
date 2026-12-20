@@ -26,6 +26,148 @@
 
 ## 三、记录（倒序）
 
+### CL-009 · 2026-12-21 · M0 复核 · 门禁负向用例、环境变量、最小元数据与窗口尺寸恢复
+
+- 依据：需求方 2026-12-21 对 M0 标准层的逐条复核（2 条实质缺口、2 条口径/文档偏差、手工烟雾“关闭重开尺寸恢复”）；`Plan.md` M0 验收 12 条。
+- 复核发现与修复：
+  - `gate:license` 没有失败用例：`scripts/gates/gates.test.mjs` 引入 `checkLicenses`，新增“不合规许可证必须被拒绝”与“白名单/OR/AND 表达式”用例，门禁用例 9 → 11。
+  - 环境变量只覆盖工作区：`src-tauri/src/config.rs` 新增 `apply_env_overrides`，覆盖 `TOUCHSTONE_WORKSPACE`、`TOUCHSTONE_RAG_URL`、`TOUCHSTONE_LLM_URL`、`TOUCHSTONE_ANYTHINGLLM_URL`，空值不覆盖；用注入式 lookup 写 4 条 Rust 测试，不读写真实环境变量或用户配置。
+  - “最小元数据”无口径：新增 `docs/adr/0006-minimal-metadata.md`，定义空库在 `settings` 幂等写入 `schema_version`、`app_version`、`workspace_initialized_at` 三条；`db::migrate` 用 `INSERT OR IGNORE` 落种子，新增 2 条 Rust 测试验证内容与幂等。
+  - `docs/02-MODULES.md` 描述与实现不符：改为 ESLint 与 `gate:deps` 各维护一张 `ALLOWED` 表、互不读取，`gate:deps` 不做“双向校验”。
+  - 手工烟雾“关闭重开尺寸恢复”无实现：新增 `docs/adr/0007-window-state.md`，接入 `tauri-plugin-window-state` v2.5.1（Rust 侧，前端不调用、不新增 capability），持久化尺寸/位置/最大化。
+  - 顺带补齐设计 6.5 的“首次启动生成带注释的默认配置”：`default_config_text` 生成带注释 TOML，新增 round-trip 测试；环境变量只影响运行时，不回写文件。
+- 验证命令与结果：
+  - `pnpm bootstrap` → `workspace: /Users/zero/Documents/Touchstone Vault`，`bootstrap: ok`
+  - `pnpm gate:deps` / `gate:file-size` / `gate:docs` / `gate:license` → 全部 `ok`，退出码 0
+  - `pnpm test:gates` → 11 passed（原 9）
+  - `pnpm test:contract` → 8 passed；`pnpm test:unit` → 14 文件 64 用例
+  - `pnpm check:rust` → 17 passed（原 11：配置 4、元数据 2）
+  - `pnpm check` → `[check] all steps passed`（含 build 与 bundle-size）
+  - `pnpm test:e2e` → 2 passed
+  - 手工烟雾（真实 `.app` + 临时工作区 `/tmp/touchstone-m0-smoke`）：
+    - 初始窗口 1280×820，标题栏只有应用自绘“金石 Touchstone”，无系统重复标题
+    - Swift `CGEvent` 真实鼠标拖拽顶栏空白：(116, 66) → (232, 162)，窗口移动
+    - 点击“新建”后仍为 (232, 162)，按钮不触发拖拽
+    - 调整到 1024×680（受 minWidth/minHeight 限制），退出后重开为 (256, 178, 1024, 680)，与关闭前一致；`.window-state.json` 记录物理像素
+- 结论：M0 标准层 12 条逐条成立，命令层与手工烟雾均通过；M0 复核通过，M1 状态不变。临时工作区与脚本已清理。
+- 遗留项：
+  - `src/kernel/errors.ts` 的 `ErrorCode` 与 `Prompt.md` 6.6 目标契约仍不一致，待需求方决定收敛方向（CL-007 起记录）。
+  - Task 7 的自动保存与文件监听未实现，M1 验收只要求 `Cmd+S`。
+  - 手工烟雾的窗口拖拽由一次性 Swift 脚本执行，未入库为自动化测试；如需纳入 CI，应改用 Tauri 驱动或人工清单。
+
+### CL-008 · 2026-12-20 · M1 验收 · CodeMirror 6 懒加载编辑器与重开一致
+
+- 依据：`Plan.md` M1 第 4 条；任务计划 Task 7；`docs/adr/0004-editor-codemirror6.md`；需求方 2026-12-20 指令“开始 M1 剩余（CodeMirror）”。
+- 改动文件：
+  - 依赖：`package.json`、`pnpm-lock.yaml` 新增 `@codemirror/state`、`@codemirror/view`、`@codemirror/lang-markdown`、`@codemirror/commands`（ADR 0004 已批准 CodeMirror 6，本次补记内核子包与懒加载说明）。
+  - 新增 `src/ui/editor/MarkdownEditor.tsx`：挂载 CodeMirror 6，行号、历史、Markdown 语法、自动换行；`Mod-s` 调保存回调；正文变更经 `updateListener` 上报；外部值变化时整篇同步。
+  - 新增 `src/ui/editor/MarkdownEditor.test.tsx`：mock `EditorView` 验证挂载值、变更上报、`Mod-s` 与外部值同步。
+  - `src/ui/App.tsx`：编辑器改为 `lazy` + `Suspense` 懒加载；窗口 `Cmd+S` 监听跳过已被编辑器处理的按键，避免重复保存。
+  - `src/styles/app.css`：编辑器容器与 CodeMirror 主题样式，移除旧 textarea 样式。
+  - `src/ui/App.test.tsx`：mock 编辑器组件，改异步等待；`src/services/workspace-store.test.ts` 新增 `REG-011` 保存后新 store 重新加载内容一致。
+  - `e2e/workbench.spec.ts`：改用真实 CodeMirror 交互（点击、全选、插入文本、`Cmd+S`）。
+  - 文档：`Plan.md` M1 状态与记录、`Prompt.md` 当前阶段与第七节基线、`Implement.md`/`README.md` 状态行、`docs/adr/0004-editor-codemirror6.md`、`docs/baselines/coverage.json`、本文件。
+- 验证命令与结果：
+  - `pnpm build` → 76 modules；首屏 JS 256.37 kB / gzip 79.70 kB；编辑器懒加载块 512.03 kB / gzip 176.52 kB；CSS 11.84 kB / gzip 3.42 kB；703 ms
+  - `pnpm gate:bundle-size` → `ok (js gzip 256223 B, css gzip 3420 B)`，退出码 0
+  - `pnpm test:unit` → 14 文件 64 用例全绿（原 13 文件 60 用例）
+  - `pnpm test:coverage` → 88.18% 行 / 85.15% 语句 / 87.5% 函数 / 68.58% 分支；阈值通过
+  - `pnpm gate:coverage-delta` → `ok (lines 88.18%, baseline 88.18%)`
+  - `pnpm test:e2e` → 2 passed（真实 CodeMirror 输入与 `Cmd+S`）
+  - `TOUCHSTONE_WORKSPACE=/tmp/touchstone-m1-smoke` 启动 `src-tauri/target/debug/bundle/macos/Touchstone.app` → 真实 WKWebView 中 CodeMirror 可输入“备份策略验证”，`Cmd+S` 后显示“已保存”“已同步到磁盘”，点“支持”后统计为“1 已验证 / 0 待验证”；`library/note-*.md` 已落盘含该正文；临时目录已清理
+  - `pnpm gate:license` → `license: ok`
+  - `pnpm check` → `[check] all steps passed`（format、lint、typecheck、4 gate、9 门禁用例、64 单测、8 契约、31 题结构、build、bundle-size、Rust 11 测试）
+- 结论：通过。M1 全部验收项完成并标 ✅；编辑能力从 textarea 换成 CodeMirror 6，按 ADR 走独立懒加载块；保存与冲突三路径保持不变。M2 未开工。
+- 遗留项：
+  - Task 7 的自动保存与文件监听未实现：M1 验收只要求 `Cmd+S` 与重开一致；设计中的 `fs_watch` 属于文件监听能力，留待后续轮次，不在本轮擅自扩大范围。
+  - `src/kernel/errors.ts` 的 `ErrorCode` 与 `Prompt.md` 6.6 目标契约仍不一致（CL-007 已记录），待需求方决定收敛方向。
+  - Vite 对编辑器块给出“raw > 500 kB”建议性提示；门禁口径为 gzip（176.52 kB < 500 kB）且已通过，未调整任何阈值。
+
+### CL-007 · 2026-12-20 · M1 补齐 · 门禁假绿、摘录契约、统计面板与删库重建验证
+
+- 依据：`Prompt.md` 6.1（`excerpt` 默认 96）、第七节质量门；`Plan.md` M1 验收（统计、删库重建）；`Implement.md` 第二节循环；需求方 2026-12-20 指令“读取项目状态、发现问题即修复，不偏移规定”。
+- 读取中发现的问题：
+  - `scripts/gates/bundle-size.mjs` 在 `dist/assets` 缺失时把体积当成 0 B 并退出 0，门禁会假绿。
+  - `src/kernel/note.ts` 的 `excerpt` 默认窗口 80，与 `Prompt.md` 6.1 规定的 96 不一致。
+  - `src/ui/App.tsx` 自带 40 字窗口的摘录函数，未走 kernel 摘录契约；概览统计面板缺失。
+  - “删除 `state.db` 后从 `library/` 重建列表”只有架构保证，没有自动验证。
+- 改动文件：
+  - `scripts/gates/bundle-size.mjs`：新增 `missingAssetKinds`，缺少 JS/CSS 产物时输出 `BUNDLE_MISSING` 并退出 1；`scripts/gates/gates.test.mjs` 增加对应失败用例。
+  - `src/kernel/note.ts`：`excerpt` 默认长度改为 96；`src/kernel/note.test.ts` 锁定默认窗口。
+  - `src/ui/App.tsx`：列表摘录改用 kernel `excerpt`；新增概览统计面板（笔记数、标签数、已验证、待验证），统计由 `noteStats` 对快照逐篇重算，未保存的 verdict 通过当前编辑稿参与计算；`src/ui/App.test.tsx` 增加摘录窗口与统计同步用例。
+  - `src/adapters/tauri/note-repository.test.ts`：新增“删库后仍从 Markdown 重建列表”用例（重建实例只读 `library/*.md`）。
+  - `src/styles/app.css`：统计行样式。
+  - 文档：`Prompt.md` 第七节仅更新当前基线数字（阈值未改）、`Plan.md` M1 验收与完成记录、`Implement.md` 与 `README.md` 状态行、`docs/baselines/coverage.json`、本文件。
+- 验证命令与结果：
+  - `pnpm test:gates` → 9 passed（原 8）；`pnpm test:gates` 首次运行为红（缺少 `missingAssetKinds`），实现后转绿
+  - `pnpm build` → 53 modules；JS 255.12 kB / gzip 79.16 kB；CSS 11.55 kB / gzip 3.37 kB；331 ms
+  - `pnpm gate:bundle-size` → `ok (js gzip 79158 B, css gzip 3366 B)`，退出码 0
+  - 暂移 `dist` 后 `pnpm gate:bundle-size` → `BUNDLE_MISSING js,css`，退出码 1；恢复 `dist` 后退出码 0
+  - `pnpm test:unit` → 13 文件 60 用例全绿（原 56）
+  - `pnpm test:coverage` → 87.7% 行 / 85% 语句 / 87.5% 函数 / 68.84% 分支；阈值通过
+  - `pnpm gate:coverage-delta` → `ok (lines 87.7%, baseline 87.7%)`
+  - `pnpm test:e2e` → 2 passed
+  - `pnpm check` → `[check] all steps passed`（format、lint、typecheck、4 gate、9 门禁用例、60 单测、8 契约、31 题结构、build、bundle-size、Rust 11 测试）
+- 结论：通过（缺陷修复与 M1 补齐）。门禁不再在缺产物时假绿；摘录回到 `Prompt.md` 6.1 契约；统计数据可随 verdict 即时重算；删库重建有了自动化证据。M1 仍为 🔄，只剩 CodeMirror 6。
+- 遗留项：
+  - `src/kernel/errors.ts` 的 `ErrorCode` 与 `Prompt.md` 6.6 目标契约不一致：实现含 `FILE_NOT_FOUND`、`IO_ERROR`、`DB_ERROR`、`RAG_HTTP_ERROR`、`RAG_INVALID_RESPONSE`、`LLM_INVALID_RESPONSE`、`INTERNAL`，且缺 `WORKSPACE_INVALID`、`FILE_TOO_LARGE` 等目标码。按 `Prompt.md` 第十节，第六节只能由需求方修改并立 ADR，本轮未擅自改规格，待决策。
+  - CodeMirror 6 编辑器（`Plan.md` M1 第 4 条、任务计划 Task 7）尚未接入。
+  - 删库重建用例首次运行即通过：该属性已由“仓库不读数据库”架构保证，本轮补的是自动化证据，不属于红转绿。
+
+### CL-006 · 2026-12-20 · M1 可用切片 · 文档漂移、覆盖率硬门、E2E 与本地 Markdown 工作台
+
+- 依据：需求方 2026-12-20 评估修复指令；`Prompt.md` G1/G2/G8；`Plan.md` M1。
+- 文档漂移：
+  - 设计文档状态行改为“M0 已验收、M1 进行中”；非目标补“不做 UI 多语言”。
+  - `Implement.md` 文首状态与 M0 事实对齐。
+  - CL-003 增加“已被 CL-005 覆盖”标注。
+  - 设计文档 ADR 0005 引用由 0003 修正。
+  - 新增 `docs/releases/0.3.0.md`，`release:check:final` 可执行。
+  - 新增 `.nvmrc` 与 `rust-toolchain.toml`，固定 Node 22.18 与 Rust stable/rustfmt/clippy。
+  - `docs/08-RAG-REGRESSION.md` 增加产品级回归编号、触发矩阵与尚未覆盖项。
+  - `docs/06-TESTING.md` 修正 E2E 生效时间，移除假导入/隔离烟雾的绿色占位。
+- 可用性（M1 切片）：
+  - 新增 `src/services/workspace-store.ts`：加载、打开、新建、编辑、保存、搜索、结论标记、冲突重载/另存副本/强制覆盖。
+  - 新增 `src/ui/markdown/{parse.ts,MarkdownView.tsx}`：安全渲染标题、段落、列表、引用、代码块与表格；转义竖线不拆列。
+  - `src/ui/App.tsx` 从三栏空壳改为可用工作台；`Cmd+S` 保存；列表显示状态、结论、标签与摘录。
+  - `src/main.tsx` 组合 Tauri 仓库（真实工作区）与内存仓库（浏览器/E2E）。
+- 测试与回归：
+  - 覆盖率硬阈值写入 `vite.config.ts`：全源码口径，整体 ≥80% 行、kernel/services ≥90% 行；不再只统计 6 个文件。
+  - 新增 17 个单测（工作台 10、Markdown 4、kernel 3），总计 13 文件 56 用例。
+  - 新增 Playwright `e2e/workbench.spec.ts` 2 用例；CI 增加 `e2e` job；`package.json` 增加 `test:e2e`。
+  - 产品级回归用例以 `REG-001`～`REG-010` 命名，覆盖新建/保存/冲突/搜索/切换/重载/错误/另存副本。
+  - 删除 `test:import` 与 `test:smoke:isolated` 伪命令及 12 行占位脚本；M2/M3 接入真实用例后再恢复，不再保留“绿了但没测”。
+- 验证：
+  - `pnpm check` → 全绿（format、lint、typecheck、4 gate、8 门禁用例、13 文件 56 单测、8 契约、31 题结构、build、bundle-size、Rust 11 测试）
+  - `pnpm test:coverage` → 86.57% 行 / 83.99% 语句 / 85.82% 函数 / 67.8% 分支；阈值通过
+  - `pnpm test:e2e` → 2 passed
+  - `pnpm gate:coverage-delta` → `ok (lines 86.57%, baseline 86.57%)`
+  - `pnpm release:check:final` → `ok (0.3.0)`
+  - `pnpm build` → 53 modules；JS 254.35 kB / gzip 78.87 kB；CSS 11.43 kB / gzip 3.35 kB；400 ms
+  - `TOUCHSTONE_WORKSPACE=/tmp/touchstone-smoke pnpm tauri dev` → 真实 Tauri 窗口 1280×820；从临时工作区读取并显示 1 篇笔记（标题/状态/标签/摘录）；临时目录已清理
+- 结论：文档漂移与覆盖率口径已修；测试假门已移除；产品可用性从“可拖标题栏的空壳”变为“可读写的本地 Markdown 工作台”。M1 尚未整体验收（缺 CodeMirror、统计面板、删库重建自动验证）；导入/清洗、发布/引用、答案质量与隔离烟雾仍属 M2/M3。
+- 遗留项：M1 剩余验收项；M2/M3 真实回归；`test:import`/`test:smoke:isolated` 按里程碑恢复。
+
+### CL-005 · 2026-12-20 · M0 地基 · Tauri 壳、文件安全层、SQLite、假服务与契约适配器
+
+- 依据：`Prompt.md` 三·G8、七、8.1；`Plan.md` M0 验收；需求方 2026-12-20 指令"继续执行 M0"。
+- 改动文件：
+  - Tauri：`src-tauri/Cargo.toml`、`build.rs`、`tauri.conf.json`、`capabilities/default.json`、`icons/icon.png`、`migrations/0001_init.sql`、`src/{main,lib,error,config,workspace,fs_ops,db}.rs`、`src/commands/{mod,app,fs,db}.rs`。
+  - 前端：`src/kernel/{note,errors}.ts` 与测试、`src/ports/workspace.ts`、`src/adapters/tauri/{fs,note-repository,window}.ts` 与测试、`src/adapters/memory/note-repository.ts`、`src/adapters/rag/rag2.ts`、`src/adapters/llm/omlx.ts` 与测试、`src/services/window-service.ts`、`src/ui/shell/{TitleBar.tsx,TitleBar.test.tsx}`、`src/main.tsx`、`src/styles/app.css`、`src/test/setup.ts`。
+  - 脚本与契约：`scripts/fake-services/{rag,llm,anythingllm}.mjs`、`tests/contract/fake-services.test.mjs`、`tests/config/tauri-config.test.ts`、`scripts/bootstrap.mjs`、`scripts/check.mjs`、`scripts/gates/license.mjs`、`vite.config.ts`、`.gitignore`、`.prettierignore`。
+  - 文档：`Prompt.md` 第七节基线、`Plan.md` M0 状态与完成记录、`README.md`、`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`、`docs/07-RELEASE.md`、`docs/baselines/coverage.json`、本文件。
+- 验证命令与结果：
+  - `pnpm bootstrap` → `Node 26.14.0 / pnpm 12.25.1`、`docs: ok`、`workspace: /Users/zero/Documents/Touchstone Vault`、`bootstrap: ok`，退出码 0
+  - `pnpm check` → 全绿；format、lint、typecheck、4 个门禁、8 个门禁用例、11 文件 39 单测、8 个契约、31 题结构、build、bundle-size、`check:rust`；退出码 0
+  - `pnpm test:coverage` → 11 文件 39 用例；100% 行 / 95.23% 语句 / 100% 函数 / 77.14% 分支
+  - `pnpm check:rust` → fmt、clippy `-D warnings`、11 个 Rust 测试通过
+  - `pnpm build` → 50 modules；JS 240.08 kB / gzip 73.90 kB；CSS 7.48 kB / gzip 2.55 kB；306 ms
+  - `pnpm gate:coverage-delta` → `ok (lines 100%, baseline 100%)`
+  - `pnpm release:check` → `ok (0.3.0)`
+  - `pnpm tauri dev` → 窗口 1280×820，位置 116,66；无系统标题文字；拖拽顶栏空白后窗口位置改变；配置生成于 `~/Library/Application Support/com.touchstone.app/config.toml`；工作区目录创建；`state.db` 含 `0001_init.sql`
+- 结论：通过。M0 验收全部满足；Rust 与 Tauri 不再是"未启用"。
+- 遗留项：无（M1 未开工）。
+
 ### CL-004 · 2026-12-20 · 发布工程 · 发布检查区分开发期与发布前
 
 - 依据：`docs/07-RELEASE.md` 发布前检查；开发期没有发布说明，`release:check` 不应误报。
@@ -37,6 +179,8 @@
 - 遗留项：`docs/releases/0.3.0.md` 待首个正式发布时创建。
 
 ### CL-003 · 2026-12-20 · 状态对齐 · 文档与真实 M0 进度一致
+
+> 历史条目，保留当时现场；其中“Tauri、SQLite、假服务未实现”已被 CL-005 覆盖。当前事实以 CL-005 及之后条目为准。
 
 - 依据：`Prompt.md` 第一节单一事实；`Plan.md` M0；本轮已落地最小构建、CI、门禁与基线，原"尚未开工"表述已不成立。
 - 改动文件：`Prompt.md`、`Plan.md`、`Implement.md`、`README.md`、设计文档状态行；项目长期记忆同步更新。

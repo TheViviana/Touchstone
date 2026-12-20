@@ -11,8 +11,8 @@
 
 使用 CodeMirror 6 作为唯一编辑器内核：
 
-- `@codemirror/state`、`@codemirror/view`、`@codemirror/lang-markdown`、`@codemirror/search`。
-- 编辑器按需加载，不进入首屏关键路径。
+- `@codemirror/state`、`@codemirror/view`、`@codemirror/lang-markdown`、`@codemirror/commands`；`@codemirror/search` 随检索高亮与引用定位接入。
+- 编辑器按需加载，不进入首屏关键路径（当前为独立懒加载块）。
 - 阅读与编辑是同一文档的两个视图，切换保持滚动锚点。
 - 引用回跳通过 `locateSnippet` 计算位置，再由编辑器滚动与高亮。
 - 测试中 mock `EditorView`，只验证契约（值、变更、保存、定位），不依赖真实 DOM 渲染细节。

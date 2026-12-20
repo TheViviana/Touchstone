@@ -1,7 +1,7 @@
 # 金石 Touchstone · 知识工作台设计
 
 - 日期：2026-12-20
-- 状态：已批准（2026-12-20）；M0 地基进行中，最小构建、CI、门禁与基线已落地，Tauri/SQLite/假服务未实现
+- 状态：已批准（2026-12-20）；M0 地基已验收（2026-12-20）；M1 工作台可用切片已落地，未整体验收
 - 适用版本：v1.0（从零开始）
 - 上位文档：本文件批准后，`Prompt.md` / `Plan.md` / `Implement.md` / `docs/ChangeLog.md` 按本文件重写
 
@@ -69,6 +69,7 @@
 7. **不做富文本所见即所得**：Markdown 源码 + 预览/分栏，不引入不可逆的富文本模型。
 8. **不重写向量库与检索算法**：继续使用 RAG2 的 BM25 + 向量 + 重排；应用只做调用与校验。
 9. **不做公网发布、分享链接、协作评论。**
+10. **不做 UI 多语言**：v1 中文优先，不引入 i18n 框架或语言切换。
 
 ### 2.3 反目标（技术上都成立，但这样就算失败）
 
@@ -101,7 +102,7 @@
 | --- | --- |
 | Tauri 2 + React 19 + TypeScript + Rust | 与 Crucible/Ember2 同栈，能复用主题、窗口行为与编辑器经验；包体小、内存低；Rust 负责文件、SQLite、Keychain、进程与阻塞 IO |
 | 采用六层（kernel/ports/adapters/services/ui/theme） | 依赖方向可被 ESLint 强制；新增能力按同一规则落层，不引入第二套架构 |
-| 不引入全局状态库 | 延续 ADR 0003；用 services 暴露 store + `useSyncExternalStore`，避免两套状态源 |
+| 不引入全局状态库 | 见 ADR 0005；用 services 暴露 store + `useSyncExternalStore`，避免两套状态源 |
 | Markdown + frontmatter 为真相，SQLite 只做派生元数据 | 可移植、可 diff、可被任何编辑器打开；数据库坏了可重建 |
 | CodeMirror 6 作为编辑器 | 与 Ember2 同栈、体积可控、Markdown 语法与 decorations 成熟 |
 | 发布走 AnythingLLM `custom-documents` 文件契约 + RAG2 重建/重载 | 现有 `index_build.py` 直接读该目录；比走 AnythingLLM API 更少权限与版本耦合；格式已实测 |

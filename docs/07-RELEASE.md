@@ -28,7 +28,7 @@ pnpm release:check:final    # 发布前检查：额外要求发布说明与 Chan
 ## 三、构建与分发
 
 - 前端：`pnpm build` 产出 `dist/`。
-- 桌面：`pnpm tauri build` 产出 `.app`（M0 后启用）。
+- 桌面：`pnpm tauri build` 产出 `.app`（M0 已具备构建条件；发布链路在 M3 启用）。
 - 本机自用分发：直接运行构建产物，不经过应用商店。
 - **签名与公证永久不做**：不申请 Apple Developer ID，不做 notarization，不分发到其他机器。若将来改变，另立 ADR 并重写本节。
 

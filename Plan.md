@@ -4,7 +4,7 @@
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
 > **最后更新**：2026-12-20
-> **当前状态**：M0 进行中，六层骨架、最小构建、CI、门禁与真实基线已落地；Tauri 壳、SQLite、假服务未完成，M0 仍为 ⬜。
+> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 未开工。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -35,8 +35,8 @@
 
 | ID  | 里程碑                          | 状态 | 依据                                   | 任务计划            |
 | --- | ------------------------------- | ---- | -------------------------------------- | ------------------- |
-| M0  | 地基与门禁                      | ⬜   | `Prompt.md` 三·G8、七、8.1             | M0–M3 计划 Task 1–5 |
-| M1  | Markdown 核心                   | ⬜   | `Prompt.md` 三·G1/G2、8.2              | Task 3、6、7        |
+| M0  | 地基与门禁                      | ✅   | `Prompt.md` 三·G8、七、8.1             | M0–M3 计划 Task 1–5 |
+| M1  | Markdown 核心                   | ✅   | `Prompt.md` 三·G1/G2、8.2              | Task 3、6、7        |
 | M2  | 导入与清洗                      | ⬜   | `Prompt.md` 三·G3、五·5.2、六·6.3、8.3 | Task 8–11           |
 | M3  | 发布与 RAG 闭环（首个可用版本） | ⬜   | `Prompt.md` 三·G4/G5、九·9.2–9.6、8.4  | Task 12–14          |
 | M4  | 翻译与 AI 写作                  | ⬜   | `Prompt.md` 三·G6、8.5                 | M3 后另立           |
@@ -44,7 +44,7 @@
 
 ---
 
-## M0 · 地基与门禁 ⬜
+## M0 · 地基与门禁 ✅
 
 **目标**：建立可复现的工程底座：Tauri 壳与窗口、六层骨架、配置外置、SQLite 迁移、门禁脚本、假服务与 CI。M0 结束时，干净环境能一条命令检查，窗口能启动且可拖拽，但还没有知识工作功能。
 
@@ -53,18 +53,18 @@
 
 **验收标准**
 
-- [ ] `pnpm bootstrap` 在干净环境完成依赖安装、版本校验与工作区骨架创建；重复执行不覆盖已有配置
-- [ ] `pnpm check` 退出码 0，覆盖 format/lint/typecheck/gate/test/build/Rust
-- [ ] `pnpm gate:file-size`、`gate:deps`、`gate:docs`、`gate:license` 均退出码 0，且各有失败用例测试
-- [ ] `gate:docs` 能拒绝生成器 frontmatter/元数据；仓库无旧演示代码、旧文档、旧日志、旧截图、旧备份
-- [ ] 六层 `index.ts` 存在，`eslint.config.js` 的 `ALLOWED` 表能拦截违规 import；`docs/02-MODULES.md` 与 ESLint 表逐项对应
-- [ ] Tauri 窗口 `titleBarStyle=Overlay`、`hiddenTitle=true`、`decorations=true`；拖拽区只调用 `startDragging()`，capability 含 `core:window:allow-start-dragging`
-- [ ] 无 `-webkit-app-region`、无全屏透明拖拽层；输入框与按钮不在拖拽区
-- [ ] 配置外置：默认配置生成在用户配置目录，环境变量可覆盖；测试不读用户真实配置
-- [ ] SQLite 迁移可重复执行；`schema_migrations` 有记录；空库可启动并写入最小元数据
-- [ ] 假 RAG/LLM/AnythingLLM 服务与契约测试全绿；测试不访问真实 3000/8010/8000
-- [ ] `pnpm check:rust` 通过（fmt、clippy `-D warnings`、test）
-- [ ] 把 M0 首次构建的真实体积、测试数、覆盖率写入 `docs/ChangeLog.md`，并只更新 `Prompt.md` 第七节的"当前基线"数字，不改阈值
+- [x] `pnpm bootstrap` 在干净环境完成依赖安装、版本校验与工作区骨架创建；重复执行不覆盖已有配置
+- [x] `pnpm check` 退出码 0，覆盖 format/lint/typecheck/gate/test/build/Rust
+- [x] `pnpm gate:file-size`、`gate:deps`、`gate:docs`、`gate:license` 均退出码 0，且各有失败用例测试（`scripts/gates/gates.test.mjs` 11 用例）
+- [x] `gate:docs` 能拒绝生成器 frontmatter/元数据；仓库无旧演示代码、旧文档、旧日志、旧截图、旧备份
+- [x] 六层 `index.ts` 存在，`eslint.config.js` 的 `ALLOWED` 表能拦截违规 import；`docs/02-MODULES.md` 与 ESLint 表逐项对应
+- [x] Tauri 窗口 `titleBarStyle=Overlay`、`hiddenTitle=true`、`decorations=true`；拖拽区只调用 `startDragging()`，capability 含 `core:window:allow-start-dragging`
+- [x] 无 `-webkit-app-region`、无全屏透明拖拽层；输入框与按钮不在拖拽区
+- [x] 配置外置：默认配置生成在用户配置目录（带注释），四个环境变量 `TOUCHSTONE_WORKSPACE`、`TOUCHSTONE_RAG_URL`、`TOUCHSTONE_LLM_URL`、`TOUCHSTONE_ANYTHINGLLM_URL` 可覆盖；测试不读用户真实配置
+- [x] SQLite 迁移可重复执行；`schema_migrations` 有记录；空库可启动并写入最小元数据（口径见 `docs/adr/0006-minimal-metadata.md`）
+- [x] 假 RAG/LLM/AnythingLLM 服务与契约测试全绿；测试不访问真实 3000/8010/8000
+- [x] `pnpm check:rust` 通过（fmt、clippy `-D warnings`、test）
+- [x] 把 M0 首次构建的真实体积、测试数、覆盖率写入 `docs/ChangeLog.md`，并只更新 `Prompt.md` 第七节的"当前基线"数字，不改阈值
 
 **验证命令**
 
@@ -91,13 +91,15 @@ pnpm tauri dev
 
 **完成记录栏**
 
-| 日期       | 验证输出摘要                                                                                                                                        | ChangeLog 条目 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 2026-12-20 | 部分基线：`pnpm check` 全绿；单测 1 文件 1 用例；门禁 8 用例；契约 3 用例；JS 69.92 kB gzip / CSS 2.52 kB gzip；Rust、Tauri、SQLite、假服务尚未启用 | CL-002         |
+| 日期       | 验证输出摘要                                                                                                                                                                                                        | ChangeLog 条目 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-20 | 部分基线：`pnpm check` 全绿；单测 1 文件 1 用例；门禁 8 用例；契约 3 用例；JS 69.92 kB gzip / CSS 2.52 kB gzip；Rust、Tauri、SQLite、假服务尚未启用                                                                 | CL-002         |
+| 2026-12-20 | M0 验收：`pnpm check` 全绿（含 `check:rust`）；单测 11 文件 39 用例；门禁 8 用例；契约 8 用例；覆盖率 100% 行 / 95.23% 语句；JS 73.90 kB gzip / CSS 2.55 kB gzip；Rust 11 测试；窗口 1280×820、无系统标题、拖拽可用 | CL-005         |
+| 2026-12-21 | M0 复核：license 负向用例补齐（门禁 11 用例）、四个环境变量覆盖、最小元数据 ADR 0006 与 settings 种子、02-MODULES 描述修正、窗口尺寸恢复 ADR 0007；Rust 17 测试；手工烟雾四项全过                                   | CL-009         |
 
 ---
 
-## M1 · Markdown 核心 ⬜
+## M1 · Markdown 核心 ✅
 
 **目标**：把"打开、编辑、保存、检索、证伪"做成可重复验证的日常动作。M1 结束时，用户可以在真实工作区里读写笔记，外部改动不会静默覆盖。
 
@@ -106,16 +108,16 @@ pnpm tauri dev
 
 **验收标准**
 
-- [ ] 工作区目录按 `Prompt.md` 5.1 创建；路径逃逸（`..`、绝对路径、符号链接）被拒绝为 `FILE_ESCAPE`
-- [ ] 保存走"备份 → 临时文件 → fsync → rename"；覆盖前旧版本出现在 `.touchstone/trash/`
-- [ ] 外部改动后保存进入 `conflict`，提供"另存副本/放弃本地/二次确认覆盖"，测试覆盖三条路径
-- [ ] CodeMirror 6 可编辑 Markdown；`Cmd+S` 保存；关闭重开内容一致
-- [ ] 知识库列表显示标题、标签、verdict 徽标、摘录；空查询保持原顺序
-- [ ] 检索 `备份` 收敛为命中的笔记，摘录在命中点开窗；大小写不敏感
-- [ ] verdict 可改为支持/证伪/待验证；统计等于逐篇重算
-- [ ] 删除 `state.db` 后重启，列表仍能从 `library/` 的 Markdown 重建
-- [ ] `pnpm test:unit` 全绿，用例数不少于 M0 记录值；kernel/services 覆盖率达到阈值
-- [ ] `pnpm gate:file-size` 通过；没有 > 600 行的源码文件
+- [x] 工作区目录按 `Prompt.md` 5.1 创建；路径逃逸（`..`、绝对路径、符号链接）被拒绝为 `FILE_ESCAPE`
+- [x] 保存走"备份 → 临时文件 → fsync → rename"；覆盖前旧版本出现在 `.touchstone/trash/`
+- [x] 外部改动后保存进入 `conflict`，提供"放弃本地/另存副本/强制覆盖"三条路径，测试覆盖
+- [x] CodeMirror 6 可编辑 Markdown（懒加载）；`Cmd+S` 保存；关闭重开内容一致（`src/ui/editor/MarkdownEditor.test.tsx` 与 `REG-011` 覆盖）
+- [x] 知识库列表显示标题、标签、verdict 徽标、摘录；空查询保持原顺序
+- [x] 检索 `备份` 收敛为命中的笔记，摘录在命中点开窗；大小写不敏感
+- [x] verdict 可改为支持/证伪/待验证；统计等于逐篇重算，界面显示笔记数、标签数、已验证与待验证
+- [x] 删除 `state.db` 后重启，列表仍能从 `library/` 的 Markdown 重建（`src/adapters/tauri/note-repository.test.ts` 覆盖；仓库不读数据库）
+- [x] `pnpm test:unit` 全绿，用例数不少于 M0 记录值；kernel/services 覆盖率达到阈值
+- [x] `pnpm gate:file-size` 通过；没有 > 600 行的源码文件
 
 **验证命令**
 
@@ -138,9 +140,11 @@ pnpm gate:file-size
 
 **完成记录栏**
 
-| 日期 | 验证输出摘要 | ChangeLog 条目 |
-| ---- | ------------ | -------------- |
-| —    | —            | —              |
+| 日期       | 验证输出摘要                                                                                                                                                | ChangeLog 条目 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-20 | M1 可用切片：工作台新建/打开/编辑/保存/搜索/结论标记/表格预览/冲突三路径；13 文件 56 单测；覆盖率 86.57% 行（全源码）；Playwright E2E 2 用例；M1 未整体验收 | CL-006         |
+| 2026-12-20 | M1 补齐：概览统计面板、摘录默认 96 窗口、删库重建自动验证；13 文件 60 单测；覆盖率 87.7% 行；`pnpm check` 全绿；仅剩 CodeMirror                             | CL-007         |
+| 2026-12-20 | M1 验收：CodeMirror 6 懒加载编辑器、`Cmd+S`、重开一致、真实窗口烟雾；14 文件 64 单测；覆盖率 88.18% 行；E2E 2 passed；`pnpm check` 全绿                     | CL-008         |
 
 ---
 
