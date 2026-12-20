@@ -41,6 +41,21 @@ export function checkDocPurity(files) {
   return violations;
 }
 
+export function checkLayerPlaceholders(docsText, layers) {
+  const violations = [];
+  for (const layer of layers) {
+    const row = docsText
+      .split('\n')
+      .find((line) => new RegExp(`^\\|\\s*${layer.name}\\s*\\|`).test(line));
+    if (!row) continue;
+    const code = layer.text.replace(/\/\/.*$/gm, '').replace(/\s+/g, '');
+    if (code === 'export{};' && !/预留|占位/.test(row)) {
+      violations.push({ layer: layer.name, reason: 'placeholder-undocumented' });
+    }
+  }
+  return violations;
+}
+
 export function checkDocReferences(root) {
   const missing = [];
   for (const file of collectMarkdown(root)) {
@@ -93,17 +108,26 @@ export function checkDocs(root) {
   const thresholds = existsSync(specPath)
     ? checkThresholdText(readFileSync(specPath, 'utf8'))
     : ['Prompt.md missing'];
+  const modulesPath = join(root, 'docs/02-MODULES.md');
+  const modulesText = existsSync(modulesPath) ? readFileSync(modulesPath, 'utf8') : '';
+  const layers = ['kernel', 'ports', 'adapters', 'services', 'ui', 'theme']
+    .map((name) => {
+      const indexPath = join(root, 'src', name, 'index.ts');
+      return existsSync(indexPath) ? { name, text: readFileSync(indexPath, 'utf8') } : null;
+    })
+    .filter(Boolean);
   return {
     missing: checkDocReferences(root),
     impure: checkDocPurity(files),
     thresholds,
+    layers: checkLayerPlaceholders(modulesText, layers),
   };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
-  const { missing, impure, thresholds } = checkDocs(root);
-  if (missing.length > 0 || impure.length > 0 || thresholds.length > 0) {
+  const { missing, impure, thresholds, layers } = checkDocs(root);
+  if (missing.length > 0 || impure.length > 0 || thresholds.length > 0 || layers.length > 0) {
     for (const item of missing) {
       process.stderr.write(`DOC_MISSING ${item.path} -> ${item.target}\n`);
     }
@@ -112,6 +136,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     for (const item of thresholds) {
       process.stderr.write(`THRESHOLD_MISSING Prompt.md ${item}\n`);
+    }
+    for (const item of layers) {
+      process.stderr.write(`DOC_LAYER ${item.layer} ${item.reason}\n`);
     }
     process.exit(1);
   }

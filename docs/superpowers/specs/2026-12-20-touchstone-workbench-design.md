@@ -182,7 +182,7 @@ ui ──→ services ──→ ports ──→ kernel
 | adapters | Tauri 文件/SQLite/Keychain 适配、HTTP RAG 适配、HTTP oMLX 适配、PDF/HTML/EPUB 导入器、内存与假服务实现 |
 | services | 工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务编排 |
 | ui | 三栏工作台、编辑器、阅读视图、导入向导、覆盖报告、发布面板、问答与引用、写作面板、设置 |
-| theme | 主题单例；tokens 以 Crucible 为源 |
+| theme | 主题令牌（tokens 以 Crucible 为源）与主题状态预留出口；当前仅保留公开出口，单例随设置/主题功能落地 |
 
 **新增硬性规则**（写入 `docs/02-MODULES.md` 与 ESLint）：
 

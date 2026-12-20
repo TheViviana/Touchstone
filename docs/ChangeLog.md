@@ -26,6 +26,22 @@
 
 ## 三、记录（倒序）
 
+### CL-011 · 2026-12-21 · 文档契约 · theme 层描述收窄与门禁一致性检查
+
+- 依据：需求方 2026-12-21 指出 `src/theme/index.ts` 只有 `export {};`，而 `docs/02-MODULES.md` 第 14 行称其为“主题状态源单例”，属文档早于实现；`gate:docs` 无法捕获这类偏斜。
+- 改动：
+  - `docs/02-MODULES.md`：theme 行改为“主题令牌（以 Crucible 为源）与主题状态预留出口；当前仅 `export {};`，主题单例随设置/主题功能落地”。
+  - `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md`：同步收窄 theme 描述。
+  - `scripts/gates/docs.mjs`：新增 `checkLayerPlaceholders`，若某层 `index.ts` 为空出口（`export {};`）而文档行未标“预留/占位”，输出 `DOC_LAYER <layer> placeholder-undocumented` 并退出 1。
+  - `scripts/gates/gates.test.mjs`：新增 3 条断言（未标预留拒绝、标预留放行、非空出口放行），门禁用例 11 → 12。
+  - `Plan.md`：M0 验收中的门禁用例数同步为 12。
+- 验证：
+  - `pnpm test:gates` → 12 passed
+  - `pnpm gate:docs` → `docs: ok`
+  - `pnpm check` → `[check] all steps passed`
+- 结论：文档与当前出口一致；今后若文档宣称某层已实现状态源，而该层仍为空出口，`gate:docs` 会直接失败。
+- 遗留项：theme 主题单例仍未实现，待设置/主题功能进入排期；M0 只要求出口存在，状态不变。
+
 ### CL-010 · 2026-12-21 · CI · 修复工作流 startup_failure 并跑通远程流水线
 
 - 依据：首次推送远程后 GitHub Actions 每次 0 秒失败（`startup_failure`，无 job）；需求方要求上传远程仓库。

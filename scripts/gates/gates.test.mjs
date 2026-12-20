@@ -3,7 +3,7 @@ import test from 'node:test';
 import { checkAssets, missingAssetKinds } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
 import { checkLayerImports } from './deps.mjs';
-import { checkDocPurity, checkThresholdText } from './docs.mjs';
+import { checkDocPurity, checkLayerPlaceholders, checkThresholdText } from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
 
@@ -43,6 +43,20 @@ test('缺少构建产物时门禁必须失败而不是报 0 B', () => {
   assert.deepEqual(missingAssetKinds({ js: [], css: [] }), ['js', 'css']);
   assert.deepEqual(
     missingAssetKinds({ js: [{ name: 'a.js', gzip: 1 }], css: [{ name: 'a.css', gzip: 1 }] }),
+    [],
+  );
+});
+
+test('空出口层在文档里未标预留必须被拒绝', () => {
+  const docs = '| theme | `src/theme/` | 主题状态源单例 | `src/theme/index.ts` |';
+  assert.deepEqual(checkLayerPlaceholders(docs, [{ name: 'theme', text: 'export {};\n' }]), [
+    { layer: 'theme', reason: 'placeholder-undocumented' },
+  ]);
+  const documented = '| theme | `src/theme/` | 主题状态预留出口 | `src/theme/index.ts` |';
+  assert.deepEqual(checkLayerPlaceholders(documented, [{ name: 'theme', text: 'export {};' }]), []);
+  const implemented = '| theme | `src/theme/` | 主题状态源单例 | `src/theme/index.ts` |';
+  assert.deepEqual(
+    checkLayerPlaceholders(implemented, [{ name: 'theme', text: "export const theme = 'dark';" }]),
     [],
   );
 });

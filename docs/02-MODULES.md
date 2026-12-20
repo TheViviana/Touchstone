@@ -4,14 +4,14 @@
 
 ## 一、六层清单
 
-| 层       | 路径            | 职责                                                                                             | 唯一公开出口            |
-| -------- | --------------- | ------------------------------------------------------------------------------------------------ | ----------------------- |
-| kernel   | `src/kernel/`   | 领域模型与纯函数：笔记类型、状态机、覆盖判定、发布身份、引用定位、模板、统计。零依赖、无副作用。 | `src/kernel/index.ts`   |
-| ports    | `src/ports/`    | 端口契约：应用需要外部世界提供什么。只有类型与接口。                                             | `src/ports/index.ts`    |
-| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/Keychain、HTTP RAG/oMLX、PDF/HTML/EPUB 导入器、发布写入、内存实现。  | `src/adapters/index.ts` |
-| services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。         | `src/services/index.ts` |
-| ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。               | `src/ui/index.ts`       |
-| theme    | `src/theme/`    | 主题状态源单例（`useSyncExternalStore` + `localStorage` + `html[data-theme]`）。                 | `src/theme/index.ts`    |
+| 层       | 路径            | 职责                                                                                               | 唯一公开出口            |
+| -------- | --------------- | -------------------------------------------------------------------------------------------------- | ----------------------- |
+| kernel   | `src/kernel/`   | 领域模型与纯函数：笔记类型、状态机、覆盖判定、发布身份、引用定位、模板、统计。零依赖、无副作用。   | `src/kernel/index.ts`   |
+| ports    | `src/ports/`    | 端口契约：应用需要外部世界提供什么。只有类型与接口。                                               | `src/ports/index.ts`    |
+| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/Keychain、HTTP RAG/oMLX、PDF/HTML/EPUB 导入器、发布写入、内存实现。    | `src/adapters/index.ts` |
+| services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。           | `src/services/index.ts` |
+| ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。                 | `src/ui/index.ts`       |
+| theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）与主题状态预留出口；当前仅 `export {};`，主题单例随设置/主题功能落地。 | `src/theme/index.ts`    |
 
 非层位置：
 
