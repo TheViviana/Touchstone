@@ -26,6 +26,16 @@
 
 ## 三、记录（倒序）
 
+### CL-004 · 2026-12-20 · 发布工程 · 发布检查区分开发期与发布前
+
+- 依据：`docs/07-RELEASE.md` 发布前检查；开发期没有发布说明，`release:check` 不应误报。
+- 改动文件：`scripts/release-check.mjs`、`package.json`、`docs/07-RELEASE.md`。
+- 验证命令与结果：
+  - `pnpm release:check` → `release-check: ok (0.3.0)`
+  - `pnpm check` → 全绿
+- 结论：通过。开发期只校验版本号与 `dist`；`pnpm release:check:final` 额外要求发布说明与 ChangeLog 版本条目。
+- 遗留项：`docs/releases/0.3.0.md` 待首个正式发布时创建。
+
 ### CL-003 · 2026-12-20 · 状态对齐 · 文档与真实 M0 进度一致
 
 - 依据：`Prompt.md` 第一节单一事实；`Plan.md` M0；本轮已落地最小构建、CI、门禁与基线，原"尚未开工"表述已不成立。
