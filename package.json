@@ -34,6 +34,7 @@
     "gate:coverage-delta": "node scripts/gates/coverage-delta.mjs",
     "perf:rag": "node scripts/perf-rag.mjs",
     "release:check": "node scripts/release-check.mjs",
+    "release:check:final": "node scripts/release-check.mjs --release",
     "bootstrap": "node scripts/bootstrap.mjs",
     "check": "node scripts/check.mjs",
     "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy -- -D warnings && cargo test"

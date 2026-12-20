@@ -13,7 +13,8 @@ pnpm check
 pnpm test:coverage
 pnpm gate:coverage-delta
 pnpm test:rag-regression
-pnpm release:check
+pnpm release:check          # 开发期检查：版本号、dist
+pnpm release:check:final    # 发布前检查：额外要求发布说明与 ChangeLog 版本条目
 ```
 
 - [ ] `pnpm check` 全绿
