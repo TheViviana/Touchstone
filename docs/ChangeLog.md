@@ -26,6 +26,18 @@
 
 ## 三、记录（倒序）
 
+### CL-003 · 2026-12-20 · 状态对齐 · 文档与真实 M0 进度一致
+
+- 依据：`Prompt.md` 第一节单一事实；`Plan.md` M0；本轮已落地最小构建、CI、门禁与基线，原"尚未开工"表述已不成立。
+- 改动文件：`Prompt.md`、`Plan.md`、`Implement.md`、`README.md`、设计文档状态行；项目长期记忆同步更新。
+- 验证命令与结果：
+  - `pnpm check` → 全绿（format、lint、typecheck、4 个门禁、8 个门禁用例、1 个单测、3 个契约、31 题结构、build、bundle-size）
+  - `pnpm test:rag-regression --live` → `retCov=0.9565 (22/23) threshold=0.95`
+  - `git log --oneline` → 4 个提交，无旧演示提交
+  - `git status --short` → 空
+- 结论：通过。文档当前阶段与仓库实际一致；M0 仍未完成，不虚报 ✅。
+- 遗留项：Tauri 壳、SQLite 迁移、假服务、契约适配器与 M3 发布链路未实现。
+
 ### CL-002 · 2026-12-20 · 工程基线 · 移除旧历史、补 ADR/CI/门禁/用户文档
 
 - 依据：外部评估文档《Touchstone 项目文档通读与工程化评估》；`Prompt.md` 第一节单一事实、第七节质量门；`Plan.md` M0；需求方 2026-12-20 指令"优先修复版本管理两套事实、用户文档、CI 与回归"。
