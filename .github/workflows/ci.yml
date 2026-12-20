@@ -52,7 +52,6 @@ jobs:
   rust:
     name: rust
     runs-on: ubuntu-latest
-    if: ${{ hashFiles('src-tauri/Cargo.toml') != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
