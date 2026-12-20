@@ -3,7 +3,7 @@ import test from 'node:test';
 import { checkAssets } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
 import { checkLayerImports } from './deps.mjs';
-import { checkDocPurity } from './docs.mjs';
+import { checkDocPurity, checkThresholdText } from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
 
 test('601 行文件必须被拒绝', () => {
@@ -51,4 +51,30 @@ test('覆盖率下降超过 0.5 个百分点必须被拒绝', () => {
     ),
     [{ metric: 'lines', previous: 90, current: 89 }],
   );
+});
+
+test('规格缺少代码阈值时必须被拒绝', () => {
+  const missing = checkThresholdText('# 空规格', {
+    fileSizeMaxLines: 600,
+    bundle: {
+      jsTotalGzipBytes: 1572864,
+      cssTotalGzipBytes: 61440,
+      jsChunkGzipBytes: 512000,
+    },
+    coverage: { kernelServicesMinPct: 90, overallMinPct: 80, maxDropPoints: 0.5 },
+    rag: { items: 31, retrievalMin: 0.95 },
+    publishTimeoutSeconds: 180,
+  });
+  assert.deepEqual(missing, [
+    'fileSizeMaxLines',
+    'jsTotalGzip',
+    'cssTotalGzip',
+    'jsChunkGzip',
+    'coverageKernelServicesMinPct',
+    'coverageOverallMinPct',
+    'coverageMaxDropPoints',
+    'ragRetrievalMin',
+    'ragItems',
+    'publishTimeoutSeconds',
+  ]);
 });

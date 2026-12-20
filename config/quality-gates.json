@@ -1,0 +1,18 @@
+{
+  "fileSizeMaxLines": 600,
+  "bundle": {
+    "jsTotalGzipBytes": 1572864,
+    "cssTotalGzipBytes": 61440,
+    "jsChunkGzipBytes": 512000
+  },
+  "coverage": {
+    "kernelServicesMinPct": 90,
+    "overallMinPct": 80,
+    "maxDropPoints": 0.5
+  },
+  "rag": {
+    "items": 31,
+    "retrievalMin": 0.95
+  },
+  "publishTimeoutSeconds": 180
+}

@@ -4,13 +4,16 @@ import { pathToFileURL } from 'node:url';
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.rs']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git', 'target']);
+const CONFIG = JSON.parse(
+  readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
+);
 
 export function countLines(text) {
   if (text.length === 0) return 0;
   return text.split('\n').length;
 }
 
-export function checkFileSize(entries, limit = 600) {
+export function checkFileSize(entries, limit = CONFIG.fileSizeMaxLines) {
   return entries.filter((entry) => entry.lines > limit);
 }
 

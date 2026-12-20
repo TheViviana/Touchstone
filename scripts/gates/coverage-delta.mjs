@@ -2,7 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const ALLOWED_DROP = 0.5;
+const CONFIG = JSON.parse(
+  readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
+);
+const ALLOWED_DROP = CONFIG.coverage.maxDropPoints;
 
 export function compareCoverage(current, baseline) {
   const violations = [];

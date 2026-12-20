@@ -3,8 +3,11 @@ import { dirname, join } from 'node:path';
 
 const goldPath = join(process.cwd(), 'tests/fixtures/rag2/gold_set_v2.json');
 const reportPath = join(process.cwd(), 'reports/rag-regression.json');
+const config = JSON.parse(
+  readFileSync(new URL('../config/quality-gates.json', import.meta.url), 'utf8'),
+);
 const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8010';
-const threshold = Number.parseFloat(process.env.RAG_RET_COV_MIN ?? '0.95');
+const threshold = Number.parseFloat(process.env.RAG_RET_COV_MIN ?? String(config.rag.retrievalMin));
 const live = process.argv.includes('--live');
 
 function fail(message) {

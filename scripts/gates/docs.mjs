@@ -4,6 +4,27 @@ import { pathToFileURL } from 'node:url';
 
 const GENERATOR_KEYS = ['ContentProducer', 'ProduceID', 'ReservedCode', 'AIGC'];
 const GENERATOR_FOOTER = ['内容由AI生成', 'AI生成，仅供参考'];
+const CONFIG = JSON.parse(
+  readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
+);
+
+export function checkThresholdText(text, config = CONFIG) {
+  const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  const kb = (bytes) => `${Math.round(bytes / 1024)} KB`;
+  const expected = [
+    ['fileSizeMaxLines', String(config.fileSizeMaxLines)],
+    ['jsTotalGzip', mb(config.bundle.jsTotalGzipBytes)],
+    ['cssTotalGzip', kb(config.bundle.cssTotalGzipBytes)],
+    ['jsChunkGzip', kb(config.bundle.jsChunkGzipBytes)],
+    ['coverageKernelServicesMinPct', `${config.coverage.kernelServicesMinPct}%`],
+    ['coverageOverallMinPct', `${config.coverage.overallMinPct}%`],
+    ['coverageMaxDropPoints', String(config.coverage.maxDropPoints)],
+    ['ragRetrievalMin', String(config.rag.retrievalMin)],
+    ['ragItems', String(config.rag.items)],
+    ['publishTimeoutSeconds', String(config.publishTimeoutSeconds)],
+  ];
+  return expected.filter(([, token]) => !text.includes(token)).map(([name]) => name);
+}
 
 export function checkDocPurity(files) {
   const violations = [];
@@ -68,21 +89,29 @@ export function checkDocs(root) {
     path: relative(root, file),
     text: readFileSync(file, 'utf8'),
   }));
+  const specPath = join(root, 'Prompt.md');
+  const thresholds = existsSync(specPath)
+    ? checkThresholdText(readFileSync(specPath, 'utf8'))
+    : ['Prompt.md missing'];
   return {
     missing: checkDocReferences(root),
     impure: checkDocPurity(files),
+    thresholds,
   };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
-  const { missing, impure } = checkDocs(root);
-  if (missing.length > 0 || impure.length > 0) {
+  const { missing, impure, thresholds } = checkDocs(root);
+  if (missing.length > 0 || impure.length > 0 || thresholds.length > 0) {
     for (const item of missing) {
       process.stderr.write(`DOC_MISSING ${item.path} -> ${item.target}\n`);
     }
     for (const item of impure) {
       process.stderr.write(`DOC_IMPURE ${item.path} ${item.reason}\n`);
+    }
+    for (const item of thresholds) {
+      process.stderr.write(`THRESHOLD_MISSING Prompt.md ${item}\n`);
     }
     process.exit(1);
   }

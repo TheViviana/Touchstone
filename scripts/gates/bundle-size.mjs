@@ -3,10 +3,14 @@ import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const CONFIG = JSON.parse(
+  readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
+);
+
 export const LIMITS = {
-  jsTotalGzip: 1.5 * 1024 * 1024,
-  cssTotalGzip: 60 * 1024,
-  jsChunkGzip: 500 * 1024,
+  jsTotalGzip: CONFIG.bundle.jsTotalGzipBytes,
+  cssTotalGzip: CONFIG.bundle.cssTotalGzipBytes,
+  jsChunkGzip: CONFIG.bundle.jsChunkGzipBytes,
 };
 
 export function measureAssets(dir) {

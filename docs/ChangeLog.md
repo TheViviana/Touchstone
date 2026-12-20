@@ -35,6 +35,7 @@
   - 新增分层契约：`docs/02-MODULES.md`。
   - 新增工程骨架：`package.json`、`tsconfig.json`、`vite.config.ts`、`eslint.config.js`、`.prettierrc.json`、`.prettierignore`、`pnpm-workspace.yaml`、`index.html`、`src/` 六层骨架、`src/ui/App.tsx`、`src/styles/`（Crucible 令牌）、`src/test/setup.ts`。
   - 新增门禁与 CI：`scripts/bootstrap.mjs`、`scripts/check.mjs`、`scripts/gates/{file-size,deps,docs,license,bundle-size,coverage-delta}.mjs`、`scripts/gates/gates.test.mjs`、`.github/workflows/ci.yml`。
+  - 新增阈值单一来源：`config/quality-gates.json`；`gate:docs` 同时校验 `Prompt.md` 中的阈值与代码常量一致，避免文档与实现漂移。
   - 新增回归：`tests/fixtures/rag2/gold_set_v2.json`（31 题）、`tests/contract/rag2-fixture.test.mjs`、`scripts/rag-regression.mjs`（离线结构 + `--live` 检索覆盖率）。
   - 新增治理文档：`docs/03-COMMITS.md`、`docs/06-TESTING.md`、`docs/07-RELEASE.md`、`docs/08-RAG-REGRESSION.md`、`docs/flaky.md`、`docs/baselines/coverage.json`、`docs/reviews/2026-12-20-baseline-review.md`、`.github/PULL_REQUEST_TEMPLATE.md`。
   - 新增用户文档：`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`。
@@ -43,7 +44,7 @@
   - `pnpm check` → 全绿；依次通过 format:check、lint、typecheck、gate:deps、gate:file-size、gate:docs、gate:license、test:gates、test:unit、test:contract、test:rag-regression、build、gate:bundle-size
   - `pnpm build` → `dist/assets/index-kePINCXZ.js` 223.93 kB / gzip 69.92 kB；`dist/assets/index-CDEN8WA8.css` 7.40 kB / gzip 2.52 kB；31 modules；287–318 ms
   - `pnpm test:unit` → 1 file / 1 passed
-  - `pnpm test:gates` → 7 passed
+  - `pnpm test:gates` → 8 passed
   - `pnpm test:contract` → 3 passed
   - `pnpm test:rag-regression` → `offline schema ok (31 items)`
   - `pnpm test:rag-regression --live` → `retCov=0.9565 (22/23) threshold=0.95`，生产 8010 只读
