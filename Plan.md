@@ -111,7 +111,7 @@ pnpm tauri dev
 - [x] 工作区目录按 `Prompt.md` 5.1 创建；路径逃逸（`..`、绝对路径、符号链接）被拒绝为 `FILE_ESCAPE`
 - [x] 保存走"备份 → 临时文件 → fsync → rename"；覆盖前旧版本出现在 `.touchstone/trash/`
 - [x] 外部改动后保存进入 `conflict`，提供"放弃本地/另存副本/强制覆盖"三条路径，测试覆盖
-- [x] CodeMirror 6 可编辑 Markdown（懒加载）；`Cmd+S` 保存；关闭重开内容一致（`src/ui/editor/MarkdownEditor.test.tsx` 与 `REG-011` 覆盖）
+- [x] CodeMirror 6 可编辑 Markdown（懒加载）；`Cmd+S` 保存；关闭重开内容一致（`src/ui/editor/MarkdownEditor.test.tsx` 与 `REG-011` 覆盖）；自动保存去抖 1200ms、文件监听轮询 1500ms（`useAutosave.test.ts`、`file-watcher.test.ts`、`REG-012`–`REG-015` 覆盖）
 - [x] 知识库列表显示标题、标签、verdict 徽标、摘录；空查询保持原顺序
 - [x] 检索 `备份` 收敛为命中的笔记，摘录在命中点开窗；大小写不敏感
 - [x] verdict 可改为支持/证伪/待验证；统计等于逐篇重算，界面显示笔记数、标签数、已验证与待验证
@@ -145,6 +145,7 @@ pnpm gate:file-size
 | 2026-12-20 | M1 可用切片：工作台新建/打开/编辑/保存/搜索/结论标记/表格预览/冲突三路径；13 文件 56 单测；覆盖率 86.57% 行（全源码）；Playwright E2E 2 用例；M1 未整体验收 | CL-006         |
 | 2026-12-20 | M1 补齐：概览统计面板、摘录默认 96 窗口、删库重建自动验证；13 文件 60 单测；覆盖率 87.7% 行；`pnpm check` 全绿；仅剩 CodeMirror                             | CL-007         |
 | 2026-12-20 | M1 验收：CodeMirror 6 懒加载编辑器、`Cmd+S`、重开一致、真实窗口烟雾；14 文件 64 单测；覆盖率 88.18% 行；E2E 2 passed；`pnpm check` 全绿                     | CL-008         |
+| 2026-12-21 | M1 收尾：ErrorCode 对齐 6.6；自动保存与文件监听；16 文件 77 单测；覆盖率 88.97% 行 / 70.74% 分支；E2E 2 passed；`pnpm check` 全绿                           | CL-012         |
 
 ---
 

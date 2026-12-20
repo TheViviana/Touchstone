@@ -26,6 +26,36 @@
 
 ## 三、记录（倒序）
 
+### CL-012 · 2026-12-21 · M1 收尾 · ErrorCode 对齐、覆盖率补强、自动保存与文件监听
+
+- 依据：需求方 2026-12-21 指令（ErrorCode 对齐 `Prompt.md` 6.6、分支覆盖 ≥ 70% 且行覆盖 ≥ 88%、实现 Task 7 自动保存与文件监听）；第 3 项 M2 金样/M3 隔离烟雾经需求方确认顺延到对应里程碑，本轮不建占位绿灯。
+- ErrorCode 对齐（不改 6.6 规格）：
+  - `src/kernel/errors.ts`：`ErrorCode` 收敛为 6.6 的 18 个码，新增 `ERROR_CODES`/`isErrorCode`，未知码统一回退；删除 `FILE_NOT_FOUND`、`IO_ERROR`、`DB_ERROR`、`RAG_HTTP_ERROR`、`RAG_INVALID_RESPONSE`、`LLM_INVALID_RESPONSE`、`INTERNAL`。
+  - 映射：文件不存在 → `STATE_INVALID`；文件 IO → `WORKSPACE_INVALID`；数据库 → `DB_MIGRATION_FAILED`；RAG HTTP → `RAG_UNAVAILABLE`；RAG 响应非法 → `RAG_VERIFY_FAILED`；LLM 响应非法 → `LLM_UNAVAILABLE`；未知内部错误 → `STATE_INVALID`。
+  - Rust：`error.rs` 的 io/rusqlite 映射、`commands/{app,db,fs}.rs` 的 `INTERNAL`、`fs_ops.rs` 的 `FILE_NOT_FOUND` 同步收敛；笔记仓库改用 `fs.stat` 判断文件是否存在，不再依赖不存在的错误码。
+  - 测试：`errors.test.ts` 用 `expectTypeOf` 锁定 18 码联合类型，并覆盖外部错误映射、未知码回退、普通错误回退。
+- 覆盖率补强（未改任何阈值）：
+  - 新增 `useAutosave` 5 条、文件监听 2 条、store 监听 4 条测试。
+  - 结果：分支 68.58% → 70.74%，行 88.18% → 88.97%，语句 85.81%，函数 87.42%；`gate:coverage-delta` 通过。
+- Task 7 自动保存与文件监听（无新增运行时依赖）：
+  - 新增 `src/ports/file-watcher.ts`（`watch(noteId, onChange)`）与 `src/adapters/tauri/file-watcher.ts`（1500ms 轮询 `hashFile`，适配器负责 `noteId → library/<id>.md` 的路径翻译）。
+  - `workspace-store` 接入监听：无本地改动时自动重载，有本地改动时进入冲突并保留本地内容；`writing` 标记与 `savedHash` 比较避免自身保存触发冲突；切换笔记时停止上一个监听。
+  - 新增 `useAutosave`（1200ms 去抖，`savedValue` 比较替代任务计划中的 `savedHash`，避免把整文件哈希误用于正文），返回 `status` 与 `saveNow`；`App` 接入并显示“自动保存中/未保存 · 将自动保存/自动保存失败”。
+  - 测试：`useAutosave.test.ts`、`file-watcher.test.ts`、`REG-012`–`REG-015`。
+- 验证命令与结果：
+  - `pnpm test:unit` → 16 文件 77 用例全绿（原 14 文件 64 用例）
+  - `pnpm test:coverage` → 88.97% 行 / 85.81% 语句 / 87.42% 函数 / 70.74% 分支
+  - `pnpm gate:coverage-delta` → `ok (lines 88.97%, baseline 88.97%)`
+  - `pnpm build` → 78 modules；首屏 258.36 kB / gzip 80.43 kB；编辑器块 512.03 kB / gzip 176.52 kB；CSS gzip 3.42 kB；676 ms
+  - `pnpm gate:bundle-size` → `ok (js gzip 256948 B, css gzip 3420 B)`
+  - `pnpm test:e2e` → 2 passed
+  - `pnpm check:rust` → 17 passed；`pnpm check` → `[check] all steps passed`
+- 结论：三项可交付内容完成；ErrorCode 与 6.6 完全一致，覆盖率达标，M1 Task 7 收尾。第 3 项按约定顺延。
+- 遗留项：
+  - M2 导入金样（Markdown/HTML/EPUB/PDF）与 M3 隔离烟雾未建立，待 M2/M3 功能实现时作为同等交付物补入回归；M3 需要本地 RAG2 脚本与发布链路。
+  - theme 主题单例仍未实现（CL-011 记录）。
+  - Task 7 任务计划中的 `EditorPane`/`AppShell` 拆分未执行，实际由 `App.tsx` 承担；监听接口由 path 调整为 noteId，均已在任务计划中标注。
+
 ### CL-011 · 2026-12-21 · 文档契约 · theme 层描述收窄与门禁一致性检查
 
 - 依据：需求方 2026-12-21 指出 `src/theme/index.ts` 只有 `export {};`，而 `docs/02-MODULES.md` 第 14 行称其为“主题状态源单例”，属文档早于实现；`gate:docs` 无法捕获这类偏斜。

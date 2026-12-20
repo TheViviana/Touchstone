@@ -447,7 +447,7 @@ Expected: PASS。
 - Produces: `MarkdownEditor({ value, onChange, onSave }): JSX.Element`；`EditorPane({ note, repository, watcher })`。
 - Produces: `useAutosave({ value, savedHash, save, delayMs = 1200 })`，返回 `{ status: 'idle' | 'dirty' | 'saving' | 'conflict' | 'error'; saveNow(): Promise<void> }`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**（实际：`MarkdownEditor.test.tsx`、`useAutosave.test.ts`、`file-watcher.test.ts`、`REG-012`–`REG-015`）
 
 ```ts
 test('外部改动后保存进入 conflict，不覆盖', async () => {
@@ -460,16 +460,16 @@ test('外部改动后保存进入 conflict，不覆盖', async () => {
 
 另测编辑器：输入触发 `onChange`，`Cmd+S` 触发 `onSave`。
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `pnpm vitest run src/ui/editor/editor.test.tsx src/ui/editor/useAutosave.test.ts`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现编辑器与自动保存**
+- [x] **Step 3: 实现编辑器与自动保存**（实际：`MarkdownEditor.tsx`、`useAutosave.ts`、`file-watcher.ts`；未拆 `EditorPane`/`AppShell`）
 
 CodeMirror 用 `@codemirror/state`、`@codemirror/view`、`@codemirror/lang-markdown`；测试中 mock `EditorView`，只验证契约。自动保存去抖 1200ms；保存前比较磁盘哈希；冲突时保留本地内容并提供"另存为副本/放弃本地/强制覆盖（需二次确认）"。
 
-- [ ] **Step 4: 跑测试**
+- [x] **Step 4: 跑测试**
 
 Run: `pnpm vitest run src/ui/editor/editor.test.tsx src/ui/editor/useAutosave.test.ts`
 Expected: PASS。
