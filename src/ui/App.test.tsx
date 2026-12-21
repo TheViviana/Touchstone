@@ -85,6 +85,25 @@ test('列表摘录在命中点开窗并使用默认 96 窗口', async () => {
   expect(excerptNode.textContent?.length ?? 0).toBeGreaterThanOrEqual(90);
 });
 
+test('冲突时可放弃本地并恢复磁盘版本', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  store.updateBody('本地草稿');
+  await repository.write({ ...sample(), body: '外部版本' });
+  await expect(store.save()).resolves.toBe(false);
+  expect(store.getSnapshot().conflict).toBe(true);
+
+  render(<App store={store} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('磁盘文件已被外部修改');
+  await userEvent.click(screen.getByRole('button', { name: '放弃本地' }));
+
+  await waitFor(() => expect(store.getSnapshot().conflict).toBe(false));
+  expect(store.getSnapshot().active?.body).toBe('外部版本');
+  expect(await screen.findByLabelText('Markdown 正文')).toHaveValue('外部版本');
+});
+
 test('证伪台统计等于逐篇重算并随结论同步', async () => {
   const repository = createMemoryNoteRepository(
     [sample(), sample({ id: 'n2', title: '恢复演练', verdict: 'supported', tags: ['恢复'] })],
