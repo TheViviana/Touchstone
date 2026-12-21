@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import type { Note, Verdict } from './note';
+import type { Note } from './note';
+import type { Verdict } from './note-meta';
 import { excerpt, noteStats, searchNotes, stripFrontmatter, verdictLabel } from './note';
 
 function note(id: string, title: string, verdict: Verdict = 'open'): Note {

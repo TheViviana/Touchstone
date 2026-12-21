@@ -104,6 +104,24 @@ test('冲突时可放弃本地并恢复磁盘版本', async () => {
   expect(await screen.findByLabelText('Markdown 正文')).toHaveValue('外部版本');
 });
 
+test('无法解析的笔记在界面上标红提示', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const withIssue = {
+    ...repository,
+    listInvalid: async () => [
+      { path: 'library/bad.md', message: 'frontmatter 校验失败：title 必填' },
+    ],
+  };
+  const store = createWorkspaceStore({ repository: withIssue, clock, ids });
+  await store.load();
+
+  render(<App store={store} />);
+
+  const issues = screen.getByTestId('note-issues');
+  expect(issues).toHaveTextContent('library/bad.md');
+  expect(issues).toHaveTextContent('frontmatter 校验失败');
+});
+
 test('证伪台统计等于逐篇重算并随结论同步', async () => {
   const repository = createMemoryNoteRepository(
     [sample(), sample({ id: 'n2', title: '恢复演练', verdict: 'supported', tags: ['恢复'] })],

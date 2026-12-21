@@ -128,6 +128,20 @@ test('删除 state.db 后仍能从 library 的 Markdown 重建列表', async () 
   expect(metas.find((item) => item.id === 'n2')?.title).toBe('恢复演练');
 });
 
+test('损坏笔记不阻塞列表，但必须进入 listInvalid', async () => {
+  const fs = fakeFs();
+  const clock = { now: () => '2026-12-20T00:00:00Z' };
+  const repository = createTauriNoteRepository({ fs, clock });
+  await repository.write(note('A'));
+  await fs.writeAtomic('library/bad.md', '---\n{"id":"bad"}\n---\n正文');
+
+  expect((await repository.list()).map((item) => item.id)).toEqual(['n1']);
+  const issues = await repository.listInvalid();
+  expect(issues).toHaveLength(1);
+  expect(issues[0]?.path).toBe('library/bad.md');
+  expect(issues[0]?.message).toMatch(/title/);
+});
+
 test('笔记 id 不得逃逸目录', async () => {
   const repository = createTauriNoteRepository({
     fs: fakeFs(),

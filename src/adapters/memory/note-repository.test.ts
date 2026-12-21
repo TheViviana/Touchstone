@@ -39,6 +39,11 @@ test('哈希匹配时允许覆盖并返回新哈希', async () => {
   expect((await repository.read('n1')).body).toBe('B');
 });
 
+test('内存仓储不产生损坏笔记，listInvalid 恒为空', async () => {
+  const repository = createMemoryNoteRepository([note('A')]);
+  expect(await repository.listInvalid()).toEqual([]);
+});
+
 test('移动状态写入仓储', async () => {
   const repository = createMemoryNoteRepository([note('A')]);
   await repository.move('n1', 'reviewed');

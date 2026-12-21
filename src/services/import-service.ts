@@ -57,7 +57,7 @@ function stagedNote(input: {
       sha256: input.sha256,
       importedAt: input.now,
     },
-    cleaning: { mode: 'fidelity', report: '', coverage: 0 },
+    cleaning: { mode: 'fidelity', report: null, coverage: null },
     rag: {
       docId: null,
       publishedTitle: null,

@@ -1,6 +1,6 @@
 import type { Note, NoteMeta } from '@kernel';
-import { TouchstoneError } from '@kernel';
-import type { Clock, NoteRepository } from '@ports';
+import { TouchstoneError, parseNoteMeta, toNoteMeta, toTouchstoneError } from '@kernel';
+import type { Clock, NoteIssue, NoteRepository } from '@ports';
 import type { FsPort } from './fs';
 
 function notePath(id: string): string {
@@ -23,18 +23,34 @@ export function parseNote(raw: string): Note {
   if (end === -1) {
     throw new TouchstoneError('STATE_INVALID', '笔记 frontmatter 未闭合');
   }
-  let meta: NoteMeta;
+  let value: unknown;
   try {
-    meta = JSON.parse(raw.slice(4, end)) as NoteMeta;
+    value = JSON.parse(raw.slice(4, end));
   } catch {
     throw new TouchstoneError('STATE_INVALID', '笔记 frontmatter 不是合法 JSON');
   }
+  const meta = parseNoteMeta(value);
   const bodyStart = raw.indexOf('\n', end + 4);
   return { ...meta, body: bodyStart === -1 ? '' : raw.slice(bodyStart + 1) };
 }
 
 export function createTauriNoteRepository(deps: { fs: FsPort; clock: Clock }): NoteRepository {
   const { fs, clock } = deps;
+
+  async function scanLibrary(): Promise<{ notes: NoteMeta[]; issues: NoteIssue[] }> {
+    const entries = await fs.list('library');
+    const notes: NoteMeta[] = [];
+    const issues: NoteIssue[] = [];
+    for (const entry of entries) {
+      if (entry.kind !== 'file' || !entry.name.endsWith('.md')) continue;
+      try {
+        notes.push(toNoteMeta(parseNote(await fs.readText(entry.path))));
+      } catch (error) {
+        issues.push({ path: entry.path, message: toTouchstoneError(error).message });
+      }
+    }
+    return { notes, issues };
+  }
 
   async function readNote(id: string): Promise<Note> {
     return parseNote(await fs.readText(notePath(id)));
@@ -53,20 +69,11 @@ export function createTauriNoteRepository(deps: { fs: FsPort; clock: Clock }): N
 
   return {
     async list() {
-      const entries = await fs.list('library');
-      const notes: NoteMeta[] = [];
-      for (const entry of entries) {
-        if (entry.kind !== 'file' || !entry.name.endsWith('.md')) continue;
-        try {
-          const note = parseNote(await fs.readText(entry.path));
-          notes.push(
-            Object.fromEntries(Object.entries(note).filter(([key]) => key !== 'body')) as NoteMeta,
-          );
-        } catch {
-          // 损坏的笔记不阻塞列表。
-        }
-      }
-      return notes;
+      return (await scanLibrary()).notes;
+    },
+
+    async listInvalid() {
+      return (await scanLibrary()).issues;
     },
 
     read: readNote,

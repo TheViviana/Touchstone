@@ -112,6 +112,18 @@ test('扫描件不产空笔记：原件留存，但不写 staging 与导入记�
   expect(store.staged()).toEqual([]);
 });
 
+test('导入未测量的清洗结果写 null，不把 0 当测量值', async () => {
+  const { store, service } = setup();
+
+  const outcome = (await service.start([SOURCE_PATH]))[0]!;
+
+  expect(store.staging(outcome.noteId)!.cleaning).toEqual({
+    mode: 'fidelity',
+    report: null,
+    coverage: null,
+  });
+});
+
 test('图片资产写入 attachments，笔记正文引用改写为最终哈希路径', async () => {
   const htmlPath = '/Users/reader/Downloads/图.html';
   const html =

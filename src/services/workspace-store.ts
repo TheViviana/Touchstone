@@ -1,6 +1,6 @@
 import type { Note, NoteStatus, Verdict } from '@kernel';
 import { searchNotes, toTouchstoneError } from '@kernel';
-import type { Clock, FileWatcher, IdGenerator, NoteRepository } from '@ports';
+import type { Clock, FileWatcher, IdGenerator, NoteIssue, NoteRepository } from '@ports';
 
 export interface WorkspaceSnapshot {
   status: 'loading' | 'ready' | 'error';
@@ -11,6 +11,7 @@ export interface WorkspaceSnapshot {
   conflict: boolean;
   message: string;
   error: string | null;
+  issues: NoteIssue[];
 }
 
 export interface WorkspaceStore {
@@ -57,7 +58,7 @@ function blankNote(deps: WorkspaceDeps): Note {
     verdict: 'open',
     tags: [],
     source: { kind: 'manual', path: '', sha256: '', importedAt: now },
-    cleaning: { mode: 'fidelity', report: '', coverage: 1 },
+    cleaning: { mode: 'fidelity', report: null, coverage: null },
     rag: {
       docId: null,
       publishedTitle: null,
@@ -81,6 +82,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     conflict: false,
     message: '正在读取工作区…',
     error: null,
+    issues: [],
   };
   let savedHash: string | undefined;
   let stopWatch: (() => void) | null = null;
@@ -196,10 +198,15 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       set({ status: 'loading', message: '正在读取工作区…', error: null });
       try {
         const notes = await readAll();
+        const issues = await deps.repository.listInvalid();
+        const base = notes.length
+          ? `已加载 ${notes.length} 篇笔记`
+          : '工作区为空，新建一篇笔记开始';
         set({
           status: 'ready',
           notes,
-          message: notes.length ? `已加载 ${notes.length} 篇笔记` : '工作区为空，新建一篇笔记开始',
+          issues,
+          message: issues.length ? `${base}，${issues.length} 篇无法解析` : base,
         });
       } catch (error) {
         set({

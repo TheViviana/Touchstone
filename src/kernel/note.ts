@@ -1,32 +1,23 @@
-export type NoteStatus = 'draft' | 'cleaned' | 'reviewed' | 'published' | 'withdrawn';
-export type Verdict = 'supported' | 'refuted' | 'open';
-
-export interface NoteMeta {
-  id: string;
-  title: string;
-  status: NoteStatus;
-  verdict: Verdict;
-  tags: string[];
-  source: {
-    kind: 'pdf' | 'html' | 'epub' | 'markdown' | 'manual';
-    path: string;
-    sha256: string;
-    importedAt: string;
-  };
-  cleaning: { mode: 'fidelity' | 'clean'; report: string; coverage: number };
-  rag: {
-    docId: string | null;
-    publishedTitle: string | null;
-    publishedAt: string | null;
-    contentHash: string | null;
-    workspace: string;
-  };
-  createdAt: string;
-  updatedAt: string;
-}
+import type { NoteMeta, Verdict } from './note-meta';
 
 export interface Note extends NoteMeta {
   body: string;
+}
+
+/** frontmatter 字段清单的唯一来源：`Note` 去掉正文即 `NoteMeta`。 */
+export function toNoteMeta(note: Note): NoteMeta {
+  return {
+    id: note.id,
+    title: note.title,
+    status: note.status,
+    verdict: note.verdict,
+    tags: note.tags,
+    source: note.source,
+    cleaning: note.cleaning,
+    rag: note.rag,
+    createdAt: note.createdAt,
+    updatedAt: note.updatedAt,
+  };
 }
 
 export function stripFrontmatter(raw: string): string {

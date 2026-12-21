@@ -1,5 +1,5 @@
-import type { Note, NoteMeta } from '@kernel';
-import { TouchstoneError } from '@kernel';
+import type { Note } from '@kernel';
+import { TouchstoneError, toNoteMeta } from '@kernel';
 import type { Clock, NoteRepository } from '@ports';
 
 async function sha256(text: string): Promise<string> {
@@ -18,10 +18,11 @@ export function createMemoryNoteRepository(
 
   return {
     async list() {
-      return [...store.values()].map(
-        (note) =>
-          Object.fromEntries(Object.entries(note).filter(([key]) => key !== 'body')) as NoteMeta,
-      );
+      return [...store.values()].map(toNoteMeta);
+    },
+
+    async listInvalid() {
+      return [];
     },
 
     async read(id) {

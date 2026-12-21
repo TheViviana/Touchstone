@@ -83,6 +83,18 @@ export function App({ store, onDragStart }: AppProps) {
             <span data-testid="stat-verified">{stats.verified} 已验证</span>
             <span data-testid="stat-open">{stats.open} 待验证</span>
           </div>
+          {snapshot.issues.length > 0 && (
+            <div className="error-banner" role="alert" data-testid="note-issues">
+              <p>以下笔记无法解析，已跳过（不静默修复）：</p>
+              <ul>
+                {snapshot.issues.map((issue) => (
+                  <li key={issue.path}>
+                    {issue.path}：{issue.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="note-list">
             {notes.map((note) => (
               <button

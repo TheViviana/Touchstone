@@ -250,6 +250,24 @@ test('REG-015 切换笔记时停止上一个监听', async () => {
   expect(fake.stopped).toContain('n1');
 });
 
+test('加载时把无法解析的笔记暴露为问题清单，不静默吞掉', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const withIssue = {
+    ...repository,
+    listInvalid: async () => [
+      { path: 'library/bad.md', message: 'frontmatter 校验失败：title 必填' },
+    ],
+  };
+  const store = createWorkspaceStore({ repository: withIssue, clock, ids });
+
+  await store.load();
+
+  expect(store.getSnapshot().issues).toEqual([
+    { path: 'library/bad.md', message: 'frontmatter 校验失败：title 必填' },
+  ]);
+  expect(store.getSnapshot().message).toContain('无法解析');
+});
+
 test('REG-011 保存后新建 store 重新加载内容一致', async () => {
   const repository = createMemoryNoteRepository([], clock);
   const first = createWorkspaceStore({ repository, clock, ids });
