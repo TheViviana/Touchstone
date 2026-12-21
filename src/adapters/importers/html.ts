@@ -1,4 +1,5 @@
 import { TouchstoneError } from '@kernel';
+import type { RemovedBlock } from '@kernel';
 import type { ImportAsset, Importer } from '@ports';
 import { parseHTML } from 'linkedom';
 import { assetName, decodeDataUri, isAbsoluteUrl } from './assets';
@@ -8,6 +9,7 @@ import { htmlToMarkdown } from './markdown-convert';
 export const HTML_PARSER = { id: 'html', version: '1.0.0' } as const;
 
 const REMOVED = 'script, style, nav, footer';
+const REMOVED_REASON = '脚本/样式/导航/页脚等非正文元素';
 const ROOTS = ['article', 'main', '[role="main"]'] as const;
 
 function fallbackTitle(path: string): string {
@@ -84,6 +86,25 @@ function titleOf(document: Document, root: Element): string {
   return heading?.textContent?.trim() || document.title?.trim() || '';
 }
 
+/**
+ * 删除前先记账：原文里找得到这段标签就记真实偏移，找不到记 0-0 并在理由里标明未定位，
+ * 不假装有精确偏移。
+ */
+function collectRemoved(nodes: Element[], raw: string): RemovedBlock[] {
+  return nodes.map((node) => {
+    const markup = node.outerHTML;
+    const start = raw.indexOf(markup);
+    const text = node.textContent?.trim() ?? '';
+    return {
+      kind: node.tagName.toLowerCase(),
+      text: text === '' ? markup : text,
+      sourceOffset: start === -1 ? [0, 0] : [start, start + markup.length],
+      reason: start === -1 ? `${REMOVED_REASON}（原文未定位）` : REMOVED_REASON,
+      confirmed: false,
+    };
+  });
+}
+
 export function createHtmlImporter(deps: {
   readText: (path: string) => Promise<string>;
 }): Importer {
@@ -108,7 +129,9 @@ export function createHtmlImporter(deps: {
       }
 
       const { document } = parseHTML(normalizeDocument(raw));
-      document.querySelectorAll(REMOVED).forEach((node) => node.remove());
+      const dropped = [...document.querySelectorAll(REMOVED)];
+      const removedBlocks = collectRemoved(dropped, raw);
+      for (const node of dropped) node.remove();
       const root = selectRoot(document);
       if (!root) {
         throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 没有可提取的正文：${input.path}`);
@@ -130,6 +153,7 @@ export function createHtmlImporter(deps: {
         source: countDom(root),
         assets,
         warnings,
+        removedBlocks,
         parser: { ...HTML_PARSER },
       };
     },

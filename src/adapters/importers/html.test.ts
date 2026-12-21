@@ -68,6 +68,29 @@ test('优先取 article/main/[role=main]，回退 body', async () => {
   expect(body.markdown).toBe('# 无容器\n\n正文\n');
 });
 
+test('删除的脚本/导航/页脚逐块记下文本、理由与源偏移', async () => {
+  const raw =
+    '<body><nav>站点导航</nav><article><h1>文章</h1><p>正文</p></article>' +
+    '<footer>版权所有</footer><script>console.log(1)</script></body>';
+
+  const result = await importHtml(raw);
+
+  expect(result.markdown).toBe('# 文章\n\n正文\n');
+  const blocks = result.removedBlocks ?? [];
+  expect(blocks.map((block) => block.kind)).toEqual(['nav', 'footer', 'script']);
+  expect(blocks.map((block) => block.text)).toEqual(['站点导航', '版权所有', 'console.log(1)']);
+  for (const block of blocks) {
+    expect(block.confirmed).toBe(false);
+    expect(block.reason).toContain('非正文');
+  }
+  const nav = blocks[0]!;
+  expect(raw.slice(nav.sourceOffset[0], nav.sourceOffset[1])).toBe('<nav>站点导航</nav>');
+  const script = blocks[2]!;
+  expect(raw.slice(script.sourceOffset[0], script.sourceOffset[1])).toBe(
+    '<script>console.log(1)</script>',
+  );
+});
+
 test('相对链接按原文位置转绝对，<base> 优先', async () => {
   const relative = await importHtml(
     '<main><h1>链接</h1><p><a href="guide/about.html">关于</a></p></main>',

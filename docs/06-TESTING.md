@@ -31,7 +31,7 @@
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
-- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 202 用例 / 202 声明。
+- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 214 用例 / 214 声明。
 
 ## 四、覆盖率
 

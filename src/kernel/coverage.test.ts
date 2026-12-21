@@ -2,13 +2,18 @@ import { expect, test } from 'vitest';
 import type { CoverageCounts, CoverageMode, CoverageReport, RemovedBlock } from './coverage';
 import {
   addCounts,
+  appendRestoredBlock,
   buildRatios,
+  confirmBlock,
   coveragePath,
   ensureReviewable,
   judgeCoverage,
   ratioOf,
+  remeasure,
+  restoreBlock,
   zeroCounts,
 } from './coverage';
+import { countMarkdown } from './markdown-count';
 
 const BASE: CoverageCounts = {
   chars: 1000,
@@ -132,4 +137,63 @@ test('进入审核闸门：缺报告是 STATE_INVALID，不达标是 COVERAGE_FA
     codeOf(() => ensureReviewable({ ...passing, verdict: 'needs-confirmation' }, 'note-1')),
   ).toBe('COVERAGE_FAILED');
   expect(ensureReviewable(passing, 'note-1')).toBe(passing);
+});
+
+test('逐块确认后重算判定：还有未确认块时仍是 needs-confirmation', () => {
+  const pending = report('clean', {}, { footnotes: 19 }, [
+    block('footnote', false),
+    block('table', false),
+  ]);
+
+  const oneDone = confirmBlock(pending, 0);
+  expect(oneDone.removedBlocks[0]?.confirmed).toBe(true);
+  expect(oneDone.verdict).toBe('needs-confirmation');
+
+  expect(confirmBlock(oneDone, 1).verdict).toBe('pass');
+});
+
+test('确认不修改原报告，索引越界报 STATE_INVALID', () => {
+  const pending = report('clean', {}, { footnotes: 19 }, [block('footnote', false)]);
+
+  const done = confirmBlock(pending, 0);
+
+  expect(pending.removedBlocks[0]?.confirmed).toBe(false);
+  expect(done).not.toBe(pending);
+  expect(codeOf(() => confirmBlock(pending, 3))).toBe('STATE_INVALID');
+});
+
+test('逐块恢复把块从报告里摘掉并交还片段，越界报 STATE_INVALID', () => {
+  const pending = report('clean', {}, { footnotes: 19 }, [
+    block('footnote', false),
+    block('table', true),
+  ]);
+
+  const restored = restoreBlock(pending, 0);
+
+  expect(restored.block.kind).toBe('footnote');
+  expect(restored.report.removedBlocks.map((item) => item.kind)).toEqual(['table']);
+  expect(pending.removedBlocks).toHaveLength(2);
+  expect(codeOf(() => restoreBlock(pending, 9))).toBe('STATE_INVALID');
+});
+
+test('恢复块追加到正文末尾并带来源偏移标记', () => {
+  const body = '# 标题\n\n正文\n';
+
+  const out = appendRestoredBlock(body, block('footnote', false));
+
+  expect(out.startsWith('# 标题\n\n正文')).toBe(true);
+  expect(out).toContain('<!-- restored: footnote 10-25 -->');
+  expect(out).toContain('第 3 章 · 备份');
+  expect(out.endsWith('\n')).toBe(true);
+});
+
+test('恢复正文后按新正文重算输出计数与比例', () => {
+  const pending = report('clean', {}, { footnotes: 19, chars: 995 }, [block('footnote', false)]);
+  const body = appendRestoredBlock('# 标题\n\n正文', pending.removedBlocks[0]!);
+
+  const remeasured = remeasure(pending, body);
+
+  expect(remeasured.output).toEqual(countMarkdown(body));
+  expect(remeasured.ratios.chars).toBe(ratioOf(pending.source.chars, countMarkdown(body).chars));
+  expect(remeasured.removedBlocks).toEqual(pending.removedBlocks);
 });

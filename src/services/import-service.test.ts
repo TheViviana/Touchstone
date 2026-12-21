@@ -39,6 +39,35 @@ test('同一哈希重复导入不生成第二份原件', async () => {
   expect(store.originals).toHaveLength(1);
 });
 
+test('导入器记下的删除块按原样进覆盖报告', async () => {
+  const store = createMemoryImportStore({
+    sources: {
+      '/Users/reader/Downloads/page.html':
+        '<body><nav>站点导航</nav><article><h1>标题</h1><p>正文</p></article></body>',
+    },
+  });
+  let seq = 0;
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([
+      createHtmlImporter({ readText: (path) => store.readText(path) }),
+    ]),
+    clock,
+    ids: { next: (prefix) => `${prefix}-${++seq}` },
+  });
+
+  const [outcome] = await service.start(['/Users/reader/Downloads/page.html']);
+
+  const report = store.coverage(outcome!.noteId);
+  expect(report?.removedBlocks).toHaveLength(1);
+  expect(report?.removedBlocks[0]).toMatchObject({
+    kind: 'nav',
+    text: '站点导航',
+    confirmed: false,
+  });
+  expect(report?.verdict).toBe('pass');
+});
+
 test('不支持的类型返回 IMPORT_UNSUPPORTED，且不落原件', async () => {
   const { store, service } = setup({ '/Users/reader/Downloads/a.docx': 'x' });
 

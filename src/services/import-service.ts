@@ -98,10 +98,11 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     source: CoverageCounts;
     markdown: string;
     warnings: string[];
+    removedBlocks?: CoverageReport['removedBlocks'];
   }): Promise<{ report: CoverageReport; path: string }> {
     const output = countMarkdown(input.markdown);
     const ratios = buildRatios(input.source, output);
-    const removedBlocks: CoverageReport['removedBlocks'] = [];
+    const removedBlocks = input.removedBlocks ?? [];
     const report: CoverageReport = {
       noteId: input.noteId,
       mode: 'fidelity',
@@ -148,6 +149,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       source: result.source,
       markdown,
       warnings: result.warnings,
+      removedBlocks: result.removedBlocks,
     });
     const note = stagedNote({
       id: noteId,

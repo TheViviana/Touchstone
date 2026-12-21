@@ -153,6 +153,12 @@ test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸�
     review: async () => {
       throw new Error('未使用');
     },
+    confirmBlock: async () => {
+      throw new Error('未使用');
+    },
+    restoreBlock: async () => {
+      throw new Error('未使用');
+    },
     enterReview: async () => {
       throw new Error('未使用');
     },

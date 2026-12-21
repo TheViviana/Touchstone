@@ -1,5 +1,12 @@
 import type { CoverageReport, Note } from '@kernel';
-import { ensureReviewable, TouchstoneError } from '@kernel';
+import {
+  appendRestoredBlock,
+  confirmBlock as confirmRemovedBlock,
+  ensureReviewable,
+  remeasure,
+  restoreBlock as restoreRemovedBlock,
+  TouchstoneError,
+} from '@kernel';
 import type { Clock, ImportStore, NoteRepository } from '@ports';
 import type { ImportService } from './import-service';
 
@@ -19,6 +26,10 @@ export interface StagingServiceDeps {
 export interface StagingService {
   import(paths: string[]): Promise<StagedReview[]>;
   review(noteId: string): Promise<StagedReview>;
+  /** 确认某处删除合理：写回报告并重算判定。 */
+  confirmBlock(noteId: string, index: number): Promise<StagedReview>;
+  /** 恢复某处删除：块文本插回正文，正文与报告一并落盘。 */
+  restoreBlock(noteId: string, index: number): Promise<StagedReview>;
   enterReview(noteId: string): Promise<Note>;
 }
 
@@ -37,6 +48,13 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
     return { note, report };
   }
 
+  function requireReport(item: StagedReview, action: string): CoverageReport {
+    if (!item.report) {
+      throw new TouchstoneError('STATE_INVALID', `缺少覆盖报告，不能${action}：${item.note.id}`);
+    }
+    return item.report;
+  }
+
   return {
     async import(paths) {
       const outcomes = await deps.imports.start(paths);
@@ -48,6 +66,30 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
     },
 
     review,
+
+    async confirmBlock(noteId, index) {
+      const item = await review(noteId);
+      const next = confirmRemovedBlock(requireReport(item, '确认删除块'), index);
+      await deps.importStore.writeCoverage(next);
+      return { note: item.note, report: next };
+    },
+
+    async restoreBlock(noteId, index) {
+      const item = await review(noteId);
+      const report = requireReport(item, '恢复删除块');
+      const { report: withoutBlock, block } = restoreRemovedBlock(report, index);
+      const body = appendRestoredBlock(item.note.body, block);
+      const remeasured = remeasure(withoutBlock, body);
+      const note: Note = {
+        ...item.note,
+        body,
+        updatedAt: deps.clock.now(),
+        cleaning: { ...item.note.cleaning, coverage: remeasured.ratios.chars },
+      };
+      await deps.importStore.writeStaging(note);
+      await deps.importStore.writeCoverage(remeasured);
+      return { note, report: remeasured };
+    },
 
     async enterReview(noteId) {
       const { note, report } = await review(noteId);

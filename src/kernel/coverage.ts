@@ -1,4 +1,5 @@
 import { TouchstoneError } from './errors';
+import { countMarkdown } from './markdown-count';
 
 export type CoverageMode = 'fidelity' | 'clean';
 export type CoverageVerdict = 'pass' | 'fail' | 'needs-confirmation';
@@ -121,4 +122,71 @@ export function ensureReviewable(report: CoverageReport | null, noteId: string):
     );
   }
   return report;
+}
+
+function blockAt(report: CoverageReport, index: number): RemovedBlock {
+  const block = report.removedBlocks[index];
+  if (!block) {
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      `删除块序号越界：${index}（共 ${report.removedBlocks.length} 处）`,
+    );
+  }
+  return block;
+}
+
+function withBlocks(report: CoverageReport, blocks: RemovedBlock[]): CoverageReport {
+  return {
+    ...report,
+    removedBlocks: blocks,
+    verdict: judgeCoverage({ ratios: report.ratios, removedBlocks: blocks }, report.mode),
+  };
+}
+
+/** 用户确认"这次删除合理"；报告不可变，返回新对象并重算判定。 */
+export function confirmBlock(report: CoverageReport, index: number): CoverageReport {
+  blockAt(report, index);
+  return withBlocks(
+    report,
+    report.removedBlocks.map((block, position) =>
+      position === index ? { ...block, confirmed: true } : block,
+    ),
+  );
+}
+
+/**
+ * 逐块恢复：把该块从删除清单摘掉，并把块交还调用方插回正文。
+ * 源偏移指向原文档，Markdown 与原文档没有字节级映射，因此正文里的位置由服务决定。
+ */
+export function restoreBlock(
+  report: CoverageReport,
+  index: number,
+): { report: CoverageReport; block: RemovedBlock } {
+  const block = blockAt(report, index);
+  return {
+    block,
+    report: withBlocks(
+      report,
+      report.removedBlocks.filter((_, position) => position !== index),
+    ),
+  };
+}
+
+/** 恢复区的固定形态：来源标记 + 原样文本，便于在正文里回溯到源偏移。 */
+export function appendRestoredBlock(body: string, block: RemovedBlock): string {
+  const head = body.replace(/\s+$/, '');
+  const marker = `<!-- restored: ${block.kind} ${block.sourceOffset[0]}-${block.sourceOffset[1]} -->`;
+  return `${head}\n\n${marker}\n${block.text}\n`;
+}
+
+/** 正文变了就重算输出计数与比例；删除清单与来源计数不动。 */
+export function remeasure(report: CoverageReport, markdown: string): CoverageReport {
+  const output = countMarkdown(markdown);
+  const ratios = buildRatios(report.source, output);
+  return {
+    ...report,
+    output,
+    ratios,
+    verdict: judgeCoverage({ ratios, removedBlocks: report.removedBlocks }, report.mode),
+  };
 }

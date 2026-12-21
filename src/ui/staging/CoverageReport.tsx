@@ -139,14 +139,18 @@ export function CoverageReportView({
                     {onConfirmBlock && (
                       <button
                         className="button"
-                        disabled={block.confirmed}
+                        disabled={busy || block.confirmed}
                         onClick={() => onConfirmBlock(index)}
                       >
                         确认
                       </button>
                     )}
                     {onRestoreBlock && (
-                      <button className="button" onClick={() => onRestoreBlock(index)}>
+                      <button
+                        className="button"
+                        disabled={busy}
+                        onClick={() => onRestoreBlock(index)}
+                      >
                         恢复
                       </button>
                     )}

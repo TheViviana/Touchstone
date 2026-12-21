@@ -4,7 +4,7 @@
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
 > **最后更新**：2026-12-21
-> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 执行中：12 项验收已勾 11 项（Task 8–11 完成，CL-019～CL-024 覆盖覆盖判定、覆盖报告、待审核区闸门、手写保真基线与真实窗口落盘烟雾），仅剩「被删块的确认与逐块恢复」未实现，M2 未整体验收。
+> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 12 项验收全部达成并判验收（Task 8–11，CL-019～CL-025）；M3 发布与 RAG 闭环待开工。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -37,7 +37,7 @@
 | --- | ------------------------------- | ---- | -------------------------------------- | ------------------- |
 | M0  | 地基与门禁                      | ✅   | `Prompt.md` 三·G8、七、8.1             | M0–M3 计划 Task 1–5 |
 | M1  | Markdown 核心                   | ✅   | `Prompt.md` 三·G1/G2、8.2              | Task 3、6、7        |
-| M2  | 导入与清洗                      | 🔄   | `Prompt.md` 三·G3、五·5.2、六·6.3、8.3 | Task 8–11           |
+| M2  | 导入与清洗                      | ✅   | `Prompt.md` 三·G3、五·5.2、六·6.3、8.3 | Task 8–11           |
 | M3  | 发布与 RAG 闭环（首个可用版本） | ⬜   | `Prompt.md` 三·G4/G5、九·9.2–9.6、8.4  | Task 12–14          |
 | M4  | 翻译与 AI 写作                  | ⬜   | `Prompt.md` 三·G6、8.5                 | M3 后另立           |
 | M5  | 全景、模块与诊断                | ⬜   | `Prompt.md` 三·G7、8.5                 | M3 后另立           |
@@ -166,7 +166,7 @@ pnpm gate:file-size
 - [x] Markdown 导入只规范化格式，不改正文
 - [x] 四个导入器的 `fixtures/import/expected/*.md` 金样逐字一致（Task 8–10 全部通过）
 - [x] `fidelity` 模式字符保留 < 0.999 判 fail；`clean` 模式按 `Prompt.md` 6.3 阈值判定
-- [ ] 被删块带源偏移、文本、理由；界面可查看并逐块恢复
+- [x] 被删块带源偏移、文本、理由；界面可查看并逐块恢复
 - [x] 手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核
 - [x] 不达标时"进入审核"按钮禁用，界面写明失败项
 - [x] 真实 Tauri 窗口导入落盘烟雾通过；M2 评估写明 E2E 只覆盖浏览器内的内存适配器，Tauri IPC 出口豁免到 M3（补桩或随 M3 假宿主覆盖）
@@ -205,8 +205,9 @@ E2E 出口口径（写入 M2 评估）：`e2e/*.spec.ts` 只跑 `vite preview` +
 | 2026-12-21 | B3：待审核区与"进入审核"闸门（`staging-service` + `CoverageReport`/`StagingPanel` + 组合根装配，状态下拉去掉 `reviewed`）；`pnpm test:unit` 177 passed（31 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 177 / source 177）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.73% 行 / 89.19% 语句 / 75% 分支，`gate:coverage-delta` ok                                                                                                                                                                                                                          | CL-022         |
 | 2026-12-21 | B4：手写保真基线（`clean-service` + `ensureReviewable` + `BaselinePanel`，新建时回填 `cleaning`，未勾选核对不能进入审核）；`pnpm test:unit` 193 passed（33 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 193 / source 193）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.97% 行 / 89.51% 语句 / 75.91% 分支，`gate:coverage-delta` ok                                                                                                                                                                                                                       | CL-023         |
 | 2026-12-21 | B5：真实窗口烟雾（`TOUCHSTONE_WORKSPACE=/tmp/touchstone-b5-smoke pnpm tauri dev`）跑通「拖入 → 原件 sha 留存 → staging md → coverage json → 进入审核 → library 落盘」，同文件再拖不新增原件；烟雾查出三处宿主差异并修复（原生拖放订阅、pdfjs worker、`fs_stat` 缺失语义）。`pnpm test:unit` 202 passed（34 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 202 / source 202）、`gate:docs` ok、`pnpm test:import` 13 passed、`pnpm test:e2e` 3 passed、`gate:bundle-size` ok（js gzip 1047337 B）、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.87% 行 / 89.39% 语句 / 76.45% 分支，`gate:coverage-delta` ok | CL-024         |
+| 2026-12-21 | M2 收尾：删块记账、逐块确认与恢复（`confirmBlock`/`restoreBlock`/`appendRestoredBlock`/`remeasure` + HTML 导入器偏移 + 服务写回报告与暂存正文 + 面板接线）；真机点过确认与恢复（报告 `confirmed` 落盘、正文出现 `<!-- restored: … -->`）。`pnpm test:unit` 214 passed（34 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 214 / source 214）、`pnpm test:import` 13 passed、`pnpm test:e2e` 3 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 92.03% 行 / 89.64% 语句 / 76.42% 分支，`gate:coverage-delta` ok                                                                                              | CL-025         |
 
-**M2 评估（12 项中 11 项完成，未整体验收）**：剩余未勾项是「被删块带源偏移、文本、理由；界面可查看并逐块恢复」——界面能看、能触发回调，服务侧没有确认持久化与逐块恢复实现。E2E 只跑 `vite preview` + 浏览器内存适配器（`main.tsx` 的 Tauri 分支不在覆盖内），Tauri IPC 出口豁免到 M3；CL-024 的三个缺陷正属于该盲区，不能用"E2E 通过"替代真机烟雾。
+**M2 评估（12 项全部达成）**：CL-025 补齐最后一项——HTML 导入器删 `script/style/nav/footer` 前记账（文本、理由、原文偏移），确认与恢复都经服务写回报告与暂存正文，并已在真机点过。E2E 只跑 `vite preview` + 浏览器内存适配器（`main.tsx` 的 Tauri 分支不在覆盖内），Tauri IPC 出口豁免到 M3；CL-024 的三个缺陷正属于该盲区，不能用"E2E 通过"替代真机烟雾。
 
 ---
 

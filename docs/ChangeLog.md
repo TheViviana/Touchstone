@@ -26,6 +26,37 @@
 
 ## 三、记录（倒序）
 
+### CL-025 · 2026-12-21 · M2 收尾 · 删除块的记账、逐块确认与恢复（M2 第 12 项）
+
+- 依据：需求方 2026-12-21「补上被删块恢复的持久化与 UI 实现，完成 M2 最后一项验收」；`Prompt.md` 三·G3（删除块可查看、可恢复）、6.3（`removedBlocks` 五个字段与 `needs-confirmation` 判定）；`Plan.md` M2 验收「被删块带源偏移、文本、理由；界面可查看并逐块恢复」；CL-022 遗留项「确认/恢复只是组件契约，服务侧没有持久化与恢复实现」。
+- 口径（先定语义再写代码）：
+  - 记账：HTML 导入器在删 `script/style/nav/footer` 前逐块记录 `kind`（标签名）、`text`（元素文本，空则用整段标签）、`sourceOffset`（原文中该段标签的起止下标）、`reason`（固定说明）；原文里定位不到时记 `0-0` 并在理由里写"原文未定位"，不假装有精确偏移。
+  - 判定：报告的 `mode` 仍是 `fidelity`，删块只作审计信息，判定继续由源/输出计数比决定；`clean` 模式（逐项确认才能放行）等 M3 清洗器落地再接，不提前改闸门。
+  - 恢复：源偏移指向原文档，Markdown 与原文档没有字节级映射，因此恢复把块文本追加到正文末尾，并以 `<!-- restored: <kind> <start>-<end> -->` 标记来源；同时把该块从报告摘掉、按新正文重算 `output`/`ratios`/`verdict`，正文与报告一起落盘。
+- 先红：`src/kernel/coverage.test.ts` 增 5 条、`src/services/staging-service.test.ts` 增 3 条；实现前分别跑 → `Tests 5 failed | 12 passed`、`Tests 3 failed | 5 passed`，失败原因是 `confirmBlock`/`restoreBlock`/`appendRestoredBlock`/`remeasure` 未导出、`staging.confirmBlock is not a function`。
+- 内核：`src/kernel/coverage.ts` 增 `confirmBlock(report, index)`（标记确认并重算判定）、`restoreBlock(report, index)`（摘块并交还块对象，越界抛 `STATE_INVALID`）、`appendRestoredBlock(body, block)`（追加带来源标记的恢复区）、`remeasure(report, markdown)`（按新正文重算输出计数、比例与判定）；均为纯函数，不写盘。
+- 端口与导入器：`src/ports/importer.ts` 的 `ImportResult` 增可选 `removedBlocks`；`src/adapters/importers/html.ts` 增 `collectRemoved`，在删除前算偏移并随结果返回；`src/services/import-service.ts` 的 `measure` 接收 `removedBlocks` 并写入报告，不再恒为空数组。
+- 服务：`src/services/staging-service.ts` 增 `confirmBlock(noteId, index)`（确认后 `writeCoverage` 回写）与 `restoreBlock(noteId, index)`（`appendRestoredBlock` + `remeasure` + `writeStaging` + `writeCoverage`，并更新 `updatedAt` 与 `cleaning.coverage`）；缺报告或序号越界都抛 `STATE_INVALID`，不放行。
+- 界面：`src/ui/staging/StagingPanel.tsx` 把确认/恢复接到服务，成功后用服务返回的条目替换列表项（报告与正文一起刷新），失败走同一错误横幅；`src/ui/staging/CoverageReport.tsx` 的确认/恢复按钮在 `busy` 时禁用，确认过的块按钮保持禁用。
+- 改动文件：`src/kernel/coverage.ts`、`src/kernel/coverage.test.ts`、`src/ports/importer.ts`、`src/adapters/importers/html.ts`、`src/adapters/importers/html.test.ts`、`src/services/import-service.ts`、`src/services/import-service.test.ts`、`src/services/staging-service.ts`、`src/services/staging-service.test.ts`、`src/ui/staging/StagingPanel.tsx`、`src/ui/staging/StagingPanel.test.tsx`、`src/ui/staging/CoverageReport.tsx`、`src/ui/App.test.tsx`。
+- 真机复验（`TOUCHSTONE_WORKSPACE=/tmp/touchstone-m2-blocks pnpm tauri dev`，同一套合成鼠标事件）：
+  - 拖入 `note.md` → `staging/note-6d5425ea-….md`、`.touchstone/coverage/note-6d5425ea-….json`、`inbox/imports/import-8f6716da-….json`、原件 `e5d48b98….md` 落盘。
+  - HTML 夹具的两次拖拽只触发 `drag enter`（拖拽区高亮）没有 `drop`，未落盘；因此删块数据在真机上改用「向已落盘报告注入两处删块 + 重新拖同一文件走去重路径回读报告」来验证，记账本身由 `html.test.ts`（偏移切片断言）与 `import-service.test.ts`（删块进报告）覆盖。
+  - 界面显示「删除块 2 处」，每块都有文本、`kind · 理由 · 源偏移` 与「确认/恢复」按钮；点确认 → 磁盘报告 `nav.confirmed` 变成 `true`、`verdict` 重算；点恢复 → `staging/note-6d5425ea-….md` 末尾出现 `<!-- restored: footer 40-60 -->` 与「版权所有」，报告只剩 `nav` 一处、`output.chars` 变成 77、`ratios.chars` 变成 1.05。
+- 验证命令与结果：
+  - `pnpm test:unit` → `Test Files 34 passed (34)`、`Tests 214 passed (214)`
+  - `pnpm test:coverage` → 89.64% 语句 / 76.42% 分支 / 90.15% 函数 / 92.03% 行
+  - `pnpm gate:coverage-delta` → `ok (lines 92.03%, baseline 89.16%)`
+  - `pnpm gate:test-count` → `ok (runtime 214, source 214, each 0)`
+  - `pnpm test:e2e` → `3 passed`
+  - `pnpm check` → 全绿（含 `check:rust` 25 测试）
+- 结论：通过。`Plan.md` M2 的 12 项验收全部达成，M2 可判验收；报告与正文的确认/恢复都已在真机点过并留证。
+- 遗留项：
+  - 只有 HTML 导入器记删块；PDF/EPUB/Markdown 目前产出的 `removedBlocks` 为空（EPUB 章节沿用同一清洗但不记块），要等 `clean` 清洗器落地时统一补齐。
+  - `clean` 模式与"未确认不能放行"的闸门已在 `judgeCoverage` 就绪，但导入链路仍按 `fidelity` 出报告，逐项确认在当前流程里不影响 `verdict`；接 `clean` 模式要在 M3 清洗器一并做，并补对应金样。
+  - 恢复只追加到正文末尾，不回到源文档顺序位；要按原位插入得先有"输出块 ↔ 源偏移"映射，属后续增强。
+  - 真机 HTML 拖拽在合成鼠标事件下只进不落（`enter` 有、`drop` 无，两次都如此），同一脚本拖 markdown（两次）与 PDF（B5 那次）都正常落盘；判断是自动化拖拽工具的局限而非应用逻辑，后续做假宿主 E2E 时一并解决。
+
 ### CL-024 · 2026-12-21 · M2 收尾 · 真实 Tauri 窗口落盘烟雾（B5）与三处宿主差异缺陷
 
 - 依据：需求方 2026-12-21「M2 收尾按 B1→B2→B3→B4→B5 顺序推进」；`Plan.md` M2 手工烟雾第 5 步与验收条「真实 Tauri 窗口导入落盘烟雾通过；M2 评估写明 E2E 只覆盖浏览器内的内存适配器」；CL-022、CL-023 遗留项「B5 未做」。

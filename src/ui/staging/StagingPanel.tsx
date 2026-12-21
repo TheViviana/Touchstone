@@ -64,6 +64,24 @@ export function StagingPanel({ staging, onPromoted, subscribe }: StagingPanelPro
     }
   }
 
+  function replaceItem(updated: StagedReview) {
+    setItems((current) =>
+      current.map((item) => (item.note.id === updated.note.id ? updated : item)),
+    );
+  }
+
+  async function handleBlock(action: () => Promise<StagedReview>) {
+    setBusy(true);
+    setError('');
+    try {
+      replaceItem(await action());
+    } catch (failure) {
+      setError(toTouchstoneError(failure).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="staging" aria-label="导入待审核">
       <p className="column-title">导入 · 待审核</p>
@@ -102,6 +120,12 @@ export function StagingPanel({ staging, onPromoted, subscribe }: StagingPanelPro
               <CoverageReportView
                 report={selected.report}
                 busy={busy}
+                onConfirmBlock={(index) =>
+                  void handleBlock(() => staging.confirmBlock(selected.note.id, index))
+                }
+                onRestoreBlock={(index) =>
+                  void handleBlock(() => staging.restoreBlock(selected.note.id, index))
+                }
                 onEnterReview={() => void handleEnterReview(selected.note.id)}
               />
             ) : (

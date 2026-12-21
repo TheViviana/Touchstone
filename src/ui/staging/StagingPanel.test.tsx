@@ -68,6 +68,8 @@ function fakeStaging(
   return {
     import: vi.fn().mockResolvedValue(items),
     review: vi.fn().mockResolvedValue(items[0]!),
+    confirmBlock: vi.fn().mockResolvedValue(items[0]!),
+    restoreBlock: vi.fn().mockResolvedValue(items[0]!),
     enterReview: vi.fn().mockResolvedValue(note({ status: 'reviewed' })),
     ...overrides,
   };
@@ -170,4 +172,41 @@ test('原生窗口拖放订阅接入后走同一条导入流程', async () => {
 
   expect(await screen.findByTestId('staging-item')).toHaveTextContent('备份笔记');
   expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md']);
+});
+
+const REMOVED = {
+  kind: 'nav',
+  text: '站点导航',
+  sourceOffset: [10, 20] as [number, number],
+  reason: '非正文元素',
+  confirmed: false,
+};
+
+test('确认删除块后条目按服务返回的报告刷新', async () => {
+  const confirmed = report({ removedBlocks: [{ ...REMOVED, confirmed: true }] });
+  const staging = fakeStaging([{ note: note(), report: report({ removedBlocks: [REMOVED] }) }], {
+    confirmBlock: vi.fn().mockResolvedValue({ note: note(), report: confirmed }),
+  });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('removed-block');
+
+  await userEvent.click(screen.getByRole('button', { name: '确认' }));
+
+  await waitFor(() => expect(screen.getByTestId('removed-block')).toHaveTextContent('已确认'));
+  expect(staging.confirmBlock).toHaveBeenCalledWith('note-1', 0);
+});
+
+test('恢复删除块后块从报告里消失，并调用服务的恢复方法', async () => {
+  const staging = fakeStaging([{ note: note(), report: report({ removedBlocks: [REMOVED] }) }], {
+    restoreBlock: vi.fn().mockResolvedValue({ note: note(), report: report() }),
+  });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('removed-block');
+
+  await userEvent.click(screen.getByRole('button', { name: '恢复' }));
+
+  await waitFor(() => expect(screen.queryByTestId('removed-block')).not.toBeInTheDocument());
+  expect(staging.restoreBlock).toHaveBeenCalledWith('note-1', 0);
 });

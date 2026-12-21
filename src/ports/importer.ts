@@ -1,4 +1,4 @@
-import type { CoverageCounts, CoverageReport, Note } from '@kernel';
+import type { CoverageCounts, CoverageReport, Note, RemovedBlock } from '@kernel';
 
 /**
  * 导入器产出的二进制资产（图片等）。
@@ -29,6 +29,8 @@ export interface ImportResult {
   source: CoverageCounts;
   assets: ImportAsset[];
   warnings: string[];
+  /** 转换过程中被删掉的块（带源偏移、文本、理由），供审核时逐块确认或恢复。 */
+  removedBlocks?: RemovedBlock[];
   parser: { id: string; version: string };
 }
 
