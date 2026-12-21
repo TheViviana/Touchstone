@@ -217,7 +217,44 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_maps_to_file_not_found() {
+    fn path_escape_is_rejected() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        assert_eq!(
+            read_text(root.path(), "../escape.md").unwrap_err().code,
+            "FILE_ESCAPE"
+        );
+        assert_eq!(
+            write_atomic(root.path(), "../escape.md", "x")
+                .unwrap_err()
+                .code,
+            "FILE_ESCAPE"
+        );
+    }
+
+    #[test]
+    fn move_to_trash_removes_file_and_keeps_copy() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        write_atomic(root.path(), "library/a.md", "old").unwrap();
+
+        let target = move_to_trash(root.path(), "library/a.md").unwrap();
+        assert!(!root.path().join("library/a.md").exists());
+        assert!(root.path().join(target).exists());
+    }
+
+    #[test]
+    fn stat_reports_missing_file_as_error() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        assert_eq!(
+            stat(root.path(), "library/missing.md").unwrap_err().code,
+            "STATE_INVALID"
+        );
+    }
+
+    #[test]
+    fn missing_file_maps_to_state_invalid() {
         let root = tempdir().unwrap();
         ensure_layout(root.path()).unwrap();
         let error = hash_file(root.path(), "library/missing.md").unwrap_err();

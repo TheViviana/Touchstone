@@ -24,6 +24,22 @@ test('正文变化后去抖自动保存', async () => {
   expect(result.current.status).toBe('idle');
 });
 
+test('默认去抖为 1200ms', async () => {
+  vi.useFakeTimers();
+  const save = vi.fn().mockResolvedValue(true);
+  renderHook(() => useAutosave({ value: 'B', savedValue: 'A', save }));
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1199);
+  });
+  expect(save).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
 test('保存冲突时返回 conflict', async () => {
   vi.useFakeTimers();
   const save = vi.fn().mockResolvedValue(false);

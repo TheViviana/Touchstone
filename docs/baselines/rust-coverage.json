@@ -1,0 +1,7 @@
+{
+  "note": "Rust 行覆盖率基线（cargo-llvm-cov 0.9.4，src-tauri 全量，含 commands/lib 胶水层）。相对基线下降超过 0.5 个百分点即失败。",
+  "tool": "cargo-llvm-cov@0.9.4",
+  "metrics": {
+    "lines": 67.06
+  }
+}

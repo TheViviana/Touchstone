@@ -22,6 +22,26 @@ test('新建、编辑、保存并渲染表格', async ({ page }) => {
   await expect(page.getByRole('cell', { name: '每日' })).toBeVisible();
 });
 
+test('自动保存与结论统计联动', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '新建', exact: true }).click();
+  await page.getByLabel('笔记标题').fill('自动保存验证');
+
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeVisible();
+  await editor.click();
+  await page.keyboard.press('Meta+A');
+  await page.keyboard.insertText('自动保存正文');
+
+  const meta = page.locator('.editor-meta');
+  await expect(meta).toHaveText('未保存 · 将自动保存');
+  await expect(meta).toHaveText('已保存', { timeout: 5000 });
+
+  await page.getByRole('button', { name: '支持', exact: true }).click();
+  await expect(page.getByTestId('stat-verified')).toHaveText('1 已验证');
+  await expect(page.getByTestId('stat-open')).toHaveText('0 待验证');
+});
+
 test('搜索过滤笔记列表', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '新建', exact: true }).click();

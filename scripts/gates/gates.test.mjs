@@ -6,6 +6,7 @@ import { checkLayerImports } from './deps.mjs';
 import { checkDocPurity, checkLayerPlaceholders, checkThresholdText } from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
+import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
 
 test('601 行文件必须被拒绝', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 601 }]), [
@@ -59,6 +60,15 @@ test('空出口层在文档里未标预留必须被拒绝', () => {
     checkLayerPlaceholders(implemented, [{ name: 'theme', text: "export const theme = 'dark';" }]),
     [],
   );
+});
+
+test('Rust 覆盖率低于基线超过 0.5 个百分点必须失败', () => {
+  assert.deepEqual(compareRustCoverage({ lines: 66.56 }, { lines: 67.06 }), []);
+  assert.equal(compareRustCoverage({ lines: 66.5 }, { lines: 67.06 }).length, 1);
+  assert.deepEqual(readCoverageTotals({ data: [{ totals: { lines: { percent: 71.2 } } }] }), {
+    lines: 71.2,
+  });
+  assert.throws(() => readCoverageTotals({}), /RUST_COV_REPORT_INVALID/);
 });
 
 test('不合规许可证必须被拒绝', () => {
