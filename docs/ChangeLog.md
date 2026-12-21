@@ -26,6 +26,29 @@
 
 ## 三、记录（倒序）
 
+### CL-023 · 2026-12-21 · M2 收尾 · 手写笔记保真基线与进入审核闸门（B4）
+
+- 依据：需求方 2026-12-21 B4 指令；`Prompt.md` 5.3 状态机（`draft → cleaned` 守卫「手写笔记生成保真基线」、`cleaned → reviewed` 守卫「手写基线由用户确认」）、6.1 `Cleaner.clean({body, noteId, origin: 'manual'})`；`Plan.md` M2 验收「手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核」；CL-022 遗留项「手写笔记 `origin='manual'` 保真基线未做」。
+- 口径：手写笔记没有外部源，基线只记录**创建时正文自身的计数快照**（`source === output`），用途是后续保存/清洗往返的参照；它不是"导入覆盖测量"，报告以 `origin='manual'` 标明来源，不冒充源/输出对比。
+- 先红：新增 `src/services/clean-service.test.ts`（7 条）、`src/ui/staging/BaselinePanel.test.tsx`（5 条）、`src/kernel/coverage.test.ts` 增 1 条、`src/services/workspace-store.test.ts` 增 2 条（REG-016/REG-017）、`src/ui/App.test.tsx` 增 1 条；运行 5 个文件 → `Test Files 5 failed (5)`、`Tests 4 failed | 34 passed (38)`，失败原因：`Failed to resolve import "./clean-service"`、`Failed to resolve import "./BaselinePanel"`、`ensureReviewable is not a function`、`REG-016/REG-017` 断言失败（`baseline` 依赖未生效）、App 找不到保真基线段。
+- kernel：`src/kernel/coverage.ts` 新增 `ensureReviewable(report, noteId)`——报告缺失抛 `STATE_INVALID`、`verdict !== 'pass'` 抛 `COVERAGE_FAILED`，通过则原样返回；进入审核的判定只此一处，服务与界面共用同一口径。
+- 服务：新增 `src/services/clean-service.ts`：`record(note)` 用 `countMarkdown` 取正文快照、`buildRatios(snapshot, snapshot)` 与 `judgeCoverage` 判定后 `writeCoverage`，返回 `{path, coverage}`；`reviewBaseline(noteId)` 读库内笔记 + 报告；`enterReview(noteId)` 走 `ensureReviewable` 后写 `status:'reviewed'`。`src/services/staging-service.ts` 的 `enterReview` 改为复用 `ensureReviewable`（错误码与文案不变）。`src/services/index.ts` 导出 `createCleanService` 与 `ManualBaseline`/`CleanService`/`BaselineReview` 类型。
+- 服务装配：`src/services/workspace-store.ts` 的 `WorkspaceDeps` 增可选 `baseline?: ManualBaseline`；`create()` 在写库前生成基线并回填 `cleaning`，基线失败则**不新建笔记**并写 `error`（不静默吞掉）。
+- 界面：新增 `src/ui/staging/BaselinePanel.tsx`（按 `noteId` 回读基线报告，展示 `CoverageReportView`，勾选核对后可进入审核；有未保存修改时禁用并提示先保存）；`CoverageReportView` 增可选 `blockedHint`，禁用原因改为多条并列展示。`src/ui/App.tsx` 在编辑区顶部挂载保真基线段（仅手写来源、`draft`/`cleaned`、已有报告时），成功后 `store.reloadActive()` 刷新为已审核。`src/ui/index.ts` 导出 `BaselinePanel` 与 props。
+- 组合根：`src/main.tsx` 组装 `createCleanService`，注入 `createWorkspaceStore({baseline})` 与 `App({cleaning})`。
+- 样式：`src/styles/app.css` 增 `.baseline`、`.baseline-error`。
+- 验证命令与结果：
+  - `pnpm test:unit` → `Test Files 33 passed (33)`、`Tests 193 passed (193)`
+  - `pnpm test:coverage` → 91.97% 行 / 89.51% 语句 / 90.56% 函数 / 75.91% 分支（`clean-service.ts` 100%/100%/100%/100%）
+  - `pnpm gate:coverage-delta` → `ok (lines 91.97%, baseline 89.16%)`
+  - `pnpm gate:test-count` → `ok (runtime 193, source 193, each 0)`
+  - `pnpm check` → 全绿（`test:gates` 26、`test:import` 13、`test:contract`、`test:rag-regression`、`build`、`gate:bundle-size`、`check:rust` 25）
+- 结论：通过（B4 范围）。手写笔记没有基线就进不了审核（按钮不存在），有基线也必须勾选核对；`REG-001`～`REG-017` 全部保持通过。
+- 遗留项：
+  - 基线只在"新建"时生成；对历史手写笔记（无 `cleaning.report`）尚无补生成入口，B5 或后续补。
+  - 删除块的确认持久化与恢复仍未实现（CL-022 遗留）。
+  - 真实 Tauri 窗口拖拽落盘烟雾（B5）未做。
+
 ### CL-022 · 2026-12-21 · M2 收尾 · 待审核区与"进入审核"闸门（B3）
 
 - 依据：需求方 2026-12-21「按 1→2→3 的顺序继续 B2」后的 B3（审核界面）指令与选定范围「组件 + 挂载到工作台」；`Prompt.md` 2.1（报告不达标无法进入审核）、9.3（演示流程 A）；`Plan.md` M2 验收「不达标时"进入审核"按钮禁用，界面写明失败项」；CL-021 遗留项「审核界面缺失」。

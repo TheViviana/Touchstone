@@ -4,7 +4,7 @@
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
 > **最后更新**：2026-12-21
-> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 执行中：Task 8–11 完成（四格式导入与金样、覆盖判定与报告、待审核区与"进入审核"闸门），手写保真基线（B4）与真实窗口拖拽落盘烟雾（B5）待补。
+> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 执行中：Task 8–11 完成（四格式导入与金样、覆盖判定与报告、待审核区与"进入审核"闸门、手写保真基线），真实窗口拖拽落盘烟雾（B5）待补。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -167,7 +167,7 @@ pnpm gate:file-size
 - [x] 四个导入器的 `fixtures/import/expected/*.md` 金样逐字一致（Task 8–10 全部通过）
 - [x] `fidelity` 模式字符保留 < 0.999 判 fail；`clean` 模式按 `Prompt.md` 6.3 阈值判定
 - [ ] 被删块带源偏移、文本、理由；界面可查看并逐块恢复
-- [ ] 手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核
+- [x] 手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核
 - [x] 不达标时"进入审核"按钮禁用，界面写明失败项
 - [ ] 真实 Tauri 窗口导入落盘烟雾通过；M2 评估写明 E2E 只覆盖浏览器内的内存适配器，Tauri IPC 出口豁免到 M3（补桩或随 M3 假宿主覆盖）
 - [x] `pnpm test:import` 全绿；`pnpm check` 全绿
@@ -194,15 +194,16 @@ E2E 出口口径（写入 M2 评估）：`e2e/*.spec.ts` 只跑 `vite preview` +
 
 **完成记录栏**
 
-| 日期       | 验证输出摘要                                                                                                                                                                                                                                                                                                                                                                                             | ChangeLog 条目 |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 2026-12-21 | Task 8：`expected/markdown.md` 逐字一致；`pnpm test:unit` 95 passed（20 文件，新增 15 条）、`pnpm test:import` 13 passed、Rust 23 passed、`pnpm check` 全绿；覆盖率 90.53% 行 / 72.35% 分支，`gate:coverage-delta` ok                                                                                                                                                                                    | CL-016         |
-| 2026-12-21 | Task 9：`expected/pdf.md` 逐字一致；`pnpm test:unit` 102 passed（21 文件）、`pnpm test:import` 13 passed、Rust 24 passed、`pnpm check` 全绿；覆盖率 90.33% 行 / 71.29% 分支，`gate:coverage-delta` ok                                                                                                                                                                                                    | CL-017         |
-| 2026-12-21 | Task 10：`expected/html.md`、`expected/epub.md` 逐字一致；`pnpm test:unit` 127 passed（25 文件）、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 89.86% 行 / 71.25% 分支，`gate:coverage-delta` ok                                                                                                                                                                              | CL-018         |
-| 2026-12-21 | M2 预备（frontmatter 契约 + 门禁补盲）：`pnpm test:unit` 138 passed（26 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 138 / source 138）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 90.08% 行 / 71.62% 分支，`gate:coverage-delta` ok                                                                                                 | CL-019         |
-| 2026-12-21 | B1：`judgeCoverage` 与清洗阈值落地（fidelity 0.999、clean 0.98/0.99/0.95），`config/quality-gates.json` 增阈值键、`gate:docs` 校验 6.3 数字；`pnpm test:unit` 147 passed（27 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 147 / source 147）、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 90.23% 行 / 72.36% 分支，`gate:coverage-delta` ok            | CL-020         |
-| 2026-12-21 | B2：覆盖报告生成并回填 `cleaning`（`ImportResult.source` + `countMarkdown`/DOM 计数 + `writeCoverage`），四个金样源/输出字符比实测为 1；`pnpm test:unit` 158 passed（28 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 158 / source 158）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.11% 行 / 73.43% 分支，`gate:coverage-delta` ok | CL-021         |
-| 2026-12-21 | B3：待审核区与"进入审核"闸门（`staging-service` + `CoverageReport`/`StagingPanel` + 组合根装配，状态下拉去掉 `reviewed`）；`pnpm test:unit` 177 passed（31 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 177 / source 177）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.73% 行 / 89.19% 语句 / 75% 分支，`gate:coverage-delta` ok   | CL-022         |
+| 日期       | 验证输出摘要                                                                                                                                                                                                                                                                                                                                                                                              | ChangeLog 条目 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-21 | Task 8：`expected/markdown.md` 逐字一致；`pnpm test:unit` 95 passed（20 文件，新增 15 条）、`pnpm test:import` 13 passed、Rust 23 passed、`pnpm check` 全绿；覆盖率 90.53% 行 / 72.35% 分支，`gate:coverage-delta` ok                                                                                                                                                                                     | CL-016         |
+| 2026-12-21 | Task 9：`expected/pdf.md` 逐字一致；`pnpm test:unit` 102 passed（21 文件）、`pnpm test:import` 13 passed、Rust 24 passed、`pnpm check` 全绿；覆盖率 90.33% 行 / 71.29% 分支，`gate:coverage-delta` ok                                                                                                                                                                                                     | CL-017         |
+| 2026-12-21 | Task 10：`expected/html.md`、`expected/epub.md` 逐字一致；`pnpm test:unit` 127 passed（25 文件）、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 89.86% 行 / 71.25% 分支，`gate:coverage-delta` ok                                                                                                                                                                               | CL-018         |
+| 2026-12-21 | M2 预备（frontmatter 契约 + 门禁补盲）：`pnpm test:unit` 138 passed（26 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 138 / source 138）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 90.08% 行 / 71.62% 分支，`gate:coverage-delta` ok                                                                                                  | CL-019         |
+| 2026-12-21 | B1：`judgeCoverage` 与清洗阈值落地（fidelity 0.999、clean 0.98/0.99/0.95），`config/quality-gates.json` 增阈值键、`gate:docs` 校验 6.3 数字；`pnpm test:unit` 147 passed（27 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 147 / source 147）、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 90.23% 行 / 72.36% 分支，`gate:coverage-delta` ok             | CL-020         |
+| 2026-12-21 | B2：覆盖报告生成并回填 `cleaning`（`ImportResult.source` + `countMarkdown`/DOM 计数 + `writeCoverage`），四个金样源/输出字符比实测为 1；`pnpm test:unit` 158 passed（28 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 158 / source 158）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.11% 行 / 73.43% 分支，`gate:coverage-delta` ok  | CL-021         |
+| 2026-12-21 | B3：待审核区与"进入审核"闸门（`staging-service` + `CoverageReport`/`StagingPanel` + 组合根装配，状态下拉去掉 `reviewed`）；`pnpm test:unit` 177 passed（31 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 177 / source 177）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.73% 行 / 89.19% 语句 / 75% 分支，`gate:coverage-delta` ok    | CL-022         |
+| 2026-12-21 | B4：手写保真基线（`clean-service` + `ensureReviewable` + `BaselinePanel`，新建时回填 `cleaning`，未勾选核对不能进入审核）；`pnpm test:unit` 193 passed（33 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 193 / source 193）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.97% 行 / 89.51% 语句 / 75.91% 分支，`gate:coverage-delta` ok | CL-023         |
 
 ---
 
