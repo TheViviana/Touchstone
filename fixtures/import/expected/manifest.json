@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "note": "四个导入器的逐字金样。哈希与字节数锁定基线；任何有意变更必须同时更新本清单并在 docs/ChangeLog.md 说明原因。",
+  "files": {
+    "epub.md": {
+      "bytes": 141,
+      "sha256": "0bf5166286011777d185275aabd7b0dd98a045c03e0498efc47095e3d1a99a1b"
+    },
+    "html.md": {
+      "bytes": 210,
+      "sha256": "ed5f853b257aafafc100f159ca5c383d79cfefa2be9b1c6c8f924ab93fc4ee33"
+    },
+    "markdown.md": {
+      "bytes": 101,
+      "sha256": "ff2f1a356c459e9d9ea4b6fa317fd0ac3cbd3e3e255fe6a025587744a8a9a44e"
+    },
+    "pdf.md": {
+      "bytes": 177,
+      "sha256": "3d13d33e0ede82ae3d0caf0c4f70519b93ef49dcbc04dee63529c02a12dae898"
+    }
+  }
+}
