@@ -26,6 +26,10 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
       return fs.readText(path);
     },
 
+    readBytes(path) {
+      return fs.readBytes(path);
+    },
+
     async findRecordByHash(hash) {
       const entries = await fs.list(RECORD_DIR);
       for (const entry of entries) {

@@ -39,6 +39,18 @@ pub fn read_text(root: &Path, relative: &str) -> Result<String, AppError> {
     fs::read_to_string(path).map_err(|error| io_error(relative, error))
 }
 
+pub fn read_bytes(root: &Path, relative: &str) -> Result<Vec<u8>, AppError> {
+    ensure_layout(root)?;
+    let path = resolve_inside(root, relative)?;
+    if !path.is_file() {
+        return Err(AppError::new(
+            "STATE_INVALID",
+            format!("文件不存在：{relative}"),
+        ));
+    }
+    fs::read(path).map_err(|error| io_error(relative, error))
+}
+
 pub fn write_atomic(root: &Path, relative: &str, contents: &str) -> Result<WriteResult, AppError> {
     ensure_layout(root)?;
     let path = resolve_inside(root, relative)?;
@@ -283,6 +295,21 @@ mod tests {
         let result = write_atomic(root.path(), "library/a.md", "abc").unwrap();
         assert_eq!(result.hash, hash_file(root.path(), "library/a.md").unwrap());
         assert_eq!(result.bytes, 3);
+    }
+
+    #[test]
+    fn read_bytes_returns_binary_content() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let bytes = [0_u8, 159, 146, 150];
+        fs::write(root.path().join("library/bin.dat"), bytes).unwrap();
+        assert_eq!(read_bytes(root.path(), "library/bin.dat").unwrap(), bytes);
+        assert_eq!(
+            read_bytes(root.path(), "library/missing.dat")
+                .unwrap_err()
+                .code,
+            "STATE_INVALID"
+        );
     }
 
     #[test]

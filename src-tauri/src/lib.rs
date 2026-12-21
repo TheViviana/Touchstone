@@ -21,6 +21,7 @@ pub fn run() {
             commands::app::config_load,
             commands::app::workspace_resolve,
             commands::fs::fs_read_text,
+            commands::fs::fs_read_bytes,
             commands::fs::fs_write_atomic,
             commands::fs::fs_list,
             commands::fs::fs_stat,

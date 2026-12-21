@@ -8,6 +8,7 @@ export { createMemoryNoteRepository } from './memory/note-repository';
 export { createMemoryImportStore } from './memory/import-store';
 export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/import-store';
 export { createMarkdownImporter, MARKDOWN_PARSER, normalizeMarkdown } from './importers/markdown';
+export { createPdfImporter, PDF_PARSER } from './importers/pdf';
 export { createImporterRegistry } from './importers/registry';
 export { createRag2Adapter } from './rag/rag2';
 export type {

@@ -2,26 +2,37 @@ import type { Note } from '@kernel';
 import { TouchstoneError } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
 
+export type MemoryFile = string | Uint8Array;
+
 export interface MemoryImportStoreOptions {
-  sources?: Record<string, string>;
+  sources?: Record<string, MemoryFile>;
 }
 
 export interface MemoryImportStore extends ImportStore {
   readonly originals: string[];
   records(): ImportRecord[];
   staging(noteId: string): Note | undefined;
+  staged(): Note[];
 }
 
-async function sha256(text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function encode(value: MemoryFile): Uint8Array {
+  return typeof value === 'string' ? encoder.encode(value) : value;
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(digest))
     .map((value) => value.toString(16).padStart(2, '0'))
     .join('');
 }
 
 export function createMemoryImportStore(options: MemoryImportStoreOptions = {}): MemoryImportStore {
-  const files = new Map<string, string>(Object.entries(options.sources ?? {}));
+  const files = new Map<string, Uint8Array>(
+    Object.entries(options.sources ?? {}).map(([path, value]) => [path, encode(value)]),
+  );
   const originalPaths: string[] = [];
   const records: ImportRecord[] = [];
   const staged = new Map<string, Note>();
@@ -37,6 +48,10 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
 
     staging(noteId) {
       return staged.get(noteId);
+    },
+
+    staged() {
+      return [...staged.values()];
     },
 
     async retain({ sourcePath, extension }): Promise<RetainedOriginal> {
@@ -59,7 +74,15 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
       if (contents === undefined) {
         throw new TouchstoneError('STATE_INVALID', `文件不存在：${path}`);
       }
-      return contents;
+      return decoder.decode(contents);
+    },
+
+    async readBytes(path) {
+      const contents = files.get(path);
+      if (contents === undefined) {
+        throw new TouchstoneError('STATE_INVALID', `文件不存在：${path}`);
+      }
+      return new Uint8Array(contents);
     },
 
     async findRecordByHash(hash) {
@@ -72,7 +95,7 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
 
     async writeStaging(note) {
       staged.set(note.id, note);
-      return { hash: await sha256(note.body) };
+      return { hash: await sha256(encoder.encode(note.body)) };
     },
   };
 }

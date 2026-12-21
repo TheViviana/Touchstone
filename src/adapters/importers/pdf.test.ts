@@ -1,0 +1,88 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { TouchstoneError } from '@kernel';
+import { expect, test } from 'vitest';
+import { compareGolden, formatGoldenFailure } from '../../../tests/import/golden.mjs';
+import type { PdfDocument } from './pdf';
+import { createPdfImporter } from './pdf';
+
+const fixtures = resolve(process.cwd(), 'fixtures/import');
+const importer = createPdfImporter({
+  readBytes: async (path) => new Uint8Array(readFileSync(path)),
+});
+
+function item(str: string, height: number, x: number, y: number) {
+  return { str, height, transform: [1, 0, 0, 1, x, y] };
+}
+
+function fakeDocument(pages: unknown[][]): PdfDocument {
+  return {
+    numPages: pages.length,
+    async getPage(pageNumber) {
+      return { getTextContent: async () => ({ items: pages[pageNumber - 1] ?? [] }) };
+    },
+  };
+}
+
+function fakeImporter(pages: unknown[][]) {
+  return createPdfImporter({
+    readBytes: async () => new Uint8Array(),
+    getDocument: async () => fakeDocument(pages),
+  });
+}
+
+test('文本层 PDF 与 expected/pdf.md 逐字一致', async () => {
+  const source = `${fixtures}/pdf/text-layer.pdf`;
+  const expected = readFileSync(`${fixtures}/expected/pdf.md`, 'utf8');
+  const result = await importer.import({ path: source, sha256: 'sha', originalPath: source });
+  const comparison = compareGolden({ name: 'pdf', actual: result.markdown, expected });
+
+  expect(comparison.ok, formatGoldenFailure(comparison)).toBe(true);
+  expect(result.markdown).toContain('<!-- page: 1 -->');
+  expect(result.markdown).toContain('# Backup Strategy: Full and Incremental');
+  expect(result.title).toBe('Backup Strategy: Full and Incremental');
+  expect(result.parser.id).toBe('pdf');
+});
+
+test('扫描件返回 IMPORT_NO_TEXT，不产出正文', async () => {
+  const source = `${fixtures}/pdf/scanned.pdf`;
+  await expect(
+    importer.import({ path: source, sha256: 'sha', originalPath: source }),
+  ).rejects.toMatchObject({ code: 'IMPORT_NO_TEXT', message: expect.stringContaining('OCR') });
+});
+
+test('只认 PDF 扩展名', () => {
+  expect(importer.supports('a.pdf')).toBe(true);
+  expect(importer.supports('A.PDF')).toBe(true);
+  expect(importer.supports('a.md')).toBe(false);
+  expect(importer.supports('a.docx')).toBe(false);
+});
+
+test('无文本层页被跳过并给出警告，不阻断其余页面', async () => {
+  const result = await fakeImporter([
+    [item('Title', 18, 10, 700), item('Body text long enough for a page.', 12, 10, 680)],
+    [],
+  ]).import({ path: 'inbox/originals/a.pdf', sha256: 'sha', originalPath: '/tmp/a.pdf' });
+
+  expect(result.markdown).toBe('<!-- page: 1 -->\n# Title\n\nBody text long enough for a page.\n');
+  expect(result.warnings).toEqual(['1 页无文本层，已跳过']);
+});
+
+test('解析失败映射为 IMPORT_PARSE_FAILED，不吞掉原有错误码', async () => {
+  await expect(
+    createPdfImporter({
+      readBytes: async () => new Uint8Array(),
+      getDocument: async () => {
+        throw new Error('bad pdf');
+      },
+    }).import({ path: 'inbox/originals/a.pdf', sha256: 'sha', originalPath: '/tmp/a.pdf' }),
+  ).rejects.toMatchObject({ code: 'IMPORT_PARSE_FAILED' });
+
+  await expect(
+    createPdfImporter({
+      readBytes: async () => {
+        throw new TouchstoneError('FILE_ESCAPE', '越界');
+      },
+    }).import({ path: 'inbox/originals/a.pdf', sha256: 'sha', originalPath: '/tmp/a.pdf' }),
+  ).rejects.toMatchObject({ code: 'FILE_ESCAPE' });
+});

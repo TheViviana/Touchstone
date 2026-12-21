@@ -1,4 +1,11 @@
-import { createImporterRegistry, createMarkdownImporter, createMemoryImportStore } from '@adapters';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  createImporterRegistry,
+  createMarkdownImporter,
+  createMemoryImportStore,
+  createPdfImporter,
+} from '@adapters';
 import { expect, test } from 'vitest';
 import { createImportService } from './import-service';
 
@@ -83,4 +90,23 @@ test('一次拖入多个文件按顺序逐个导入', async () => {
   expect(outcomes.map((item) => item.title)).toEqual(['Backup Notes', '其他']);
   expect(store.originals).toHaveLength(2);
   expect(store.records()).toHaveLength(2);
+});
+
+test('扫描件不产空笔记：原件留存，但不写 staging 与导入记录', async () => {
+  const scanPath = resolve(process.cwd(), 'fixtures/import/pdf/scanned.pdf');
+  const store = createMemoryImportStore({
+    sources: { [scanPath]: new Uint8Array(readFileSync(scanPath)) },
+  });
+  const pdf = createPdfImporter({ readBytes: (path) => store.readBytes(path) });
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([pdf]),
+    clock,
+    ids: { next: (prefix: string) => `${prefix}-1` },
+  });
+
+  await expect(service.start([scanPath])).rejects.toMatchObject({ code: 'IMPORT_NO_TEXT' });
+  expect(store.originals).toHaveLength(1);
+  expect(store.records()).toEqual([]);
+  expect(store.staged()).toEqual([]);
 });

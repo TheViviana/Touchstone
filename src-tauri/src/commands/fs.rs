@@ -14,6 +14,17 @@ pub async fn fs_read_text(path: String) -> Result<String, AppError> {
 }
 
 #[tauri::command(async)]
+pub async fn fs_read_bytes(path: String) -> Result<tauri::ipc::Response, AppError> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let root = workspace::workspace_root()?;
+        fs_ops::read_bytes(&root, &path)
+    })
+    .await
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command(async)]
 pub async fn fs_write_atomic(path: String, contents: String) -> Result<WriteResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = workspace::workspace_root()?;

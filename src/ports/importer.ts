@@ -52,6 +52,7 @@ export interface RetainedOriginal {
 export interface ImportStore {
   retain(input: { sourcePath: string; extension: string }): Promise<RetainedOriginal>;
   readText(path: string): Promise<string>;
+  readBytes(path: string): Promise<Uint8Array>;
   findRecordByHash(sha256: string): Promise<ImportRecord | null>;
   writeRecord(record: ImportRecord): Promise<void>;
   writeStaging(note: Note): Promise<{ hash: string }>;

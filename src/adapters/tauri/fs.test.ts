@@ -28,3 +28,14 @@ test('调用参数使用相对路径', async () => {
     contents: 'x',
   });
 });
+
+test('按字节读取兼容 Uint8Array 与数字数组', async () => {
+  const invoke = vi.fn().mockResolvedValueOnce(new Uint8Array([1, 2, 3]));
+  const fs = createTauriFs(invoke);
+  await expect(fs.readBytes('inbox/originals/a.pdf')).resolves.toEqual(new Uint8Array([1, 2, 3]));
+
+  const fallback = createTauriFs(vi.fn().mockResolvedValue([4, 5]));
+  await expect(fallback.readBytes('inbox/originals/b.pdf')).resolves.toEqual(
+    new Uint8Array([4, 5]),
+  );
+});

@@ -40,6 +40,11 @@ function fakeFs(initial: Record<string, string> = {}) {
       if (contents === undefined) throw new Error(`missing: ${path}`);
       return contents;
     },
+    async readBytes(path) {
+      const contents = files.get(path);
+      if (contents === undefined) throw new Error(`missing: ${path}`);
+      return new TextEncoder().encode(contents);
+    },
     async writeAtomic(path, contents) {
       files.set(path, contents);
       return { hash: 'h', bytes: contents.length };

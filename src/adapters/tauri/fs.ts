@@ -23,6 +23,7 @@ export interface FsWriteResult {
 
 export interface FsPort {
   readText(path: string): Promise<string>;
+  readBytes(path: string): Promise<Uint8Array>;
   writeAtomic(path: string, contents: string): Promise<FsWriteResult>;
   list(path: string): Promise<FsEntry[]>;
   stat(path: string): Promise<FsStat>;
@@ -57,6 +58,14 @@ export function createTauriFs(invoke: InvokeFn = tauriInvoke as unknown as Invok
     async readText(path) {
       assertRelative(path);
       return call<string>('fs_read_text', { path });
+    },
+
+    async readBytes(path) {
+      assertRelative(path);
+      const result = await call<Uint8Array | ArrayBuffer | number[]>('fs_read_bytes', { path });
+      if (result instanceof Uint8Array) return result;
+      if (result instanceof ArrayBuffer) return new Uint8Array(result);
+      return Uint8Array.from(result);
     },
 
     async writeAtomic(path, contents) {

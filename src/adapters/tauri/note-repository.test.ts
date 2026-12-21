@@ -17,6 +17,11 @@ function fakeFs(): FsPort {
       if (value === undefined) throw new TouchstoneError('STATE_INVALID', path);
       return value;
     },
+    async readBytes(path) {
+      const value = files.get(path);
+      if (value === undefined) throw new TouchstoneError('STATE_INVALID', path);
+      return new TextEncoder().encode(value);
+    },
     async writeAtomic(path, contents): Promise<FsWriteResult> {
       files.set(path, contents);
       return { hash: hash(contents), bytes: contents.length };
