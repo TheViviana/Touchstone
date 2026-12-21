@@ -495,6 +495,7 @@ export interface TouchstoneError {
 | 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释）      | `pnpm test:unit`；`pnpm gate:test-count`         | 38 文件 / 238 用例（声明 238，`each` 0）                | 恢复被删用例；不得改断言迁就实现        |
 | 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                     | `pnpm test:coverage`                             | 92.28% 行 / 89.70% 语句 / 77.07% 分支（全源码）         | 补测试；不得排除文件凑数                |
 | 覆盖率差量           | 行覆盖率不得低于基线（0）；语句/函数/分支下降 ≤ 0.5 个百分点（ADR 0010） | `pnpm gate:coverage-delta`                       | 基线 92.28% 行 / 77.07% 分支                            | 补测试；不得只改基线                    |
+| Rust 行覆盖率差量    | 不得低于基线（0，ADR 0010 修订）                                         | `pnpm gate:rust-coverage`                        | 基线 72.7126% 行                                        | 补 Rust 测试；不得只改基线              |
 | 依赖方向             | 0 违规                                                                   | `pnpm gate:deps`                                 | 0 违规                                                  | 按六层矩阵改 import                     |
 | 文件长度             | 源码单文件 ≤ 600 行（文档不计）                                          | `pnpm gate:file-size`                            | 0 违规                                                  | 拆分文件，不得调阈值                    |
 | 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                                               | `pnpm gate:bundle-size`                          | 合计 1024.8 kB（js gzip 1049398 B，含 PDF worker 分块） | 定位新增模块，懒加载或回退              |

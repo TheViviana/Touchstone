@@ -26,6 +26,33 @@
 
 ## 三、记录（倒序）
 
+### CL-033 · 2026-12-22 · 门禁收紧 · Rust 覆盖率并入单向棘轮、交付测试必须引用导出符号
+
+- 依据：上一轮回执列出的两项风险——Rust 覆盖率仍是 0.5pp 而 JS 行指标 0 容差（同一仓库两种口径），以及交付项绑定只查"有同名测试"、不查测试是否真引用导出符号（`gates.test.mjs` 的失败样本恰好暴露了这个空档）。
+- 改动文件（9 个，超出"每轮 ≤8"1 个：② 需要 ADR/Prompt/06/基线/config/脚本/测试七件齐动，③ 另加 `docs.mjs` 与测试，已无法再压缩，按要求说明而不硬拆）：
+  - `config/quality-gates.json`：新增 `coverage.rustMaxDropPoints: 0`；`lineMaxDropPoints: 0`、`maxDropPoints: 0.5` 未动。
+  - `scripts/gates/rust-coverage.mjs`：容差改为从 config 读取（默认 0），不再硬编码 0.5。
+  - `docs/baselines/rust-coverage.json`：基线 `72.71` → `72.7126`（实测 72.712680… 的 4 位截断，避免四舍五入把基线抬到实测之上）。
+  - `Prompt.md` 第七节：新增"Rust 行覆盖率差量"行（0 容差、基线 72.7126%）。
+  - `docs/06-TESTING.md` §四：Rust 一行改为"任何下降即失败（`rustMaxDropPoints=0`，ADR 0010 修订）"。
+  - `docs/adr/0010-coverage-ratchet.md`：追加"修订 · 2026-12-22 · Rust 并入棘轮"，写清这是收紧、反绕过与遗留（Rust 侧无 release 复核）。
+  - `scripts/gates/docs.mjs`：`checkDeliveryBindings()` 解析源文件的具名导出，要求同名测试里出现至少一个导出符号，否则 `NO_EXPORT_IN_TEST`；纯再导出文件与 barrel 仍豁免。
+  - `scripts/gates/gates.test.mjs`：新增"测试未引用导出符号必红""Rust 0 容差"用例，并把旧的"Rust 允许 0.5pp"断言改为 0 容差语义（48 → 50）。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 50 / pass 50 / fail 0`
+  - `pnpm gate:docs` → `docs: delivery 8.1 tokens=13 missing=0 | 8.2 tokens=6 missing=0 | 8.3 tokens=8 missing=0 | 8.4 tokens=0 missing=0 declared=none` + `docs: ok`
+  - `pnpm gate:rust-coverage` → `rust-coverage: ok (lines 72.71%)`（实测 72.71268 ≥ 基线 72.7126）
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 92.28%, baseline 92.28%)`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（单测 + 实测）：
+  - 导出符号绑定：测试文件只 import 别的符号时返回 `[{ token, reason: 'NO_EXPORT_IN_TEST' }]`（`gates.test.mjs` 用例实测，此前该用例先红后绿）。
+  - Rust 棘轮：`compareRustCoverage({lines:67.05},{lines:67.06})` 长度 1、`{lines:67.06}` 对齐时 0；实测中把基线写成 72.7127（四舍五入高于实测）时 `RUST_COV lines 72.71% 低于基线 72.71% 超过 0pp` exit 1，改为截断值 72.7126 后复绿。
+- 遗留项：
+  - Rust 侧没有 `release-check` 复核，也没有"最近一次通过"式历史；仅 `gate:rust-coverage` 一道网，且不在 `pnpm check` 的 17 步内（需单独跑）。
+  - 导出符号绑定是"任一导出名出现在同名测试里"，不校验测试是否真的断言了该符号的行为；符号级精确绑定仍需在 `Prompt.md` 写死符号名（B 类）。
+  - 本轮文件数 9 > 8，原因见上；未因此减少验证项。
+
 ### CL-032 · 2026-12-21 · 回归闭环 · RAG 历史追加 status，release-check 改取最近一次通过
 
 - 依据：阶段 3 复核 P1-3——`scripts/rag-regression.mjs` 先无条件追加再判阈值，失败运行会占住"最近一次"；`scripts/release-check.mjs` 直接读最后一行，发布判断被失败记录污染。

@@ -9,7 +9,8 @@
     "kernelServicesMinPct": 90,
     "overallMinPct": 80,
     "maxDropPoints": 0.5,
-    "lineMaxDropPoints": 0
+    "lineMaxDropPoints": 0,
+    "rustMaxDropPoints": 0
   },
   "cleaning": {
     "fidelityMinChars": 0.999,

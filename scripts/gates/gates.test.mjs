@@ -239,6 +239,11 @@ test('无 status 的旧行按 retCov 判定；全失败时返回 null', () => {
   assert.equal(latestPassed([]), null);
 });
 
+test('Rust 行覆盖率任何下降都红（与 JS 同规则）', () => {
+  assert.equal(compareRustCoverage({ lines: 72.71 }, { lines: 72.7127 }).length, 1);
+  assert.equal(compareRustCoverage({ lines: 72.7127 }, { lines: 72.7127 }).length, 0);
+});
+
 test('601 行文件必须被拒绝', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 601 }]), [
     { path: 'src/a.ts', lines: 601 },
@@ -366,6 +371,20 @@ test('层级 barrel 只要求导出面，不要求同名测试', () => {
   );
 });
 
+test('测试文件没有引用任何导出符号必须被拒绝', () => {
+  const prompt = '### 8.2 M1\n\n`src/services/workspace-store.ts`\n';
+  const violations = checkDeliveryBindings(prompt, {
+    exists: () => true,
+    readText: (token) =>
+      token.endsWith('.test.ts') || token.endsWith('.test.tsx')
+        ? "import { somethingElse } from './other';\n"
+        : 'export function createWorkspaceStore() {}\n',
+  });
+  assert.deepEqual(violations, [
+    { token: 'src/services/workspace-store.ts', reason: 'NO_EXPORT_IN_TEST' },
+  ]);
+});
+
 test('Rust 交付项要求内联测试', () => {
   const prompt = '### 8.3 M2\n\n`src-tauri/src/jobs.rs`\n';
   assert.deepEqual(
@@ -474,9 +493,9 @@ test('空出口层在文档里未标预留必须被拒绝', () => {
   );
 });
 
-test('Rust 覆盖率低于基线超过 0.5 个百分点必须失败', () => {
-  assert.deepEqual(compareRustCoverage({ lines: 66.56 }, { lines: 67.06 }), []);
-  assert.equal(compareRustCoverage({ lines: 66.5 }, { lines: 67.06 }).length, 1);
+test('Rust 覆盖率按 0 容差判定，并解析 totals', () => {
+  assert.equal(compareRustCoverage({ lines: 67.05 }, { lines: 67.06 }).length, 1);
+  assert.deepEqual(compareRustCoverage({ lines: 67.06 }, { lines: 67.06 }), []);
   assert.deepEqual(readCoverageTotals({ data: [{ totals: { lines: { percent: 71.2 } } }] }), {
     lines: 71.2,
   });

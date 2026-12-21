@@ -3,7 +3,11 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const TOLERANCE = 0.5;
+const CONFIG = JSON.parse(
+  readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
+);
+/** 与 JS 行覆盖率一致：默认 0 容差（ADR 0010），任何下降即红。 */
+const TOLERANCE = CONFIG.coverage.rustMaxDropPoints ?? 0;
 
 export function compareCoverage(current, baseline, tolerance = TOLERANCE) {
   const violations = [];

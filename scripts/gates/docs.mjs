@@ -147,14 +147,30 @@ export function checkDeliveryBindings(
       }
       continue;
     }
-    if (!/^export\s/m.test(readText(token))) {
+    const source = readText(token);
+    const names = [
+      ...source.matchAll(
+        /^export\s+(?:async\s+)?(?:function|const|let|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm,
+      ),
+    ].map((match) => match[1]);
+    const reexports = /^export\s+(?:type\s+)?(?:\*|\{)/m.test(source);
+    if (names.length === 0 && !reexports) {
       violations.push({ token, reason: 'NO_EXPORT' });
+      continue;
     }
-    // 层级 barrel（`index.ts`）只做再导出，由使用方的测试间接覆盖，不要求同名测试文件。
-    if (/\/index\.tsx?$/.test(token)) continue;
+    // 层级 barrel（`index.ts`）与纯再导出文件由使用方的测试间接覆盖，不要求同名测试与符号引用。
+    if (/\/index\.tsx?$/.test(token) || names.length === 0) continue;
     const stem = token.replace(/\.[^.]+$/, '');
-    if (!['.test.ts', '.test.tsx'].some((suffix) => exists(`${stem}${suffix}`))) {
+    const testPaths = ['.test.ts', '.test.tsx']
+      .map((suffix) => `${stem}${suffix}`)
+      .filter((path) => exists(path));
+    if (testPaths.length === 0) {
       violations.push({ token, reason: 'NO_SIBLING_TEST' });
+      continue;
+    }
+    const testText = testPaths.map((path) => readText(path)).join('\n');
+    if (!names.some((name) => new RegExp(`\\b${name}\\b`).test(testText))) {
+      violations.push({ token, reason: 'NO_EXPORT_IN_TEST' });
     }
   }
   return violations;

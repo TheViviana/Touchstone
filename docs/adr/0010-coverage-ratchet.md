@@ -33,3 +33,11 @@
 - `scripts/gates/gates.test.mjs`：行下降 0.01pp 报红、分支下降 0.27pp 不报红。
 - 反例：把 `coverage/coverage-summary.json` 的 `lines.pct` 手工下调 0.01 后跑 `pnpm gate:coverage-delta`，输出 `COVERAGE_DROP lines …` 并 exit 1。
 - 正例：`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 92.28%, baseline 92.28%)`。
+
+## 修订 · 2026-12-22 · Rust 行覆盖率并入棘轮
+
+- 问题：JS 行覆盖率为 0 容差，Rust 仍是 0.5pp，同一个仓库对"行覆盖率能不能退"给出两种答案；且 Rust 基线只写两位小数（72.71），四舍五入会掩盖 0.004pp 级别的下降。
+- 决策：`config/quality-gates.json` 增 `coverage.rustMaxDropPoints = 0`，`rust-coverage.mjs` 从 config 读取容差（默认 0）；基线改为 4 位截断 `72.7126`（实测 72.712680…，截断而非四舍五入，避免基线高于实测）；`Prompt.md` 第七节新增"Rust 行覆盖率差量"行，`docs/06-TESTING.md` 同步。
+- 这是收紧而非放宽：0 容差 ≤ 原 0.5pp 容差；基线与实现数值都未下调。
+- 反绕过：抬基线同样只能在里程碑验收时做，且必须记 ChangeLog；`release:check` 不读 Rust 基线，因此 Rust 侧只有 `gate:rust-coverage` 一道网，M3 前若接入发布流程需再补。
+- 遗留：Rust 侧没有"最近一次通过"式历史，也没有 release 复核；若 M3 起 Rust 改动频繁，考虑把 `gate:rust-coverage` 并入 `check`（当前不在 17 步内）。
