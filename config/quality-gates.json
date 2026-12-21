@@ -10,6 +10,12 @@
     "overallMinPct": 80,
     "maxDropPoints": 0.5
   },
+  "cleaning": {
+    "fidelityMinChars": 0.999,
+    "cleanMinChars": 0.98,
+    "cleanMinLinks": 0.99,
+    "cleanMinFootnotes": 0.95
+  },
   "rag": {
     "items": 31,
     "retrievalMin": 0.95

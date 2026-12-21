@@ -32,7 +32,7 @@ test('内容哈希变化时触发回调，停止后不再触发', async () => {
   expect(onChange).toHaveBeenCalledTimes(1);
 });
 
-test('默认轮询间隔为 1500ms', async () => {
+test('REG-017 默认轮询间隔为 1500ms', async () => {
   vi.useFakeTimers();
   let hash = 'a';
   const fs = { hashFile: vi.fn(async () => hash) } as unknown as FsPort;

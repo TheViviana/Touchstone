@@ -301,6 +301,12 @@ test('规格缺少代码阈值时必须被拒绝', () => {
       jsChunkGzipBytes: 512000,
     },
     coverage: { kernelServicesMinPct: 90, overallMinPct: 80, maxDropPoints: 0.5 },
+    cleaning: {
+      fidelityMinChars: 0.999,
+      cleanMinChars: 0.98,
+      cleanMinLinks: 0.99,
+      cleanMinFootnotes: 0.95,
+    },
     rag: { items: 31, retrievalMin: 0.95 },
     publishTimeoutSeconds: 180,
   });
@@ -312,6 +318,10 @@ test('规格缺少代码阈值时必须被拒绝', () => {
     'coverageKernelServicesMinPct',
     'coverageOverallMinPct',
     'coverageMaxDropPoints',
+    'cleaningFidelityMinChars',
+    'cleaningCleanMinChars',
+    'cleaningCleanMinLinks',
+    'cleaningCleanMinFootnotes',
     'ragRetrievalMin',
     'ragItems',
     'publishTimeoutSeconds',

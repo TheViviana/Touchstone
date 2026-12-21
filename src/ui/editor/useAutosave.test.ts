@@ -24,7 +24,7 @@ test('正文变化后去抖自动保存', async () => {
   expect(result.current.status).toBe('idle');
 });
 
-test('默认去抖为 1200ms', async () => {
+test('REG-016 默认去抖为 1200ms', async () => {
   vi.useFakeTimers();
   const save = vi.fn().mockResolvedValue(true);
   renderHook(() => useAutosave({ value: 'B', savedValue: 'A', save }));
