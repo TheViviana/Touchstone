@@ -235,6 +235,42 @@ test('状态不是已绑/待绑必须被拒绝', () => {
   );
 });
 
+test('8.4 已绑路径同样走存在性与导出+测试校验', () => {
+  const prompt = section84([
+    ...PENDING_ROWS.slice(0, 7),
+    '| 8 | Playwright 假宿主 E2E | 已绑 | `src/e2e/host.ts` |',
+  ]);
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, (token) => token !== 'src/e2e/host.ts'),
+    ['src/e2e/host.ts'],
+  );
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, {
+      exists: () => false,
+      readText: () => 'export const host = 1;\n',
+    }),
+    [{ token: 'src/e2e/host.ts', reason: 'NO_SIBLING_TEST' }],
+  );
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, {
+      exists: (token) => token.endsWith('.test.ts'),
+      readText: () => 'export const host = 1;\n',
+    }),
+    [],
+  );
+});
+
+test('绑定路径没写反引号时按缺失处理', () => {
+  const rows = [
+    ...PENDING_ROWS.slice(0, 7),
+    '| 8 | Playwright 假宿主 E2E | 已绑 | src/e2e/host.ts |',
+  ];
+  assert.deepEqual(
+    checkPendingBindings(section84(rows), () => true),
+    [{ section: '8.4', reason: 'BOUND_PATH_MISSING', item: 'Playwright 假宿主 E2E' }],
+  );
+});
+
 test('分段汇总给出每段的交付项与缺失数', () => {
   const prompt = ['### 8.1 M0', '', '`a.ts`、`b.ts`', '', '### 8.2 M1', '', '`c.ts`'].join('\n');
   assert.deepEqual(

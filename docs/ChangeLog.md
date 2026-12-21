@@ -26,6 +26,28 @@
 
 ## 三、记录（倒序）
 
+### CL-038 · 2026-12-22 · 门禁 · 8.4 已绑路径纳入交付 token 校验并补断言
+
+- 依据：上一轮回执风险②——"已绑路径不进入交付 token 集合，不享受导出 + 同名测试校验"。
+- 核查结论：已绑路径写在反引号里，`expandTokens()` 本来就会把它收进 `deliveryTokens()`，因此存在性、导出面、同名测试三项其实已在生效；真正缺的是**没有断言**（拆文件后无人保证这条链路），且 `docs.mjs` 在 `node -e` 里被导入时因 `process.argv[1]` 为 `undefined` 直接抛 `ERR_INVALID_ARG_TYPE`。
+- 改动文件：
+  - `scripts/gates/delivery.test.mjs`：新增 2 条——已绑路径同时受 `checkDeliveryArtifacts` 与 `checkDeliveryBindings` 约束（缺文件 → `NO_SIBLING_TEST`；有同名测试且导出 → 放行）、绑定路径未加反引号 → `BOUND_PATH_MISSING`；门禁用例 59 → 61。
+  - `Prompt.md` §8.4：表格下补一行说明——绑定路径须反引号包裹的源码相对路径，已绑路径与 8.1–8.3 同规则，待绑行填路径会被拒。
+  - `scripts/gates/docs.mjs`：主入口守卫加 `process.argv[1] &&`，避免被当作模块导入时崩溃（与 `rust-coverage.mjs` 一致）。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 61 / pass 61 / fail 0`
+  - `pnpm gate:docs` → `8.4 tokens=0 missing=0 bound=0 pending=8/8` + `docs: ok`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（真实改 Prompt 表格后还原）：
+  - 把第 8 行改成 `已绑 / \`src/e2e/host.ts\``（文件不存在）→ `DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 src/e2e/host.ts`、`DOC_DELIVERY_PENDING BOUND_PATH_MISSING §8.4 Playwright 假宿主 E2E`、`DOC_DELIVERY_BINDING NO_EXPORT src/e2e/host.ts`，`8.4 tokens=1 missing=1 bound=1 pending=7/8`，exit 1。
+  - 改成 `已绑 / \`src/ui/App.tsx\``（存在、有导出、有同名测试）→ `8.4 tokens=1 missing=0 bound=1 pending=7/8`+`docs: ok`，exit 0，证明三项校验确实作用于已绑路径。
+  - 还原 → `pending=8/8`、`docs: ok`。
+- 遗留项：
+  - `checkDeliveryBindings` 只覆盖 `src/**` 与 `src-tauri/src/**`；若 M3 把"隔离烟雾脚本"绑到 `scripts/smoke-isolated.mjs`，只做存在性校验，不走导出/测试校验（脚本类交付是否要 `test:gates` 覆盖，等 M3 立计划时定）。
+  - 渲染汇总时 `tokens` 把 8.x 正文里的路径与已绑路径一起计数，读者无法区分"正文承诺"与"已绑路径"；如需细分要再改 `summarizeDelivery`。
+  - "绑错文件"（把 `src/ui/App.tsx` 绑到"回滚"）仍不会被机器发现，只能靠评审。
+
 ### CL-037 · 2026-12-22 · 发布门禁 · 豁免加 waivedUntil，过期自动阻断
 
 - 依据：上一轮回执列出的风险①——豁免只有 `waived/waivedReason/waivedAt`，没有有效期，一次豁免等于永久绿灯。

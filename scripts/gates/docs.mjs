@@ -332,7 +332,7 @@ function existsFor(root) {
   return (token) => existsSync(join(root, token));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
   const {
     missing,
