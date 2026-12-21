@@ -62,7 +62,7 @@ const history = readJsonl('docs/baselines/rag-regression-history.jsonl');
 const verdict = releaseVerdict(history, { final });
 for (const item of verdict.waived) {
   process.stdout.write(
-    `release-check: WAIVED ${item.waivedAt} ${item.waivedReason}（status=${item.status ?? 'passed'}, retCov=${item.retCov}）\n`,
+    `release-check: WAIVED ${item.waivedAt} → 至 ${item.waivedUntil} ${item.waivedReason}（status=${item.status ?? 'passed'}, retCov=${item.retCov}）\n`,
   );
 }
 problems.push(...verdict.problems);

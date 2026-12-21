@@ -31,14 +31,27 @@ export function latestPassed(history = []) {
 export function waiverComplete(entry = {}) {
   const reason = String(entry.waivedReason ?? '').trim();
   const at = String(entry.waivedAt ?? '').trim();
-  return entry.waived === true && reason.length > 0 && at.length > 0;
+  const until = String(entry.waivedUntil ?? '').trim();
+  return entry.waived === true && reason.length > 0 && at.length > 0 && until.length > 0;
+}
+
+/**
+ * 豁免状态：none（没申请）/ incomplete（字段不全）/ invalid-date（到期时间不可解析）
+ * / expired（已过期）/ active（有效）。过期即阻断，避免一次豁免变成永久绿灯。
+ */
+export function waiverStatus(entry = {}, now = new Date()) {
+  if (entry.waived !== true) return 'none';
+  if (!waiverComplete(entry)) return 'incomplete';
+  const until = Date.parse(String(entry.waivedUntil));
+  if (Number.isNaN(until)) return 'invalid-date';
+  return until > now.getTime() ? 'active' : 'expired';
 }
 
 /**
  * 发布判定：① 最近一次"通过"必须达标；② 最新一条状态必须是 passed，
- * 否则仅当三字段齐全的豁免存在时放行（并高亮）。旧行无 status 视为 passed。
+ * 否则仅当四字段齐全且未过期的豁免存在时放行（并高亮）。旧行无 status 视为 passed。
  */
-export function releaseVerdict(history = [], { final = false } = {}) {
+export function releaseVerdict(history = [], { final = false, now = new Date() } = {}) {
   const problems = [];
   const waived = [];
   const latest = history.at(-1) ?? null;
@@ -57,12 +70,18 @@ export function releaseVerdict(history = [], { final = false } = {}) {
 
   const latestStatus = latest?.status ?? 'passed';
   if (latestStatus !== 'passed') {
-    if (waiverComplete(latest)) {
+    const state = waiverStatus(latest ?? {}, now);
+    const head = `最近一次 RAG 回归未达标（status=${latestStatus}, retCov=${latest?.retCov ?? 'n/a'}）`;
+    if (state === 'active') {
       waived.push(latest);
-    } else {
+    } else if (state === 'expired') {
       problems.push(
-        `最近一次 RAG 回归未达标（status=${latestStatus}, retCov=${latest?.retCov ?? 'n/a'}），且没有三字段齐全的豁免（waived/waivedReason/waivedAt）`,
+        `${head}，豁免已于 ${latest?.waivedUntil} 过期（waivedReason=${latest?.waivedReason}）`,
       );
+    } else if (state === 'invalid-date') {
+      problems.push(`${head}，豁免的 waivedUntil 无法解析：${latest?.waivedUntil}`);
+    } else {
+      problems.push(`${head}，且没有四字段齐全的豁免（waived/waivedReason/waivedAt/waivedUntil）`);
     }
   }
 

@@ -26,6 +26,28 @@
 
 ## 三、记录（倒序）
 
+### CL-037 · 2026-12-22 · 发布门禁 · 豁免加 waivedUntil，过期自动阻断
+
+- 依据：上一轮回执列出的风险①——豁免只有 `waived/waivedReason/waivedAt`，没有有效期，一次豁免等于永久绿灯。
+- 改动文件：
+  - `scripts/gates/rag-history.mjs`：`waiverComplete()` 改为四字段齐全（新增 `waivedUntil`）；新增 `waiverStatus()` 返回 `none / incomplete / invalid-date / expired / active`；`releaseVerdict()` 接收 `now`，只有 `active` 才放行，`expired` 与 `invalid-date` 分别给出可定位的阻断信息。
+  - `scripts/release-check.mjs`：`WAIVED` 行补"至 <waivedUntil>"，让有效期在报告里可见。
+  - `scripts/gates/gates.test.mjs`：新增过期、`waivedUntil` 不可解析两条，原"三字段放行"改为"四字段且未过期"，门禁用例 57 → 59。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 59 / pass 59 / fail 0`
+  - `pnpm release:check` → `release-check: ok (0.4.0)`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（真实历史文件上追加/改写后还原）：
+  - 追加 failed 行 + 三字段豁免（无 `waivedUntil`）→ `RELEASE_CHECK … 且没有四字段齐全的豁免（waived/waivedReason/waivedAt/waivedUntil）`，exit 1。
+  - 补 `waivedUntil: 2026-12-21T10:00:00+08:00`（已过期）→ `RELEASE_CHECK … 豁免已于 2026-12-21T10:00:00+08:00 过期（waivedReason=8010 未启动（反例））`，exit 1。
+  - 改为 `2026-12-29T10:00:00+08:00`（有效）→ `release-check: WAIVED 2026-12-22T11:05:00+08:00 → 至 2026-12-29T10:00:00+08:00 …` + `ok (0.4.0)`，exit 0。
+  - 删除假行还原 → `ok (0.4.0)`，exit 0，`wc -l = 1`。
+- 遗留项：
+  - 豁免只有"原因 + 起止时间"，没有审批人/工单号，责任仍靠 git blame。
+  - `now` 用本机时钟（ISO 字符串自带时区，跨时区不会误判），但机器时间被改则豁免期限同样失效。
+  - 三字段旧豁免自本条起不再放行（历史文件里没有豁免行，实际无影响）；若外部仓库沿用旧格式需补 `waivedUntil`。
+
 ### CL-036 · 2026-12-22 · 门禁日志 · Rust 覆盖率报错改 4 位精度并输出差值
 
 - 依据：复核发现 `rust-coverage.mjs` 用 `toFixed(2)` 打印，基线 72.7126、实测 72.712680 时会输出"72.71% 低于基线 72.71% 超过 0pp"，两个数看着相等却报下降，误导排查。
