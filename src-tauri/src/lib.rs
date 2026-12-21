@@ -26,6 +26,7 @@ pub fn run() {
             commands::fs::fs_stat,
             commands::fs::fs_move_to_trash,
             commands::fs::hash_file,
+            commands::imports::import_store_original,
             commands::db::db_migrate,
             commands::db::db_stats,
         ])

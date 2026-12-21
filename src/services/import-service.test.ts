@@ -1,0 +1,86 @@
+import { createImporterRegistry, createMarkdownImporter, createMemoryImportStore } from '@adapters';
+import { expect, test } from 'vitest';
+import { createImportService } from './import-service';
+
+const clock = { now: () => '2026-12-20T10:00:00+08:00' };
+const SOURCE = 'Backup Notes\n============\n\n* Full backup: weekly\n';
+const SOURCE_PATH = '/Users/reader/Downloads/note.md';
+
+function setup(sources: Record<string, string> = { [SOURCE_PATH]: SOURCE }) {
+  const store = createMemoryImportStore({ sources });
+  const importer = createMarkdownImporter({ readText: (path) => store.readText(path) });
+  let seq = 0;
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([importer]),
+    clock,
+    ids: { next: (prefix: string) => `${prefix}-${++seq}` },
+  });
+  return { store, service };
+}
+
+test('同一哈希重复导入不生成第二份原件', async () => {
+  const { store, service } = setup();
+
+  const first = (await service.start([SOURCE_PATH]))[0]!;
+  const second = (await service.start([SOURCE_PATH]))[0]!;
+
+  expect(second.noteId).toBe(first.noteId);
+  expect(second.deduped).toBe(true);
+  expect(first.deduped).toBe(false);
+  expect(store.originals).toHaveLength(1);
+});
+
+test('不支持的类型返回 IMPORT_UNSUPPORTED，且不落原件', async () => {
+  const { store, service } = setup({ '/Users/reader/Downloads/a.docx': 'x' });
+
+  await expect(service.start(['/Users/reader/Downloads/a.docx'])).rejects.toMatchObject({
+    code: 'IMPORT_UNSUPPORTED',
+  });
+  expect(store.originals).toEqual([]);
+  expect(store.records()).toEqual([]);
+});
+
+test('原件按 sha256 留存，暂存笔记写 staging，导入记录可追溯', async () => {
+  const { store, service } = setup();
+
+  const outcome = (await service.start([SOURCE_PATH]))[0]!;
+
+  expect(outcome.noteId).toBe('note-1');
+  expect(outcome.originalPath).toBe(`inbox/originals/${outcome.sha256}.md`);
+  expect(await store.readText(outcome.originalPath)).toBe(SOURCE);
+
+  const staged = store.staging(outcome.noteId)!;
+  expect(staged.status).toBe('draft');
+  expect(staged.source).toEqual({
+    kind: 'markdown',
+    path: outcome.originalPath,
+    sha256: outcome.sha256,
+    importedAt: clock.now(),
+  });
+  expect(staged.body).toBe('# Backup Notes\n\n- Full backup: weekly\n');
+
+  const records = store.records();
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({
+    id: 'import-2',
+    noteId: outcome.noteId,
+    sha256: outcome.sha256,
+    kind: 'markdown',
+    originalPath: outcome.originalPath,
+    sourcePath: SOURCE_PATH,
+    parser: { id: 'markdown' },
+    createdAt: clock.now(),
+  });
+});
+
+test('一次拖入多个文件按顺序逐个导入', async () => {
+  const other = '/Users/reader/Downloads/other.md';
+  const { store, service } = setup({ [SOURCE_PATH]: SOURCE, [other]: '# 其他\n' });
+
+  const outcomes = await service.start([SOURCE_PATH, other]);
+
+  expect(outcomes.map((item) => item.title)).toEqual(['Backup Notes', '其他']);
+  expect(store.originals).toHaveLength(2);
+  expect(store.records()).toHaveLength(2);
+});

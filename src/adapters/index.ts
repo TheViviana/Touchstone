@@ -2,8 +2,13 @@ export { createTauriFs } from './tauri/fs';
 export type { FsEntry, FsPort, FsStat, FsWriteResult, InvokeFn } from './tauri/fs';
 export { createTauriNoteRepository, parseNote, serializeNote } from './tauri/note-repository';
 export { createTauriFileWatcher } from './tauri/file-watcher';
+export { createTauriImportStore } from './tauri/import-store';
 export { startWindowDrag } from './tauri/window';
 export { createMemoryNoteRepository } from './memory/note-repository';
+export { createMemoryImportStore } from './memory/import-store';
+export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/import-store';
+export { createMarkdownImporter, MARKDOWN_PARSER, normalizeMarkdown } from './importers/markdown';
+export { createImporterRegistry } from './importers/registry';
 export { createRag2Adapter } from './rag/rag2';
 export type {
   Rag2Adapter,

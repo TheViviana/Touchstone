@@ -3,13 +3,20 @@ use crate::workspace::{ensure_layout, resolve_inside};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize)]
 pub struct WriteResult {
     pub hash: String,
     pub bytes: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OriginalResult {
+    pub path: String,
+    pub sha256: String,
+    pub created: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -140,6 +147,78 @@ pub fn hash_file(root: &Path, relative: &str) -> Result<String, AppError> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+fn valid_extension(extension: &str) -> bool {
+    !extension.is_empty()
+        && extension.len() <= 8
+        && extension.chars().all(|item| item.is_ascii_alphanumeric())
+}
+
+/// 把用户选中的源文件只增不改地复制进 `inbox/originals/<sha256>.<ext>`。
+/// 源路径是显式导入动作的输入；除此外不提供任何工作区外读取能力。
+pub fn store_original(
+    root: &Path,
+    source: &str,
+    extension: &str,
+) -> Result<OriginalResult, AppError> {
+    ensure_layout(root)?;
+    if !valid_extension(extension) {
+        return Err(AppError::new(
+            "FILE_ESCAPE",
+            format!("非法原件扩展名：{extension}"),
+        ));
+    }
+
+    let source_path = Path::new(source);
+    let metadata = fs::symlink_metadata(source_path).map_err(|error| io_error(source, error))?;
+    if metadata.file_type().is_symlink() {
+        return Err(AppError::new(
+            "FILE_ESCAPE",
+            format!("拒绝符号链接原件：{source}"),
+        ));
+    }
+    if !metadata.is_file() {
+        return Err(AppError::new(
+            "STATE_INVALID",
+            format!("原件不是普通文件：{source}"),
+        ));
+    }
+
+    let originals = resolve_inside(root, "inbox/originals")?;
+    let temp_path = originals.join(format!(".import-{}.tmp", uuid::Uuid::new_v4()));
+    let mut input = File::open(source_path).map_err(|error| io_error(source, error))?;
+    let mut output = File::create(&temp_path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 8192];
+    loop {
+        let read = input.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        output.write_all(&buffer[..read])?;
+    }
+    output.sync_all()?;
+    drop(output);
+
+    let sha256 = format!("{:x}", hasher.finalize());
+    let relative = format!("inbox/originals/{sha256}.{extension}");
+    let target = resolve_inside(root, &relative)?;
+    if target.exists() {
+        fs::remove_file(&temp_path)?;
+        return Ok(OriginalResult {
+            path: relative,
+            sha256,
+            created: false,
+        });
+    }
+    fs::rename(&temp_path, &target)?;
+    Ok(OriginalResult {
+        path: relative,
+        sha256,
+        created: true,
+    })
+}
+
 fn backup(root: &Path, relative: &str, contents: &[u8]) -> Result<(), AppError> {
     let target = trash_path(root, relative)?;
     if let Some(parent) = target.parent() {
@@ -258,6 +337,65 @@ mod tests {
         let root = tempdir().unwrap();
         ensure_layout(root.path()).unwrap();
         let error = hash_file(root.path(), "library/missing.md").unwrap_err();
+        assert_eq!(error.code, "STATE_INVALID");
+    }
+
+    #[test]
+    fn store_original_is_idempotent_and_hashes_content() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let source_dir = tempdir().unwrap();
+        let source = source_dir.path().join("note.md");
+        fs::write(&source, "Backup Notes\n").unwrap();
+
+        let first = store_original(root.path(), source.to_str().unwrap(), "md").unwrap();
+        let second = store_original(root.path(), source.to_str().unwrap(), "md").unwrap();
+
+        assert!(first.created);
+        assert!(!second.created);
+        assert_eq!(first.path, second.path);
+        assert_eq!(first.sha256, hash_file(root.path(), &first.path).unwrap());
+        assert_eq!(
+            read_text(root.path(), &first.path).unwrap(),
+            "Backup Notes\n"
+        );
+        assert_eq!(
+            fs::read_dir(root.path().join("inbox/originals"))
+                .unwrap()
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn store_original_rejects_symlink_and_bad_extension() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let outside = tempdir().unwrap();
+        let target = outside.path().join("note.md");
+        fs::write(&target, "x").unwrap();
+        let link = outside.path().join("link.md");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        assert_eq!(
+            store_original(root.path(), link.to_str().unwrap(), "md")
+                .unwrap_err()
+                .code,
+            "FILE_ESCAPE"
+        );
+        assert_eq!(
+            store_original(root.path(), target.to_str().unwrap(), "../md")
+                .unwrap_err()
+                .code,
+            "FILE_ESCAPE"
+        );
+    }
+
+    #[test]
+    fn store_original_reports_missing_source() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let error = store_original(root.path(), "/missing/note.md", "md").unwrap_err();
         assert_eq!(error.code, "STATE_INVALID");
     }
 }

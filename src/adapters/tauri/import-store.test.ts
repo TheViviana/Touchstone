@@ -1,0 +1,132 @@
+import type { Note } from '@kernel';
+import { expect, test, vi } from 'vitest';
+import type { FsPort } from './fs';
+import { createTauriImportStore } from './import-store';
+
+const clock = { now: () => '2026-12-20T10:00:00+08:00' };
+
+function sample(): Note {
+  return {
+    id: 'note-1',
+    title: '备份笔记',
+    status: 'draft',
+    verdict: 'open',
+    tags: [],
+    source: {
+      kind: 'markdown',
+      path: 'inbox/originals/x.md',
+      sha256: 'x',
+      importedAt: clock.now(),
+    },
+    cleaning: { mode: 'fidelity', report: '', coverage: 0 },
+    rag: {
+      docId: null,
+      publishedTitle: null,
+      publishedAt: null,
+      contentHash: null,
+      workspace: 'rag2',
+    },
+    createdAt: clock.now(),
+    updatedAt: clock.now(),
+    body: '# 备份笔记\n',
+  };
+}
+
+function fakeFs(initial: Record<string, string> = {}) {
+  const files = new Map<string, string>(Object.entries(initial));
+  const fs: FsPort = {
+    async readText(path) {
+      const contents = files.get(path);
+      if (contents === undefined) throw new Error(`missing: ${path}`);
+      return contents;
+    },
+    async writeAtomic(path, contents) {
+      files.set(path, contents);
+      return { hash: 'h', bytes: contents.length };
+    },
+    async list(path) {
+      return [...files.keys()]
+        .filter((key) => key.startsWith(`${path}/`))
+        .map((key) => ({
+          name: key.slice(path.length + 1),
+          path: key,
+          kind: 'file' as const,
+          size: files.get(key)!.length,
+        }));
+    },
+    async stat(path) {
+      return {
+        exists: files.has(path),
+        isFile: files.has(path),
+        isDir: false,
+        size: files.get(path)?.length ?? 0,
+        path,
+      };
+    },
+    async moveToTrash(path) {
+      files.delete(path);
+      return path;
+    },
+    async hashFile() {
+      return 'h';
+    },
+  };
+  return { fs, files };
+}
+
+test('原件留存走 import_store_original 命令并透传哈希', async () => {
+  const { fs } = fakeFs();
+  const invoke = vi.fn().mockResolvedValue({
+    path: 'inbox/originals/abc.md',
+    sha256: 'abc',
+    created: true,
+  });
+  const store = createTauriImportStore({ fs, invoke });
+
+  await expect(store.retain({ sourcePath: '/tmp/a.md', extension: 'md' })).resolves.toEqual({
+    path: 'inbox/originals/abc.md',
+    sha256: 'abc',
+    created: true,
+  });
+  expect(invoke).toHaveBeenCalledWith('import_store_original', {
+    sourcePath: '/tmp/a.md',
+    extension: 'md',
+  });
+});
+
+test('按哈希查找导入记录，损坏记录被跳过', async () => {
+  const record = { id: 'import-1', sha256: 'abc', noteId: 'note-1', title: '备份笔记' };
+  const { fs } = fakeFs({
+    'inbox/imports/broken.json': '{not json',
+    'inbox/imports/import-1.json': JSON.stringify(record),
+  });
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+
+  await expect(store.findRecordByHash('abc')).resolves.toMatchObject({ noteId: 'note-1' });
+  await expect(store.findRecordByHash('none')).resolves.toBeNull();
+});
+
+test('导入记录与 staging 笔记都写入工作区', async () => {
+  const { fs, files } = fakeFs();
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+
+  await store.writeRecord({
+    id: 'import-1',
+    noteId: 'note-1',
+    title: '备份笔记',
+    sha256: 'abc',
+    kind: 'markdown',
+    originalPath: 'inbox/originals/abc.md',
+    sourcePath: '/tmp/a.md',
+    parser: { id: 'markdown', version: '1.0.0' },
+    createdAt: clock.now(),
+  });
+  await store.writeStaging(sample());
+
+  expect(JSON.parse(files.get('inbox/imports/import-1.json')!)).toMatchObject({
+    id: 'import-1',
+    sha256: 'abc',
+  });
+  expect(files.get('staging/note-1.md')).toContain('"id": "note-1"');
+  expect(files.get('staging/note-1.md')).toContain('# 备份笔记');
+});

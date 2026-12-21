@@ -1,0 +1,54 @@
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { toTouchstoneError } from '@kernel';
+import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
+import type { FsPort, InvokeFn } from './fs';
+import { serializeNote } from './note-repository';
+
+const RECORD_DIR = 'inbox/imports';
+
+export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }): ImportStore {
+  const { fs } = deps;
+  const invoke = deps.invoke ?? (tauriInvoke as unknown as InvokeFn);
+
+  return {
+    async retain({ sourcePath, extension }) {
+      try {
+        return (await invoke('import_store_original', {
+          sourcePath,
+          extension,
+        })) as RetainedOriginal;
+      } catch (error) {
+        throw toTouchstoneError(error, 'IMPORT_PARSE_FAILED');
+      }
+    },
+
+    readText(path) {
+      return fs.readText(path);
+    },
+
+    async findRecordByHash(hash) {
+      const entries = await fs.list(RECORD_DIR);
+      for (const entry of entries) {
+        if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
+        try {
+          const record = JSON.parse(await fs.readText(entry.path)) as ImportRecord;
+          if (record.sha256 === hash) return record;
+        } catch {
+          // 损坏的导入记录不阻塞去重；重新导入会覆盖同名记录。
+        }
+      }
+      return null;
+    },
+
+    async writeRecord(record) {
+      await fs.writeAtomic(
+        `${RECORD_DIR}/${record.id}.json`,
+        `${JSON.stringify(record, null, 2)}\n`,
+      );
+    },
+
+    async writeStaging(note) {
+      return fs.writeAtomic(`staging/${note.id}.md`, serializeNote(note));
+    },
+  };
+}
