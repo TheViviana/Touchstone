@@ -26,6 +26,19 @@
 
 ## 三、记录（倒序）
 
+### CL-031 · 2026-12-21 · 文档一致性 · 覆盖率容差口径统一到 Prompt §七 / ADR 0010 / quality-gates.json
+
+- 依据：阶段 3 复核 P1-2——`docs/06-TESTING.md` §四 同一节内"相对基线下降超过 0.5 个百分点即失败"与"行指标任何下降即红"并存，读者无法判断行指标到底允许不允许回退。
+- 改动文件：
+  - `docs/06-TESTING.md` §四：差量门一行改为引用 `Prompt.md` 第七节并写明"行 0 容差、其余 0.5pp"与 `config/quality-gates.json` 的键名；当前覆盖率一行去掉重复的容差断言，只保留实测值与"以 ADR 0010 为准"；Rust 一行标注"独立门禁，不参与 JS 棘轮规则"。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `grep -n "0.5pp\|0.5 个百分点\|下降" docs/06-TESTING.md` → 仅剩 :39（JS 差量门，写明行 0 / 其余 0.5）与 :42（Rust 独立门禁 0.5），不再有"行既允许 0.5pp 又要求 0"的并存。
+  - `pnpm gate:docs` → `docs: ok`；`pnpm check` → `[check] all steps passed`。
+- 遗留项：
+  - Rust 行覆盖率仍是 0.5pp 容差且与 JS 分离；若要与 JS 统一为棘轮，需修订 ADR 0010 并同步 `Prompt.md` 第七节（B 类，等裁决）。
+  - 容差数值仍存在于 `Prompt.md`（真源）与 `config/quality-gates.json`（实现）两处，靠 `gate:docs` 的阈值文本校验保持同步，`lineMaxDropPoints` 尚未纳入该文本校验。
+
 ### CL-030 · 2026-12-21 · 门禁补强 · §8.1–8.4 交付项从"笼统一句 ok"改为分段可核
 
 - 依据：阶段 3 复核 P1-1——`Prompt.md` §8.4 整段无路径 token、§8.1 的 `src/{kernel,ports,adapters,services,ui,theme}/index.ts` 集合被 `docs.mjs` 的 `/[*?{}]/` 过滤跳过、§8.3 的 `importers/`、`fixtures/import/` 目录 token 被静默跳过。
