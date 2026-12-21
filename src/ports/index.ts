@@ -10,4 +10,5 @@ export type {
   Importer,
   ImporterRegistry,
   RetainedOriginal,
+  WrittenAttachment,
 } from './importer';

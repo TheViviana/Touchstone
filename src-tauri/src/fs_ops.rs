@@ -79,6 +79,32 @@ pub fn write_atomic(root: &Path, relative: &str, contents: &str) -> Result<Write
     Ok(WriteResult { hash, bytes })
 }
 
+/// 二进制原子写。附件按内容寻址（`attachments/<sha256>.<ext>`），同路径即同字节，
+/// 因此不保留旧版本备份，避免把每张图片都复制进 trash。
+pub fn write_bytes(root: &Path, relative: &str, bytes: &[u8]) -> Result<WriteResult, AppError> {
+    ensure_layout(root)?;
+    let path = resolve_inside(root, relative)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| AppError::new("FILE_ESCAPE", "非法文件名"))?;
+    let temp_name = format!(".{}.tmp-{}", file_name, uuid::Uuid::new_v4());
+    let temp_path = path.with_file_name(temp_name);
+
+    fs::write(&temp_path, bytes)?;
+    File::open(&temp_path)?.sync_all()?;
+    fs::rename(&temp_path, &path)?;
+
+    Ok(WriteResult {
+        hash: sha256_bytes(bytes),
+        bytes: bytes.len(),
+    })
+}
+
 pub fn list(root: &Path, relative: &str) -> Result<Vec<Entry>, AppError> {
     ensure_layout(root)?;
     let directory = resolve_inside(root, relative)?;
@@ -309,6 +335,28 @@ mod tests {
                 .unwrap_err()
                 .code,
             "STATE_INVALID"
+        );
+    }
+
+    #[test]
+    fn write_bytes_round_trips_binary_attachment() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let bytes = [0_u8, 159, 146, 150];
+
+        let result = write_bytes(root.path(), "attachments/pic.png", &bytes).unwrap();
+
+        assert_eq!(result.bytes, 4);
+        assert_eq!(result.hash, sha256_bytes(&bytes));
+        assert_eq!(
+            read_bytes(root.path(), "attachments/pic.png").unwrap(),
+            bytes
+        );
+        assert_eq!(
+            write_bytes(root.path(), "attachments/../escape.png", &bytes)
+                .unwrap_err()
+                .code,
+            "FILE_ESCAPE"
         );
     }
 

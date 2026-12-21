@@ -35,6 +35,16 @@ pub async fn fs_write_atomic(path: String, contents: String) -> Result<WriteResu
 }
 
 #[tauri::command(async)]
+pub async fn fs_write_bytes(path: String, bytes: Vec<u8>) -> Result<WriteResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = workspace::workspace_root()?;
+        fs_ops::write_bytes(&root, &path, &bytes)
+    })
+    .await
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
+
+#[tauri::command(async)]
 pub async fn fs_list(path: String) -> Result<Vec<Entry>, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = workspace::workspace_root()?;

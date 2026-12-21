@@ -1,9 +1,19 @@
 import type { CoverageReport, Note } from '@kernel';
 
+/**
+ * 导入器产出的二进制资产（图片等）。
+ * `name` 是导入器写进 Markdown 的引用名（如 `image-1.png`）；服务写盘后把引用改写为
+ * `attachments/<sha256>.<ext>`，因此导入器不需要自己算哈希或决定最终路径。
+ */
 export interface ImportAsset {
+  name: string;
+  bytes: Uint8Array;
+  mediaType?: string;
+}
+
+export interface WrittenAttachment {
   path: string;
   sha256: string;
-  mediaType?: string;
 }
 
 export interface ImportInput {
@@ -53,6 +63,7 @@ export interface ImportStore {
   retain(input: { sourcePath: string; extension: string }): Promise<RetainedOriginal>;
   readText(path: string): Promise<string>;
   readBytes(path: string): Promise<Uint8Array>;
+  writeAttachment(asset: ImportAsset): Promise<WrittenAttachment>;
   findRecordByHash(sha256: string): Promise<ImportRecord | null>;
   writeRecord(record: ImportRecord): Promise<void>;
   writeStaging(note: Note): Promise<{ hash: string }>;

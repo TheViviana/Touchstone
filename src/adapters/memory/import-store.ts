@@ -1,6 +1,8 @@
+import { attachmentPath } from '@kernel';
 import type { Note } from '@kernel';
 import { TouchstoneError } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
+import { sha256Hex } from '../sha256';
 
 export type MemoryFile = string | Uint8Array;
 
@@ -20,13 +22,6 @@ const decoder = new TextDecoder();
 
 function encode(value: MemoryFile): Uint8Array {
   return typeof value === 'string' ? encoder.encode(value) : value;
-}
-
-async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
-  return Array.from(new Uint8Array(digest))
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('');
 }
 
 export function createMemoryImportStore(options: MemoryImportStoreOptions = {}): MemoryImportStore {
@@ -59,7 +54,7 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
       if (contents === undefined) {
         throw new TouchstoneError('IMPORT_PARSE_FAILED', `源文件不可读：${sourcePath}`);
       }
-      const hash = await sha256(contents);
+      const hash = await sha256Hex(contents);
       const path = `inbox/originals/${hash}${extension ? `.${extension}` : ''}`;
       const created = !files.has(path);
       if (created) {
@@ -85,6 +80,17 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
       return new Uint8Array(contents);
     },
 
+    async writeAttachment(asset) {
+      const hash = await sha256Hex(asset.bytes);
+      const path = attachmentPath({
+        sha256: hash,
+        name: asset.name,
+        mediaType: asset.mediaType,
+      });
+      files.set(path, asset.bytes);
+      return { path, sha256: hash };
+    },
+
     async findRecordByHash(hash) {
       return records.find((record) => record.sha256 === hash) ?? null;
     },
@@ -95,7 +101,7 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
 
     async writeStaging(note) {
       staged.set(note.id, note);
-      return { hash: await sha256(encoder.encode(note.body)) };
+      return { hash: await sha256Hex(encoder.encode(note.body)) };
     },
   };
 }

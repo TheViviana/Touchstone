@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  createHtmlImporter,
   createImporterRegistry,
   createMarkdownImporter,
   createMemoryImportStore,
@@ -109,4 +110,25 @@ test('扫描件不产空笔记：原件留存，但不写 staging 与导入记�
   expect(store.originals).toHaveLength(1);
   expect(store.records()).toEqual([]);
   expect(store.staged()).toEqual([]);
+});
+
+test('图片资产写入 attachments，笔记正文引用改写为最终哈希路径', async () => {
+  const htmlPath = '/Users/reader/Downloads/图.html';
+  const html =
+    '<main><h1>图</h1><p><img src="data:image/png;base64,AAECAw==" alt="示意图" /></p></main>';
+  const store = createMemoryImportStore({ sources: { [htmlPath]: html } });
+  const htmlImporter = createHtmlImporter({ readText: (path) => store.readText(path) });
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([htmlImporter]),
+    clock,
+    ids: { next: (prefix: string) => `${prefix}-1` },
+  });
+
+  const outcome = (await service.start([htmlPath]))[0]!;
+  const sha = '054edec1d0211f624fed0cbca9d4f9400b0e491c43742af2c5b0abebf0c990d8';
+  const attachmentPath = `attachments/${sha}.png`;
+
+  expect(store.staging(outcome.noteId)!.body).toBe(`# 图\n\n![示意图](${attachmentPath})\n`);
+  expect([...(await store.readBytes(attachmentPath))]).toEqual([0, 1, 2, 3]);
 });

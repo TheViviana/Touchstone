@@ -39,3 +39,26 @@ test('按字节读取兼容 Uint8Array 与数字数组', async () => {
     new Uint8Array([4, 5]),
   );
 });
+
+test('二进制写入以数字数组过桥，返回哈希与字节数', async () => {
+  const invoke = vi.fn().mockResolvedValue({ hash: 'h', bytes: 2 });
+  const fs = createTauriFs(invoke);
+
+  await expect(fs.writeBytes('attachments/a.png', new Uint8Array([1, 2]))).resolves.toEqual({
+    hash: 'h',
+    bytes: 2,
+  });
+  expect(invoke).toHaveBeenCalledWith('fs_write_bytes', {
+    path: 'attachments/a.png',
+    bytes: [1, 2],
+  });
+});
+
+test('二进制写入同样拒绝工作区外路径', async () => {
+  const invoke = vi.fn();
+  const fs = createTauriFs(invoke);
+  await expect(
+    fs.writeBytes('attachments/../../etc/passwd', new Uint8Array([1])),
+  ).rejects.toMatchObject({ code: 'FILE_ESCAPE' });
+  expect(invoke).not.toHaveBeenCalled();
+});

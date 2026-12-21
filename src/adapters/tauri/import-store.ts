@@ -1,6 +1,7 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
-import { toTouchstoneError } from '@kernel';
+import { attachmentPath, toTouchstoneError } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
+import { sha256Hex } from '../sha256';
 import type { FsPort, InvokeFn } from './fs';
 import { serializeNote } from './note-repository';
 
@@ -28,6 +29,13 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
 
     readBytes(path) {
       return fs.readBytes(path);
+    },
+
+    async writeAttachment(asset) {
+      const sha256 = await sha256Hex(asset.bytes);
+      const path = attachmentPath({ sha256, name: asset.name, mediaType: asset.mediaType });
+      await fs.writeBytes(path, asset.bytes);
+      return { path, sha256 };
     },
 
     async findRecordByHash(hash) {

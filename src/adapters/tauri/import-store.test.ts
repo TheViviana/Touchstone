@@ -49,6 +49,10 @@ function fakeFs(initial: Record<string, string> = {}) {
       files.set(path, contents);
       return { hash: 'h', bytes: contents.length };
     },
+    async writeBytes(path, bytes) {
+      files.set(path, new TextDecoder().decode(bytes));
+      return { hash: 'h', bytes: bytes.length };
+    },
     async list(path) {
       return [...files.keys()]
         .filter((key) => key.startsWith(`${path}/`))
@@ -134,4 +138,19 @@ test('导入记录与 staging 笔记都写入工作区', async () => {
   });
   expect(files.get('staging/note-1.md')).toContain('"id": "note-1"');
   expect(files.get('staging/note-1.md')).toContain('# 备份笔记');
+});
+
+test('附件按内容哈希写入 attachments，命名规则与内存实现一致', async () => {
+  const { fs, files } = fakeFs();
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+
+  const written = await store.writeAttachment({
+    name: 'image-1.png',
+    bytes: new Uint8Array([0, 1, 2, 3]),
+    mediaType: 'image/png',
+  });
+
+  const sha = '054edec1d0211f624fed0cbca9d4f9400b0e491c43742af2c5b0abebf0c990d8';
+  expect(written).toEqual({ path: `attachments/${sha}.png`, sha256: sha });
+  expect(files.has(`attachments/${sha}.png`)).toBe(true);
 });

@@ -3,6 +3,7 @@ import { toTouchstoneError } from '@kernel';
 import type {
   Clock,
   IdGenerator,
+  ImportAsset,
   ImportInput,
   ImportRecord,
   ImportStore,
@@ -71,6 +72,22 @@ function stagedNote(input: {
 }
 
 export function createImportService(deps: ImportServiceDeps): ImportService {
+  /**
+   * 资产先落盘再定稿：写盘后拿到 `attachments/<sha256>.<ext>`，
+   * 把 Markdown 里的临时引用名替换为最终路径。
+   */
+  async function persistAttachments(
+    assets: readonly ImportAsset[],
+    markdown: string,
+  ): Promise<string> {
+    let body = markdown;
+    for (const asset of assets) {
+      const written = await deps.store.writeAttachment(asset);
+      body = body.split(`](${asset.name}`).join(`](${written.path}`);
+    }
+    return body;
+  }
+
   async function importOne(sourcePath: string): Promise<ImportOutcome> {
     const importer = deps.registry.find(sourcePath);
     const retained = await deps.store.retain({
@@ -94,12 +111,13 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       originalPath: sourcePath,
     };
     const result = await importer.import(input);
+    const markdown = await persistAttachments(result.assets, result.markdown);
     const now = deps.clock.now();
     const noteId = deps.ids.next('note');
     const note = stagedNote({
       id: noteId,
       title: result.title,
-      markdown: result.markdown,
+      markdown,
       kind: importer.kind,
       originalPath: retained.path,
       sha256: retained.sha256,

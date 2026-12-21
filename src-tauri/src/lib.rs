@@ -23,6 +23,7 @@ pub fn run() {
             commands::fs::fs_read_text,
             commands::fs::fs_read_bytes,
             commands::fs::fs_write_atomic,
+            commands::fs::fs_write_bytes,
             commands::fs::fs_list,
             commands::fs::fs_stat,
             commands::fs::fs_move_to_trash,

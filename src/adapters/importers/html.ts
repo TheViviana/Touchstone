@@ -1,0 +1,135 @@
+import { TouchstoneError } from '@kernel';
+import type { ImportAsset, Importer } from '@ports';
+import { parseHTML } from 'linkedom';
+import { assetName, decodeDataUri, isAbsoluteUrl } from './assets';
+import { htmlToMarkdown } from './markdown-convert';
+
+export const HTML_PARSER = { id: 'html', version: '1.0.0' } as const;
+
+const REMOVED = 'script, style, nav, footer';
+const ROOTS = ['article', 'main', '[role="main"]'] as const;
+
+function fallbackTitle(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? '';
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/**
+ * linkedom 只对完整文档稳定；缺少 `<html>` 的片段按 head/body 抽出后补齐骨架，
+ * 避免 `<body>`/`<main>` 作为根节点时内容被吞。
+ */
+function normalizeDocument(raw: string): string {
+  if (/<html[\s>]/i.test(raw)) return raw;
+  const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(raw)?.[1] ?? '';
+  const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(raw)?.[1] ?? raw;
+  return `<html><head>${head}</head><body>${body}</body></html>`;
+}
+
+function selectRoot(document: Document): Element | null {
+  for (const selector of ROOTS) {
+    const found = document.querySelector(selector);
+    if (found) return found;
+  }
+  return document.body;
+}
+
+/** 相对链接按 `<base href>` 优先、否则按原文所在目录解析为绝对 URL。 */
+function baseUrl(document: Document, originalPath: string): string {
+  const declared = document.querySelector('base')?.getAttribute('href')?.trim();
+  if (declared) return declared;
+  const normalized = originalPath.replaceAll('\\', '/');
+  const directory = normalized.slice(0, normalized.lastIndexOf('/') + 1);
+  return `file://${encodeURI(directory)}`;
+}
+
+function absolutizeLinks(root: Element, base: string): void {
+  for (const anchor of root.querySelectorAll('a[href]')) {
+    const href = anchor.getAttribute('href')?.trim() ?? '';
+    if (!href || href.startsWith('#') || isAbsoluteUrl(href)) continue;
+    try {
+      anchor.setAttribute('href', new URL(href, base).href);
+    } catch {
+      // 无法解析的相对链接保留原样，不阻断导入。
+    }
+  }
+}
+
+/**
+ * 内联图片落为资产；工作区外无法读取的相对图片保留原引用并告警，
+ * 绝对 URL 图片保持原样（不下载）。
+ */
+function extractImages(root: Element, assets: ImportAsset[], warnings: string[]): void {
+  for (const image of root.querySelectorAll('img')) {
+    const src = image.getAttribute('src')?.trim() ?? '';
+    if (src.startsWith('data:')) {
+      const decoded = decodeDataUri(src);
+      if (!decoded) {
+        warnings.push('内联图片无法解码，已保留原引用');
+        continue;
+      }
+      const name = assetName(assets.length + 1, '', decoded.mediaType);
+      assets.push({ name, bytes: decoded.bytes, mediaType: decoded.mediaType });
+      image.setAttribute('src', name);
+      continue;
+    }
+    if (!src || isAbsoluteUrl(src)) continue;
+    warnings.push(`相对路径图片无法读取，已保留引用：${src}`);
+  }
+}
+
+function titleOf(document: Document, root: Element): string {
+  const heading = root.querySelector('h1') ?? root.querySelector('h2');
+  return heading?.textContent?.trim() || document.title?.trim() || '';
+}
+
+export function createHtmlImporter(deps: {
+  readText: (path: string) => Promise<string>;
+}): Importer {
+  return {
+    kind: 'html',
+
+    supports(path) {
+      return /\.html?$/i.test(path);
+    },
+
+    async import(input) {
+      let raw: string;
+      try {
+        raw = await deps.readText(input.path);
+      } catch (error) {
+        throw new TouchstoneError('IMPORT_PARSE_FAILED', `无法读取 HTML：${input.path}`, {
+          cause: error,
+        });
+      }
+      if (!raw.trim()) {
+        throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 正文为空：${input.path}`);
+      }
+
+      const { document } = parseHTML(normalizeDocument(raw));
+      document.querySelectorAll(REMOVED).forEach((node) => node.remove());
+      const root = selectRoot(document);
+      if (!root) {
+        throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 没有可提取的正文：${input.path}`);
+      }
+
+      absolutizeLinks(root, baseUrl(document, input.originalPath || input.path));
+      const assets: ImportAsset[] = [];
+      const warnings: string[] = [];
+      extractImages(root, assets, warnings);
+
+      const markdown = htmlToMarkdown(root.innerHTML);
+      if (!markdown) {
+        throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 没有可提取的正文：${input.path}`);
+      }
+
+      return {
+        title: titleOf(document, root) || fallbackTitle(input.originalPath || input.path),
+        markdown: `${markdown}\n`,
+        assets,
+        warnings,
+        parser: { ...HTML_PARSER },
+      };
+    },
+  };
+}

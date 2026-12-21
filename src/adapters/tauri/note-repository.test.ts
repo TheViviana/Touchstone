@@ -26,6 +26,11 @@ function fakeFs(): FsPort {
       files.set(path, contents);
       return { hash: hash(contents), bytes: contents.length };
     },
+    async writeBytes(path, bytes): Promise<FsWriteResult> {
+      const contents = new TextDecoder().decode(bytes);
+      files.set(path, contents);
+      return { hash: hash(contents), bytes: bytes.length };
+    },
     async list(path): Promise<FsEntry[]> {
       return [...files.keys()]
         .filter((key) => key.startsWith(`${path}/`))
