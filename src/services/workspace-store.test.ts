@@ -284,3 +284,38 @@ test('REG-011 保存后新建 store 重新加载内容一致', async () => {
   expect(second.getSnapshot().active?.title).toBe('重开验证');
   expect(second.getSnapshot().active?.body).toBe('关闭前正文');
 });
+
+test('REG-016 新建笔记生成手写保真基线并回填 cleaning', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const record = vi.fn().mockResolvedValue({
+    path: '.touchstone/coverage/note-1.json',
+    coverage: 1,
+  });
+  const store = createWorkspaceStore({ repository, clock, ids, baseline: { record } });
+
+  await store.load();
+  await store.create();
+
+  expect(record).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'note-1', source: expect.objectContaining({ kind: 'manual' }) }),
+  );
+  expect((await repository.read('note-1')).cleaning).toEqual({
+    mode: 'fidelity',
+    report: '.touchstone/coverage/note-1.json',
+    coverage: 1,
+  });
+  expect(store.getSnapshot().active?.cleaning.report).toBe('.touchstone/coverage/note-1.json');
+});
+
+test('REG-017 基线生成失败时不新建笔记并给出原因', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const record = vi.fn().mockRejectedValue(new TouchstoneError('WORKSPACE_INVALID', '磁盘只读'));
+  const store = createWorkspaceStore({ repository, clock, ids, baseline: { record } });
+
+  await store.load();
+  await store.create();
+
+  expect(store.getSnapshot().error).toBe('磁盘只读');
+  expect(store.getSnapshot().active).toBeNull();
+  expect(await repository.list()).toEqual([]);
+});

@@ -4,6 +4,7 @@ import {
   addCounts,
   buildRatios,
   coveragePath,
+  ensureReviewable,
   judgeCoverage,
   ratioOf,
   zeroCounts,
@@ -109,4 +110,26 @@ test('计数字段按章节累加，零值不污染汇总', () => {
   expect(empty).toEqual({ chars: 0, headings: 0, links: 0, images: 0, tables: 0, footnotes: 0 });
   expect(addCounts(empty, part)).toEqual(part);
   expect(addCounts(part, part)).toMatchObject({ chars: 6, headings: 2, images: 4 });
+});
+
+function codeOf(run: () => unknown): string | undefined {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return (error as { code?: string }).code;
+  }
+}
+
+test('进入审核闸门：缺报告是 STATE_INVALID，不达标是 COVERAGE_FAILED，通过则原样返回', () => {
+  const passing = report('fidelity');
+
+  expect(codeOf(() => ensureReviewable(null, 'note-1'))).toBe('STATE_INVALID');
+  expect(codeOf(() => ensureReviewable({ ...passing, verdict: 'fail' }, 'note-1'))).toBe(
+    'COVERAGE_FAILED',
+  );
+  expect(
+    codeOf(() => ensureReviewable({ ...passing, verdict: 'needs-confirmation' }, 'note-1')),
+  ).toBe('COVERAGE_FAILED');
+  expect(ensureReviewable(passing, 'note-1')).toBe(passing);
 });

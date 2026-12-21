@@ -105,3 +105,20 @@ export function judgeCoverage(
   if (report.removedBlocks.some((block) => !block.confirmed)) return 'needs-confirmation';
   return 'pass';
 }
+
+/**
+ * 进入审核的领域闸门：报告必须存在且判定通过。
+ * 缺失与不达标给不同错误码，调用方可以据此区分"没测量"和"测了不合格"。
+ */
+export function ensureReviewable(report: CoverageReport | null, noteId: string): CoverageReport {
+  if (!report) {
+    throw new TouchstoneError('STATE_INVALID', `缺少覆盖报告，不能进入审核：${noteId}`);
+  }
+  if (report.verdict !== 'pass') {
+    throw new TouchstoneError(
+      'COVERAGE_FAILED',
+      `覆盖报告未通过（${report.verdict}），不能进入审核：${noteId}`,
+    );
+  }
+  return report;
+}

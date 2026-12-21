@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { excerpt, noteStats } from '@kernel';
-import type { StagingService, WorkspaceStore } from '@services';
+import type { CleanService, StagingService, WorkspaceStore } from '@services';
 import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
 import { TitleBar } from './shell/TitleBar';
+import { BaselinePanel } from './staging/BaselinePanel';
 import { StagingPanel } from './staging/StagingPanel';
 
 const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'));
@@ -13,6 +14,8 @@ interface AppProps {
   onDragStart?: () => Promise<void>;
   /** 组合根注入的导入闸门；未注入时不渲染待审核区（测试与纯阅读场景）。 */
   staging?: StagingService;
+  /** 组合根注入的手写基线闸门；未注入时不渲染保真基线段。 */
+  cleaning?: CleanService;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -38,7 +41,7 @@ function noteExcerpt(body: string, query: string): string {
   return excerpt(plain, query);
 }
 
-export function App({ store, onDragStart, staging }: AppProps) {
+export function App({ store, onDragStart, staging, cleaning }: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const notes = store.search();
   const active = snapshot.active;
@@ -134,6 +137,17 @@ export function App({ store, onDragStart, staging }: AppProps) {
           )}
           {active ? (
             <>
+              {cleaning &&
+                active.source.kind === 'manual' &&
+                active.cleaning.report &&
+                (active.status === 'draft' || active.status === 'cleaned') && (
+                  <BaselinePanel
+                    cleaning={cleaning}
+                    noteId={active.id}
+                    dirty={snapshot.dirty}
+                    onPromoted={() => void store.reloadActive()}
+                  />
+                )}
               <div className="editor-toolbar">
                 <input
                   className="input input--title"

@@ -4,6 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { createWorkspaceStore } from '@services';
+import type { CleanService } from '@services';
 import { App } from './App';
 
 vi.mock('./editor/MarkdownEditor', () => ({
@@ -167,4 +168,52 @@ test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸�
   unmount();
   render(<App store={store} />);
   expect(screen.queryByTestId('import-dropzone')).not.toBeInTheDocument();
+});
+
+test('手写笔记显示保真基线，确认后刷新为已审核', async () => {
+  const repository = createMemoryNoteRepository(
+    [
+      sample({
+        cleaning: { mode: 'fidelity', report: '.touchstone/coverage/n1.json', coverage: 1 },
+      }),
+    ],
+    clock,
+  );
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  const counts = { chars: 10, headings: 0, links: 0, images: 0, tables: 1, footnotes: 0 };
+  const cleaning: CleanService = {
+    record: async () => ({ path: '.touchstone/coverage/n1.json', coverage: 1 }),
+    reviewBaseline: async (id) => ({
+      note: await repository.read(id),
+      report: {
+        noteId: id,
+        mode: 'fidelity',
+        origin: 'manual',
+        source: counts,
+        output: counts,
+        ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+        removedBlocks: [],
+        warnings: [],
+        verdict: 'pass',
+      },
+    }),
+    enterReview: async (id) => {
+      const current = await repository.read(id);
+      const promoted = { ...current, status: 'reviewed' as const };
+      await repository.write(promoted);
+      return promoted;
+    },
+  };
+
+  render(<App store={store} cleaning={cleaning} />);
+
+  expect(await screen.findByTestId('coverage-chars')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('checkbox', { name: '我已核对保真基线' }));
+  await userEvent.click(screen.getByRole('button', { name: '进入审核' }));
+
+  await waitFor(() => expect(screen.queryByTestId('coverage-chars')).not.toBeInTheDocument());
+  expect(screen.getByTestId('status-locked')).toHaveTextContent('已审核');
+  expect((await repository.read('n1')).status).toBe('reviewed');
 });

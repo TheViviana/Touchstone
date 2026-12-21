@@ -1,6 +1,7 @@
 import type { Note, NoteStatus, Verdict } from '@kernel';
 import { searchNotes, toTouchstoneError } from '@kernel';
 import type { Clock, FileWatcher, IdGenerator, NoteIssue, NoteRepository } from '@ports';
+import type { ManualBaseline } from './clean-service';
 
 export interface WorkspaceSnapshot {
   status: 'loading' | 'ready' | 'error';
@@ -37,6 +38,8 @@ export interface WorkspaceDeps {
   clock: Clock;
   ids: IdGenerator;
   watcher?: FileWatcher;
+  /** 新建手写笔记时生成保真基线；未注入时笔记没有基线，进入审核会被闸门拒绝。 */
+  baseline?: ManualBaseline;
 }
 
 function clone(note: Note): Note {
@@ -233,6 +236,15 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     async create() {
       if (snapshot.dirty && !(await saveCurrent())) return;
       const note = blankNote(deps);
+      if (deps.baseline) {
+        try {
+          const baseline = await deps.baseline.record(note);
+          note.cleaning = { mode: 'fidelity', report: baseline.path, coverage: baseline.coverage };
+        } catch (error) {
+          set({ error: toTouchstoneError(error).message, message: '生成保真基线失败，未新建笔记' });
+          return;
+        }
+      }
       try {
         const result = await deps.repository.write(note);
         savedHash = result.hash;

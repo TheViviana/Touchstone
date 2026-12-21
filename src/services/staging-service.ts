@@ -1,5 +1,5 @@
 import type { CoverageReport, Note } from '@kernel';
-import { TouchstoneError } from '@kernel';
+import { ensureReviewable, TouchstoneError } from '@kernel';
 import type { Clock, ImportStore, NoteRepository } from '@ports';
 import type { ImportService } from './import-service';
 
@@ -51,15 +51,7 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
 
     async enterReview(noteId) {
       const { note, report } = await review(noteId);
-      if (!report) {
-        throw new TouchstoneError('STATE_INVALID', `缺少覆盖报告，不能进入审核：${noteId}`);
-      }
-      if (report.verdict !== 'pass') {
-        throw new TouchstoneError(
-          'COVERAGE_FAILED',
-          `覆盖报告未通过（${report.verdict}），不能进入审核：${noteId}`,
-        );
-      }
+      ensureReviewable(report, noteId);
       const promoted: Note = { ...note, status: 'reviewed', updatedAt: deps.clock.now() };
       await deps.repository.write(promoted);
       return promoted;

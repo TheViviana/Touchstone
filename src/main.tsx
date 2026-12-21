@@ -15,6 +15,7 @@ import {
   startWindowDrag,
 } from '@adapters';
 import {
+  createCleanService,
   createImportService,
   createStagingService,
   createWindowService,
@@ -52,12 +53,19 @@ const imports = createImportService({
   ids,
 });
 const staging = createStagingService({ imports, importStore, repository, clock });
+// 手写链路：新建时记录保真基线，进入审核前由用户核对。
+const cleaning = createCleanService({ importStore, repository, clock });
 
-const workspace = createWorkspaceStore({ repository, clock, ids, watcher });
+const workspace = createWorkspaceStore({ repository, clock, ids, watcher, baseline: cleaning });
 void workspace.load();
 
 createRoot(root).render(
   <StrictMode>
-    <App store={workspace} onDragStart={windowService.startDragging} staging={staging} />
+    <App
+      store={workspace}
+      onDragStart={windowService.startDragging}
+      staging={staging}
+      cleaning={cleaning}
+    />
   </StrictMode>,
 );

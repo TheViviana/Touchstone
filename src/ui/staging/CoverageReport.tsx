@@ -5,6 +5,8 @@ import { CLEANING_THRESHOLDS } from '@kernel';
 export interface CoverageReportProps {
   report: CoverageReport;
   busy?: boolean;
+  /** 外部原因（如未保存修改）也参与禁用，与报告自身的失败原因一起展示。 */
+  blockedHint?: string;
   onConfirmBlock?(index: number): void;
   onRestoreBlock?(index: number): void;
   onEnterReview?(): void;
@@ -45,6 +47,7 @@ function percent(value: number): string {
 export function CoverageReportView({
   report,
   busy = false,
+  blockedHint,
   onConfirmBlock,
   onRestoreBlock,
   onEnterReview,
@@ -55,21 +58,24 @@ export function CoverageReportView({
   const unconfirmed = report.removedBlocks.filter((block) => !block.confirmed).length;
   const manualBlocked = report.origin === 'manual' && !baselineConfirmed;
 
-  function blockedReason(): string {
+  function blockedReasons(): string[] {
+    const reasons: string[] = [];
     if (report.verdict === 'fail') {
       const detail = failures.length
         ? `失败项：${failures.map((metric) => METRIC_LABEL[metric]).join('、')}`
         : '报告未给出失败项';
-      return `覆盖报告未通过（${detail}），不能进入审核`;
+      reasons.push(`覆盖报告未通过（${detail}），不能进入审核`);
     }
     if (report.verdict === 'needs-confirmation') {
-      return `还有 ${unconfirmed} 个删除块未确认，不能进入审核`;
+      reasons.push(`还有 ${unconfirmed} 个删除块未确认，不能进入审核`);
     }
-    if (manualBlocked) return '手写笔记需先勾选"我已核对保真基线"，才能进入审核';
-    return '';
+    if (manualBlocked) reasons.push('手写笔记需先勾选"我已核对保真基线"，才能进入审核');
+    if (blockedHint) reasons.push(blockedHint);
+    return reasons;
   }
 
-  const blocked = blockedReason();
+  const reasons = blockedReasons();
+  const blocked = reasons.join('；');
 
   return (
     <section className="coverage-report" aria-label="覆盖报告">
