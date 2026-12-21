@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const goldPath = join(process.cwd(), 'tests/fixtures/rag2/gold_set_v2.json');
 const reportPath = join(process.cwd(), 'reports/rag-regression.json');
+const historyPath = join(process.cwd(), 'docs/baselines/rag-regression-history.jsonl');
 const config = JSON.parse(
   readFileSync(new URL('../config/quality-gates.json', import.meta.url), 'utf8'),
 );
@@ -78,6 +79,20 @@ async function main() {
   };
   mkdirSync(dirname(reportPath), { recursive: true });
   writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+
+  // reports/ 被忽略，趋势入版本控制：每次 live 回归追加一行，供 release:check 读最后一行。
+  mkdirSync(dirname(historyPath), { recursive: true });
+  appendFileSync(
+    historyPath,
+    `${JSON.stringify({
+      at: report.generatedAt,
+      retCov: report.retCov,
+      items: report.items,
+      scoreable: report.scoreable,
+      threshold,
+      misses: misses.map((item) => item.id),
+    })}\n`,
+  );
 
   process.stdout.write(
     `rag-regression: retCov=${report.retCov} (${scoreable.length - misses.length}/${scoreable.length}) threshold=${threshold}\n`,

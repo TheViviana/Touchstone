@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 1'
 
 permissions:
   contents: read
@@ -51,6 +54,21 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node scripts/rag-regression.mjs --offline
+
+  # 质量回归依赖本机 8010 服务，只能在装好服务与 gold 数据的 self-hosted runner 上跑；
+  # 每周一 02:00 UTC 与手动触发，结果追加到 docs/baselines/rag-regression-history.jsonl（需 runner 自行提交或下载 artifact）。
+  rag-regression-live:
+    name: rag-regression-live
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: [self-hosted, rag-regression]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/rag-regression.mjs --live
+        env:
+          TOUCHSTONE_RAG_URL: ${{ vars.TOUCHSTONE_RAG_URL }}
 
   rust:
     name: rust

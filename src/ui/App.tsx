@@ -79,7 +79,7 @@ export function App({ store, onDragStart, staging, cleaning, jobs, fileDrop }: A
 
   return (
     <div className="app-shell">
-      <TitleBar status="v0.3.0 · M1 工作台" onDragStart={onDragStart} />
+      <TitleBar status="v0.4.0 · M2 导入与清洗" onDragStart={onDragStart} />
       <div className="app-body">
         <aside className="sidebar" aria-label="知识库">
           <div className="sidebar-head">
