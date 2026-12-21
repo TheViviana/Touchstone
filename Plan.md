@@ -4,7 +4,7 @@
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
 > **最后更新**：2026-12-21
-> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 已开工，Task 8–9 完成（Markdown/PDF 导入），Task 10–11 未开始。
+> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 已开工，Task 8–10 完成（Markdown/PDF/HTML/EPUB 导入与附件落盘），Task 11 未开始。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -161,10 +161,10 @@ pnpm gate:file-size
 
 - [x] 同一哈希重复导入不生成第二份原件；不支持类型返回 `IMPORT_UNSUPPORTED`
 - [x] PDF 文本层导入保留页锚点与标题；扫描件返回 `IMPORT_NO_TEXT`，不产出空笔记
-- [ ] HTML 导入去掉脚本/导航，保留表格、链接、代码块；相对链接转绝对
-- [ ] EPUB 按 spine 顺序输出章节；图片落 `attachments/` 并带哈希
+- [x] HTML 导入去掉脚本/导航，保留表格、链接、代码块；相对链接转绝对
+- [x] EPUB 按 spine 顺序输出章节；图片落 `attachments/` 并带哈希
 - [x] Markdown 导入只规范化格式，不改正文
-- [ ] 四个导入器的 `fixtures/import/expected/*.md` 金样逐字一致（Markdown/PDF 已通过；HTML/EPUB 待 Task 10）
+- [x] 四个导入器的 `fixtures/import/expected/*.md` 金样逐字一致（Task 8–10 全部通过）
 - [ ] `fidelity` 模式字符保留 < 0.999 判 fail；`clean` 模式按 `Prompt.md` 6.3 阈值判定
 - [ ] 被删块带源偏移、文本、理由；界面可查看并逐块恢复
 - [ ] 手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核
@@ -190,10 +190,11 @@ pnpm check
 
 **完成记录栏**
 
-| 日期       | 验证输出摘要                                                                                                                                                                                                          | ChangeLog 条目 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 2026-12-21 | Task 8：`expected/markdown.md` 逐字一致；`pnpm test:unit` 95 passed（20 文件，新增 15 条）、`pnpm test:import` 13 passed、Rust 23 passed、`pnpm check` 全绿；覆盖率 90.53% 行 / 72.35% 分支，`gate:coverage-delta` ok | CL-016         |
-| 2026-12-21 | Task 9：`expected/pdf.md` 逐字一致；`pnpm test:unit` 102 passed（21 文件）、`pnpm test:import` 13 passed、Rust 24 passed、`pnpm check` 全绿；覆盖率 90.33% 行 / 71.29% 分支，`gate:coverage-delta` ok                 | CL-017         |
+| 日期       | 验证输出摘要                                                                                                                                                                                                                | ChangeLog 条目 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-21 | Task 8：`expected/markdown.md` 逐字一致；`pnpm test:unit` 95 passed（20 文件，新增 15 条）、`pnpm test:import` 13 passed、Rust 23 passed、`pnpm check` 全绿；覆盖率 90.53% 行 / 72.35% 分支，`gate:coverage-delta` ok       | CL-016         |
+| 2026-12-21 | Task 9：`expected/pdf.md` 逐字一致；`pnpm test:unit` 102 passed（21 文件）、`pnpm test:import` 13 passed、Rust 24 passed、`pnpm check` 全绿；覆盖率 90.33% 行 / 71.29% 分支，`gate:coverage-delta` ok                       | CL-017         |
+| 2026-12-21 | Task 10：`expected/html.md`、`expected/epub.md` 逐字一致；`pnpm test:unit` 127 passed（25 文件）、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 89.86% 行 / 71.25% 分支，`gate:coverage-delta` ok | CL-018         |
 
 ---
 

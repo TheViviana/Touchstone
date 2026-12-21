@@ -26,6 +26,40 @@
 
 ## 三、记录（倒序）
 
+### CL-018 · 2026-12-21 · M2 Task 10 · HTML/EPUB 导入器与附件字节契约
+
+- 依据：需求方 2026-12-21「Task 10 先补 bytes + writeAttachment 契约，图片一起处理」；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 10；`Prompt.md` 3·G3、5.1、7.1；`fixtures/import/README.md` 金样口径。
+- 先红：
+  - 新增 `src/adapters/importers/html.test.ts`（7 条）、`src/adapters/importers/epub.test.ts`（7 条）、`src/kernel/attachment.test.ts`（5 条）、`src/adapters/memory/import-store.test.ts`（2 条），并在 `src/adapters/tauri/fs.test.ts`、`src/adapters/tauri/import-store.test.ts`、`src/services/import-service.test.ts` 追加入口/服务用例。
+  - `pnpm vitest run <上述 7 个文件>` → `Failed to resolve import "./attachment"`、`Failed to resolve import "./html"`、`Failed to resolve import "./epub"`；`TypeError: fs.writeBytes is not a function`、`TypeError: store.writeAttachment is not a function`；`Test Files 7 failed (7)`、`Tests 6 failed | 12 passed (18)`。实现后同一命令 `Tests 37 passed`。
+- 契约变更（`src/ports/importer.ts`）：
+  - `ImportAsset` 由 `{ path, sha256, mediaType? }` 改为 `{ name, bytes, mediaType? }`：导入器只产出引用名与字节，哈希与最终路径由存储决定，避免导入器依赖工作区布局。该端口此前无消费者，不涉及运行时迁移。
+  - 新增 `WrittenAttachment { path, sha256 }` 与 `ImportStore.writeAttachment(asset)`：按内容寻址写 `attachments/<sha256>.<ext>`，同字节同路径。
+  - `src/kernel/attachment.ts`：`attachmentExtension()` / `attachmentPath()` 成为扩展名与路径的唯一来源（原名后缀 → mediaType → `bin`；非法哈希/越界名字抛 `FILE_ESCAPE`）。
+- 实现：
+  - `src/adapters/importers/html.ts`：linkedom 解析；`<head>`/`<body>` 片段补全为完整文档再解析；删除 `script/style/nav/footer`；正文根按 `article` → `main` → `[role=main]` → `body`；相对链接按 `<base href>` 或原文目录转绝对；`data:` 图片解码为资产，工作区外相对图片保留引用并告警；turndown GFM 输出，ATX 标题、`- ` 列表、围栏代码块。
+  - `src/adapters/importers/epub.ts`：`@likecoin/epub-ts` 动态 import（不进初始包），按 spine 顺序读章节；首个 `h1` 提升为 `h2`；章节内图片按 href 相对解析后从归档读二进制，读不到保留引用并告警；书名缺失回退首个章节标题或文件名。
+  - `src/adapters/importers/markdown-convert.ts`：统一转换口径；`listItem` 覆盖为 `- ` 单空格（turndown 默认 `-   ` 与金样不符）；只把清洗后的 HTML 字符串交给 turndown，GFM 表格规则依赖宿主 `table.rows`，linkedom 节点不满足。
+  - `src/services/import-service.ts`：导入后先 `writeAttachment` 落盘，再把正文里的 `image-N.ext` 引用改写为最终 `attachments/<sha256>.<ext>`，然后写 staging 与导入记录。
+  - 适配器：`src/adapters/sha256.ts` 统一 SHA-256 摘要（原件/附件/staging 三处共用）；内存与 Tauri `ImportStore` 均实现 `writeAttachment`。
+  - Rust：`fs_ops::write_bytes`（原子写、内容寻址不备份旧版本）、命令 `fs_write_bytes`（`Vec<u8>` 过桥）、`lib.rs` 注册；新增二进制附件往返单测。
+  - 导出：`src/adapters/index.ts` 增 `createHtmlImporter`/`HTML_PARSER`/`createEpubImporter`/`EPUB_PARSER`/`openEpub` 与 `EpubBook` 类型；`src/adapters/importers/turndown.d.ts` 提供 turndown 与 GFM 插件的最小声明（无 `any`）。
+- 验证命令与结果：
+  - `pnpm vitest run src/adapters/importers/html.test.ts src/adapters/importers/epub.test.ts src/services/import-service.test.ts` → `Tests 20 passed (20)`；`expected/html.md`、`expected/epub.md` 经 `compareGolden()` 逐字一致。
+  - `pnpm test:unit` → `Test Files 25 passed (25)`、`Tests 127 passed`（Task 9 后 102，新增 25 条）。
+  - `pnpm test:import` → `tests 13 / pass 13 / fail 0`（夹具与金样哈希未变）。
+  - `pnpm typecheck`、`pnpm lint`、`pnpm format:check` → 无输出即通过。
+  - `pnpm check:rust` → `25 passed`（新增 `write_bytes_round_trips_binary_attachment`）。
+  - `pnpm test:coverage` → 总行 89.86%、分支 71.25%；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 89.86%, baseline 89.16%)`。
+  - `pnpm build` → `index-Da6Sz9V0.js` 640.84 kB / gzip 203.78 kB，`MarkdownEditor-CMpilhfC.js` 512.03 kB / gzip 176.52 kB；`pnpm gate:bundle-size` → `bundle-size: ok (js gzip 380301 B, css gzip 3420 B)`。
+  - `pnpm check` → 末行 `[check] all steps passed`。
+- 结论：通过。四格式金样全部逐字一致；HTML/EPUB 图片走 `ImportAsset.bytes` + `writeAttachment` 落 `attachments/<sha256>.<ext>`，正文引用改写后与哈希路径一致。
+- 遗留项：
+  - 夹具 `html/article.html`、`epub/book.epub` 本身不含图片：HTML 的 data URI 与相对图片、EPUB 的归档图片均由输入用例覆盖，未新增二进制夹具。
+  - HTML 中的相对路径图片无法读取（原件副本已在 `inbox/originals/`，兄弟文件不在工作区），当前保留原引用并告警，不静默丢弃。
+  - 导入器尚未接入组合根（`main.tsx`/`App.tsx`），`linkedom`/`turndown`/`epub-ts` 异步块体积门仍未实测。
+  - PDF 图片资产（Task 9 遗留）与清洗/审核闸门（Task 11）未开始。
+
 ### CL-017 · 2026-12-21 · M2 Task 9 · PDF 导入器与无文本层错误
 
 - 依据：需求方 2026-12-21 选择「只做 Task 9」；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 9；`Prompt.md` 3·G3、5.1、7.1。
