@@ -260,6 +260,39 @@ test('8.4 已绑路径同样走存在性与导出+测试校验', () => {
   );
 });
 
+test('绑到 scripts/ 的交付项必须被 package.json 脚本调用', () => {
+  const rows = [
+    ...PENDING_ROWS.slice(0, 6),
+    '| 7 | 隔离烟雾脚本 | 已绑 | `scripts/smoke-isolated.mjs` |',
+    PENDING_ROWS[7],
+  ];
+  const prompt = section84(rows);
+  assert.deepEqual(
+    checkPendingBindings(prompt, () => true, ['node scripts/smoke-isolated.mjs']),
+    [],
+  );
+  assert.deepEqual(
+    checkPendingBindings(prompt, () => true, ['node scripts/check.mjs']),
+    [{ section: '8.4', reason: 'BOUND_SCRIPT_UNWIRED', item: '隔离烟雾脚本' }],
+  );
+});
+
+test('汇总行列出已绑路径', () => {
+  const rows = [
+    ...PENDING_ROWS.slice(0, 6),
+    '| 7 | 隔离烟雾脚本 | 已绑 | `scripts/smoke-isolated.mjs` |',
+    PENDING_ROWS[7],
+  ];
+  assert.deepEqual(
+    summarizeDelivery(section84(rows), () => true).map((item) => [
+      item.bound,
+      item.pending,
+      item.paths,
+    ]),
+    [[1, 7, ['scripts/smoke-isolated.mjs']]],
+  );
+});
+
 test('绑定路径没写反引号时按缺失处理', () => {
   const rows = [
     ...PENDING_ROWS.slice(0, 7),

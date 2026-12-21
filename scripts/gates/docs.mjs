@@ -123,6 +123,9 @@ export function summarizeDelivery(promptText, exists = existsSync) {
     );
     const missing = tokens.filter((token) => !exists(token));
     const rows = deliveryRows(text);
+    const paths = rows
+      .filter((row) => row.status === '已绑')
+      .flatMap((row) => [...row.path.matchAll(/`([^`]+)`/g)].map((match) => match[1].trim()));
     return {
       section,
       tokens: tokens.length,
@@ -130,6 +133,7 @@ export function summarizeDelivery(promptText, exists = existsSync) {
       bound: rows.filter((row) => row.status === '已绑').length,
       pending: rows.filter((row) => row.status === '待绑').length,
       expected: DELIVERY_SECTION_TOTALS[section] ?? null,
+      paths,
     };
   });
 }
@@ -140,8 +144,11 @@ export function checkDeliveryAccounting(promptText) {
     .map((item) => ({ section: item.section, reason: 'NO_DELIVERABLE_ACCOUNTING' }));
 }
 
-/** 已绑 + 待绑必须等于登记总数；已绑行必须有可达路径，待绑行不得偷填路径。 */
-export function checkPendingBindings(promptText, exists = existsSync) {
+/**
+ * 已绑 + 待绑必须等于登记总数；已绑行必须有可达路径、待绑行不得偷填路径；
+ * 绑到 `scripts/` 的交付项必须真的被某个 package.json 脚本调用（否则只是躺在仓库里）。
+ */
+export function checkPendingBindings(promptText, exists = existsSync, scriptCommands = []) {
   const violations = [];
   for (const { section, lines } of deliverySections(promptText)) {
     const text = lines.join('\n');
@@ -157,6 +164,11 @@ export function checkPendingBindings(promptText, exists = existsSync) {
       if (row.status === '已绑') {
         if (tokens.length === 0 || !tokens.every((token) => exists(token))) {
           violations.push({ section, reason: 'BOUND_PATH_MISSING', item: row.item });
+          continue;
+        }
+        const script = tokens.find((token) => token.startsWith('scripts/'));
+        if (script && !scriptCommands.some((command) => command.includes(script))) {
+          violations.push({ section, reason: 'BOUND_SCRIPT_UNWIRED', item: row.item });
         }
       } else if (tokens.length > 0) {
         violations.push({ section, reason: 'PENDING_HAS_PATH', item: row.item });
@@ -323,13 +335,27 @@ export function checkDocs(root) {
         ? summarizeDelivery(specText, (token) => existsSync(join(root, token)))
         : [],
     accounting: specText !== null ? checkDeliveryAccounting(specText) : [],
-    pending: specText !== null ? checkPendingBindings(specText, existsFor(root)) : [],
+    pending:
+      specText !== null
+        ? checkPendingBindings(specText, existsFor(root), scriptCommands(root))
+        : [],
     layers: checkLayerPlaceholders(modulesText, layers),
   };
 }
 
 function existsFor(root) {
   return (token) => existsSync(join(root, token));
+}
+
+function scriptCommands(root) {
+  const manifest = join(root, 'package.json');
+  if (!existsSync(manifest)) return [];
+  try {
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    return Object.values(pkg.scripts ?? {}).filter((value) => typeof value === 'string');
+  } catch {
+    return [];
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -389,7 +415,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 function deliverySummary(sections) {
   const parts = sections.map((item) => {
     const counted = item.expected
-      ? ` bound=${item.bound} pending=${item.pending}/${item.expected}`
+      ? ` bound=${item.bound} pending=${item.pending}/${item.expected}${
+          item.paths.length > 0 ? ` paths=${item.paths.join(',')}` : ''
+        }`
       : '';
     return `${item.section} tokens=${item.tokens} missing=${item.missing}${counted}`;
   });

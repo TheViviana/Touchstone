@@ -26,6 +26,26 @@
 
 ## 三、记录（倒序）
 
+### CL-039 · 2026-12-22 · 门禁 · 脚本类已绑项必须被 package.json 调用，汇总行显示已绑路径
+
+- 依据：CL-038 遗留①（绑到 `scripts/` 的交付项只校验存在性，脚本躺在仓库里也算"已交付"）与遗留②（汇总只有 `bound=/pending=`，看不出哪几项已绑）。
+- 改动文件：
+  - `scripts/gates/docs.mjs`：`checkPendingBindings()` 增第三参 `scriptCommands`，已绑路径若在 `scripts/` 下，必须被某个 `package.json` 脚本命令包含，否则 `BOUND_SCRIPT_UNWIRED`；`summarizeDelivery()` 返回 `paths`，汇总行在 `bound>0` 时追加 ` paths=<逗号分隔>`；新增 `scriptCommands(root)` 读取 `package.json` 的 scripts 值（读不到按空数组处理）。
+  - `scripts/gates/delivery.test.mjs`：新增 2 条（脚本未接线必红 / 接线后放行、汇总行列出已绑路径），门禁用例 61 → 63。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 63 / pass 63 / fail 0`
+  - `pnpm gate:docs` → `8.4 tokens=0 missing=0 bound=0 pending=8/8` + `docs: ok`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（临时创建 `scripts/smoke-isolated.mjs` 并把第 7 行改为已绑，全程还原）：
+  - 脚本存在但 `package.json` 没有对应命令 → `DOC_DELIVERY_PENDING BOUND_SCRIPT_UNWIRED §8.4 隔离烟雾脚本`，`8.4 tokens=1 missing=0 bound=1 pending=7/8 paths=scripts/smoke-isolated.mjs`，exit 1。
+  - 增加 `"smoke:isolated": "node scripts/smoke-isolated.mjs"` → 同一条汇总行但 `docs: ok`，exit 0。
+  - 还原 Prompt / package.json / 删除临时脚本 → `bound=0 pending=8/8`、`docs: ok`。
+- 遗留项：
+  - "绑错文件"（把 `src/ui/App.tsx` 绑到"回滚"）仍只能靠评审；要机器判需在 `Prompt.md` 写死每项的符号名（B 类）。
+  - 脚本接线只认"命令行字符串包含脚本路径"，`node --import x scripts/y.mjs` 之类间接调用能过，打包器内调用看不到。
+  - `gate:rust-coverage`、`release:check`、RAG live、e2e 仍不在 `pnpm check` 内；豁免仍无 `waivedBy` 审批人字段。
+
 ### CL-038 · 2026-12-22 · 门禁 · 8.4 已绑路径纳入交付 token 校验并补断言
 
 - 依据：上一轮回执风险②——"已绑路径不进入交付 token 集合，不享受导出 + 同名测试校验"。
