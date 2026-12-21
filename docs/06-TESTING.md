@@ -11,7 +11,7 @@
 | 契约          | `tests/contract/*.test.mjs`          | `node --test`             | 是                                                                                                                                  |
 | 导入金样      | `fixtures/import/` + `tests/import/` | Node                      | 是（`pnpm test:import`：源夹具与 `expected/*.md` 的完整性、哈希锁定、口径断言；逐字对比由导入器测试调用 `tests/import/golden.mjs`） |
 | UI            | `src/ui/**/*.test.tsx`               | Testing Library           | 是                                                                                                                                  |
-| E2E           | `e2e/*.spec.ts`                      | Playwright + 假宿主       | 是（M1 起）                                                                                                                         |
+| E2E           | `e2e/*.spec.ts`                      | Playwright + 假宿主       | 是（M1 起；仅浏览器内内存适配器，Tauri IPC 出口豁免到 M3，见 `Plan.md` M2 手工烟雾口径）                                            |
 | 隔离烟雾      | 临时工作区 + 8011 隔离桥             | Node                      | M3 接入；不提供绿色占位                                                                                                             |
 | Rust          | `src-tauri/**`                       | `cargo test`              | 是（src-tauri 存在时）                                                                                                              |
 | Rust 覆盖率   | `src-tauri/**`                       | `cargo llvm-cov`          | 是（`gate:rust-coverage`）                                                                                                          |
@@ -30,6 +30,7 @@
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
+- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 138 用例 / 138 声明。
 
 ## 四、覆盖率
 
@@ -38,7 +39,7 @@
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 下降超过 0.5 个百分点即失败；命令层胶水计入分母，不排除文件。
-- 当前基线：JS 89.16% 行 / 71.01% 分支；Rust 67.06% 行（与 `docs/baselines/*.json` 同源，改动基线必须同步两处）。
+- 当前覆盖率：JS 90.08% 行 / 71.62% 分支；门禁基线 89.16% 行 / 71.01% 分支；Rust 67.06% 行（基线文件在 `docs/baselines/`，改动基线必须同步两处）。
 
 ## 五、运行时版本
 

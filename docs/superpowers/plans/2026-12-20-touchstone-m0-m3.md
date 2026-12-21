@@ -44,7 +44,7 @@
 
 **Files:**
 - Modify: `package.json`、`tsconfig.json`、`vite.config.ts`、`eslint.config.js`
-- Create: `.nvmrc`、`rust-toolchain.toml`、`vitest.config.ts`
+- Create: `.nvmrc`、`rust-toolchain.toml`（Vitest 配置合并在 `vite.config.ts`，不单独建文件）
 - Create: `scripts/bootstrap.mjs`、`scripts/check.mjs`
 - Create: `scripts/gates/file-size.mjs`、`scripts/gates/deps.mjs`、`scripts/gates/docs.mjs`、`scripts/gates/license.mjs`
 - Create: `scripts/gates/gates.test.mjs`

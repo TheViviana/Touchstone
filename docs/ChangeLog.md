@@ -26,6 +26,47 @@
 
 ## 三、记录（倒序）
 
+### CL-019 · 2026-12-21 · M2 预备 · frontmatter 契约统一与门禁补盲
+
+- 依据：需求方 2026-12-21「D3 + D4 同一轮做（同一条 frontmatter 契约，避免两次迁移），D1 紧随其后（门禁补盲区），D2 最后（纯度量），D5 随 M2 评估一并写入」；`Prompt.md` 5.2、七、8.1、九·9.1；`Plan.md` M2。
+- 先红：
+  - 新增 `src/kernel/note-meta.test.ts`（6 条），并在 `src/adapters/tauri/note-repository.test.ts`、`src/adapters/memory/note-repository.test.ts`、`src/services/workspace-store.test.ts`、`src/services/import-service.test.ts` 追加 1 条。
+  - `pnpm vitest run` 上述 5 个文件 → `Test Files 5 failed (5)`、`Tests 4 failed | 29 passed (33)`；报错分别为 `Failed to resolve import "./note-meta"`、`TypeError: repository.listInvalid is not a function`、`expected undefined to deeply equal [...]`（快照无 `issues`）、`expected [ 'n1', 'bad' ] to deeply equal [ 'n1' ]`（损坏笔记被 `as NoteMeta` 蒙混进列表）、`+ coverage: 0` 对 `null`。
+- 契约变更（一条契约，一次迁移）：
+  - 新增 `src/kernel/note-meta.ts`：`noteMetaSchema` 为 frontmatter 唯一契约（全字段必填、枚举受限、嵌套 `strict()`），`NoteMeta` 由 `z.infer` 派生，`parseNoteMeta(value: unknown)` 失败抛 `TouchstoneError('STATE_INVALID', "frontmatter 校验失败：<字段路径> <原因>")`。`NoteStatus`/`Verdict` 等字面量类型改由 `as const` 数组派生。
+  - `cleaning.report` 与 `cleaning.coverage` 改为 `string | null` / `number | null`：`null` = 尚未测量。`src/services/import-service.ts` 的暂存笔记、`src/services/workspace-store.ts` 的新建笔记均写 `null`，不再用 `0` / 空串冒充测量值（Task 11 生成覆盖报告后回填）。
+  - `Prompt.md` 5.2 改为「`---` 之间是 YAML 1.2 的 JSON 子集（纯 JSON 对象），字段集、键名与类型以 `src/kernel/note-meta.ts` 的 zod schema 为唯一契约」；示例与 6 节接口片段同步为 camelCase（`importedAt`、`docId`、`publishedTitle`、`publishedAt`、`contentHash`、`createdAt`、`updatedAt`），与实现一致，M3 发布读 `rag.publishedTitle` 不再有第二套命名。
+  - `src/kernel/note.ts`：`Note` 只保留 `body`，新增 `toNoteMeta()` 作为"去正文"的唯一实现，两个适配器不再各自 `Object.fromEntries` 或 `as NoteMeta`。
+- 实现：
+  - `src/ports/workspace.ts`：新增 `NoteIssue { path, message }` 与 `NoteRepository.listInvalid()`；`src/ports/index.ts` 导出。
+  - `src/adapters/tauri/note-repository.ts`：`parseNote` 走 `parseNoteMeta`；`scanLibrary()` 收集合法笔记与损坏笔记（`list()` 与 `listInvalid()` 共用），损坏项不再静默跳过。
+  - `src/adapters/memory/note-repository.ts`：`listInvalid()` 恒为空（内存中没有原始文本可损坏）。
+  - `src/services/workspace-store.ts`：快照新增 `issues`，`load()` 同时取列表与问题清单，消息追加"N 篇无法解析"；`src/ui/App.tsx` 在侧栏渲染 `data-testid="note-issues"` 的红色告警块（路径 + 原因）。
+- 门禁补盲 D1（`scripts/gates/docs.mjs`）：
+  - 新增 `deliveryTokens(promptText)`（只取 8.1 段的反引号 token）与 `checkDeliveryArtifacts(promptText, exists)`（跳过通配 `* ? { }` 与目录，缺失输出 `DOC_ARTIFACT_MISSING`）；主流程与失败条件接入。
+  - 事实修正：`Prompt.md` 8.1 的 `vitest.config.ts` 改为 `vite.config.ts`（含 Vitest 配置），六层 `index.ts` 改为 `src/{kernel,ports,adapters,services,ui,theme}/index.ts`；`Plan.md` M0 范围、`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 1、`tsconfig.json` include 同步删除不存在的文件名。
+  - `scripts/gates/gates.test.mjs`：新增「交付清单齐全放行」「缺失必须拒绝」「跳过通配与目录且只看 8.1 段」3 条。
+- 门禁补盲 D2（`scripts/gates/test-count.mjs`）：
+  - 新增 `staticTestCount(text)`（数 `test(`/`it(` 及 `.skip`/`.only`/`.each` 等修饰，返回声明数与 `each` 数）与 `compareTestCounts({ declarations, runtimeCount, expanded })`（运行时少于声明、或超出声明却无 `each`/`for` 展开 → `TEST_COUNT_DRIFT`）。
+  - 命令 `pnpm gate:test-count` 跑 `vitest run --reporter=json --outputFile=coverage/vitest-report.json`，读 `numTotalTests` 比对；`package.json` 增脚本，`scripts/check.mjs` 与 `.github/workflows/ci.yml` 的 quality job 均在 `test:unit` 之后增一步；`gates.test.mjs` 新增 3 条。
+  - 度量结论：此前"127 对 124 的差异可能来自 `it.each`"不成立——仓库没有 `each`/`for` 展开，旧估算漏数了 `it(` 与修饰符；当前真实数 138 用例 / 138 声明。
+- 文档 D5：`Plan.md` M2 手工烟雾增第 5 步（真实 Tauri 窗口导入落盘、frontmatter 可解析、重复导入不新增原件），并写明 E2E 只覆盖浏览器内存适配器、Tauri IPC 出口豁免到 M3；`docs/06-TESTING.md` E2E 行与「用例数守恒」条目同步。
+- 验证命令与结果：
+  - `pnpm format:check`、`pnpm lint`、`pnpm typecheck` → 无输出即通过，退出码 0。
+  - `pnpm test:unit` → `Test Files 26 passed (26)`、`Tests 138 passed (138)`（Task 10 后 25 文件 / 127 用例，新增 11 条）。
+  - `pnpm test:gates` → `tests 26 / pass 26 / fail 0`；`pnpm test:import` → `pass 13 / fail 0`。
+  - `pnpm gate:test-count` → `test-count: ok (runtime 138, source 138, each 0)`。
+  - `pnpm test:coverage` → 总行 90.08%、分支 71.62%；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 90.08%, baseline 89.16%)`。
+  - `pnpm gate:docs` → `docs: ok`；`pnpm gate:deps` → `deps: ok`；`pnpm gate:file-size` → `file-size: ok`。
+  - `pnpm build` → `index-naKPvfrk.js` 728.49 kB / gzip 229.15 kB，`MarkdownEditor-B-_i7clP.js` 512.03 kB / gzip 176.52 kB；`pnpm gate:bundle-size` → `bundle-size: ok (js gzip 405667 B, css gzip 3420 B)`（zod 进入首屏，较 Task 10 的 380301 B 增 25366 B，仍远低于 1.5 MB）。
+  - `pnpm check:rust` → `25 passed`。
+  - `pnpm check` → 末行 `[check] all steps passed`。
+- 结论：通过。frontmatter 只有一套契约（JSON 子集 + zod），损坏笔记从"静默跳过"变为"列表标红 + 路径原因"；交付清单与用例数守恒进入门禁。
+- 遗留项：
+  - Task 11 生成覆盖报告后，才能把 `cleaning.report/coverage` 从 `null` 回填为实测值；`fidelity ≥ 0.999`、`clean ≥ 0.98` 闸门仍未实现。
+  - `coverage/vitest-report.json` 是 `gate:test-count` 的临时产物，不入库；Vitest 因此跑两遍（`test:unit` 与门禁各一次）。
+  - Tauri IPC 出口仍未进 E2E，按 M2 评估豁免到 M3。
+
 ### CL-018 · 2026-12-21 · M2 Task 10 · HTML/EPUB 导入器与附件字节契约
 
 - 依据：需求方 2026-12-21「Task 10 先补 bytes + writeAttachment 契约，图片一起处理」；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 10；`Prompt.md` 3·G3、5.1、7.1；`fixtures/import/README.md` 金样口径。

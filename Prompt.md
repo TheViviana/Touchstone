@@ -128,40 +128,46 @@
 
 ### 5.2 笔记 frontmatter
 
-```yaml
+```json
 ---
-id: note-01J8Z3K4M5N6P7Q8R9S0T1
-title: 示例笔记
-status: draft # draft | cleaned | reviewed | published | withdrawn
-verdict: open # supported | refuted | open
-tags: [方法, 备份]
-source:
-  kind: pdf # pdf | html | epub | markdown | manual
-  path: inbox/originals/3f2a....pdf
-  sha256: 3f2a...
-  imported_at: 2026-12-20T10:00:00+08:00
-cleaning:
-  mode: fidelity # fidelity | clean
-  report: .touchstone/coverage/note-01J8....json
-  coverage: 0.999
-rag:
-  doc_id: kb-3f2a-9c1b
-  published_title: 金石/方法/备份策略.md
-  published_at: 2026-12-20T10:05:00+08:00
-  content_hash: 9c1b...
-  workspace: rag2
-created_at: 2026-12-20T09:59:00+08:00
-updated_at: 2026-12-20T10:04:00+08:00
+{
+  "id": "note-01J8Z3K4M5N6P7Q8R9S0T1",
+  "title": "示例笔记",
+  "status": "draft",
+  "verdict": "open",
+  "tags": ["方法", "备份"],
+  "source": {
+    "kind": "pdf",
+    "path": "inbox/originals/3f2a.pdf",
+    "sha256": "3f2a...",
+    "importedAt": "2026-12-20T10:00:00+08:00"
+  },
+  "cleaning": {
+    "mode": "fidelity",
+    "report": ".touchstone/coverage/note-01J8.json",
+    "coverage": 0.999
+  },
+  "rag": {
+    "docId": "kb-3f2a-9c1b",
+    "publishedTitle": "金石/方法/备份策略.md",
+    "publishedAt": "2026-12-20T10:05:00+08:00",
+    "contentHash": "9c1b...",
+    "workspace": "rag2"
+  },
+  "createdAt": "2026-12-20T09:59:00+08:00",
+  "updatedAt": "2026-12-20T10:04:00+08:00"
+}
 ---
 ```
 
 规则：
 
-- frontmatter 由 zod 校验；缺字段的笔记在列表标红，不静默修复。
+- 字段集、键名与类型以 `src/kernel/note-meta.ts` 的 zod schema 为唯一契约：`---` 之间是 YAML 1.2 的 JSON 子集（纯 JSON 对象），全字段必填、枚举受限、未知键拒绝；缺字段或类型不符的笔记在列表标红并列出字段路径与原因，不静默修复。
+- `cleaning.report` 与 `cleaning.coverage` 在覆盖报告生成前写 `null`（未测量），不得用 `0` 冒充测量值；达标线见第七节。
 - 正文哈希只覆盖 frontmatter 之后的正文。
-- `doc_id` 只由 `note.id` 派生（UUIDv5），与标题、标签、正文无关；正文变化只更新 `content_hash`。
-- `published_title` 是发布时冻结的标题快照；改名/改标签只标记"待重发"，旧答案仍能映射。
-- `status` 与 `rag.content_hash` 不一致时显示"已发布，内容已过期"。
+- `rag.docId` 只由 `note.id` 派生（UUIDv5），与标题、标签、正文无关；正文变化只更新 `rag.contentHash`。
+- `rag.publishedTitle` 是发布时冻结的标题快照；改名/改标签只标记"待重发"，旧答案仍能映射。
+- `status` 与 `rag.contentHash` 不一致时显示"已发布，内容已过期"。
 
 ### 5.3 状态机
 
@@ -212,7 +218,7 @@ export interface NoteMeta {
     sha256: string;
     importedAt: string;
   };
-  cleaning: { mode: 'fidelity' | 'clean'; report: string; coverage: number };
+  cleaning: { mode: 'fidelity' | 'clean'; report: string | null; coverage: number | null };
   rag: {
     docId: string | null;
     publishedTitle: string | null;
@@ -444,29 +450,29 @@ export interface TouchstoneError {
 
 > 基线由 M0 首次真实构建记录；表中"待记录"不是达标声明。任何阈值调整必须先改本文件并立 ADR，禁止编码代理自行放宽。
 
-| 指标                 | 阈值                                            | 测量命令                          | 当前基线                                                       | 不达标怎么办                            |
-| -------------------- | ----------------------------------------------- | --------------------------------- | -------------------------------------------------------------- | --------------------------------------- |
-| 类型检查             | 0 error                                         | `pnpm typecheck`                  | 0 error                                                        | 回到类型定义修；禁止 `any`/`@ts-ignore` |
-| Lint                 | 0 error、0 warning                              | `pnpm lint`                       | 0 error / 0 warning                                            | 修 import 方向；不得放宽 `ALLOWED` 表   |
-| 格式                 | 通过                                            | `pnpm format:check`               | 通过                                                           | `pnpm format` 后重跑                    |
-| 单元测试             | 全绿，用例数不得减少                            | `pnpm test:unit`                  | 16 文件 / 80 用例                                              | 恢复被删用例；不得改断言迁就实现        |
-| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%            | `pnpm test:coverage`              | 89.16% 行 / 85.97% 语句 / 71.01% 分支（全源码）                | 补测试；不得排除文件凑数                |
-| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点                     | `pnpm gate:coverage-delta`        | 基线 89.16% 行                                                 | 补测试；不得只改基线                    |
-| 依赖方向             | 0 违规                                          | `pnpm gate:deps`                  | 0 违规                                                         | 按六层矩阵改 import                     |
-| 文件长度             | 源码单文件 ≤ 600 行（文档不计）                 | `pnpm gate:file-size`             | 0 违规                                                         | 拆分文件，不得调阈值                    |
-| 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                      | `pnpm gate:bundle-size`           | 首屏 80.43 kB＋编辑器懒加载 176.52 kB＝256.95 kB               | 定位新增模块，懒加载或回退              |
-| CSS 体积（gzip）     | ≤ 60 KB                                         | `pnpm gate:bundle-size`           | 3.42 kB（11.84 kB raw）                                        | 删除未使用选择器                        |
-| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                           | `pnpm gate:bundle-size`           | 尚未接入（M2）                                                 | 拆分导入器依赖                          |
-| 构建                 | 成功                                            | `pnpm build`                      | 成功，676 ms，78 modules                                       | 修构建错误，不得跳过                    |
-| Rust                 | fmt + clippy `--all-targets -D warnings` + test | `pnpm check:rust`                 | 通过，20 个测试                                                | 修代码；不得 `#[allow]` 掩盖            |
-| E2E                  | 工作台主流程可重复                              | `pnpm test:e2e`                   | 3 passed（编辑保存/自动保存+统计/搜索）                        | 修 UI 或补假宿主；不得跳过              |
-| 导入金样             | 固定样本逐字一致                                | M2 接入后提供                     | 金样与对比器就绪（4 个 `expected/*.md`），逐字对比随 Task 8–10 | 有意变更需更新快照并说明                |
-| 契约测试             | 全绿                                            | `pnpm test:contract`              | 8 passed（含假服务健康/搜索/401/超时）                         | 修适配器或契约                          |
-| RAG 31 题检索覆盖    | `fact + multi` ≥ 0.95                           | `pnpm test:rag-regression --live` | 0.9565（22/23）                                                | 定位检索/切块；不得删题                 |
-| 文档一致性           | 0 缺失引用、0 生成器元数据                      | `pnpm gate:docs`                  | 0 / 0                                                          | 改文档或补文件；删除生成器头/脚注       |
-| 许可                 | 依赖白名单通过                                  | `pnpm gate:license`               | 通过（含 devDependencies）                                     | 移除不合规依赖或立 ADR                  |
-| 发布超时             | ≤ 180 s，超时即失败并回滚                       | M3 接入后提供                     | M3 前不适用                                                    | 定位重建命令；不得静默延长              |
-| 生产库写入           | 自动化测试 0 次                                 | 见 9.4 演示流程 D                 | 未启用（M3）                                                   | 立即停止，检查测试指向的端口与目录      |
+| 指标                 | 阈值                                                                | 测量命令                                 | 当前基线                                                       | 不达标怎么办                            |
+| -------------------- | ------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------- | --------------------------------------- |
+| 类型检查             | 0 error                                                             | `pnpm typecheck`                         | 0 error                                                        | 回到类型定义修；禁止 `any`/`@ts-ignore` |
+| Lint                 | 0 error、0 warning                                                  | `pnpm lint`                              | 0 error / 0 warning                                            | 修 import 方向；不得放宽 `ALLOWED` 表   |
+| 格式                 | 通过                                                                | `pnpm format:check`                      | 通过                                                           | `pnpm format` 后重跑                    |
+| 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释） | `pnpm test:unit`；`pnpm gate:test-count` | 26 文件 / 138 用例（声明 138，`each` 0）                       | 恢复被删用例；不得改断言迁就实现        |
+| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                | `pnpm test:coverage`                     | 89.16% 行 / 85.97% 语句 / 71.01% 分支（全源码）                | 补测试；不得排除文件凑数                |
+| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点                                         | `pnpm gate:coverage-delta`               | 基线 89.16% 行                                                 | 补测试；不得只改基线                    |
+| 依赖方向             | 0 违规                                                              | `pnpm gate:deps`                         | 0 违规                                                         | 按六层矩阵改 import                     |
+| 文件长度             | 源码单文件 ≤ 600 行（文档不计）                                     | `pnpm gate:file-size`                    | 0 违规                                                         | 拆分文件，不得调阈值                    |
+| 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                                          | `pnpm gate:bundle-size`                  | 首屏 229.15 kB＋编辑器懒加载 176.52 kB＝405.67 kB              | 定位新增模块，懒加载或回退              |
+| CSS 体积（gzip）     | ≤ 60 KB                                                             | `pnpm gate:bundle-size`                  | 3.42 kB（11.84 kB raw）                                        | 删除未使用选择器                        |
+| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                                               | `pnpm gate:bundle-size`                  | 尚未接入（M2）                                                 | 拆分导入器依赖                          |
+| 构建                 | 成功                                                                | `pnpm build`                             | 成功，676 ms，78 modules                                       | 修构建错误，不得跳过                    |
+| Rust                 | fmt + clippy `--all-targets -D warnings` + test                     | `pnpm check:rust`                        | 通过，25 个测试                                                | 修代码；不得 `#[allow]` 掩盖            |
+| E2E                  | 工作台主流程可重复                                                  | `pnpm test:e2e`                          | 3 passed（编辑保存/自动保存+统计/搜索）                        | 修 UI 或补假宿主；不得跳过              |
+| 导入金样             | 固定样本逐字一致                                                    | M2 接入后提供                            | 金样与对比器就绪（4 个 `expected/*.md`），逐字对比随 Task 8–10 | 有意变更需更新快照并说明                |
+| 契约测试             | 全绿                                                                | `pnpm test:contract`                     | 8 passed（含假服务健康/搜索/401/超时）                         | 修适配器或契约                          |
+| RAG 31 题检索覆盖    | `fact + multi` ≥ 0.95                                               | `pnpm test:rag-regression --live`        | 0.9565（22/23）                                                | 定位检索/切块；不得删题                 |
+| 文档一致性           | 0 缺失引用、0 生成器元数据                                          | `pnpm gate:docs`                         | 0 / 0                                                          | 改文档或补文件；删除生成器头/脚注       |
+| 许可                 | 依赖白名单通过                                                      | `pnpm gate:license`                      | 通过（含 devDependencies）                                     | 移除不合规依赖或立 ADR                  |
+| 发布超时             | ≤ 180 s，超时即失败并回滚                                           | M3 接入后提供                            | M3 前不适用                                                    | 定位重建命令；不得静默延长              |
+| 生产库写入           | 自动化测试 0 次                                                     | 见 9.4 演示流程 D                        | 未启用（M3）                                                   | 立即停止，检查测试指向的端口与目录      |
 
 ---
 
@@ -474,7 +480,7 @@ export interface TouchstoneError {
 
 ### 8.1 M0 地基与门禁
 
-`src-tauri/`（壳、窗口、capability、fs/db/keychain/job 命令）、六层 `index.ts`、`scripts/bootstrap.mjs`、`scripts/check.mjs`、`scripts/gates/*`、`vitest.config.ts`、`.github/workflows/ci.yml`、`src/styles/tokens.css`、`docs/02-MODULES.md` 更新版、ADR（旁路 RAG、SQLite 派生库、发布文件契约、编辑器选型、无全局状态库）。
+`src-tauri/`（壳、窗口、capability、fs/db/keychain/job 命令）、六层 `src/{kernel,ports,adapters,services,ui,theme}/index.ts`、`scripts/bootstrap.mjs`、`scripts/check.mjs`、`scripts/gates/*`、`vite.config.ts`（含 Vitest 配置）、`.github/workflows/ci.yml`、`src/styles/tokens.css`、`docs/02-MODULES.md` 更新版、ADR（旁路 RAG、SQLite 派生库、发布文件契约、编辑器选型、无全局状态库）。
 
 ### 8.2 M1 Markdown 核心
 
@@ -503,6 +509,7 @@ pnpm format:check
 pnpm lint
 pnpm typecheck
 pnpm test:unit
+pnpm gate:test-count
 pnpm gate:deps
 pnpm gate:file-size
 pnpm gate:docs
