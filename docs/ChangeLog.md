@@ -26,6 +26,26 @@
 
 ## 三、记录（倒序）
 
+### CL-030 · 2026-12-21 · 门禁补强 · §8.1–8.4 交付项从"笼统一句 ok"改为分段可核
+
+- 依据：阶段 3 复核 P1-1——`Prompt.md` §8.4 整段无路径 token、§8.1 的 `src/{kernel,ports,adapters,services,ui,theme}/index.ts` 集合被 `docs.mjs` 的 `/[*?{}]/` 过滤跳过、§8.3 的 `importers/`、`fixtures/import/` 目录 token 被静默跳过。
+- 改动文件：
+  - `Prompt.md` §8.4：追加可机读声明"本节暂无源码交付项：M3 未开工，开工后在此补可达路径"——**不改交付范围**，只是把"尚未有源码"这一事实显式化。
+  - `scripts/gates/docs.mjs`：`expandTokens()` 支持 `{a,b}` 集合展开（6 个 index.ts 逐个校验）；目录 token 按存在性校验（不再跳过）；新增 `summarizeDelivery()` 与 `checkDeliveryDeclarations()`，无路径 token 且无声明即 `DOC_DELIVERY_DECLARATION`；`gate:docs` 输出改为按段汇总；层级 barrel（`index.ts`）只要求导出面、不要求同名测试。
+  - `scripts/gates/gates.test.mjs`：新增集合展开、目录存在性、§8.4 缺声明必红/有声明通过、分段汇总、barrel 免同名测试共 6 条，门禁用例 39 → 45。
+- 验证输出：
+  - `pnpm test:gates` → `tests 45 / pass 45 / fail 0`
+  - `pnpm gate:docs` → `docs: delivery 8.1 tokens=13 missing=0 | 8.2 tokens=6 missing=0 | 8.3 tokens=8 missing=0 | 8.4 tokens=0 missing=0 declared=none` + `docs: ok`
+- 门禁反例（真实变红后还原）：
+  - 删掉 §8.4 声明 → `DOC_DELIVERY_DECLARATION NO_DELIVERABLE_DECLARATION §8.4`，exit 1。
+  - 移走 `src/kernel/index.ts` → `DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 src/kernel/index.ts` + `DOC_DELIVERY_BINDING NO_EXPORT src/kernel/index.ts`，exit 1。
+  - 移走 `fixtures/import/` 目录 → `DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 fixtures/import/`，exit 1。
+  - 三处还原后：`docs: ok`，exit 0。
+- 遗留项：
+  - §8.4 在 M3 开工前仍是 `tokens=0`（已声明），M3 落地时必须把路径补进该段并删掉声明，否则门禁不会替它兜底。
+  - `scripts/gates/*` 这类通配 token 仍不校验（依赖 `gate:test-count`/`test:gates` 间接覆盖）；若要收口需在 `Prompt.md` 写死文件名。
+  - 符号级绑定仍未做（同名测试 + 导出面为当前判据）。
+
 ### CL-029 · 2026-12-21 · 门禁补强 · 交付项绑定导出与同名测试、行覆盖率改单向棘轮
 
 - 依据：审查 P0-2（`gate:docs` 只解析 8.1，8.2–8.4 交付项无守卫）、P1-5（基线陈旧导致实际允许 3.12pp / 5.65pp 回退）；`Prompt.md` 第七节"阈值以本文件为准"与第九节；需求方 2026-12-21 授权"门禁阈值高低由执行方判断"。

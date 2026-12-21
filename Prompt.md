@@ -532,7 +532,7 @@ PDF/HTML/EPUB/Markdown 导入器（`src/adapters/importers/`）、原件留存�
 
 ### 8.4 M3 发布与 RAG 闭环（首个可用版本）
 
-发布身份与记录、AnythingLLM 写入、索引重建/重载/校验、回滚、问答与引用回跳、历史文档标注、隔离烟雾脚本、Playwright 假宿主 E2E。
+发布身份与记录、AnythingLLM 写入、索引重建/重载/校验、回滚、问答与引用回跳、历史文档标注、隔离烟雾脚本、Playwright 假宿主 E2E。（本节暂无源码交付项：M3 未开工，开工后在此补可达路径）
 
 ### 8.5 M4 / M5（M3 验收后另立计划）
 

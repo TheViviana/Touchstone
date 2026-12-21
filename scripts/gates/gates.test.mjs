@@ -6,10 +6,12 @@ import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency } from './de
 import {
   checkDeliveryArtifacts,
   checkDeliveryBindings,
+  checkDeliveryDeclarations,
   checkDocPurity,
   checkLayerPlaceholders,
   checkThresholdText,
   deliveryTokens,
+  summarizeDelivery,
 } from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
@@ -250,7 +252,7 @@ test('交付清单里的文件缺失时必须被拒绝', () => {
   );
 });
 
-test('交付清单覆盖 8.1–8.4 段，跳过通配、目录与非路径名称', () => {
+test('交付清单覆盖 8.1–8.4 段，目录按存在性校验、通配与非路径名称跳过', () => {
   const prompt = [
     '### 8.1 M0',
     '',
@@ -269,7 +271,7 @@ test('交付清单覆盖 8.1–8.4 段，跳过通配、目录与非路径名称
     '`only-in-8-5.ts`',
   ].join('\n');
   assert.deepEqual(
-    checkDeliveryArtifacts(prompt, (token) => token === 'vite.config.ts'),
+    checkDeliveryArtifacts(prompt, (token) => ['vite.config.ts', 'src-tauri/'].includes(token)),
     ['only-in-8-2.ts', 'only-in-8-3.ts'],
   );
 });
@@ -318,6 +320,17 @@ test('交付源码没有导出面必须被拒绝', () => {
   assert.deepEqual(violations, [{ token: 'src/kernel/note.ts', reason: 'NO_EXPORT' }]);
 });
 
+test('层级 barrel 只要求导出面，不要求同名测试', () => {
+  const prompt = '### 8.1 M0\n\n`src/kernel/index.ts`\n';
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, {
+      exists: () => false,
+      readText: () => "export * from './note';\n",
+    }),
+    [],
+  );
+});
+
 test('Rust 交付项要求内联测试', () => {
   const prompt = '### 8.3 M2\n\n`src-tauri/src/jobs.rs`\n';
   assert.deepEqual(
@@ -339,6 +352,54 @@ test('导出、同名测试与内联测试齐全时交付绑定通过', () => {
         token.endsWith('.rs') ? '#[cfg(test)]\nmod tests {}\n' : 'export const note = 1;\n',
     }),
     [],
+  );
+});
+
+test('集合写法展开成单值逐个校验', () => {
+  const prompt = '### 8.1 M0\n\n`src/{kernel,ports,ui}/index.ts`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, (token) => token !== 'src/ports/index.ts'),
+    ['src/ports/index.ts'],
+  );
+  assert.equal(deliveryTokens(prompt).length, 3);
+});
+
+test('目录交付项按目录存在性校验', () => {
+  const prompt = '### 8.3 M2\n\n`fixtures/import/`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['fixtures/import/'],
+  );
+});
+
+test('段内无路径 token 且无声明必须被拒绝', () => {
+  const prompt = '### 8.4 M3\n\n发布身份与记录、问答与引用回跳。\n';
+  assert.deepEqual(checkDeliveryDeclarations(prompt), [
+    { section: '8.4', reason: 'NO_DELIVERABLE_DECLARATION' },
+  ]);
+});
+
+test('段内显式声明暂无源码交付项后通过', () => {
+  const prompt = '### 8.4 M3\n\n发布身份与记录。（本节暂无源码交付项：M3 未开工）\n';
+  assert.deepEqual(checkDeliveryDeclarations(prompt), []);
+  assert.deepEqual(
+    summarizeDelivery(prompt, () => true).map((item) => [item.section, item.tokens, item.declared]),
+    [['8.4', 0, true]],
+  );
+});
+
+test('分段汇总给出每段的交付项与缺失数', () => {
+  const prompt = ['### 8.1 M0', '', '`a.ts`、`b.ts`', '', '### 8.2 M1', '', '`c.ts`'].join('\n');
+  assert.deepEqual(
+    summarizeDelivery(prompt, (token) => token !== 'b.ts').map((item) => [
+      item.section,
+      item.tokens,
+      item.missing,
+    ]),
+    [
+      ['8.1', 2, 1],
+      ['8.2', 1, 0],
+    ],
   );
 });
 

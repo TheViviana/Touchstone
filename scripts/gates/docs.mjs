@@ -85,9 +85,45 @@ export function deliverySections(promptText) {
 }
 
 export function deliveryTokens(promptText) {
-  return deliverySections(promptText).flatMap((section) =>
-    [...section.lines.join('\n').matchAll(/`([^`]+)`/g)].map((match) => match[1].trim()),
-  );
+  return deliverySections(promptText).flatMap((section) => expandTokens(section.lines.join('\n')));
+}
+
+/** 支持 `src/{kernel,ports}/index.ts` 这类集合写法：展开成单值逐个校验，避免整条被过滤跳过。 */
+function expandTokens(text) {
+  return [...text.matchAll(/`([^`]+)`/g)]
+    .map((match) => match[1].trim())
+    .flatMap((token) => expandBraces(token));
+}
+
+function expandBraces(token) {
+  const match = /\{([^{}]+)\}/.exec(token);
+  if (!match) return [token];
+  return match[1].split(',').flatMap((part) => expandBraces(token.replace(match[0], part.trim())));
+}
+
+/** 段内没有任何路径 token 时，必须显式声明"暂无源码交付项"，否则视为门禁盲区。 */
+export const NO_DELIVERABLE_DECLARATION = '暂无源码交付项';
+
+export function summarizeDelivery(promptText, exists = existsSync) {
+  return deliverySections(promptText).map(({ section, lines }) => {
+    const text = lines.join('\n');
+    const tokens = expandTokens(text).filter(
+      (token) => PATH_TOKEN.test(token) && !token.includes('*'),
+    );
+    const missing = tokens.filter((token) => !exists(token));
+    return {
+      section,
+      tokens: tokens.length,
+      missing: missing.length,
+      declared: text.includes(NO_DELIVERABLE_DECLARATION),
+    };
+  });
+}
+
+export function checkDeliveryDeclarations(promptText) {
+  return summarizeDelivery(promptText, () => true)
+    .filter((item) => item.tokens === 0 && !item.declared)
+    .map((item) => ({ section: item.section, reason: 'NO_DELIVERABLE_DECLARATION' }));
 }
 
 const SOURCE_TOKEN = /\.(?:ts|tsx|rs)$/;
@@ -114,6 +150,8 @@ export function checkDeliveryBindings(
     if (!/^export\s/m.test(readText(token))) {
       violations.push({ token, reason: 'NO_EXPORT' });
     }
+    // 层级 barrel（`index.ts`）只做再导出，由使用方的测试间接覆盖，不要求同名测试文件。
+    if (/\/index\.tsx?$/.test(token)) continue;
     const stem = token.replace(/\.[^.]+$/, '');
     if (!['.test.ts', '.test.tsx'].some((suffix) => exists(`${stem}${suffix}`))) {
       violations.push({ token, reason: 'NO_SIBLING_TEST' });
@@ -125,9 +163,8 @@ export function checkDeliveryBindings(
 export function checkDeliveryArtifacts(promptText, exists = existsSync) {
   const missing = [];
   for (const token of deliveryTokens(promptText)) {
-    if (!token || !PATH_TOKEN.test(token) || /[*?{}]/.test(token) || token.endsWith('/')) {
-      continue;
-    }
+    // 目录 token（结尾带 `/`）同样按存在性校验：不再默默跳过。
+    if (!token || !PATH_TOKEN.test(token) || token.includes('*')) continue;
     if (!exists(token)) missing.push(token);
   }
   return missing;
@@ -215,19 +252,26 @@ export function checkDocs(root) {
     thresholds,
     artifacts,
     bindings,
+    sections:
+      specText !== null
+        ? summarizeDelivery(specText, (token) => existsSync(join(root, token)))
+        : [],
+    declarations: specText !== null ? checkDeliveryDeclarations(specText) : [],
     layers: checkLayerPlaceholders(modulesText, layers),
   };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
-  const { missing, impure, thresholds, artifacts, bindings, layers } = checkDocs(root);
+  const { missing, impure, thresholds, artifacts, bindings, sections, declarations, layers } =
+    checkDocs(root);
   if (
     missing.length > 0 ||
     impure.length > 0 ||
     thresholds.length > 0 ||
     artifacts.length > 0 ||
     bindings.length > 0 ||
+    declarations.length > 0 ||
     layers.length > 0
   ) {
     for (const item of missing) {
@@ -242,6 +286,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     for (const item of artifacts) {
       process.stderr.write(`DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 ${item}\n`);
     }
+    for (const item of declarations) {
+      process.stderr.write(`DOC_DELIVERY_DECLARATION ${item.reason} §${item.section}\n`);
+    }
+    process.stderr.write(`${deliverySummary(sections)}\n`);
     for (const item of bindings) {
       process.stderr.write(`DOC_DELIVERY_BINDING ${item.reason} ${item.token}\n`);
     }
@@ -250,5 +298,16 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     process.exit(1);
   }
+  process.stdout.write(`${deliverySummary(sections)}\n`);
   process.stdout.write('docs: ok\n');
+}
+
+function deliverySummary(sections) {
+  const parts = sections.map(
+    (item) =>
+      `${item.section} tokens=${item.tokens} missing=${item.missing}${
+        item.tokens === 0 && item.declared ? ' declared=none' : ''
+      }`,
+  );
+  return `docs: delivery ${parts.join(' | ')}`;
 }
