@@ -26,6 +26,27 @@
 
 ## 三、记录（倒序）
 
+### CL-040 · 2026-12-22 · 发布门禁 · 豁免加审批人 waivedBy，五字段齐全才放行
+
+- 依据：CL-039 遗留③——豁免只有原因与起止时间，责任只能靠 `git blame`；上一轮已把字段数从三扩到四，本轮补审批人闭环。
+- 改动文件：
+  - `scripts/gates/rag-history.mjs`：`waiverComplete()` 增 `waivedBy`，五字段齐全才算完整；未齐全时的阻断文案同步为五字段清单。
+  - `scripts/release-check.mjs`：`WAIVED` 行补 `by=<waivedBy>`，审批人随报告可见。
+  - `scripts/gates/gates.test.mjs`：既有豁免用例补 `waivedBy`，`waiverComplete` 断言改为"四字段为 false、五字段为 true"，门禁用例仍 63 条（改断言不加条数）。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 63 / pass 63 / fail 0`
+  - `pnpm release:check` → `release-check: ok (0.4.0)`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（真实历史文件追加/改写后还原）：
+  - 追加 failed 行 + 四字段豁免（无 `waivedBy`）→ `RELEASE_CHECK … 且没有五字段齐全的豁免（waived/waivedReason/waivedAt/waivedUntil/waivedBy）`，exit 1。
+  - 补 `waivedBy: zero` → `release-check: WAIVED 2026-12-22T13:05:00+08:00 → 至 2026-12-29T13:05:00+08:00 by=zero 8010 未启动（反例）…` + `ok (0.4.0)`，exit 0。
+  - 删除假行还原 → `ok (0.4.0)`，exit 0，`wc -l = 1`。
+- 遗留项：
+  - `waivedBy` 是自由文本，没有身份校验；同一个人可以"自批自带"，真要审批流需接外部审批（M3 之后再谈）。
+  - 字段数已三次变化（三→四→五），schema 仍无正式定义；若再扩字段，建议抽成 `docs/baselines/README` 或 JSON Schema，避免每次靠 ChangeLog 追溯。
+  - "绑错文件"、Rust 覆盖率与 release 检查不在 `pnpm check`、RAG live 未进 CI，这几项仍未收口。
+
 ### CL-039 · 2026-12-22 · 门禁 · 脚本类已绑项必须被 package.json 调用，汇总行显示已绑路径
 
 - 依据：CL-038 遗留①（绑到 `scripts/` 的交付项只校验存在性，脚本躺在仓库里也算"已交付"）与遗留②（汇总只有 `bound=/pending=`，看不出哪几项已绑）。

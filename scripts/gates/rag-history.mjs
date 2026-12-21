@@ -27,12 +27,15 @@ export function latestPassed(history = []) {
   return null;
 }
 
-/** 豁免必须三字段齐全：只写一句 waived 不算。 */
+/** 豁免必须五字段齐全（含审批人与到期时间）：只写一句 waived 不算。 */
 export function waiverComplete(entry = {}) {
   const reason = String(entry.waivedReason ?? '').trim();
   const at = String(entry.waivedAt ?? '').trim();
   const until = String(entry.waivedUntil ?? '').trim();
-  return entry.waived === true && reason.length > 0 && at.length > 0 && until.length > 0;
+  const by = String(entry.waivedBy ?? '').trim();
+  return (
+    entry.waived === true && reason.length > 0 && at.length > 0 && until.length > 0 && by.length > 0
+  );
 }
 
 /**
@@ -49,7 +52,7 @@ export function waiverStatus(entry = {}, now = new Date()) {
 
 /**
  * 发布判定：① 最近一次"通过"必须达标；② 最新一条状态必须是 passed，
- * 否则仅当四字段齐全且未过期的豁免存在时放行（并高亮）。旧行无 status 视为 passed。
+ * 否则仅当五字段齐全且未过期的豁免存在时放行（并高亮）。旧行无 status 视为 passed。
  */
 export function releaseVerdict(history = [], { final = false, now = new Date() } = {}) {
   const problems = [];
@@ -81,7 +84,9 @@ export function releaseVerdict(history = [], { final = false, now = new Date() }
     } else if (state === 'invalid-date') {
       problems.push(`${head}，豁免的 waivedUntil 无法解析：${latest?.waivedUntil}`);
     } else {
-      problems.push(`${head}，且没有四字段齐全的豁免（waived/waivedReason/waivedAt/waivedUntil）`);
+      problems.push(
+        `${head}，且没有五字段齐全的豁免（waived/waivedReason/waivedAt/waivedUntil/waivedBy）`,
+      );
     }
   }
 

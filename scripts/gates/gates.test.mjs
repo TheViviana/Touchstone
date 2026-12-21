@@ -270,7 +270,7 @@ function failedRow(extra = {}) {
   };
 }
 
-test('最新一条失败但豁免四字段齐全且未过期时放行并高亮', () => {
+test('最新一条失败但豁免五字段齐全且未过期时放行并高亮', () => {
   const rows = [
     historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
     failedRow({
@@ -278,6 +278,7 @@ test('最新一条失败但豁免四字段齐全且未过期时放行并高亮',
       waivedReason: '8010 未启动',
       waivedAt: '2026-12-22T10:00:00+08:00',
       waivedUntil: '2026-12-29T10:00:00+08:00',
+      waivedBy: 'zero',
     }),
   ];
   const verdict = releaseVerdict(rows, { now: NOW });
@@ -289,10 +290,19 @@ test('最新一条失败但豁免四字段齐全且未过期时放行并高亮',
       waivedReason: 'x',
       waivedAt: 'y',
       waivedUntil: '2026-12-29T10:00:00+08:00',
+      waivedBy: 'zero',
     }),
     true,
   );
-  assert.equal(waiverComplete({ waived: true, waivedReason: 'x', waivedAt: 'y' }), false);
+  assert.equal(
+    waiverComplete({
+      waived: true,
+      waivedReason: 'x',
+      waivedAt: 'y',
+      waivedUntil: '2026-12-29T10:00:00+08:00',
+    }),
+    false,
+  );
 });
 
 test('豁免过期后自动阻断', () => {
@@ -303,6 +313,7 @@ test('豁免过期后自动阻断', () => {
       waivedReason: '8010 未启动',
       waivedAt: '2026-12-20T10:00:00+08:00',
       waivedUntil: '2026-12-21T10:00:00+08:00',
+      waivedBy: 'zero',
     }),
   ];
   assert.equal(waiverStatus(rows[1], NOW), 'expired');
@@ -319,6 +330,7 @@ test('waivedUntil 无法解析时阻断', () => {
       waivedReason: 'x',
       waivedAt: 'y',
       waivedUntil: 'not-a-date',
+      waivedBy: 'zero',
     }),
   ];
   assert.equal(waiverStatus(rows[0], NOW), 'invalid-date');
