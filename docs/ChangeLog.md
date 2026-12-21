@@ -26,6 +26,28 @@
 
 ## 三、记录（倒序）
 
+### CL-017 · 2026-12-21 · M2 Task 9 · PDF 导入器与无文本层错误
+
+- 依据：需求方 2026-12-21 选择「只做 Task 9」；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 9；`Prompt.md` 3·G3、5.1、7.1。
+- 先红：新增 `src/adapters/importers/pdf.test.ts`（先 3 条）并在 `src/services/import-service.test.ts` 追加扫描件用例；临时移除 `src/adapters/importers/pdf.ts` 后运行 `pnpm vitest run src/adapters/importers/pdf.test.ts src/services/import-service.test.ts` → `Failed to resolve import "./pdf"`、`TypeError: createPdfImporter is not a function`；`Test Files 2 failed`、`Tests 1 failed | 4 passed`，退出码 1。恢复实现后同一命令 `Tests 8 passed`。
+- 实现：
+  - `src/adapters/importers/pdf.ts`：`createPdfImporter({ readBytes, getDocument })`；默认 `getDocument` 动态 import `pdfjs-dist/legacy/build/pdf.mjs`（不进入初始包）；按页取文本项，按 y 降序、x 升序聚行，字号最大的行作 `#` 页标题，其余行按段落输出；每页可见字符 < 20 记为空页，空页超过一半抛 `IMPORT_NO_TEXT`，部分空页跳过并写 warning；解析失败映射 `IMPORT_PARSE_FAILED`，已有 `TouchstoneError` 原样透传。
+  - 端口：`src/ports/importer.ts` 的 `ImportStore` 增 `readBytes`（二进制原件）；`src/adapters/memory/import-store.ts` 改为字节存储（`sources` 支持 `string | Uint8Array`），新增只读 `staged()`；`src/adapters/tauri/import-store.ts` 转发 `readBytes`。
+  - `src/adapters/tauri/fs.ts` 的 `FsPort` 增 `readBytes`；`src-tauri/src/fs_ops.rs` 增 `read_bytes`，`src-tauri/src/commands/fs.rs` 增 `fs_read_bytes`（用 `tauri::ipc::Response` 返回二进制），`src-tauri/src/lib.rs` 注册；新增二进制往返 Rust 单测。
+  - 导出：`src/adapters/index.ts` 增 `createPdfImporter`、`PDF_PARSER`。
+- 验证命令与结果：
+  - `pnpm vitest run src/adapters/importers/pdf.test.ts src/services/import-service.test.ts` → `Tests 8 passed (8)`，退出码 0；`expected/pdf.md` 经 `compareGolden()` 逐字一致。
+  - `pnpm test:unit` → `Test Files 21 passed (21)`、`Tests 102 passed`（Task 8 后 95，新增 7 条），退出码 0。
+  - `pnpm test:import` → `pass 13 / fail 0`，退出码 0。
+  - `pnpm check` → 末行 `[check] all steps passed`，退出码 0。
+  - `pnpm check:rust` → `24 passed`（新增 1 条 `read_bytes` 用例），退出码 0。
+  - `pnpm test:coverage` → 总行 90.33%、分支 71.29%；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 90.33%, baseline 89.16%)`，退出码 0。
+- 结论：通过。PDF 文本层金样由红转绿，扫描件走 `IMPORT_NO_TEXT` 且服务层断言原件留存、无 staging、无导入记录。
+- 遗留项：
+  - PDF 图片资产提取未实现：现有 `text-layer.pdf` 的 operator list 为空（无图像对象），不写无法验证的代码；待补带图夹具后再做 `assets` 与 `attachments/<sha256>`。
+  - 导入器尚未接入组合根（`main.tsx`/`App.tsx`），`pdfjs` 异步块体积门（单个 ≤ 500 KB gzip）尚未实测。
+  - HTML/EPUB 导入器（Task 10）、清洗与审核闸门（Task 11）未开始。
+
 ### CL-016 · 2026-12-21 · M2 Task 8 · 导入管线、原件留存与 Markdown 导入器
 
 - 依据：需求方 2026-12-21「M2 第一轮：只做 Task 8（导入管线 + 原件留存 + Markdown 导入器），以 `expected/markdown.md` 逐字红转绿为目标；Task 8 落地必须同时补失败用例」；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 8；`Prompt.md` 5.1、5.3、7.1、6.2。
