@@ -77,6 +77,29 @@ export function checkVersionSources(input) {
     }
   }
 
+  // 应用版本同源：package.json ↔ src-tauri/tauri.conf.json ↔ docs/releases/<version>.md。
+  if (input.appVersion !== undefined) {
+    if (!parseVersion(input.appVersion)) {
+      violations.push({ rule: 'APP_VERSION_INVALID', detail: String(input.appVersion) });
+    } else {
+      if (
+        input.tauriVersion !== undefined &&
+        String(input.tauriVersion) !== String(input.appVersion)
+      ) {
+        violations.push({
+          rule: 'TAURI_VERSION_MISMATCH',
+          detail: `tauri.conf ${input.tauriVersion} ≠ package.json ${input.appVersion}`,
+        });
+      }
+      if (Array.isArray(input.releaseNotes) && !input.releaseNotes.includes(input.appVersion)) {
+        violations.push({
+          rule: 'RELEASE_NOTES_MISSING',
+          detail: `docs/releases/${input.appVersion}.md`,
+        });
+      }
+    }
+  }
+
   return violations;
 }
 
@@ -94,7 +117,34 @@ export function readVersionSources(root, nodeVersion = process.versions.node) {
     path: `.github/workflows/${name}`,
     text: readFileSync(join(workflowDir, name), 'utf8'),
   }));
-  return { nvmrc, engineRange: pkg.engines?.node, workflows, nodeVersion };
+  return {
+    nvmrc,
+    engineRange: pkg.engines?.node,
+    workflows,
+    nodeVersion,
+    appVersion: pkg.version,
+    tauriVersion: readTauriVersion(root),
+    releaseNotes: readReleaseNotes(root),
+  };
+}
+
+function readTauriVersion(root) {
+  try {
+    const conf = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
+    return conf.version;
+  } catch {
+    return undefined;
+  }
+}
+
+function readReleaseNotes(root) {
+  try {
+    return readdirSync(join(root, 'docs/releases'))
+      .filter((name) => /^\d+\.\d+\.\d+\.md$/.test(name))
+      .map((name) => name.replace(/\.md$/, ''));
+  } catch {
+    return undefined;
+  }
 }
 
 export function checkEnvironment(root, nodeVersion = process.versions.node) {

@@ -136,6 +136,63 @@ test('本地 Node 低于 .nvmrc 时必须被拒绝', () => {
   );
 });
 
+test('tauri.conf 与 package.json 版本不一致必须被拒绝', () => {
+  const violations = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [],
+    nodeVersion: '26.14.0',
+    appVersion: '0.4.0',
+    tauriVersion: '9.9.9',
+    releaseNotes: ['0.4.0'],
+  });
+  assert.deepEqual(
+    violations.map((item) => item.rule),
+    ['TAURI_VERSION_MISMATCH'],
+  );
+});
+
+test('缺少对应版本的发布说明必须被拒绝', () => {
+  const violations = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [],
+    nodeVersion: '26.14.0',
+    appVersion: '0.4.0',
+    tauriVersion: '0.4.0',
+    releaseNotes: ['0.3.0'],
+  });
+  assert.deepEqual(
+    violations.map((item) => item.rule),
+    ['RELEASE_NOTES_MISSING'],
+  );
+});
+
+test('未提供应用版本时只校验 Node 来源，不误报', () => {
+  const violations = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [],
+    nodeVersion: '26.14.0',
+  });
+  assert.deepEqual(violations, []);
+});
+
+test('覆盖率低于基线必须被拒绝', () => {
+  const violations = compareCoverage(
+    { lines: 92.28, statements: 89.7, functions: 90.07, branches: 77.07 },
+    { lines: 99.9, statements: 89.7, functions: 90.07, branches: 77.07 },
+  );
+  assert.deepEqual(violations, [{ metric: 'lines', previous: 99.9, current: 92.28 }]);
+  assert.deepEqual(
+    compareCoverage(
+      { lines: 92.28, statements: 89.7, functions: 90.07, branches: 77.07 },
+      { lines: 92.0, statements: 89.7, functions: 90.07, branches: 77.07 },
+    ),
+    [],
+  );
+});
+
 test('601 行文件必须被拒绝', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 601 }]), [
     { path: 'src/a.ts', lines: 601 },
@@ -184,7 +241,7 @@ test('交付清单里的文件缺失时必须被拒绝', () => {
   );
 });
 
-test('交付清单跳过通配与目录，只校验 8.1 段', () => {
+test('交付清单覆盖 8.1–8.4 段，跳过通配、目录与非路径名称', () => {
   const prompt = [
     '### 8.1 M0',
     '',
@@ -193,11 +250,52 @@ test('交付清单跳过通配与目录，只校验 8.1 段', () => {
     '### 8.2 M1',
     '',
     '`only-in-8-2.ts`',
+    '',
+    '### 8.3 M2',
+    '',
+    '`fidelity` 清洗器、`only-in-8-3.ts`',
+    '',
+    '### 8.5 M4',
+    '',
+    '`only-in-8-5.ts`',
   ].join('\n');
   assert.deepEqual(
     checkDeliveryArtifacts(prompt, (token) => token === 'vite.config.ts'),
+    ['only-in-8-2.ts', 'only-in-8-3.ts'],
+  );
+});
+
+test('8.2 交付项缺文件必须被拒绝', () => {
+  const prompt = '### 8.2 M1\n\n`src/services/missing-service.ts`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['src/services/missing-service.ts'],
+  );
+});
+
+test('8.3 交付项缺文件必须被拒绝', () => {
+  const prompt = '### 8.3 M2\n\n`src/adapters/missing-adapter.ts`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['src/adapters/missing-adapter.ts'],
+  );
+});
+
+test('8.4 交付项缺文件必须被拒绝', () => {
+  const prompt = '### 8.4 M3\n\n`scripts/missing-smoke.mjs`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['scripts/missing-smoke.mjs'],
+  );
+});
+
+test('非路径 token（如能力名）不当作交付物', () => {
+  const prompt = '### 8.3 M2\n\n`fidelity`/`clean` 清洗器、`queue`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
     [],
   );
+  assert.deepEqual(deliveryTokens(prompt), ['fidelity', 'clean', 'queue']);
 });
 
 test('JS 总体积超限必须被拒绝', () => {

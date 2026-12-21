@@ -60,22 +60,42 @@ export function checkLayerPlaceholders(docsText, layers) {
   return violations;
 }
 
-export function deliveryTokens(promptText) {
+const DELIVERY_SECTIONS = ['8.1', '8.2', '8.3', '8.4'];
+/** 只有像路径的 token 才是交付物；`fidelity` 这类能力名不参与存在性校验。 */
+const PATH_TOKEN = /\/|\.(?:ts|tsx|js|mjs|cjs|json|css|md|yml|yaml|toml|sql|rs)$/;
+
+export function deliverySections(promptText) {
   const lines = String(promptText).split('\n');
-  const start = lines.findIndex((line) => /^###\s+8\.1(\s|$)/.test(line));
-  if (start === -1) return [];
-  const section = [];
-  for (const line of lines.slice(start + 1)) {
-    if (/^#{2,3}\s/.test(line)) break;
-    section.push(line);
+  const sections = [];
+  let current = null;
+  for (const line of lines) {
+    const heading = /^###\s+(8\.[1-9])(?:\s|$)/.exec(line);
+    if (heading) {
+      current = DELIVERY_SECTIONS.includes(heading[1]) ? { section: heading[1], lines: [] } : null;
+      if (current) sections.push(current);
+      continue;
+    }
+    if (/^#{2,3}\s/.test(line)) {
+      current = null;
+      continue;
+    }
+    if (current) current.lines.push(line);
   }
-  return [...section.join('\n').matchAll(/`([^`]+)`/g)].map((match) => match[1].trim());
+  return sections;
+}
+
+export function deliveryTokens(promptText) {
+  return deliverySections(promptText).flatMap((section) =>
+    [...section.lines.join('\n').matchAll(/`([^`]+)`/g)].map((match) => match[1].trim()),
+  );
 }
 
 export function checkDeliveryArtifacts(promptText, exists = existsSync) {
   const missing = [];
   for (const token of deliveryTokens(promptText)) {
-    if (!token || /[*?{}]/.test(token) || token.endsWith('/')) continue;
+    if (!token || !PATH_TOKEN.test(token) || /[*?{}]/.test(token) || token.endsWith('/')) {
+      continue;
+    }
     if (!exists(token)) missing.push(token);
   }
   return missing;
@@ -173,7 +193,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       process.stderr.write(`THRESHOLD_MISSING Prompt.md ${item}\n`);
     }
     for (const item of artifacts) {
-      process.stderr.write(`DOC_ARTIFACT_MISSING Prompt.md 8.1 ${item}\n`);
+      process.stderr.write(`DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 ${item}\n`);
     }
     for (const item of layers) {
       process.stderr.write(`DOC_LAYER ${item.layer} ${item.reason}\n`);
