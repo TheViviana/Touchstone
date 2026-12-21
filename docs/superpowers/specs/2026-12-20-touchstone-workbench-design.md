@@ -713,8 +713,8 @@ export interface TouchstoneError { code: ErrorCode; message: string; detail?: un
 
 ### 10.1 工具链与一条命令
 
-- Node `>=22.18.0`，pnpm（`packageManager` 固定版本，Corepack 启用），Rust stable，Tauri 2 CLI。
-- `pnpm bootstrap`：校验版本 → 安装 JS 依赖 → 检查 Rust 工具链 → 生成默认配置（不覆盖已有）→ 建工作区骨架 → 跑一次 `pnpm check:fast`。
+- Node 以 `.nvmrc` 为唯一来源（26.14.0，`pnpm gate:versions` 校验 engines 与 CI 一致），pnpm（`packageManager` 固定版本，Corepack 启用），Rust stable，Tauri 2 CLI。
+- `pnpm bootstrap`：校验版本口径（`.nvmrc`/`engines`/CI 三处一致）→ 安装 JS 依赖 → 跑 `gate:docs` → 建工作区骨架（配置文件由应用首次启动生成，不覆盖已有）。Rust 工具链由 `rust-toolchain.toml` 与 `pnpm check:rust` 保证。
 - `pnpm check`：format → lint → typecheck → 依赖方向门 → 文件长度门 → 单测 → 集成 → 契约 → 构建 → Rust 检查。
 - `pnpm test:live`：可选，**只读**探测生产 3001/8010/8000（健康 + 一条检索），绝不写入，默认 CI 不跑。
 - `pnpm test:smoke:isolated`：可选的真实链路烟雾，**不碰生产库**。已确认 `index_build.py` 支持 `--docs-dir` / `--out`，`rag_bridge.py` 支持 `--port` / `--chunks`：

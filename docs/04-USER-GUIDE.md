@@ -4,7 +4,7 @@
 
 ## 一、准备
 
-1. 安装 Node.js 22.18 或更高版本、pnpm 12、Rust stable。
+1. 安装 Node.js 26.14.0（以仓库根目录 `.nvmrc` 为准）、pnpm 12、Rust stable。
 2. 在仓库根目录执行：
 
 ```bash

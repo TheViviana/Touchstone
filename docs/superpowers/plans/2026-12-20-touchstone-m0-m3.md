@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Node `>=22.18.0`；pnpm 版本由 `packageManager` 固定；Rust stable；仅承诺 macOS。
+- Node `26.14.0`（唯一来源 `.nvmrc`，`pnpm gate:versions` 校验）；pnpm 版本由 `packageManager` 固定；Rust stable；仅承诺 macOS。
 - 六层依赖方向：`ui → services → ports → kernel`；`adapters → ports/kernel`；`theme` 独立；跨层只走各层 `index.ts`。
 - 单文件 ≤ 600 行；超过必须拆分，不得调高阈值。
 - 不引入全局状态库；services 暴露 store，UI 用 `useSyncExternalStore`。
@@ -372,7 +372,7 @@ Expected: PASS，至少覆盖 `/health`、`/search`、`/docs`、`/reload`、`/as
 
 - [ ] **Step 5: 接入 CI**
 
-`.github/workflows/ci.yml` 固定 Node 22.18、pnpm、Rust stable，步骤：install → format:check → lint → typecheck → gate:* → test:unit → test:contract → test:import → build → check:rust。任一失败即失败，无 `continue-on-error`。
+`.github/workflows/ci.yml` 的 `setup-node` 跟随 `.nvmrc`（26.14.0，禁止硬编码）、pnpm、Rust stable，步骤：install → format:check → lint → typecheck → gate:* → test:unit → test:contract → test:import → build → check:rust。任一失败即失败，无 `continue-on-error`。
 
 - [ ] **Step 6: 跑本地等价检查**
 
@@ -485,7 +485,7 @@ Expected: PASS。
 - Create: `src/adapters/importers/markdown.ts`、`src/adapters/importers/markdown.test.ts`
 - Create: `src/adapters/importers/registry.ts`
 - Create: `src/ui/staging/ImportDropZone.tsx`、`src/ui/staging/ImportDropZone.test.tsx`
-- Create: `fixtures/import/markdown/note.md`、`fixtures/import/expected/markdown.md`
+- Create: `fixtures/import/markdown/note.md`、`fixtures/import/expected/markdown.md`（两者已在 M2 准入准备就绪，Task 8 只需与金样对齐）
 - Create: `src-tauri/src/commands/jobs.rs`
 
 **Interfaces:**
@@ -539,7 +539,7 @@ Expected: PASS。
 **Files:**
 - Create: `src/adapters/importers/pdf.ts`、`src/adapters/importers/pdf.test.ts`
 - Create: `fixtures/import/pdf/text-layer.pdf`、`fixtures/import/pdf/scanned.pdf`
-- Create: `fixtures/import/expected/pdf.md`
+- Create: `fixtures/import/expected/pdf.md`（夹具与金样已在 M2 准入准备就绪）
 
 **Interfaces:**
 - Produces: `createPdfImporter({ getDocument })`；输出保留 `<!-- page: N -->`；图片写入 `assets` 并带 `sha256`。
@@ -550,7 +550,7 @@ Expected: PASS。
 test('文本层 PDF 保留页锚点与标题', async () => {
   const r = await importer.import({ path: fixture('text-layer.pdf'), sha256: 'x', originalPath: 'o' });
   expect(r.markdown).toContain('<!-- page: 1 -->');
-  expect(r.markdown).toContain('# 备份策略');
+  expect(r.markdown).toContain('# Backup Strategy: Full and Incremental');
 });
 
 test('扫描件返回 IMPORT_NO_TEXT 且不产出正文', async () => {
@@ -581,7 +581,7 @@ Expected: PASS；`fixtures/import/expected/pdf.md` 与输出逐字一致。
 - Create: `src/adapters/importers/html.ts`、`src/adapters/importers/html.test.ts`
 - Create: `src/adapters/importers/epub.ts`、`src/adapters/importers/epub.test.ts`
 - Create: `fixtures/import/html/article.html`、`fixtures/import/epub/book.epub`
-- Create: `fixtures/import/expected/html.md`、`fixtures/import/expected/epub.md`
+- Create: `fixtures/import/expected/html.md`、`fixtures/import/expected/epub.md`（夹具与金样已在 M2 准入准备就绪）
 
 **Interfaces:**
 - HTML：`linkedom` 解析，优先 `article/main/[role=main]`，回退 `body`；`turndown` GFM。

@@ -26,7 +26,13 @@
 - 提交前必须跑过 `pnpm check`，输出摘要写进提交正文或 ChangeLog。
 - 不提交密钥、真实用户数据、`node_modules`、`dist`、`coverage`、`reports`。
 
-## 三、评审
+## 三、本地提交钩子
+
+- 钩子文件在 `.githooks/`，由 `pnpm install`（`prepare` 脚本）把 `core.hooksPath` 指向它；换机器后跑一次 `pnpm install` 即可，也可单独执行 `node scripts/install-hooks.mjs`。
+- `pre-commit` 只跑秒级、确定性检查：`format:check`、`lint`、`typecheck`、`gate:versions`、`gate:file-size`；完整门禁（含测试、构建、Rust）仍由 `pnpm check` 与 CI 负责。
+- 钩子失败必须改代码，禁止用 `--no-verify` 跳过；确需临时跳过的情形要在 PR 里写明原因。
+
+## 四、评审
 
 每个 PR 必须具备：
 
@@ -38,7 +44,7 @@
 
 评审记录存放在 `docs/reviews/<日期>-<主题>.md`，至少包含：评审人、范围、发现、处置、结论。仓库内没有评审记录视为未评审。
 
-## 四、合并前检查
+## 五、合并前检查
 
 - [ ] `pnpm check` 全绿
 - [ ] 新增行为有测试；缺陷修复有回归用例
