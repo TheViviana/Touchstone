@@ -65,9 +65,9 @@
 
 ## 六之二、`pnpm check` 的边界
 
-- `pnpm check` 覆盖 17 步（format / lint / typecheck / 5 个门禁 / 门禁用例 / 单测 / 用例数 / 导入 / 契约 / RAG 离线 / build / bundle / Rust）。
-- **不包含**：`test:coverage`、`gate:coverage-delta`、`test:e2e`、`gate:rust-coverage`。这四条属发布级门禁，发布前必须按 `docs/07-RELEASE.md §二` 单独跑；CI 的 quality 与 rust job 会跑前三条中的 coverage 三项，E2E 由独立 job 跑。
-- 不得用"`pnpm check` 全绿"宣称"可发布"。
+- `pnpm check` 覆盖 18 步（format / lint / typecheck / 5 个门禁 / 门禁用例 / 单测 / 用例数 / 导入 / 契约 / RAG 离线 / build / bundle / `release:check` / Rust），其中 `release:check` 按日常口径跑（版本同源、发布说明存在、覆盖率不低于基线、最近一次 RAG 与豁免判定），不再是"发布前另跑"。
+- **不包含**：`test:coverage`、`gate:coverage-delta`、`test:e2e`、`gate:rust-coverage`。这四条属发布级门禁，发布前必须按 `docs/07-RELEASE.md §二` 单独跑；CI 的 quality 与 rust job 会跑 coverage 三项，E2E 由独立 job 跑。
+- 不得用"`pnpm check` 全绿"宣称"可发布"：`release:check:final`（含 ChangeLog 版本串与更严口径）仍需单独跑。
 
 ## 七、测试隔离
 

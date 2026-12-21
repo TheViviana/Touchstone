@@ -17,6 +17,7 @@ const steps = [
   ['test:rag-regression', ['pnpm', 'test:rag-regression']],
   ['build', ['pnpm', 'build']],
   ['gate:bundle-size', ['pnpm', 'gate:bundle-size']],
+  ['release:check', ['pnpm', 'release:check']],
   ['check:rust', ['pnpm', 'check:rust']],
 ];
 

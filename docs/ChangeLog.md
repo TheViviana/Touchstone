@@ -26,6 +26,20 @@
 
 ## 三、记录（倒序）
 
+### CL-041 · 2026-12-22 · 流程 · `release:check` 并入 `pnpm check`（第 18 步）
+
+- 依据：CL-040 遗留——`release:check` 靠文档要求"发布前另跑"，实际没有任何命令强制；需求方 2026-12-22 选择"只并入 release:check，不动 rust-coverage"。
+- 改动文件：
+  - `scripts/check.mjs`：在 `gate:bundle-size` 与 `check:rust` 之间新增 `release:check` 步骤，`pnpm check` 由 17 步变 18 步。
+  - `docs/06-TESTING.md` §六之二：步数改为 18，并把 `release:check` 从不包含清单移除、写明日常口径；保留 `release:check:final` 仍需单独跑。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm check` → 18 步全过，末行 `[check] all steps passed`；其中 `release:check` 输出 `release-check: ok (0.4.0)`。
+  - 反例（在真实历史文件末尾追加 `status: failed` 假行）→ `[check] release:check failed with exit code 1`，check 在 build 之后停住；删除假行后 `[check] all steps passed`。
+- 遗留项：
+  - `gate:rust-coverage`、`test:coverage`、`gate:coverage-delta`、`test:e2e`、RAG live 仍未进 `pnpm check`；按需求方裁决保持"发布前另跑"。
+  - `release:check` 日常口径不校验 ChangeLog 版本串（只有 `:final` 校验），因此 `pnpm check` 通过仍不代表可发布。
+
 ### CL-040 · 2026-12-22 · 发布门禁 · 豁免加审批人 waivedBy，五字段齐全才放行
 
 - 依据：CL-039 遗留③——豁免只有原因与起止时间，责任只能靠 `git blame`；上一轮已把字段数从三扩到四，本轮补审批人闭环。
