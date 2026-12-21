@@ -101,8 +101,19 @@ function expandBraces(token) {
   return match[1].split(',').flatMap((part) => expandBraces(token.replace(match[0], part.trim())));
 }
 
-/** 段内没有任何路径 token 时，必须显式声明"暂无源码交付项"，否则视为门禁盲区。 */
-export const NO_DELIVERABLE_DECLARATION = '暂无源码交付项';
+/** 各段交付项总数（以 Prompt.md 的登记表为准），用于"已绑 + 待绑 = 总数"的守恒校验。 */
+export const DELIVERY_SECTION_TOTALS = { 8.4: 8 };
+
+const PENDING_ROW = /^\|\s*\d+\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*$/;
+
+function deliveryRows(text) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    const match = PENDING_ROW.exec(line.trim());
+    if (match) rows.push({ item: match[1], status: match[2], path: match[3] });
+  }
+  return rows;
+}
 
 export function summarizeDelivery(promptText, exists = existsSync) {
   return deliverySections(promptText).map(({ section, lines }) => {
@@ -111,19 +122,58 @@ export function summarizeDelivery(promptText, exists = existsSync) {
       (token) => PATH_TOKEN.test(token) && !token.includes('*'),
     );
     const missing = tokens.filter((token) => !exists(token));
+    const rows = deliveryRows(text);
     return {
       section,
       tokens: tokens.length,
       missing: missing.length,
-      declared: text.includes(NO_DELIVERABLE_DECLARATION),
+      bound: rows.filter((row) => row.status === '已绑').length,
+      pending: rows.filter((row) => row.status === '待绑').length,
+      expected: DELIVERY_SECTION_TOTALS[section] ?? null,
     };
   });
 }
 
-export function checkDeliveryDeclarations(promptText) {
+export function checkDeliveryAccounting(promptText) {
   return summarizeDelivery(promptText, () => true)
-    .filter((item) => item.tokens === 0 && !item.declared)
-    .map((item) => ({ section: item.section, reason: 'NO_DELIVERABLE_DECLARATION' }));
+    .filter((item) => item.tokens === 0 && item.bound + item.pending === 0)
+    .map((item) => ({ section: item.section, reason: 'NO_DELIVERABLE_ACCOUNTING' }));
+}
+
+/** 已绑 + 待绑必须等于登记总数；已绑行必须有可达路径，待绑行不得偷填路径。 */
+export function checkPendingBindings(promptText, exists = existsSync) {
+  const violations = [];
+  for (const { section, lines } of deliverySections(promptText)) {
+    const text = lines.join('\n');
+    const rows = deliveryRows(text);
+    if (rows.length === 0) continue;
+    const expected = DELIVERY_SECTION_TOTALS[section];
+    for (const row of rows) {
+      if (row.status !== '已绑' && row.status !== '待绑') {
+        violations.push({ section, reason: 'DELIVERY_STATUS_INVALID', item: row.item });
+        continue;
+      }
+      const tokens = [...row.path.matchAll(/`([^`]+)`/g)].map((match) => match[1].trim());
+      if (row.status === '已绑') {
+        if (tokens.length === 0 || !tokens.every((token) => exists(token))) {
+          violations.push({ section, reason: 'BOUND_PATH_MISSING', item: row.item });
+        }
+      } else if (tokens.length > 0) {
+        violations.push({ section, reason: 'PENDING_HAS_PATH', item: row.item });
+      }
+    }
+    if (expected !== undefined) {
+      const accounted = rows.filter((row) => row.status === '已绑' || row.status === '待绑').length;
+      if (accounted !== expected) {
+        violations.push({
+          section,
+          reason: 'DELIVERY_TOTAL_MISMATCH',
+          item: `accounted=${accounted} expected=${expected}`,
+        });
+      }
+    }
+  }
+  return violations;
 }
 
 const SOURCE_TOKEN = /\.(?:ts|tsx|rs)$/;
@@ -272,22 +322,37 @@ export function checkDocs(root) {
       specText !== null
         ? summarizeDelivery(specText, (token) => existsSync(join(root, token)))
         : [],
-    declarations: specText !== null ? checkDeliveryDeclarations(specText) : [],
+    accounting: specText !== null ? checkDeliveryAccounting(specText) : [],
+    pending: specText !== null ? checkPendingBindings(specText, existsFor(root)) : [],
     layers: checkLayerPlaceholders(modulesText, layers),
   };
 }
 
+function existsFor(root) {
+  return (token) => existsSync(join(root, token));
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
-  const { missing, impure, thresholds, artifacts, bindings, sections, declarations, layers } =
-    checkDocs(root);
+  const {
+    missing,
+    impure,
+    thresholds,
+    artifacts,
+    bindings,
+    sections,
+    accounting,
+    pending,
+    layers,
+  } = checkDocs(root);
   if (
     missing.length > 0 ||
     impure.length > 0 ||
     thresholds.length > 0 ||
     artifacts.length > 0 ||
     bindings.length > 0 ||
-    declarations.length > 0 ||
+    accounting.length > 0 ||
+    pending.length > 0 ||
     layers.length > 0
   ) {
     for (const item of missing) {
@@ -302,8 +367,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     for (const item of artifacts) {
       process.stderr.write(`DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 ${item}\n`);
     }
-    for (const item of declarations) {
-      process.stderr.write(`DOC_DELIVERY_DECLARATION ${item.reason} §${item.section}\n`);
+    for (const item of accounting) {
+      process.stderr.write(`DOC_DELIVERY_ACCOUNTING ${item.reason} §${item.section}\n`);
+    }
+    for (const item of pending) {
+      process.stderr.write(`DOC_DELIVERY_PENDING ${item.reason} §${item.section} ${item.item}\n`);
     }
     process.stderr.write(`${deliverySummary(sections)}\n`);
     for (const item of bindings) {
@@ -319,11 +387,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 }
 
 function deliverySummary(sections) {
-  const parts = sections.map(
-    (item) =>
-      `${item.section} tokens=${item.tokens} missing=${item.missing}${
-        item.tokens === 0 && item.declared ? ' declared=none' : ''
-      }`,
-  );
+  const parts = sections.map((item) => {
+    const counted = item.expected
+      ? ` bound=${item.bound} pending=${item.pending}/${item.expected}`
+      : '';
+    return `${item.section} tokens=${item.tokens} missing=${item.missing}${counted}`;
+  });
   return `docs: delivery ${parts.join(' | ')}`;
 }

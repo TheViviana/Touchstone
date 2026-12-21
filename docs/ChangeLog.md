@@ -26,6 +26,27 @@
 
 ## 三、记录（倒序）
 
+### CL-034 · 2026-12-22 · 门禁 · §8.4 自由声明换成待绑清单，遗忘变成数字对不上
+
+- 依据：复核发现"豁免没有失效条件"——`Prompt.md` §8.4 只有一句"（本节暂无源码交付项…）"，`docs.mjs` 用 `text.includes()` 判定，M3 开工后忘删声明也不会红。
+- 改动文件：
+  - `Prompt.md` §8.4：删掉自由文本声明，换成 8 行可见登记表（交付项 / 状态 已绑|待绑 / 绑定路径），当前 8 项全为待绑。
+  - `scripts/gates/docs.mjs`：删除 `NO_DELIVERABLE_DECLARATION`；新增 `DELIVERY_SECTION_TOTALS`、`checkDeliveryAccounting()`（零路径且零登记才红）、`checkPendingBindings()`（已绑 + 待绑必须等于登记总数、已绑行路径必须存在、待绑行不得填路径、状态只允许两个值）；汇总行输出 `bound=/pending=/expected`。
+  - `scripts/gates/gates.test.mjs`：替换 2 条声明类用例，新增 5 条（8 行通过、删一行必红、已绑路径不存在必红、非法状态必红、零挂号必红）；因文件超过 600 行上限，把交付项相关用例拆到新文件 `scripts/gates/delivery.test.mjs`（260 行）。
+  - `package.json`：`test:gates` 由单文件改为 `scripts/gates/*.test.mjs`，让拆分后的用例仍在一个命令里跑。
+  - 门禁用例 50 → 53。
+- 验证输出：
+  - `pnpm test:gates` → `tests 53 / pass 53 / fail 0`
+  - `pnpm gate:docs` → `docs: delivery 8.1 tokens=13 missing=0 | 8.2 tokens=6 missing=0 | 8.3 tokens=8 missing=0 | 8.4 tokens=0 missing=0 bound=0 pending=8/8` + `docs: ok`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（真实变红后还原）：
+  - 从 §8.4 删掉第 8 行、不补路径 → `DOC_DELIVERY_PENDING DELIVERY_TOTAL_MISMATCH §8.4 accounted=7 expected=8`，`8.4 … pending=7/8`，exit 1。
+  - 还原后 `pending=8/8`、`docs: ok`，exit 0。
+- 遗留项：
+  - 总数 8 写在 `docs.mjs` 的 `DELIVERY_SECTION_TOTALS`，新增/删除交付项必须同时改 Prompt 与常量（属改交付承诺，需裁决）。
+  - "已绑"只校验路径存在，不校验该路径对应的能力是否真的实现（例如把 `src/ui/App.tsx` 绑到"回滚"也能过），语义仍靠评审。
+  - 各段已绑项不参与 `checkDeliveryBindings` 的"导出 + 同名测试"校验（表格路径没进 `deliveryTokens`）；若需要，可让已绑行路径并入交付 token 集合。
+
 ### CL-033 · 2026-12-22 · 门禁收紧 · Rust 覆盖率并入单向棘轮、交付测试必须引用导出符号
 
 - 依据：上一轮回执列出的两项风险——Rust 覆盖率仍是 0.5pp 而 JS 行指标 0 容差（同一仓库两种口径），以及交付项绑定只查"有同名测试"、不查测试是否真引用导出符号（`gates.test.mjs` 的失败样本恰好暴露了这个空档）。

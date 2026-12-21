@@ -20,7 +20,7 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:gates": "node --test scripts/gates/gates.test.mjs",
+    "test:gates": "node --test scripts/gates/*.test.mjs",
     "test:contract": "node --test tests/contract/*.test.mjs",
     "test:import": "node --test tests/import/*.test.mjs",
     "test:e2e": "playwright test",

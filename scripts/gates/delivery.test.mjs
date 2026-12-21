@@ -1,0 +1,260 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  checkDeliveryAccounting,
+  checkDeliveryArtifacts,
+  checkDeliveryBindings,
+  checkPendingBindings,
+  deliveryTokens,
+  summarizeDelivery,
+} from './docs.mjs';
+
+test('交付清单里的文件都存在时放行', () => {
+  const prompt = '### 8.1 M0\n\n`vite.config.ts`、`scripts/check.mjs`、`docs/02-MODULES.md`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => true),
+    [],
+  );
+  assert.deepEqual(deliveryTokens(prompt), [
+    'vite.config.ts',
+    'scripts/check.mjs',
+    'docs/02-MODULES.md',
+  ]);
+});
+
+test('交付清单里的文件缺失时必须被拒绝', () => {
+  const prompt = '### 8.1 M0\n\n`vite.config.ts`、`scripts/check.mjs`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, (token) => token === 'scripts/check.mjs'),
+    ['vite.config.ts'],
+  );
+});
+
+test('交付清单覆盖 8.1–8.4 段，目录按存在性校验、通配与非路径名称跳过', () => {
+  const prompt = [
+    '### 8.1 M0',
+    '',
+    '`src-tauri/`、`scripts/gates/*`、`vite.config.ts`',
+    '',
+    '### 8.2 M1',
+    '',
+    '`only-in-8-2.ts`',
+    '',
+    '### 8.3 M2',
+    '',
+    '`fidelity` 清洗器、`only-in-8-3.ts`',
+    '',
+    '### 8.5 M4',
+    '',
+    '`only-in-8-5.ts`',
+  ].join('\n');
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, (token) => ['vite.config.ts', 'src-tauri/'].includes(token)),
+    ['only-in-8-2.ts', 'only-in-8-3.ts'],
+  );
+});
+
+test('8.2 交付项缺文件必须被拒绝', () => {
+  const prompt = '### 8.2 M1\n\n`src/services/missing-service.ts`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['src/services/missing-service.ts'],
+  );
+});
+
+test('8.3 交付项缺文件必须被拒绝', () => {
+  const prompt = '### 8.3 M2\n\n`src/adapters/missing-adapter.ts`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['src/adapters/missing-adapter.ts'],
+  );
+});
+
+test('8.4 交付项缺文件必须被拒绝', () => {
+  const prompt = '### 8.4 M3\n\n`scripts/missing-smoke.mjs`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['scripts/missing-smoke.mjs'],
+  );
+});
+
+test('8.3 交付源码缺同名测试必须被拒绝', () => {
+  const prompt = '### 8.3 M2\n\n`src/services/import-service.ts`\n';
+  const violations = checkDeliveryBindings(prompt, {
+    exists: () => false,
+    readText: () => 'export function createImportService() {}\n',
+  });
+  assert.deepEqual(violations, [
+    { token: 'src/services/import-service.ts', reason: 'NO_SIBLING_TEST' },
+  ]);
+});
+
+test('交付源码没有导出面必须被拒绝', () => {
+  const prompt = '### 8.2 M1\n\n`src/kernel/note.ts`\n';
+  const violations = checkDeliveryBindings(prompt, {
+    exists: () => true,
+    readText: () => 'const internal = 1;\n',
+  });
+  assert.deepEqual(violations, [{ token: 'src/kernel/note.ts', reason: 'NO_EXPORT' }]);
+});
+
+test('层级 barrel 只要求导出面，不要求同名测试', () => {
+  const prompt = '### 8.1 M0\n\n`src/kernel/index.ts`\n';
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, {
+      exists: () => false,
+      readText: () => "export * from './note';\n",
+    }),
+    [],
+  );
+});
+
+test('测试文件没有引用任何导出符号必须被拒绝', () => {
+  const prompt = '### 8.2 M1\n\n`src/services/workspace-store.ts`\n';
+  const violations = checkDeliveryBindings(prompt, {
+    exists: () => true,
+    readText: (token) =>
+      token.endsWith('.test.ts') || token.endsWith('.test.tsx')
+        ? "import { somethingElse } from './other';\n"
+        : 'export function createWorkspaceStore() {}\n',
+  });
+  assert.deepEqual(violations, [
+    { token: 'src/services/workspace-store.ts', reason: 'NO_EXPORT_IN_TEST' },
+  ]);
+});
+
+test('Rust 交付项要求内联测试', () => {
+  const prompt = '### 8.3 M2\n\n`src-tauri/src/jobs.rs`\n';
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, { exists: () => true, readText: () => 'pub fn list() {}\n' }),
+    [{ token: 'src-tauri/src/jobs.rs', reason: 'NO_INLINE_TESTS' }],
+  );
+});
+
+test('导出、同名测试与内联测试齐全时交付绑定通过', () => {
+  const prompt = [
+    '### 8.1 M0',
+    '',
+    '`src/kernel/note.ts`、`src-tauri/src/jobs.rs`、`scripts/check.mjs`',
+  ].join('\n');
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, {
+      exists: (token) => token.endsWith('.test.ts'),
+      readText: (token) =>
+        token.endsWith('.rs') ? '#[cfg(test)]\nmod tests {}\n' : 'export const note = 1;\n',
+    }),
+    [],
+  );
+});
+
+test('集合写法展开成单值逐个校验', () => {
+  const prompt = '### 8.1 M0\n\n`src/{kernel,ports,ui}/index.ts`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, (token) => token !== 'src/ports/index.ts'),
+    ['src/ports/index.ts'],
+  );
+  assert.equal(deliveryTokens(prompt).length, 3);
+});
+
+test('目录交付项按目录存在性校验', () => {
+  const prompt = '### 8.3 M2\n\n`fixtures/import/`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    ['fixtures/import/'],
+  );
+});
+
+function section84(rows) {
+  return [
+    '### 8.4 M3',
+    '',
+    '| #   | 交付项 | 状态 | 绑定路径 |',
+    '| --- | ------ | ---- | -------- |',
+    ...rows,
+  ].join('\n');
+}
+
+const PENDING_ROWS = [
+  '| 1 | 发布身份与记录 | 待绑 | — |',
+  '| 2 | AnythingLLM 写入 | 待绑 | — |',
+  '| 3 | 索引重建/重载/校验 | 待绑 | — |',
+  '| 4 | 回滚 | 待绑 | — |',
+  '| 5 | 问答与引用回跳 | 待绑 | — |',
+  '| 6 | 历史文档标注 | 待绑 | — |',
+  '| 7 | 隔离烟雾脚本 | 待绑 | — |',
+  '| 8 | Playwright 假宿主 E2E | 待绑 | — |',
+];
+
+test('段内既无路径也无待绑登记必须被拒绝', () => {
+  const prompt = '### 8.4 M3\n\n发布身份与记录、问答与引用回跳。\n';
+  assert.deepEqual(checkDeliveryAccounting(prompt), [
+    { section: '8.4', reason: 'NO_DELIVERABLE_ACCOUNTING' },
+  ]);
+});
+
+test('8.4 待绑清单登记 8 项且全部未绑时通过', () => {
+  const prompt = section84(PENDING_ROWS);
+  assert.deepEqual(checkDeliveryAccounting(prompt), []);
+  assert.deepEqual(
+    checkPendingBindings(prompt, () => true),
+    [],
+  );
+  assert.deepEqual(
+    summarizeDelivery(prompt, () => true).map((item) => [item.section, item.bound, item.pending]),
+    [['8.4', 0, 8]],
+  );
+});
+
+test('删掉一项又不补路径时数字对不上必须被拒绝', () => {
+  const prompt = section84(PENDING_ROWS.slice(0, 7));
+  assert.deepEqual(
+    checkPendingBindings(prompt, () => true),
+    [{ section: '8.4', reason: 'DELIVERY_TOTAL_MISMATCH', item: 'accounted=7 expected=8' }],
+  );
+});
+
+test('标记已绑但路径不存在必须被拒绝', () => {
+  const rows = [
+    ...PENDING_ROWS.slice(0, 7),
+    '| 8 | Playwright 假宿主 E2E | 已绑 | `src/e2e/host.ts` |',
+  ];
+  assert.deepEqual(
+    checkPendingBindings(section84(rows), () => false),
+    [{ section: '8.4', reason: 'BOUND_PATH_MISSING', item: 'Playwright 假宿主 E2E' }],
+  );
+});
+
+test('状态不是已绑/待绑必须被拒绝', () => {
+  const rows = [...PENDING_ROWS.slice(0, 7), '| 8 | Playwright 假宿主 E2E | 进行中 | — |'];
+  assert.deepEqual(
+    checkPendingBindings(section84(rows), () => true),
+    [
+      { section: '8.4', reason: 'DELIVERY_STATUS_INVALID', item: 'Playwright 假宿主 E2E' },
+      { section: '8.4', reason: 'DELIVERY_TOTAL_MISMATCH', item: 'accounted=7 expected=8' },
+    ],
+  );
+});
+
+test('分段汇总给出每段的交付项与缺失数', () => {
+  const prompt = ['### 8.1 M0', '', '`a.ts`、`b.ts`', '', '### 8.2 M1', '', '`c.ts`'].join('\n');
+  assert.deepEqual(
+    summarizeDelivery(prompt, (token) => token !== 'b.ts').map((item) => [
+      item.section,
+      item.tokens,
+      item.missing,
+    ]),
+    [
+      ['8.1', 2, 1],
+      ['8.2', 1, 0],
+    ],
+  );
+});
+
+test('非路径 token（如能力名）不当作交付物', () => {
+  const prompt = '### 8.3 M2\n\n`fidelity`/`clean` 清洗器、`queue`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => false),
+    [],
+  );
+  assert.deepEqual(deliveryTokens(prompt), ['fidelity', 'clean', 'queue']);
+});
