@@ -8,7 +8,8 @@
   "coverage": {
     "kernelServicesMinPct": 90,
     "overallMinPct": 80,
-    "maxDropPoints": 0.5
+    "maxDropPoints": 0.5,
+    "lineMaxDropPoints": 0
   },
   "cleaning": {
     "fidelityMinChars": 0.999,

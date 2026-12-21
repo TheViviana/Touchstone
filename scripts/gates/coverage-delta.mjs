@@ -6,13 +6,23 @@ const CONFIG = JSON.parse(
   readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
 );
 const ALLOWED_DROP = CONFIG.coverage.maxDropPoints;
+const LINE_ALLOWED_DROP = CONFIG.coverage.lineMaxDropPoints ?? 0;
 
-export function compareCoverage(current, baseline) {
+/**
+ * 行覆盖率是单向棘轮（ADR 0010）：任何下降即红；语句/函数/分支保留 0.5pp
+ * 容差，避免分支统计噪声逼着改基线。
+ */
+export function compareCoverage(
+  current,
+  baseline,
+  options = { maxDropPoints: ALLOWED_DROP, lineMaxDropPoints: LINE_ALLOWED_DROP },
+) {
   const violations = [];
   for (const metric of ['lines', 'statements', 'functions', 'branches']) {
     const next = current[metric] ?? 0;
     const prev = baseline[metric] ?? 0;
-    if (next < prev - ALLOWED_DROP) {
+    const allowed = metric === 'lines' ? options.lineMaxDropPoints : options.maxDropPoints;
+    if (next < prev - allowed) {
       violations.push({ metric, previous: prev, current: next });
     }
   }

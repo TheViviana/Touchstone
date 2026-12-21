@@ -5,6 +5,7 @@ import { compareCoverage } from './coverage-delta.mjs';
 import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency } from './deps.mjs';
 import {
   checkDeliveryArtifacts,
+  checkDeliveryBindings,
   checkDocPurity,
   checkLayerPlaceholders,
   checkThresholdText,
@@ -193,6 +194,14 @@ test('覆盖率低于基线必须被拒绝', () => {
   );
 });
 
+test('行覆盖率任何下降都红，语句/函数/分支保留 0.5pp 容差', () => {
+  const baseline = { lines: 92.28, statements: 89.7, functions: 90.07, branches: 77.07 };
+  assert.deepEqual(compareCoverage({ ...baseline, lines: 92.27 }, baseline), [
+    { metric: 'lines', previous: 92.28, current: 92.27 },
+  ]);
+  assert.deepEqual(compareCoverage({ ...baseline, branches: 76.8 }, baseline), []);
+});
+
 test('601 行文件必须被拒绝', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 601 }]), [
     { path: 'src/a.ts', lines: 601 },
@@ -286,6 +295,50 @@ test('8.4 交付项缺文件必须被拒绝', () => {
   assert.deepEqual(
     checkDeliveryArtifacts(prompt, () => false),
     ['scripts/missing-smoke.mjs'],
+  );
+});
+
+test('8.3 交付源码缺同名测试必须被拒绝', () => {
+  const prompt = '### 8.3 M2\n\n`src/services/import-service.ts`\n';
+  const violations = checkDeliveryBindings(prompt, {
+    exists: () => false,
+    readText: () => 'export function createImportService() {}\n',
+  });
+  assert.deepEqual(violations, [
+    { token: 'src/services/import-service.ts', reason: 'NO_SIBLING_TEST' },
+  ]);
+});
+
+test('交付源码没有导出面必须被拒绝', () => {
+  const prompt = '### 8.2 M1\n\n`src/kernel/note.ts`\n';
+  const violations = checkDeliveryBindings(prompt, {
+    exists: () => true,
+    readText: () => 'const internal = 1;\n',
+  });
+  assert.deepEqual(violations, [{ token: 'src/kernel/note.ts', reason: 'NO_EXPORT' }]);
+});
+
+test('Rust 交付项要求内联测试', () => {
+  const prompt = '### 8.3 M2\n\n`src-tauri/src/jobs.rs`\n';
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, { exists: () => true, readText: () => 'pub fn list() {}\n' }),
+    [{ token: 'src-tauri/src/jobs.rs', reason: 'NO_INLINE_TESTS' }],
+  );
+});
+
+test('导出、同名测试与内联测试齐全时交付绑定通过', () => {
+  const prompt = [
+    '### 8.1 M0',
+    '',
+    '`src/kernel/note.ts`、`src-tauri/src/jobs.rs`、`scripts/check.mjs`',
+  ].join('\n');
+  assert.deepEqual(
+    checkDeliveryBindings(prompt, {
+      exists: (token) => token.endsWith('.test.ts'),
+      readText: (token) =>
+        token.endsWith('.rs') ? '#[cfg(test)]\nmod tests {}\n' : 'export const note = 1;\n',
+    }),
+    [],
   );
 });
 

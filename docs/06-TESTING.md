@@ -40,7 +40,7 @@
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 下降超过 0.5 个百分点即失败；命令层胶水计入分母，不排除文件。
-- 当前覆盖率：JS 92.28% 行 / 89.70% 语句 / 77.07% 分支；门禁基线 92.28% 行 / 77.07% 分支（2026-12-21 M2 验收时抬升，`docs/baselines/coverage.json` 同步）；Rust 72.71% 行（基线 `docs/baselines/rust-coverage.json` 同步抬升）。基线在每次里程碑验收时抬升，任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
+- 当前覆盖率：JS 92.28% 行 / 89.70% 语句 / 77.07% 分支；门禁基线 92.28% 行 / 77.07% 分支（2026-12-21 M2 验收时抬升，`docs/baselines/coverage.json` 同步）；Rust 72.71% 行（基线 `docs/baselines/rust-coverage.json` 同步抬升）。行覆盖率是单向棘轮（任何下降即红），语句/函数/分支保留 0.5pp 容差（ADR 0010）；基线在每次里程碑验收时抬升，任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
 
 ## 五、运行时版本
 

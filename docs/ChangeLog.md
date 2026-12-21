@@ -26,6 +26,31 @@
 
 ## 三、记录（倒序）
 
+### CL-029 · 2026-12-21 · 门禁补强 · 交付项绑定导出与同名测试、行覆盖率改单向棘轮
+
+- 依据：审查 P0-2（`gate:docs` 只解析 8.1，8.2–8.4 交付项无守卫）、P1-5（基线陈旧导致实际允许 3.12pp / 5.65pp 回退）；`Prompt.md` 第七节"阈值以本文件为准"与第九节；需求方 2026-12-21 授权"门禁阈值高低由执行方判断"。
+- 改动文件：
+  - `scripts/gates/docs.mjs`：新增 `checkDeliveryBindings()`——§8.1–§8.4 中 `src/**` 与 `src-tauri/src/**` 的源码交付项必须有导出面（`export`）与同名测试（`<stem>.test.ts|tsx`），Rust 交付项必须有内联 `#[cfg(test)]`；`checkDocs()` 汇总并输出 `DOC_DELIVERY_BINDING <reason> <token>`。根目录构建配置（如 `vite.config.ts`）不在约束内。
+  - `scripts/gates/coverage-delta.mjs`：`compareCoverage()` 支持按指标容差——行覆盖率 0 容差（任何下降即红），语句/函数/分支保留 0.5pp。
+  - `config/quality-gates.json`：新增 `coverage.lineMaxDropPoints: 0`；既有 0.5 / 90 / 80 等阈值一个未放宽。
+  - `docs/adr/0010-coverage-ratchet.md`：记录棘轮取舍、反绕过路径（基线只随里程碑抬升且必须记 ChangeLog、`release:check` 零容差复核）与误报处理。
+  - `Prompt.md` 第七节：覆盖率差量阈值改为"行不得低于基线；语句/函数/分支 ≤0.5pp（ADR 0010）"；`docs/06-TESTING.md` §四同步。
+  - `scripts/gates/gates.test.mjs`：新增 5 条（缺同名测试、缺导出、Rust 缺内联测试、齐全通过、行降 0.01 红而分支降 0.27 不红），门禁用例 **34 → 39**。
+- 验证输出：
+  - `pnpm gate:docs` → `docs: ok`
+  - `pnpm test:gates` → 39 passed / 0 failed
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 92.28%, baseline 92.28%)`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（三条都真实变红后还原）：
+  - 移走 `src/adapters/tauri/fs.test.ts` → `DOC_DELIVERY_BINDING NO_SIBLING_TEST src/adapters/tauri/fs.ts`，exit 1；还原后 `docs: ok`。
+  - `src-tauri/tauri.conf.json` 改 9.9.9 → `VERSION_DRIFT TAURI_VERSION_MISMATCH tauri.conf 9.9.9 ≠ package.json 0.4.0`，exit 1；还原后 `versions: ok`。
+  - `coverage/coverage-summary.json` 的 `lines.pct` 下调 0.01 → `COVERAGE_DROP lines 92.28% -> 92.27%`，exit 1；还原后 `coverage-delta: ok`。
+- 结论：通过。§8.2–8.4 的交付项从"文本承诺"变成"文件存在 + 有导出面 + 有测试"，行覆盖率从"名义 0.5pp、实际 3–5pp"变成"任何下降即红"，且阈值归属统一到 `Prompt.md` 第七节 + ADR 0010。
+- 遗留项：
+  - 交付项绑定只到"同名测试文件"，未做符号级绑定（如必须导出 `JobLogPanel`）：符号名没有规格来源，硬编码会变成另一种自造规格；若要符号级，需在 `Prompt.md` 交付项里显式写符号名。
+  - 覆盖率反例用输入侧构造（手工下调 `coverage-summary.json` 的 0.01pp），未重跑全套测试制造真实下降：语义已由 `gates.test.mjs` 的单测覆盖，重跑成本约 3 分钟且会污染工作区。
+  - `test:e2e`、`test:rag-regression --live` 仍不在 `pnpm check` 内（见 `docs/06-TESTING.md` 六之二与 CL-028）。
+
 ### CL-028 · 2026-12-21 · 一致性修正 · 按只读审查裁决收口规格、文档、门禁与回归四处漂移
 
 - 依据：外部《Touchstone 工程化只读审查报告》（2026-12-21；P0 2 条、P1 6 条、P2 7 条）与需求方同日裁决：D1/D2 `clean` 清洗器拆到 M4；D3 Keychain 文档降级为 M4 规划；D4 120s/2s/300MB/800ms 写入 `Prompt.md` 第七节；D5 版本升 0.4.0 并补发布说明。规格变更只做这四处，其余只改文档口径与门禁。

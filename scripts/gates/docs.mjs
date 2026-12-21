@@ -90,6 +90,38 @@ export function deliveryTokens(promptText) {
   );
 }
 
+const SOURCE_TOKEN = /\.(?:ts|tsx|rs)$/;
+
+/**
+ * 交付项不止"文件在"，还要有导出面与测试：源码必须导出符号并有同名测试文件
+ * （Rust 用内联 `#[cfg(test)]`）。判据写成确定规则，避免"符号名"靠猜。
+ */
+export function checkDeliveryBindings(
+  promptText,
+  { exists = existsSync, readText = () => '' } = {},
+) {
+  const violations = [];
+  for (const token of deliveryTokens(promptText)) {
+    if (!SOURCE_TOKEN.test(token) || /[*?{}]/.test(token)) continue;
+    // 只约束源码交付物；根目录的构建配置（如 vite.config.ts）不属于可测模块。
+    if (!token.startsWith('src/') && !token.startsWith('src-tauri/src/')) continue;
+    if (token.endsWith('.rs')) {
+      if (!/#\[cfg\(test\)\]|#\[test\]/.test(readText(token))) {
+        violations.push({ token, reason: 'NO_INLINE_TESTS' });
+      }
+      continue;
+    }
+    if (!/^export\s/m.test(readText(token))) {
+      violations.push({ token, reason: 'NO_EXPORT' });
+    }
+    const stem = token.replace(/\.[^.]+$/, '');
+    if (!['.test.ts', '.test.tsx'].some((suffix) => exists(`${stem}${suffix}`))) {
+      violations.push({ token, reason: 'NO_SIBLING_TEST' });
+    }
+  }
+  return violations;
+}
+
 export function checkDeliveryArtifacts(promptText, exists = existsSync) {
   const missing = [];
   for (const token of deliveryTokens(promptText)) {
@@ -156,6 +188,19 @@ export function checkDocs(root) {
     specText !== null
       ? checkDeliveryArtifacts(specText, (token) => existsSync(join(root, token)))
       : [];
+  const bindings =
+    specText !== null
+      ? checkDeliveryBindings(specText, {
+          exists: (token) => existsSync(join(root, token)),
+          readText: (token) => {
+            try {
+              return readFileSync(join(root, token), 'utf8');
+            } catch {
+              return '';
+            }
+          },
+        })
+      : [];
   const modulesPath = join(root, 'docs/02-MODULES.md');
   const modulesText = existsSync(modulesPath) ? readFileSync(modulesPath, 'utf8') : '';
   const layers = ['kernel', 'ports', 'adapters', 'services', 'ui', 'theme']
@@ -169,18 +214,20 @@ export function checkDocs(root) {
     impure: checkDocPurity(files),
     thresholds,
     artifacts,
+    bindings,
     layers: checkLayerPlaceholders(modulesText, layers),
   };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
-  const { missing, impure, thresholds, artifacts, layers } = checkDocs(root);
+  const { missing, impure, thresholds, artifacts, bindings, layers } = checkDocs(root);
   if (
     missing.length > 0 ||
     impure.length > 0 ||
     thresholds.length > 0 ||
     artifacts.length > 0 ||
+    bindings.length > 0 ||
     layers.length > 0
   ) {
     for (const item of missing) {
@@ -194,6 +241,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     for (const item of artifacts) {
       process.stderr.write(`DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 ${item}\n`);
+    }
+    for (const item of bindings) {
+      process.stderr.write(`DOC_DELIVERY_BINDING ${item.reason} ${item.token}\n`);
     }
     for (const item of layers) {
       process.stderr.write(`DOC_LAYER ${item.layer} ${item.reason}\n`);
