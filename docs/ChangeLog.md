@@ -26,6 +26,42 @@
 
 ## 三、记录（倒序）
 
+### CL-024 · 2026-12-21 · M2 收尾 · 真实 Tauri 窗口落盘烟雾（B5）与三处宿主差异缺陷
+
+- 依据：需求方 2026-12-21「M2 收尾按 B1→B2→B3→B4→B5 顺序推进」；`Plan.md` M2 手工烟雾第 5 步与验收条「真实 Tauri 窗口导入落盘烟雾通过；M2 评估写明 E2E 只覆盖浏览器内的内存适配器」；CL-022、CL-023 遗留项「B5 未做」。
+- 烟雾口径：用 `TOUCHSTONE_WORKSPACE=/tmp/touchstone-b5-smoke` 启动 `pnpm tauri dev`，隔离工作区，不碰用户真实工作区；夹具只拷贝到 `/tmp/touchstone-b5-drag`、`/tmp/touchstone-b5-pdf`，`fixtures/` 一字未改。
+- 首次真机拖拽（修复前）实测：把 `note.md` 拖到窗口「导入 · 待审核」区后界面无任何变化，`/tmp/touchstone-b5-smoke` 下除 `state.db` 外没有落盘文件，即 HTML5 `drop` 从未触发。
+- 根因一（拖放被运行吞噬）：`wry 0.58.2` 的 `src/wkwebview/drag_drop.rs:69-130` 在 `draggingEntered` / `performDragOperation` 里只要 handler 返回 `true` 就直接吞掉 OS 投递、不再调用 super；`tauri-runtime-wry 2.12.3` 的 `src/lib.rs:4783-4818` 在窗口拖放启用（默认）时注册该 handler 并恒返回 `true`，同时 Tauri 不给 `File` 注入 `path`（`tauri 2.13.1` 的 `scripts/bundle.global.js` 里 `dataTransfer` 出现 0 次）。因此 `ImportDropZone` 的 `dataTransfer.files[].path` 在真实窗口里拿不到东西，只有浏览器预览能走通。
+- 修复一（原生拖放端口 + 订阅接线）：新增 `src/ports/file-drop.ts`（`FileDropEvent`/`FileDropHandlers`/`FileDropSubscribe` 三个类型）；新增 `src/adapters/tauri/file-drop.ts`，把 Tauri 的 `enter/over/leave/drop` 载荷映射为回调（`over` 不改状态、空路径的 `drop` 不下发），传输层可注入；`src/adapters/index.ts` 导出 `createTauriFileDrop`；`src/services/index.ts` 转出这两个契约类型（界面只认 services 暴露的契约，满足 ESLint 分层）；`ImportDropZone` 增可选 `subscribe`，订阅只建一次、回调走 ref、卸载时解绑，`onDrop` 与 HTML5 路径共用同一段投放逻辑；`StagingPanel`、`App`（`fileDrop`）逐层透传；`src/main.tsx` 在 Tauri 分支组装 `createTauriFileDrop()`，浏览器预览保持 HTML5 事件。
+- 根因二（pdfjs 缺 worker）：修复拖放后拖入 `text-layer.pdf`，界面报「无法解析 PDF：inbox/originals/014500c5…pdf」，原件已留存但没有暂存笔记。用 Playwright 在浏览器里直接加载导入器模块复现，拿到 cause：`Error: No "GlobalWorkerOptions.workerSrc" specified.`。单测跑在 jsdom 里没有 `Worker` 全局，pdfjs 退回主线程假 worker，所以这条宿主差异从未暴露。
+- 修复二（注入打包后的 worker）：`src/adapters/importers/pdf.ts` 新增 `ensurePdfWorker(host, { createWorker, canUseWorker })`，浏览器/WebView 里用 Vite 的 `pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker` 建 worker 并挂到 `GlobalWorkerOptions.workerPort`；没有 `Worker` 全局（Node 测试）或已挂过端口时直接跳过。修复后同一个探针返回 `{"ok": true, "title": "Backup Strategy: Full and Incremental", "chars": 116}`。
+- 根因三（`fs_stat` 缺失语义与前端契约相反）：真机点「进入审核」报「文件不存在：library/note-ff29…md」。`src-tauri/src/fs_ops.rs` 的 `stat` 用 `fs::metadata(..).map_err(..)?`，缺文件直接抛 `STATE_INVALID`；而 `src/adapters/tauri/note-repository.ts` 的 `writeNote` 依赖 `stat.exists` 判断「新建还是覆盖」，前端 fake fs 的 `stat` 又返回 `exists:false`，于是单测绿、真机红：新建笔记与 staging 提升到 library 都会失败。
+- 修复三（按端口语义返回 absent）：`fs_ops.rs` 的 `stat` 改为 `NotFound` 时返回 `{exists:false,isFile:false,isDir:false,size:0,path}`，其他 IO 错误照旧上报；Rust 用例 `stat_reports_missing_file_as_error` 改为 `stat_reports_missing_file_as_absent`；`src/adapters/tauri/fs.ts` 的 `FsPort.stat` 补一行契约说明。
+- 先红：新增 `src/adapters/tauri/file-drop.test.ts`（3 条）、`ImportDropZone.test.tsx` 增 2 条、`StagingPanel.test.tsx` 增 1 条、`pdf.test.ts` 增 3 条；实现前跑 3 个文件 → `Test Files 3 failed (3)`、`Tests 3 failed | 8 passed (11)`，失败原因分别是 `file-drop` 模块不存在、`subscribe` 未接线、`寻找 import-dropzone` 的订阅从未被调用。
+- 改动文件：`src/ports/file-drop.ts`（新增）、`src/ports/index.ts`、`src/adapters/tauri/file-drop.ts`（新增）、`src/adapters/tauri/file-drop.test.ts`（新增）、`src/adapters/index.ts`、`src/adapters/importers/pdf.ts`、`src/adapters/importers/pdf.test.ts`、`src/adapters/tauri/fs.ts`、`src/services/index.ts`、`src/ui/staging/ImportDropZone.tsx`、`src/ui/staging/ImportDropZone.test.tsx`、`src/ui/staging/StagingPanel.tsx`、`src/ui/staging/StagingPanel.test.tsx`、`src/ui/App.tsx`、`src/main.tsx`、`src-tauri/src/fs_ops.rs`。
+- 真机复验（修复后，同一套合成鼠标事件、同一工作区）：
+  - 拖 `note.md` → 落盘 `inbox/originals/e5d48b98f071849d7d978e5b54ab3134bfb672448c52d1058a5e6eaf87615110.md`（`shasum -a 256` 与该值一致）、`staging/note-7f1f5473-….md`、`.touchstone/coverage/note-7f1f5473-….json`、`inbox/imports/import-44cec64f-….json`；界面显示「已接收 1 个文件，正在导入…」并列出条目「Backup Notes · 报告通过」，报告为 字符/标题/链接/图片/表格/脚注 六项 100.0%。
+  - 同一文件再拖一次 → 四类文件清单完全不变，原件不新增（去重成立）。
+  - 拖 `text-layer.pdf` → 新增 `staging/note-ff293229-….md`、`.touchstone/coverage/note-ff293229-….json`（`verdict: pass`，字符 116 = 源 116）、`inbox/imports/import-5fa235f1-….json`，原件复用 `014500c5…pdf`（不新增）；预览显示 `<!-- page: 1 -->` 与 `# Backup Strategy: Full and Incremental`。
+  - 点「进入审核」→ `library/note-ff293229-….md` 落盘，frontmatter `status` 为 `reviewed`、正文含两页锚点，`updatedAt` 更新为点击时刻。
+  - 暂存笔记 frontmatter 与 `inbox/imports/*.json` 的 `sourcePath`、`parser.version` 均按契约写入，界面能回读标题即证明 `parseNote` 解析通过。
+- 验证命令与结果：
+  - `pnpm test:unit` → `Test Files 34 passed (34)`、`Tests 202 passed (202)`
+  - `pnpm test:coverage` → 89.39% 语句 / 76.45% 分支 / 89.6% 函数 / 91.87% 行
+  - `pnpm gate:coverage-delta` → `ok (lines 91.87%, baseline 89.16%)`
+  - `pnpm gate:test-count` → `ok (runtime 202, source 202, each 0)`
+  - `pnpm test:import` → `pass 13`
+  - `pnpm test:e2e` → `3 passed`
+  - `pnpm gate:bundle-size` → `ok (js gzip 1047337 B, css gzip 3958 B)`，其中新增 pdf worker 分块约 396 kB gzip，阈值 1572864 B 未破
+  - `pnpm check` → 全绿（含 `check:rust` 25 测试，`stat_reports_missing_file_as_absent` 通过）
+- 结论：通过（B5 范围）。真实窗口的完整链路「拖入 → 原件留存 → 转换 → 覆盖报告 → 进入审核 → library 落盘」已跑通并留有证据；`REG-001`～`REG-017`、四格式金样、E2E 3 条全部保持通过。
+- 遗留项：
+  - E2E 仍只覆盖 `vite preview` + 浏览器内存适配器；Tauri IPC 出口（含本次的原生拖放与 pdf worker）豁免到 M3，由假宿主 E2E 或 IPC 桩补齐，不得用「E2E 通过」宣称 IPC 已验证。
+  - 本次三个缺陷都属于「单测/E2E 看不到的宿主差异」，已按 06-TESTING 第二节回填：拖放有适配器用例、worker 有 `ensurePdfWorker` 用例、`stat` 有 Rust 用例；但真实窗口烟雾本身仍无自动化，只有本条的实测记录。
+  - 提升进 `library/` 后 `staging/<note-id>.md` 未清理，同一 id 会同时存在于两个目录；待补清理动作或去重规则。
+  - 删除块的「确认/恢复」仍只是组件契约，服务侧无持久化与恢复实现，`Plan.md` M2 该项保持未勾。
+  - PDF worker 让 JS gzip 总量从 651 kB 升到 1.02 MB，仍低于门禁，但后续新增依赖前要先看这条余量。
+
 ### CL-023 · 2026-12-21 · M2 收尾 · 手写笔记保真基线与进入审核闸门（B4）
 
 - 依据：需求方 2026-12-21 B4 指令；`Prompt.md` 5.3 状态机（`draft → cleaned` 守卫「手写笔记生成保真基线」、`cleaned → reviewed` 守卫「手写基线由用户确认」）、6.1 `Cleaner.clean({body, noteId, origin: 'manual'})`；`Plan.md` M2 验收「手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核」；CL-022 遗留项「手写笔记 `origin='manual'` 保真基线未做」。

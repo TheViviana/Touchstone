@@ -22,6 +22,7 @@
 - 修复后该测试必须通过，并与修复同一次提交。
 - 无法写成自动化的缺陷，必须在 `docs/ChangeLog.md` 说明原因、手工复现步骤与后续自动化计划。
 - 没有回归用例的缺陷修复视为未完成。
+- 宿主差异类缺陷（Tauri 窗口拖放、pdfjs worker、Rust 命令语义等）单测与 E2E 都看不到，只能靠 `pnpm tauri dev` 真机烟雾暴露；修完必须补一条能锁住契约的用例（适配器用例、Rust 用例或端口契约测试），并在 ChangeLog 记真实烟雾证据（CL-024 为三例）。
 
 ## 三、flaky 治理
 
@@ -30,7 +31,7 @@
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
-- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 193 用例 / 193 声明。
+- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 202 用例 / 202 声明。
 
 ## 四、覆盖率
 
