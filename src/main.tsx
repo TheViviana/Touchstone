@@ -1,13 +1,25 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  createEpubImporter,
+  createHtmlImporter,
+  createImporterRegistry,
+  createMarkdownImporter,
+  createMemoryImportStore,
   createMemoryNoteRepository,
+  createPdfImporter,
   createTauriFileWatcher,
   createTauriFs,
+  createTauriImportStore,
   createTauriNoteRepository,
   startWindowDrag,
 } from '@adapters';
-import { createWindowService, createWorkspaceStore } from '@services';
+import {
+  createImportService,
+  createStagingService,
+  createWindowService,
+  createWorkspaceStore,
+} from '@services';
 import { App } from '@ui';
 import './styles/tokens.css';
 import './styles/app.css';
@@ -26,11 +38,26 @@ const repository = fs
   : createMemoryNoteRepository([], clock);
 const watcher = fs ? createTauriFileWatcher({ fs }) : undefined;
 
+// 导入链路：原件留存 → 导入器 → 覆盖报告 → 暂存；staging 只读回读结果并守闸门。
+const importStore = fs ? createTauriImportStore({ fs }) : createMemoryImportStore();
+const imports = createImportService({
+  store: importStore,
+  registry: createImporterRegistry([
+    createMarkdownImporter({ readText: (path) => importStore.readText(path) }),
+    createHtmlImporter({ readText: (path) => importStore.readText(path) }),
+    createEpubImporter({ readBytes: (path) => importStore.readBytes(path) }),
+    createPdfImporter({ readBytes: (path) => importStore.readBytes(path) }),
+  ]),
+  clock,
+  ids,
+});
+const staging = createStagingService({ imports, importStore, repository, clock });
+
 const workspace = createWorkspaceStore({ repository, clock, ids, watcher });
 void workspace.load();
 
 createRoot(root).render(
   <StrictMode>
-    <App store={workspace} onDragStart={windowService.startDragging} />
+    <App store={workspace} onDragStart={windowService.startDragging} staging={staging} />
   </StrictMode>,
 );

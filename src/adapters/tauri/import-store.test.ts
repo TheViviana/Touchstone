@@ -164,6 +164,33 @@ test('覆盖报告写到工作区 .touchstone/coverage', async () => {
   });
 });
 
+test('staging 笔记与覆盖报告可按 note-id 回读，缺失或损坏时返回 null', async () => {
+  const { fs, files } = fakeFs();
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+  await store.writeStaging(sample());
+  await store.writeCoverage({
+    noteId: 'note-1',
+    mode: 'fidelity',
+    origin: 'import',
+    source: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
+    output: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
+    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    removedBlocks: [],
+    warnings: [],
+    verdict: 'pass',
+  });
+
+  expect(await store.readStaging('note-1')).toMatchObject({ id: 'note-1', body: '# 备份笔记\n' });
+  expect(await store.readStaging('note-missing')).toBeNull();
+  expect(await store.readCoverage('note-1')).toMatchObject({ noteId: 'note-1', verdict: 'pass' });
+  expect(await store.readCoverage('note-missing')).toBeNull();
+
+  files.set('staging/broken.md', '没有 frontmatter 的文本');
+  files.set('.touchstone/coverage/note-2.json', '{not json');
+  expect(await store.readStaging('broken')).toBeNull();
+  expect(await store.readCoverage('note-2')).toBeNull();
+});
+
 test('附件按内容哈希写入 attachments，命名规则与内存实现一致', async () => {
   const { fs, files } = fakeFs();
   const store = createTauriImportStore({ fs, invoke: vi.fn() });

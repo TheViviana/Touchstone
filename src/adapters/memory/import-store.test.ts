@@ -1,4 +1,4 @@
-import type { CoverageReport } from '@kernel';
+import type { CoverageReport, Note } from '@kernel';
 import { expect, test } from 'vitest';
 import { createMemoryImportStore } from './import-store';
 
@@ -51,4 +51,34 @@ test('覆盖报告写到 .touchstone/coverage 并按 note-id 可回读', async (
     noteId: 'note-1',
     verdict: 'pass',
   });
+  expect(await store.readCoverage('note-1')).toEqual(report);
+  expect(await store.readCoverage('note-missing')).toBeNull();
+});
+
+test('staging 笔记可回读，未写入的 id 返回 null', async () => {
+  const store = createMemoryImportStore();
+  const note: Note = {
+    id: 'note-2',
+    title: '暂存笔记',
+    status: 'draft',
+    verdict: 'open',
+    tags: [],
+    source: { kind: 'markdown', path: 'inbox/originals/x.md', sha256: 'x', importedAt: 'now' },
+    cleaning: { mode: 'fidelity', report: null, coverage: null },
+    rag: {
+      docId: null,
+      publishedTitle: null,
+      publishedAt: null,
+      contentHash: null,
+      workspace: 'rag2',
+    },
+    createdAt: 'now',
+    updatedAt: 'now',
+    body: '# 暂存笔记\n',
+  };
+
+  await store.writeStaging(note);
+
+  expect(await store.readStaging('note-2')).toEqual(note);
+  expect(await store.readStaging('note-missing')).toBeNull();
 });

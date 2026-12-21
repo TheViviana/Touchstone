@@ -141,3 +141,30 @@ test('证伪台统计等于逐篇重算并随结论同步', async () => {
   expect(screen.getByTestId('stat-verified')).toHaveTextContent('2');
   expect(screen.getByTestId('stat-open')).toHaveTextContent('0');
 });
+
+test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸门', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  const staging = {
+    import: async () => [],
+    review: async () => {
+      throw new Error('未使用');
+    },
+    enterReview: async () => {
+      throw new Error('未使用');
+    },
+  };
+
+  const { unmount } = render(<App store={store} staging={staging} />);
+
+  expect(screen.getByTestId('import-dropzone')).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: '草稿' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: '已清洗' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: '已审核' })).not.toBeInTheDocument();
+
+  unmount();
+  render(<App store={store} />);
+  expect(screen.queryByTestId('import-dropzone')).not.toBeInTheDocument();
+});

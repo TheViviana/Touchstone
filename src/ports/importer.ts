@@ -71,6 +71,10 @@ export interface ImportStore {
   /** 覆盖报告写到 `.touchstone/coverage/<note-id>.json`，返回工作区相对路径。 */
   writeCoverage(report: CoverageReport): Promise<{ path: string }>;
   writeStaging(note: Note): Promise<{ hash: string }>;
+  /** 读回暂存笔记；不存在或已损坏时返回 null，由调用方决定报错口径。 */
+  readStaging(noteId: string): Promise<Note | null>;
+  /** 读回覆盖报告；尚未测量时返回 null。 */
+  readCoverage(noteId: string): Promise<CoverageReport | null>;
 }
 
 export interface Cleaner {

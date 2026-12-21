@@ -1,9 +1,10 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { attachmentPath, coveragePath, toTouchstoneError } from '@kernel';
+import type { CoverageReport } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
 import { sha256Hex } from '../sha256';
 import type { FsPort, InvokeFn } from './fs';
-import { serializeNote } from './note-repository';
+import { parseNote, serializeNote } from './note-repository';
 
 const RECORD_DIR = 'inbox/imports';
 
@@ -67,6 +68,23 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
 
     async writeStaging(note) {
       return fs.writeAtomic(`staging/${note.id}.md`, serializeNote(note));
+    },
+
+    async readStaging(noteId) {
+      try {
+        return parseNote(await fs.readText(`staging/${noteId}.md`));
+      } catch {
+        // 暂存文件缺失或 frontmatter 损坏都按"没有暂存"处理，进入审核会明确拒绝。
+        return null;
+      }
+    },
+
+    async readCoverage(noteId) {
+      try {
+        return JSON.parse(await fs.readText(coveragePath(noteId))) as CoverageReport;
+      } catch {
+        return null;
+      }
     },
   };
 }

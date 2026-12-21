@@ -4,3 +4,5 @@ export { createWorkspaceStore } from './workspace-store';
 export type { WorkspaceDeps, WorkspaceSnapshot, WorkspaceStore } from './workspace-store';
 export { createImportService } from './import-service';
 export type { ImportOutcome, ImportService, ImportServiceDeps } from './import-service';
+export { createStagingService } from './staging-service';
+export type { StagedReview, StagingService, StagingServiceDeps } from './staging-service';

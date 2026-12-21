@@ -116,5 +116,13 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
       staged.set(note.id, note);
       return { hash: await sha256Hex(encoder.encode(note.body)) };
     },
+
+    async readStaging(noteId) {
+      return staged.get(noteId) ?? null;
+    },
+
+    async readCoverage(noteId) {
+      return reports.get(noteId) ?? null;
+    },
   };
 }

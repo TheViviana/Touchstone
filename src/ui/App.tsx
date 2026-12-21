@@ -1,15 +1,18 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { excerpt, noteStats } from '@kernel';
-import type { WorkspaceStore } from '@services';
+import type { StagingService, WorkspaceStore } from '@services';
 import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
 import { TitleBar } from './shell/TitleBar';
+import { StagingPanel } from './staging/StagingPanel';
 
 const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'));
 
 interface AppProps {
   store: WorkspaceStore;
   onDragStart?: () => Promise<void>;
+  /** 组合根注入的导入闸门；未注入时不渲染待审核区（测试与纯阅读场景）。 */
+  staging?: StagingService;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -35,7 +38,7 @@ function noteExcerpt(body: string, query: string): string {
   return excerpt(plain, query);
 }
 
-export function App({ store, onDragStart }: AppProps) {
+export function App({ store, onDragStart, staging }: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const notes = store.search();
   const active = snapshot.active;
@@ -138,16 +141,23 @@ export function App({ store, onDragStart }: AppProps) {
                   value={active.title}
                   onChange={(event) => store.updateTitle(event.target.value)}
                 />
-                <select
-                  className="input input--select"
-                  aria-label="笔记状态"
-                  value={active.status}
-                  onChange={(event) => store.setStatus(event.target.value as typeof active.status)}
-                >
-                  <option value="draft">草稿</option>
-                  <option value="cleaned">已清洗</option>
-                  <option value="reviewed">已审核</option>
-                </select>
+                {active.status === 'draft' || active.status === 'cleaned' ? (
+                  <select
+                    className="input input--select"
+                    aria-label="笔记状态"
+                    value={active.status}
+                    onChange={(event) =>
+                      store.setStatus(event.target.value as typeof active.status)
+                    }
+                  >
+                    <option value="draft">草稿</option>
+                    <option value="cleaned">已清洗</option>
+                  </select>
+                ) : (
+                  <span className="status-locked" data-testid="status-locked">
+                    {STATUS_LABEL[active.status] ?? active.status}
+                  </span>
+                )}
                 <button
                   className="button button--accent"
                   disabled={!snapshot.dirty}
@@ -210,6 +220,7 @@ export function App({ store, onDragStart }: AppProps) {
         </main>
 
         <section className="preview" aria-label="阅读区">
+          {staging && <StagingPanel staging={staging} onPromoted={() => void store.load()} />}
           <p className="column-title">阅读</p>
           {active ? (
             <>
