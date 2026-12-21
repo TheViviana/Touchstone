@@ -2,19 +2,19 @@
 
 ## 一、测试分层
 
-| 层            | 位置                                 | 工具                      | 是否进 CI                                                             |
-| ------------- | ------------------------------------ | ------------------------- | --------------------------------------------------------------------- |
-| kernel 纯函数 | `src/kernel/*.test.ts`               | Vitest                    | 是                                                                    |
-| services 用例 | `src/services/*.test.ts`             | Vitest + 内存适配器       | 是                                                                    |
-| adapters      | `src/adapters/**/*.test.ts`          | Vitest + 临时目录/假 HTTP | 是                                                                    |
-| 门禁脚本      | `scripts/gates/gates.test.mjs`       | `node --test`             | 是                                                                    |
-| 契约          | `tests/contract/*.test.mjs`          | `node --test`             | 是                                                                    |
-| 导入金样      | `fixtures/import/` + `tests/import/` | Node                      | `pnpm test:import`（当前仅校验夹具完整性，行为金样随 Task 8–10 接入） |
-| UI            | `src/ui/**/*.test.tsx`               | Testing Library           | 是                                                                    |
-| E2E           | `e2e/*.spec.ts`                      | Playwright + 假宿主       | 是（M1 起）                                                           |
-| 隔离烟雾      | 临时工作区 + 8011 隔离桥             | Node                      | M3 接入；不提供绿色占位                                               |
-| Rust          | `src-tauri/**`                       | `cargo test`              | 是（src-tauri 存在时）                                                |
-| Rust 覆盖率   | `src-tauri/**`                       | `cargo llvm-cov`          | 是（`gate:rust-coverage`）                                            |
+| 层            | 位置                                 | 工具                      | 是否进 CI                                                                                                                           |
+| ------------- | ------------------------------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| kernel 纯函数 | `src/kernel/*.test.ts`               | Vitest                    | 是                                                                                                                                  |
+| services 用例 | `src/services/*.test.ts`             | Vitest + 内存适配器       | 是                                                                                                                                  |
+| adapters      | `src/adapters/**/*.test.ts`          | Vitest + 临时目录/假 HTTP | 是                                                                                                                                  |
+| 门禁脚本      | `scripts/gates/gates.test.mjs`       | `node --test`             | 是                                                                                                                                  |
+| 契约          | `tests/contract/*.test.mjs`          | `node --test`             | 是                                                                                                                                  |
+| 导入金样      | `fixtures/import/` + `tests/import/` | Node                      | 是（`pnpm test:import`：源夹具与 `expected/*.md` 的完整性、哈希锁定、口径断言；逐字对比由导入器测试调用 `tests/import/golden.mjs`） |
+| UI            | `src/ui/**/*.test.tsx`               | Testing Library           | 是                                                                                                                                  |
+| E2E           | `e2e/*.spec.ts`                      | Playwright + 假宿主       | 是（M1 起）                                                                                                                         |
+| 隔离烟雾      | 临时工作区 + 8011 隔离桥             | Node                      | M3 接入；不提供绿色占位                                                                                                             |
+| Rust          | `src-tauri/**`                       | `cargo test`              | 是（src-tauri 存在时）                                                                                                              |
+| Rust 覆盖率   | `src-tauri/**`                       | `cargo llvm-cov`          | 是（`gate:rust-coverage`）                                                                                                          |
 
 ## 二、缺陷必须回填为回归用例
 
@@ -38,11 +38,12 @@
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 下降超过 0.5 个百分点即失败；命令层胶水计入分母，不排除文件。
-- 当前基线：JS 88.97% 行 / 70.74% 分支；Rust 67.06% 行。
+- 当前基线：JS 89.16% 行 / 71.01% 分支；Rust 67.06% 行（与 `docs/baselines/*.json` 同源，改动基线必须同步两处）。
 
 ## 五、运行时版本
 
 - Node 版本唯一来源 `.nvmrc`（26.14.0）；`package.json` 的 `engines` 与 CI 的 `node-version-file` 均跟随，禁止在 CI 硬编码其他版本。
+- `pnpm gate:versions` 自动校验这两条：`engines` 必须包含 `.nvmrc` 的版本、每个用了 `setup-node` 的工作流必须写 `node-version-file: .nvmrc` 且不得出现 `node-version:` 硬编码、当前 Node 必须与 `.nvmrc` 同主版本且不低于它；不一致输出 `VERSION_DRIFT` 并退出 1。`pnpm bootstrap` 用同一模块做前置校验，版本不对直接停。
 - Rust 使用 `rust-toolchain.toml` 的 stable；`check:rust` 与 CI 均执行 `cargo clippy --all-targets -- -D warnings`，保证测试目标也被 lint。
 
 ## 六、性能与资源门
@@ -64,3 +65,14 @@
 - 默认测试不访问 3000/8010/8000；需要真实服务的测试标记为 `live`，只在 `pnpm test:live` 或隔离烟雾中运行。
 - 真实发布链路只在 8011 隔离桥 + 临时文档目录中跑。
 - 测试前后核对生产 `custom-documents` 的文件数与总字节数不变。
+
+## 八、里程碑验收判定命令
+
+M2 的四条准入标准只认命令结论，不认"看起来没问题"。M2 开工前按下表记录真实状态，不允许写成绿色占位：
+
+| `Plan.md` M2 验收标准   | 判定命令                                                                                               | 判定逻辑                                                                       | 当前状态                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------- |
+| 四格式金样逐字一致      | 导入器测试调用 `tests/import/golden.mjs` 的 `compareGolden()`（Task 8–10 落地）                        | 逐行比较，差异打印行号与两侧内容；`pnpm test:import` 锁定 `expected/*.md` 哈希 | 金样与对比器就绪；导入器未实现，M2 未开工 |
+| `fidelity`/`clean` 阈值 | `pnpm vitest run src/kernel/coverage.test.ts`（Task 11）                                               | `judgeCoverage()` 严格按 `Prompt.md` 6.3 阈值表判定                            | 未实现（M2）                              |
+| 被删块可查看可逐块恢复  | `pnpm vitest run src/services/clean-service.test.ts src/ui/staging/CoverageReport.test.tsx`（Task 11） | 断言 `removedBlocks` 的 `sourceOffset`/`text`/`reason` 与恢复按钮状态          | 未实现（M2）                              |
+| 手写笔记保真基线需确认  | `pnpm vitest run src/services/clean-service.test.ts`（Task 11）                                        | 断言 `origin === 'manual'`、`ratios.chars === 1`、未确认时"进入审核"禁用       | 未实现（M2）                              |

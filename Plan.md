@@ -55,7 +55,7 @@
 
 - [x] `pnpm bootstrap` 在干净环境完成依赖安装、版本校验与工作区骨架创建；重复执行不覆盖已有配置
 - [x] `pnpm check` 退出码 0，覆盖 format/lint/typecheck/gate/test/build/Rust
-- [x] `pnpm gate:file-size`、`gate:deps`、`gate:docs`、`gate:license` 均退出码 0，且各有失败用例测试（`scripts/gates/gates.test.mjs` 12 用例）
+- [x] `pnpm gate:file-size`、`gate:deps`、`gate:docs`、`gate:license` 均退出码 0，且各有失败用例测试（`scripts/gates/gates.test.mjs` 当前 20 用例；新增门禁必须同时补失败用例）
 - [x] `gate:docs` 能拒绝生成器 frontmatter/元数据；仓库无旧演示代码、旧文档、旧日志、旧截图、旧备份
 - [x] 六层 `index.ts` 存在，`eslint.config.js` 的 `ALLOWED` 表能拦截违规 import；`docs/02-MODULES.md` 与 ESLint 表逐项对应
 - [x] Tauri 窗口 `titleBarStyle=Overlay`、`hiddenTitle=true`、`decorations=true`；拖拽区只调用 `startDragging()`，capability 含 `core:window:allow-start-dragging`

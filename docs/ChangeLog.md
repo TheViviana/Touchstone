@@ -2,7 +2,7 @@
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
-> 更新：2026-12-20
+> 更新：2026-12-21
 
 ## 一、规则
 
@@ -25,6 +25,54 @@
 ```
 
 ## 三、记录（倒序）
+
+### CL-015 · 2026-12-21 · M2 准入加固 · 金样基线、版本口径、矩阵校验、提交钩子与记录纠偏
+
+- 依据：需求方 2026-12-21 复核报告（M2 两项阻塞 + P1 三项加固 + P2 两条记录滞后）；`Implement.md` 二·第 5 步；`Plan.md` M2 验收第 6/7/8/9 条。未取得"开始 M2"指令，`Plan.md` 中 M2 状态保持 ⬜，本轮不写 `src/kernel/coverage.ts` 实现、不写导入器、不写 `jobs.rs`。
+- M2 验收基线物（阻塞 2）：
+  - 新增 `fixtures/import/expected/{markdown,pdf,html,epub}.md`：四份逐字金样，内容按 `Prompt.md` 6.3、设计 7.1 与夹具实测生成（HTML 金样为 `linkedom` + `turndown` GFM 的真实输出；PDF 用 `pdfjs-dist` 实测两页文本层与字号，20pt/16pt 行作 `#` 页标题；EPUB 章节标题提升 `##`；Markdown 只做 Setext→ATX、`*`→`-`、`~~~`→围栏规范化）。
+  - 新增 `fixtures/import/expected/manifest.json`：锁定四份金样的 SHA-256 与字节数，禁止静默改期望。
+  - 新增 `tests/import/golden.mjs`：`compareGolden()`、`firstDifference()`、`formatGoldenFailure()`，逐行比较并打印行号与两侧内容，CRLF 归一化，缺金样报 `golden-missing`。
+  - 新增 `tests/import/golden.test.mjs`（5 条）：一致放行、单字符差异定位行号、CRLF 归一、末尾换行按不一致判定、缺金样报错。
+  - `tests/import/fixtures.test.mjs` 3 → 8 条：金样齐备与哈希一致、PDF 页锚点与页标题、HTML 去脚本导航并保留表格/代码块/绝对链接、EPUB spine 顺序与 `##`、Markdown 正文逐字保留。
+  - `fixtures/import/README.md` 改写为"源夹具 + 金样 + 金样口径"，明确四格式输出规则与有意变更流程。
+- P1-1 版本口径（Node 三处不一致）：
+  - 新增 `scripts/gates/versions.mjs`：校验 `.nvmrc` 合法、`engines` 包含 `.nvmrc` 版本、所有使用 `setup-node` 的工作流必须 `node-version-file: .nvmrc` 且无 `node-version:` 硬编码、当前 Node 与 `.nvmrc` 同主版本且不低于它；不一致输出 `VERSION_DRIFT` 退出 1。
+  - `scripts/bootstrap.mjs` 删除硬编码 `MIN_NODE = [22,18,0]`，改为复用 `checkEnvironment()`，口径不对直接停；`package.json` 新增 `gate:versions`；`scripts/check.mjs` 与 CI quality job 各加一步。
+- P1-2 依赖矩阵三处一致（原先只有人工纪律）：
+  - `scripts/gates/deps.mjs` 新增 `matrixFromAllowed`/`matrixFromEslintConfig`/`matrixFromDocs`/`checkMatrixConsistency`：`gate:deps` 直接解析 `eslint.config.js` 的 `no-restricted-imports` 与 `docs/02-MODULES.md` 的依赖矩阵，与自身 `ALLOWED` 逐层比对，不一致输出 `MATRIX_DRIFT <source> <layer>` 并退出 1。
+  - `docs/02-MODULES.md` 第 4 节改为"三处由门禁自动校验"，不再依赖"记得同时改三处"。
+- P1-3 本地提交钩子：
+  - 新增 `.githooks/pre-commit`：`format:check`、`lint`、`typecheck`、`gate:versions`、`gate:file-size`（秒级、确定性），完整门禁仍由 `pnpm check` 与 CI 负责。
+  - 新增 `scripts/install-hooks.mjs` 与 `package.json` 的 `prepare`：`pnpm install` 后把 `core.hooksPath` 指向 `.githooks`，非 git 检出环境静默跳过；`docs/03-COMMITS.md` 新增"本地提交钩子"一节，`README.md` 同步。
+- P2 记录纠偏：
+  - `Plan.md` M0 验收把门禁用例数改为"当前 20 用例"（原写 12，实测 13，本轮新增 7 条后为 20），并写明"新增门禁必须同时补失败用例"。
+  - `docs/06-TESTING.md` §四基线由 `88.97% 行 / 70.74% 分支` 改为 `89.16% 行 / 71.01% 分支`，与 `docs/baselines/coverage.json` 同源。
+  - CL-013 的 `79 用例 / 88.97%` 经复核为当轮事实：在 `1372b5c` 的独立 worktree 跑 `vitest run` 得到 16 文件 79 用例。当前 80 用例 / 89.16% 是 CL-014 追加 1 条冲突 UI 用例后的基线，两处均已按当轮事实保留。
+  - `docs/08-RAG-REGRESSION.md` §八与触发矩阵改为当前事实（金样与对比器就绪、导入器未实现）。
+  - `docs/06-TESTING.md` 新增第八节"M2 验收判定命令"：四条准入标准各自对应哪条命令、判定逻辑与当前状态，禁止在 M2 开工前写成绿色占位。
+  - 其余口径统一：`docs/04-USER-GUIDE.md`、设计 10.1、任务计划第 15/375 行、Task 8–10 的夹具与金样说明、Task 9 示例断言（`# 备份策略` → 实际 ASCII 夹具 `# Backup Strategy: Full and Incremental`）。
+  - 删除根目录残留空目录 `.screenshots/`（未跟踪、无内容）。
+- 验证命令与结果：
+  - `pnpm test:unit` → 16 文件 80 用例全绿
+  - `pnpm test:gates` → 20 passed（原 13：新增矩阵 4 条、版本 3 条）
+  - `pnpm test:import` → 13 passed（原 3）
+  - `pnpm test:coverage` → 89.16% 行 / 85.97% 语句 / 88.05% 函数 / 71.01% 分支
+  - `pnpm gate:coverage-delta` → `ok (lines 89.16%, baseline 89.16%)`
+  - `pnpm gate:versions` → `versions: ok`；把 `engines.node` 临时改为 `>=22.18.0 <23` 后 → `VERSION_DRIFT ENGINES_MISMATCH`，退出码 1；恢复后 ok
+  - `pnpm gate:deps` → `deps: ok`；把 `docs/02-MODULES.md` 的 services 行 `✗` 临时改为 `✓` 后 → `MATRIX_DRIFT docs services matrix-drift adapters+kernel+ports+services != kernel+ports+services`，退出码 1；恢复后 ok
+  - `pnpm check` → `[check] all steps passed`（format、lint、typecheck、gate:versions、4 门禁、20 门禁用例、80 单测、13 导入用例、8 契约、31 题结构、build、bundle、Rust 20 测试）
+  - `pnpm build` → 首屏 258.36 kB / gzip 80.43 kB；编辑器块 512.03 kB / gzip 176.52 kB；CSS 11.84 kB / gzip 3.42 kB；1.29 s
+  - `pnpm gate:bundle-size` → `ok (js gzip 256948 B, css gzip 3420 B)`
+  - `pnpm test:e2e` → 3 passed
+  - `sh .githooks/pre-commit` → 五项全 OK
+  - `pnpm install --frozen-lockfile` → `Done in 137ms`，`core.hooksPath` 指向 `.githooks`
+  - 未运行：`pnpm bootstrap`、`pnpm gate:rust-coverage`（本轮未改 Rust）、`pnpm tauri dev` 手工烟雾、`pnpm release:check`
+- 结论：P1 三项与 P2 两条记录全部收口，M2 基线物（四份金样 + 哈希锁定 + 对比器 + 判定表）就绪；M2 仍是 ⬜，未写任何 M2 产品代码。
+- 遗留项：
+  - M2 的四条验收标准中，`judgeCoverage` 阈值判定、被删块逐块恢复、手写笔记保真基线三条只能随 Task 11 实现后才有命令可判；本轮只给出判定表，不建绿色占位。
+  - 金样是"待实现导入器"的目标：若 Task 8–10 实现证明口径需调整，按"有意变更"流程改快照 + 清单 + 本文件说明。
+  - theme 主题单例（CL-011）；Tauri WebView ↔ IPC 真实磁盘 E2E。
 
 ### CL-014 · 2026-12-21 · M2 准入准备 · 夹具、端口、解析栈与冲突断言
 
