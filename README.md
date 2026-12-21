@@ -2,7 +2,7 @@
 
 本地优先的单窗口知识工作台：Markdown 阅读与编辑、多格式导入与可验证清洗、审核后发布到本地 RAG、带引用回跳的问答、翻译与 AI 写作。
 
-当前状态：M0 地基与 M1 Markdown 核心已验收（CodeMirror 6 编辑、保存、冲突处理、检索、结论统计、删库重建、E2E）。导入、发布、问答、翻译与写作仍未开工。
+当前状态：M0 地基与 M1 Markdown 核心已验收（CodeMirror 6 编辑、保存、冲突处理、检索、结论统计、删库重建、E2E）。M2 执行中：四格式导入器、原件留存、附件落盘与金样已就绪（Task 8–10），覆盖判定与审核闸门未完成（Task 11）；发布、问答、翻译与写作仍未开工。
 
 - 规格：[Prompt.md](./Prompt.md)
 - 里程碑：[Plan.md](./Plan.md)
@@ -38,7 +38,7 @@ pnpm bootstrap            # 校验版本口径、安装依赖并检查文档
 pnpm tauri dev            # 启动桌面应用
 pnpm check                # 全量检查：格式、lint、类型、门禁、测试、构建
 pnpm test:e2e             # Playwright 工作台流程（3 条）
-pnpm test:import          # 导入夹具与金样材料校验（M2 逐字对比随导入器接入）
+pnpm test:import          # 导入夹具完整性、哈希锁定与四格式金样逐字校验
 pnpm gate:rust-coverage   # Rust 行覆盖率相对基线校验
 ```
 

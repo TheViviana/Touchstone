@@ -361,7 +361,13 @@ export interface CoverageReport {
     tables: number;
     footnotes: number;
   };
-  removedBlocks: { kind: string; text: string; sourceOffset: [number, number]; reason: string }[];
+  removedBlocks: {
+    kind: string;
+    text: string;
+    sourceOffset: [number, number];
+    reason: string;
+    confirmed: boolean;
+  }[];
   warnings: string[];
   verdict: 'pass' | 'fail' | 'needs-confirmation';
 }
@@ -374,7 +380,7 @@ export interface CoverageReport {
 | `fidelity` | ≥ 0.999 | 100% | 100%   | 100%            | 100% | 100%              |
 | `clean`    | ≥ 0.98  | 100% | ≥ 0.99 | 100% 或逐项确认 | 100% | ≥ 0.95 或逐项确认 |
 
-任一硬指标不达标 → `verdict = 'fail'`，禁止进入 `reviewed`；用户逐项确认的删除记入报告，未确认不能放行；`fidelity` 字符不达标必须修解析器，不允许手动放行。
+任一硬指标不达标 → `verdict = 'fail'`，禁止进入 `reviewed`；用户逐项确认的删除记入报告（`removedBlocks[].confirmed`），`clean` 模式下存在未确认删除时 `verdict = 'needs-confirmation'`，未确认不能放行；`clean` 脚注低于 0.95 视为解析缺陷，同样不可确认放行；`fidelity` 字符不达标必须修解析器，不允许手动放行。
 
 ### 6.4 RAG2 HTTP 契约
 

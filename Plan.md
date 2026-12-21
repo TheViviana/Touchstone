@@ -170,7 +170,7 @@ pnpm gate:file-size
 - [ ] 手写笔记生成 `origin=manual` 的保真基线，需确认后才能进入审核
 - [ ] 不达标时"进入审核"按钮禁用，界面写明失败项
 - [ ] 真实 Tauri 窗口导入落盘烟雾通过；M2 评估写明 E2E 只覆盖浏览器内的内存适配器，Tauri IPC 出口豁免到 M3（补桩或随 M3 假宿主覆盖）
-- [ ] `pnpm test:import` 全绿；`pnpm check` 全绿
+- [x] `pnpm test:import` 全绿；`pnpm check` 全绿
 
 **验证命令**
 

@@ -26,6 +26,34 @@
 
 ## 三、记录（倒序）
 
+### CL-020 · 2026-12-21 · M2 收尾 · 覆盖判定落地与状态口径对齐
+
+- 依据：需求方 2026-12-21 审计指令「先核查、推送 13 个提交，再按 B1→B2→B3→B4→B5 收尾 M2，R1/R2 只做一次状态与计数对齐」；`Prompt.md` 6.3；`Plan.md` M2；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 11 Step 1–3。
+- 核查结论（与审计清单的差异）：
+  - 属实：本地领先 `origin/main` 13 个提交；`src/kernel/coverage.ts` 只有接口、无 `judgeCoverage`、无 `coverage.test.ts`；`config/quality-gates.json` 无清洗阈值键；`src/ui/staging/` 只有 `ImportDropZone`；`src/services/import-service.ts` 的 `cleaning` 仍为 `null`；`docs/flaky.md` 为空表；`docs/08-OPERATIONS.md` REG 表 17 条而代码只有 15 个编号；`gate:test-count` 会二次执行 Vitest。
+  - 不属实或需修正：本机登录 shell 用 `env -i HOME=$HOME zsh -lc` 实测 Node `v26.14.0`、`pnpm 12.25.1`、`cargo 1.100.1` 均在 PATH，审计所述「默认 v22.12.0、无 pnpm/cargo」不可复现；`src/.DS_Store` 被 `.gitignore` 第 18 行 `.DS_Store` 覆盖，`git status` 不显示为未跟踪；`docs/02-MODULES.md` 是架构契约、不含里程碑状态字段，与状态不一致无关；`import-service.ts` 的 `cleaning` 在 60 行而非 57 行。
+- R1/R2（状态与计数对齐，一次做完）：
+  - `Implement.md` 当前状态由「M2 未开工」改为「M2 执行中：Task 8–10 完成、CL-019 完成，Task 11 未开工」（最后更新 2026-12-21）。
+  - `README.md`：状态行同步 M2 进度；`pnpm test:import` 注释去掉「逐字对比随导入器接入」的过期说明（对比器已在 Task 8–10 落地）。
+  - `src/ui/editor/useAutosave.test.ts`、`src/adapters/tauri/file-watcher.test.ts` 用例名补 `REG-016`/`REG-017`，与 `docs/08-OPERATIONS.md` REG 表的 17 条对齐。
+  - `Plan.md` M2 已达成项 `pnpm test:import` 全绿 / `pnpm check` 全绿勾选（B6）。
+- B1（覆盖判定，Task 11 Step 1–3 的 kernel 部分）：
+  - `src/kernel/coverage.ts`：补齐 `CoverageMode`/`CoverageCounts`/`RemovedBlock`，`removedBlocks[]` 增加 `confirmed`；新增 `CLEANING_THRESHOLDS`（fidelity 字符 0.999、clean 字符 0.98/链接 0.99/脚注 0.95，其余 1）、`ratioOf`、`buildRatios`、`judgeCoverage`。判定：硬指标（字符/标题/链接/图片）不达标即 `fail`；`fidelity` 任何指标不达标即 `fail`；`clean` 脚注低于 0.95 即 `fail`；存在未确认删除或存在无记录的丢失时 `needs-confirmation`/`fail`。
+  - `Prompt.md` 6.3：`removedBlocks` 增加 `confirmed: boolean`，判定说明补「未确认删除 → `needs-confirmation`；clean 脚注低于 0.95 不可确认放行」。
+  - `config/quality-gates.json` 增 `cleaning` 四个阈值键；`scripts/gates/docs.mjs` 的 `checkThresholdText` 校验 Prompt 6.3 仍含这些数字；`scripts/gates/gates.test.mjs` 同步 fixture 与期望列表。
+  - 新增 `src/kernel/coverage.test.ts`（9 条）：fidelity 字符 0.998/0.999 边界、fidelity 表格与脚注不可确认放行、clean 脚注 0.90 fail、字符/链接/标题/图片 fail、未确认删除 `needs-confirmation`、全部确认后 pass、有丢失无记录 fail、手写基线 pass、`ratioOf` 零源安全。
+- 验证命令与结果：
+  - `pnpm typecheck`、`pnpm lint`、`pnpm format:check` → 通过。
+  - `pnpm test:unit` → `Test Files 27 passed (27)`、`Tests 147 passed (147)`（CL-019 后 26 文件 / 138 用例）。
+  - `pnpm test:gates` → `pass 26 / fail 0`；`pnpm gate:docs` → `docs: ok`。
+  - `pnpm gate:test-count` → `test-count: ok (runtime 147, source 147, each 0)`。
+  - `pnpm test:coverage` → 行 90.23% / 分支 72.36%；`pnpm gate:coverage-delta` → `ok (lines 90.23%, baseline 89.16%)`。
+  - `pnpm check` → `[check] all steps passed`。
+- 结论：部分通过。R1/R2 与 B1 完成并入库；B2–B5 未开始，M2 出口仍不成立。
+- 遗留项：
+  - B2 需要先定契约：`Cleaner.clean({ body })` 只拿得到产出正文，拿不到原件指标；若直接以「正文对正文」生成报告，`ratio` 恒为 1，等于把 `0` 换成 `1` 的另一种假测量。计划扩展 `ImportResult` 携带原件侧计数（`source: CoverageCounts`）后再生成报告并回填 `note.cleaning`。
+  - B3（`src/ui/staging/CoverageReport.tsx` + 进入审核闸门）、B4（`baselineForManual`）、B5（真实 Tauri 窗口烟雾）未开始。
+
 ### CL-019 · 2026-12-21 · M2 预备 · frontmatter 契约统一与门禁补盲
 
 - 依据：需求方 2026-12-21「D3 + D4 同一轮做（同一条 frontmatter 契约，避免两次迁移），D1 紧随其后（门禁补盲区），D2 最后（纯度量），D5 随 M2 评估一并写入」；`Prompt.md` 5.2、七、8.1、九·9.1；`Plan.md` M2。
