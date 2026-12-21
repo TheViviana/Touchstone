@@ -26,6 +26,43 @@
 
 ## 三、记录（倒序）
 
+### CL-021 · 2026-12-21 · M2 收尾 · 导入侧生成覆盖报告并回填 cleaning
+
+- 依据：需求方 2026-12-21「按 1→2→3 的顺序继续 B2」；`Prompt.md` 5.1（`coverage/<note-id>.json`）、5.2（`cleaning.report/coverage`）、6.3（字符与结构阈值）；`Plan.md` M2 验收「`fidelity` 模式字符保留 < 0.999 判 fail」；CL-020 遗留项「扩展 `ImportResult` 携带原件侧计数后再生成报告」。
+- 计数口径（先定口径再写代码，避免 CL-020 指出的假测量）：
+  - `chars` 只数非空白可见字符；链接 URL、图片替代文本、表格分隔行、页锚点注释、强调符号、块级标记（`#`、列表符号、围栏、竖线）都不占字符。
+  - 源侧：Markdown 计原文（同时认 Setext 与 ATX、`*`/`-` 列表、两种围栏），HTML/EPUB 计清洗后正文根节点的 DOM 文本与结构，PDF 计 pdfjs 抽取的每页文本、并把"每页字号最大的行"计为该页标题。
+  - 因此源与输出是两份不同材料（原文 vs 规范化 Markdown、DOM vs Markdown、PDF 文本 vs Markdown），比值代表内容是否丢失，不是"正文对正文"的恒等 1。
+- 先红：新增 `src/kernel/markdown-count.test.ts`（6 条）后运行 `pnpm exec vitest run src/kernel/markdown-count.test.ts` → `Failed to resolve import "./markdown-count"`、`Test Files 1 failed`、`Tests no tests`。
+- 实现：
+  - 新增 `src/kernel/markdown-count.ts`：`countText()`（非空白可见字符）与 `countMarkdown()`（围栏感知的行扫描，计字符/标题/链接/图片/表格/脚注）。`src/kernel/index.ts` 导出。
+  - `src/kernel/coverage.ts`：新增 `coveragePath()`（`.touchstone/coverage/<note-id>.json`，非法 id 抛 `FILE_ESCAPE`）、`zeroCounts()`、`addCounts()`（EPUB 按章节、PDF 按页累加）。
+  - `src/ports/importer.ts`：`ImportResult` 增 `source: CoverageCounts`；`ImportStore` 增 `writeCoverage(report)`。
+  - `src/adapters/importers/dom-count.ts`（新）：DOM 侧计数（标题/链接/图片/表格 + 非空白可见字符）。
+  - `src/adapters/importers/{markdown,html,epub,pdf}.ts`：各自产出 `source`；Markdown 计原文，HTML 计 `article/main/body` 根节点，EPUB 按章节累加，PDF 按页累加。金样输出逐字未变。
+  - `src/services/import-service.ts`：导入后 `measure()` 用 `buildRatios(source, countMarkdown(markdown))` 生成 `mode='fidelity'`、`origin='import'` 的报告，`judgeCoverage` 给 `verdict`，写给 `store.writeCoverage`，再把 `cleaning = { mode: 'fidelity', report: <路径>, coverage: ratios.chars }` 写入暂存笔记；`null` 只保留给"尚未测量"。
+  - `src/adapters/memory/import-store.ts`、`src/adapters/tauri/import-store.ts`：实现 `writeCoverage`（内存实现同时提供 `coverage(noteId)` 回读，供测试核对）。
+- 测试：
+  - `src/kernel/markdown-count.test.ts` 6 条：Setext 与 ATX 同值、围栏内不解析语法、链接文字与图片替代文本口径、表格块与分隔行、脚注与页锚点注释、分隔线与强调符号。
+  - `src/kernel/coverage.test.ts` 增 2 条（11 条）：`coveragePath` 与非法 id 拒绝、`zeroCounts`/`addCounts` 累加。
+  - 四个导入器金样用例各增 `source` 结构断言与 `buildRatios(source, countMarkdown(markdown)).chars === 1` 实测（四个金样都恰好为 1，说明源侧口径与输出一致，而不是用输出给自己打分）。
+  - `src/services/import-service.test.ts`：原「导入未测量的清洗结果写 null」改为「导入生成保真覆盖报告，回填报告路径与字符覆盖率」（`coverage: 1`、`verdict: 'pass'`、报告文件可解析）；新增 HTML 金样走完整服务链的报告用例（`source/output` 的标题、链接、表格均为 1，图片 0）。
+  - `src/adapters/memory/import-store.test.ts`、`src/adapters/tauri/import-store.test.ts` 各增 1 条 `writeCoverage` 落盘用例。
+- 验证命令与结果：
+  - `pnpm exec vitest run src/kernel src/adapters/importers src/adapters/memory src/adapters/tauri/import-store.test.ts src/services/import-service.test.ts` → `Test Files 14 passed`、`Tests 86 passed`。
+  - `pnpm test:unit` → `Test Files 28 passed (28)`、`Tests 158 passed (158)`（CL-020 后 27 文件 / 147 用例）。
+  - `pnpm gate:test-count` → `test-count: ok (runtime 158, source 158, each 0)`。
+  - `pnpm test:gates` → `tests 26`、`pass 26`、`fail 0`；`pnpm gate:docs` → `docs: ok`。
+  - `pnpm test:import` → `tests 13`、`pass 13`、`fail 0`（四个金样仍逐字一致）。
+  - `pnpm test:coverage` → 行 91.11% / 语句 88.46% / 分支 73.43%；`pnpm gate:coverage-delta` → `ok (lines 91.11%, baseline 89.16%)`。
+  - `pnpm check` → `[check] all steps passed`（含 Rust `25 passed`）。
+  - `Prompt.md` 七·现状列同步为 28 文件 / 158 用例与 91.11% 行；`docs/06-TESTING.md` 的用例守恒数同步为 158 / 158；`docs/08-RAG-REGRESSION.md` 第八节把「导入器未实现」改为四金样与覆盖比例断言已就位，`clean` 清洗器与双模式真实样本回归仍未建立。
+- 结论：通过。B2 完成：覆盖报告已生成、落盘并回填 `note.cleaning`，四个格式的保真比例都有源侧实测支撑。
+- 遗留项：
+  - `clean` 清洗器与删除块（`removedBlocks` 的源偏移、文本、理由）仍未实现，`Plan.md` M2 的「fidelity/clean 判定」与「被删块可查看恢复」两项继续不勾；随 B3 一并推进。
+  - 计数口径的已知边界：无前导竖线的表格、行内转义与 HTML 实体可能带来个位数偏差；金样与现有夹具均为 1，待 clean 清洗器落地时用真实样本回归。
+  - B3（审核界面与进入审核闸门）、B4（手写基线）、B5（Tauri 真实窗口烟雾）未开始。
+
 ### CL-020 · 2026-12-21 · M2 收尾 · 覆盖判定落地与状态口径对齐
 
 - 依据：需求方 2026-12-21 审计指令「先核查、推送 13 个提交，再按 B1→B2→B3→B4→B5 收尾 M2，R1/R2 只做一次状态与计数对齐」；`Prompt.md` 6.3；`Plan.md` M2；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 11 Step 1–3。
