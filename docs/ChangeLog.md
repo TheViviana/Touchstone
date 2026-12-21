@@ -26,6 +26,31 @@
 
 ## 三、记录（倒序）
 
+### CL-013 · 2026-12-21 · 质量补强 · 真实磁盘测试、默认常量、Rust 覆盖率门禁与版本同源
+
+- 依据：需求方 2026-12-21 风险清单（真实 Rust 磁盘链路无 E2E、默认常量无断言、Rust 无覆盖率门限且 E2E 偏薄、回归手册漂移、Node/clippy 版本不可复核）。
+- 处理：
+  - 真实磁盘链路：`src-tauri/src/fs_ops.rs` 新增真实临时目录用例（路径逃逸、`move_to_trash`、缺失文件 `stat`），Rust 17 → 20 测试；同时确认 `fs_ops`/`db` 的写盘、哈希、垃圾箱与迁移均走真实文件系统。**WebView ↔ IPC 端到端仍是已知缺口**：macOS WKWebView 无 WebDriver，Linux 需 `tauri-driver` + WebKitWebDriver + xvfb，已在 `docs/08-RAG-REGRESSION.md` 明示，不建绿色占位。
+  - 默认常量断言：`useAutosave.test.ts` 锁定默认 1200ms（1199ms 不保存、1200ms 保存）；`file-watcher.test.ts` 锁定默认 1500ms。
+  - Rust 覆盖率门禁：新增 `scripts/gates/rust-coverage.mjs` 与 `docs/baselines/rust-coverage.json`（行覆盖 67.06%，下降 > 0.5pp 失败），`pnpm gate:rust-coverage`；CI rust job 用固定版本 `cargo-llvm-cov@0.9.4` 执行；本地已安装同版本可复核。
+  - E2E 回归面：新增“自动保存与结论统计联动”，Playwright 2 → 3 条（覆盖自动保存去抖、统计联动）。
+  - 回归手册：`docs/08-RAG-REGRESSION.md` 补 REG-011–REG-017、UI-E2E-02/03、Rust/监听触发矩阵与 WebView E2E 缺口说明。
+  - 版本同源：`.nvmrc` 固定 26.14.0，`package.json` engines 同步，CI 三处 `setup-node` 改 `node-version-file: .nvmrc`；`check:rust` 与 CI 的 clippy 改为 `--all-targets -- -D warnings`，测试目标也纳入 lint。
+- 验证命令与结果：
+  - `pnpm test:unit` → 16 文件 79 用例全绿
+  - `pnpm test:e2e` → 3 passed
+  - `pnpm check:rust` → 20 passed（含新增 3 条真实磁盘用例）
+  - `pnpm gate:rust-coverage` → `rust-coverage: ok (lines 67.06%)`
+  - `pnpm test:coverage` → 88.97% 行 / 85.81% 语句 / 87.42% 函数 / 70.74% 分支；`gate:coverage-delta` 通过
+  - `pnpm test:gates` → 13 passed（新增 Rust 覆盖率负向用例）
+  - `actionlint .github/workflows/ci.yml` → 退出码 0
+  - `pnpm check` → `[check] all steps passed`（JS 体积与构建基线不变：78 modules、首屏 gzip 80.43 kB、编辑器块 176.52 kB）
+- 结论：五项风险均已处理；真实磁盘已自动化到 Rust 层，WebView IPC 缺口显式记录；Rust 覆盖率、E2E、回归手册、Node/clippy 版本均有可重复证据。
+- 遗留项：
+  - Tauri WebView ↔ IPC 真实磁盘 E2E（需 Linux tauri-driver，独立 CI job）。
+  - M2 导入金样与 M3 隔离烟雾（顺延到对应里程碑）。
+  - theme 主题单例（CL-011）。
+
 ### CL-012 · 2026-12-21 · M1 收尾 · ErrorCode 对齐、覆盖率补强、自动保存与文件监听
 
 - 依据：需求方 2026-12-21 指令（ErrorCode 对齐 `Prompt.md` 6.6、分支覆盖 ≥ 70% 且行覆盖 ≥ 88%、实现 Task 7 自动保存与文件监听）；第 3 项 M2 金样/M3 隔离烟雾经需求方确认顺延到对应里程碑，本轮不建占位绿灯。

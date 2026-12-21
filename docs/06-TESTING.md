@@ -14,6 +14,7 @@
 | E2E           | `e2e/*.spec.ts`                | Playwright + 假宿主       | 是（M1 起）                  |
 | 隔离烟雾      | 临时工作区 + 8011 隔离桥       | Node                      | M3 接入；不提供绿色占位      |
 | Rust          | `src-tauri/**`                 | `cargo test`              | 是（src-tauri 存在时）       |
+| Rust 覆盖率   | `src-tauri/**`                 | `cargo llvm-cov`          | 是（`gate:rust-coverage`）   |
 
 ## 二、缺陷必须回填为回归用例
 
@@ -36,8 +37,15 @@
 - 差量门：当前覆盖率相对 `docs/baselines/coverage.json` 下降超过 0.5 个百分点即失败。
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
+- Rust 行覆盖率：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 下降超过 0.5 个百分点即失败；命令层胶水计入分母，不排除文件。
+- 当前基线：JS 88.97% 行 / 70.74% 分支；Rust 67.06% 行。
 
-## 五、性能与资源门
+## 五、运行时版本
+
+- Node 版本唯一来源 `.nvmrc`（26.14.0）；`package.json` 的 `engines` 与 CI 的 `node-version-file` 均跟随，禁止在 CI 硬编码其他版本。
+- Rust 使用 `rust-toolchain.toml` 的 stable；`check:rust` 与 CI 均执行 `cargo clippy --all-targets -- -D warnings`，保证测试目标也被 lint。
+
+## 六、性能与资源门
 
 | 指标                 | 阈值                | 测量方式                            | 生效时间 |
 | -------------------- | ------------------- | ----------------------------------- | -------- |
@@ -51,7 +59,7 @@
 
 超过阈值先定位来源，再决定优化或立 ADR 调整；不得只改阈值。
 
-## 六、测试隔离
+## 七、测试隔离
 
 - 默认测试不访问 3000/8010/8000；需要真实服务的测试标记为 `live`，只在 `pnpm test:live` 或隔离烟雾中运行。
 - 真实发布链路只在 8011 隔离桥 + 临时文档目录中跑。

@@ -40,20 +40,28 @@ pnpm test:rag-regression --live
 
 ## 六、产品级回归（M1 起）
 
-| 编号      | 场景                                 | 测试                                   |
-| --------- | ------------------------------------ | -------------------------------------- |
-| REG-001   | 新建笔记后编辑并保存                 | `src/services/workspace-store.test.ts` |
-| REG-002   | 外部修改后保存进入冲突，强制覆盖恢复 | 同上                                   |
-| REG-003   | 搜索匹配正文且保持打开笔记           | 同上                                   |
-| REG-004   | 切换笔记前保存未保存修改             | 同上                                   |
-| REG-005   | 重新加载磁盘版本并清除冲突           | 同上                                   |
-| REG-006   | 状态修改可保存                       | 同上                                   |
-| REG-007   | 读取失败进入错误态                   | 同上                                   |
-| REG-008   | 打开不存在笔记不改变状态             | 同上                                   |
-| REG-009   | 创建/覆盖失败保留错误信息            | 同上                                   |
-| REG-010   | 冲突时另存副本                       | 同上                                   |
-| UI-E2E-01 | 新建、编辑、保存、表格渲染           | `e2e/workbench.spec.ts`                |
-| UI-E2E-02 | 搜索过滤列表                         | `e2e/workbench.spec.ts`                |
+| 编号      | 场景                                 | 测试                                      |
+| --------- | ------------------------------------ | ----------------------------------------- |
+| REG-001   | 新建笔记后编辑并保存                 | `src/services/workspace-store.test.ts`    |
+| REG-002   | 外部修改后保存进入冲突，强制覆盖恢复 | 同上                                      |
+| REG-003   | 搜索匹配正文且保持打开笔记           | 同上                                      |
+| REG-004   | 切换笔记前保存未保存修改             | 同上                                      |
+| REG-005   | 重新加载磁盘版本并清除冲突           | 同上                                      |
+| REG-006   | 状态修改可保存                       | 同上                                      |
+| REG-007   | 读取失败进入错误态                   | 同上                                      |
+| REG-008   | 打开不存在笔记不改变状态             | 同上                                      |
+| REG-009   | 创建/覆盖失败保留错误信息            | 同上                                      |
+| REG-010   | 冲突时另存副本                       | 同上                                      |
+| REG-011   | 保存后新建 store 重新加载内容一致    | 同上                                      |
+| REG-012   | 外部修改且无本地改动时自动重载       | 同上                                      |
+| REG-013   | 外部修改且本地有改动时进入冲突       | 同上                                      |
+| REG-014   | 自身保存不触发外部冲突               | 同上                                      |
+| REG-015   | 切换笔记时停止上一个监听             | 同上                                      |
+| REG-016   | 自动保存默认去抖 1200ms              | `src/ui/editor/useAutosave.test.ts`       |
+| REG-017   | 文件监听默认轮询 1500ms              | `src/adapters/tauri/file-watcher.test.ts` |
+| UI-E2E-01 | 新建、编辑、保存、表格渲染           | `e2e/workbench.spec.ts`                   |
+| UI-E2E-02 | 自动保存与结论统计联动               | `e2e/workbench.spec.ts`                   |
+| UI-E2E-03 | 搜索过滤列表                         | `e2e/workbench.spec.ts`                   |
 
 ## 七、触发矩阵
 
@@ -61,7 +69,9 @@ pnpm test:rag-regression --live
 | ---------------------------------- | ------------------------------------------------------------------ |
 | `src/kernel/**`、`src/services/**` | `pnpm test:unit`、`pnpm test:coverage`、`pnpm gate:coverage-delta` |
 | `src/ui/**`、样式                  | `pnpm test:unit`、`pnpm test:e2e`                                  |
+| `src/adapters/tauri/**`、监听      | `pnpm test:unit`、`pnpm test:e2e`、`pnpm gate:rust-coverage`       |
 | `src/adapters/rag/**`、假服务      | `pnpm test:contract`、`pnpm test:rag-regression`                   |
+| `src-tauri/**`                     | `pnpm check:rust`、`pnpm gate:rust-coverage`                       |
 | 索引策略/切块/嵌入模型             | `pnpm test:rag-regression --live`，并记录差异                      |
 | 发布、撤回、引用回跳（M3）         | 隔离桥 8011 烟雾 + 回滚回归；当前未实现                            |
 
@@ -70,3 +80,4 @@ pnpm test:rag-regression --live
 - 答案质量与引用回跳成功率：依赖 M3 的 `/ask` 与引用映射，尚未建立基线。
 - 撤回后不可召回、发布失败回滚一致性：M3 隔离烟雾尚未实现。
 - 导入金样：M2 接入；当前不提供绿色占位命令。
+- Tauri WebView ↔ IPC 真实磁盘端到端：macOS WKWebView 无 WebDriver，Linux 需 `tauri-driver` + WebKitWebDriver + xvfb；当前 E2E 走 Memory 仓库，Rust 真实磁盘链路由 `cargo test` 的临时目录用例覆盖（`fs_ops`/`db`），但**不覆盖 IPC 序列化与 WKWebView 交互**。接入时作为独立 CI job，不在本机冒充绿色。

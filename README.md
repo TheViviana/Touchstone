@@ -25,13 +25,20 @@
 - 操作手册：[docs/04-USER-GUIDE.md](./docs/04-USER-GUIDE.md)
 - FAQ：[docs/05-FAQ.md](./docs/05-FAQ.md)
 
+## 环境
+
+- Node 26.14.0（见 `.nvmrc`，CI 与本地同源）
+- pnpm、Rust stable（见 `rust-toolchain.toml`）
+- `cargo-llvm-cov` 0.9.4（仅运行 `pnpm gate:rust-coverage` 时需要）
+
 ## 命令
 
 ```bash
-pnpm bootstrap       # 安装依赖并检查文档
-pnpm tauri dev       # 启动桌面应用
-pnpm check           # 全量检查：格式、lint、类型、门禁、测试、构建
-pnpm test:e2e        # Playwright 工作台流程
+pnpm bootstrap            # 安装依赖并检查文档
+pnpm tauri dev            # 启动桌面应用
+pnpm check                # 全量检查：格式、lint、类型、门禁、测试、构建
+pnpm test:e2e             # Playwright 工作台流程（3 条）
+pnpm gate:rust-coverage   # Rust 行覆盖率相对基线校验
 ```
 
 许可：[LICENSE](./LICENSE)（PolyForm Noncommercial 1.0.0）
