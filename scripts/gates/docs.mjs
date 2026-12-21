@@ -56,6 +56,27 @@ export function checkLayerPlaceholders(docsText, layers) {
   return violations;
 }
 
+export function deliveryTokens(promptText) {
+  const lines = String(promptText).split('\n');
+  const start = lines.findIndex((line) => /^###\s+8\.1(\s|$)/.test(line));
+  if (start === -1) return [];
+  const section = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{2,3}\s/.test(line)) break;
+    section.push(line);
+  }
+  return [...section.join('\n').matchAll(/`([^`]+)`/g)].map((match) => match[1].trim());
+}
+
+export function checkDeliveryArtifacts(promptText, exists = existsSync) {
+  const missing = [];
+  for (const token of deliveryTokens(promptText)) {
+    if (!token || /[*?{}]/.test(token) || token.endsWith('/')) continue;
+    if (!exists(token)) missing.push(token);
+  }
+  return missing;
+}
+
 export function checkDocReferences(root) {
   const missing = [];
   for (const file of collectMarkdown(root)) {
@@ -105,9 +126,12 @@ export function checkDocs(root) {
     text: readFileSync(file, 'utf8'),
   }));
   const specPath = join(root, 'Prompt.md');
-  const thresholds = existsSync(specPath)
-    ? checkThresholdText(readFileSync(specPath, 'utf8'))
-    : ['Prompt.md missing'];
+  const specText = existsSync(specPath) ? readFileSync(specPath, 'utf8') : null;
+  const thresholds = specText !== null ? checkThresholdText(specText) : ['Prompt.md missing'];
+  const artifacts =
+    specText !== null
+      ? checkDeliveryArtifacts(specText, (token) => existsSync(join(root, token)))
+      : [];
   const modulesPath = join(root, 'docs/02-MODULES.md');
   const modulesText = existsSync(modulesPath) ? readFileSync(modulesPath, 'utf8') : '';
   const layers = ['kernel', 'ports', 'adapters', 'services', 'ui', 'theme']
@@ -120,14 +144,21 @@ export function checkDocs(root) {
     missing: checkDocReferences(root),
     impure: checkDocPurity(files),
     thresholds,
+    artifacts,
     layers: checkLayerPlaceholders(modulesText, layers),
   };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
-  const { missing, impure, thresholds, layers } = checkDocs(root);
-  if (missing.length > 0 || impure.length > 0 || thresholds.length > 0 || layers.length > 0) {
+  const { missing, impure, thresholds, artifacts, layers } = checkDocs(root);
+  if (
+    missing.length > 0 ||
+    impure.length > 0 ||
+    thresholds.length > 0 ||
+    artifacts.length > 0 ||
+    layers.length > 0
+  ) {
     for (const item of missing) {
       process.stderr.write(`DOC_MISSING ${item.path} -> ${item.target}\n`);
     }
@@ -136,6 +167,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     for (const item of thresholds) {
       process.stderr.write(`THRESHOLD_MISSING Prompt.md ${item}\n`);
+    }
+    for (const item of artifacts) {
+      process.stderr.write(`DOC_ARTIFACT_MISSING Prompt.md 8.1 ${item}\n`);
     }
     for (const item of layers) {
       process.stderr.write(`DOC_LAYER ${item.layer} ${item.reason}\n`);

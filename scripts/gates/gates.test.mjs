@@ -3,10 +3,17 @@ import test from 'node:test';
 import { checkAssets, missingAssetKinds } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
 import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency } from './deps.mjs';
-import { checkDocPurity, checkLayerPlaceholders, checkThresholdText } from './docs.mjs';
+import {
+  checkDeliveryArtifacts,
+  checkDocPurity,
+  checkLayerPlaceholders,
+  checkThresholdText,
+  deliveryTokens,
+} from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
+import { compareTestCounts, staticTestCount } from './test-count.mjs';
 import { checkVersionSources } from './versions.mjs';
 
 const MATRIX_DOCS = [
@@ -156,6 +163,43 @@ test('文档含生成器元数据必须被拒绝', () => {
   ]);
 });
 
+test('交付清单里的文件都存在时放行', () => {
+  const prompt = '### 8.1 M0\n\n`vite.config.ts`、`scripts/check.mjs`、`docs/02-MODULES.md`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, () => true),
+    [],
+  );
+  assert.deepEqual(deliveryTokens(prompt), [
+    'vite.config.ts',
+    'scripts/check.mjs',
+    'docs/02-MODULES.md',
+  ]);
+});
+
+test('交付清单里的文件缺失时必须被拒绝', () => {
+  const prompt = '### 8.1 M0\n\n`vite.config.ts`、`scripts/check.mjs`\n';
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, (token) => token === 'scripts/check.mjs'),
+    ['vite.config.ts'],
+  );
+});
+
+test('交付清单跳过通配与目录，只校验 8.1 段', () => {
+  const prompt = [
+    '### 8.1 M0',
+    '',
+    '`src-tauri/`、`scripts/gates/*`、`vite.config.ts`',
+    '',
+    '### 8.2 M1',
+    '',
+    '`only-in-8-2.ts`',
+  ].join('\n');
+  assert.deepEqual(
+    checkDeliveryArtifacts(prompt, (token) => token === 'vite.config.ts'),
+    [],
+  );
+});
+
 test('JS 总体积超限必须被拒绝', () => {
   const result = checkAssets({ js: [{ name: 'a.js', gzip: 2 * 1024 * 1024 }], css: [] });
   assert.equal(result.violations[0]?.kind, 'js-total');
@@ -220,6 +264,32 @@ test('覆盖率下降超过 0.5 个百分点必须被拒绝', () => {
     ),
     [{ metric: 'lines', previous: 90, current: 89 }],
   );
+});
+
+test('静态统计只数用例声明，连 it 与限定符一起计入', () => {
+  const source = [
+    "test('a', () => {});",
+    "it('b', () => {});",
+    "test.skip('c', () => {});",
+    'expect(1).toBe(1);',
+  ].join('\n');
+  assert.deepEqual(staticTestCount(source), { declarations: 3, expanded: 0 });
+  assert.deepEqual(staticTestCount("test.each([[1], [2]])('x', () => {});"), {
+    declarations: 1,
+    expanded: 1,
+  });
+});
+
+test('运行时用例少于源码声明时必须被拒绝', () => {
+  assert.deepEqual(compareTestCounts({ declarations: 130, runtimeCount: 124, expanded: 0 }), [
+    { rule: 'TEST_COUNT_DRIFT runtime 124 < source 130' },
+  ]);
+});
+
+test('运行时多出的用例必须由 each 展开解释', () => {
+  assert.deepEqual(compareTestCounts({ declarations: 124, runtimeCount: 127, expanded: 1 }), []);
+  assert.equal(compareTestCounts({ declarations: 124, runtimeCount: 127, expanded: 0 }).length, 1);
+  assert.deepEqual(compareTestCounts({ declarations: 127, runtimeCount: 127, expanded: 0 }), []);
 });
 
 test('规格缺少代码阈值时必须被拒绝', () => {

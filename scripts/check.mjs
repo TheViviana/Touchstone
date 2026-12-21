@@ -11,6 +11,7 @@ const steps = [
   ['gate:license', ['pnpm', 'gate:license']],
   ['test:gates', ['pnpm', 'test:gates']],
   ['test:unit', ['pnpm', 'test:unit']],
+  ['gate:test-count', ['pnpm', 'gate:test-count']],
   ['test:import', ['pnpm', 'test:import']],
   ['test:contract', ['pnpm', 'test:contract']],
   ['test:rag-regression', ['pnpm', 'test:rag-regression']],
