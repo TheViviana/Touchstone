@@ -26,6 +26,24 @@
 
 ## 三、记录（倒序）
 
+### CL-032 · 2026-12-21 · 回归闭环 · RAG 历史追加 status，release-check 改取最近一次通过
+
+- 依据：阶段 3 复核 P1-3——`scripts/rag-regression.mjs` 先无条件追加再判阈值，失败运行会占住"最近一次"；`scripts/release-check.mjs` 直接读最后一行，发布判断被失败记录污染。
+- 改动文件：
+  - `scripts/gates/rag-history.mjs`（新增）：`historyEntry()` 统一历史行结构并自动标 `status: passed|failed`；`latestPassed()` 倒序找最近一次通过（旧行无 `status` 时按 `retCov ≥ threshold` 判定）。
+  - `scripts/rag-regression.mjs`：追加行改用 `historyEntry()` 并带 `status`；仍"先追加再判阈值"，保留失败轨迹。
+  - `scripts/release-check.mjs`：改用 `latestPassed()`；最近一次失败只打印提示（以最近一次通过为准），没有通过记录时 `--release` 阻断。
+  - `scripts/gates/gates.test.mjs`：新增 status 标记、失败行不占最近一次、旧行兼容/全失败返回 null 共 3 条，门禁用例 45 → 48。
+- 验证输出：
+  - `pnpm test:gates` → `tests 48 / pass 48 / fail 0`
+  - `pnpm release:check` → `release-check: ok (0.4.0)`
+  - 临时文件模拟（未污染仓库历史）：2 行（1 通过 + 1 失败）时 `lastStatus=failed`，`latestPassed` 仍指向旧的通过行 `2026-12-20T13:44:31.546Z`；再追加 1 行通过后 `latestPassed=2026-12-22T02:00:00+08:00 retCov=0.97`。
+  - `node scripts/rag-regression.mjs --offline` → `rag-regression: offline schema ok (31 items)`；`docs/baselines/rag-regression-history.jsonl` 仍 1 行、未被改写。
+- 遗留项：
+  - 真实 `--live` 未跑（需本机 8010）；历史文件里仍没有失败样本，失败路径只由临时文件与单测证明。
+  - "最近一次失败"目前只在标准输出提示、不阻断发布（按"取最近一次通过"的裁决口径）；若改为"最近一次失败即阻断发布"，属于口径变更，需裁决。
+  - `historyEntry()` 的 `status` 由脚本写入，没有 schema 校验；若手工编辑历史文件，`latestPassed()` 会把无 status 的行按 retCov 判定。
+
 ### CL-031 · 2026-12-21 · 文档一致性 · 覆盖率容差口径统一到 Prompt §七 / ADR 0010 / quality-gates.json
 
 - 依据：阶段 3 复核 P1-2——`docs/06-TESTING.md` §四 同一节内"相对基线下降超过 0.5 个百分点即失败"与"行指标任何下降即红"并存，读者无法判断行指标到底允许不允许回退。

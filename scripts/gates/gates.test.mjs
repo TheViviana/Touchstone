@@ -18,6 +18,7 @@ import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
 import { compareTestCounts, staticTestCount } from './test-count.mjs';
 import { checkVersionSources } from './versions.mjs';
+import { historyEntry, latestPassed } from './rag-history.mjs';
 
 const MATRIX_DOCS = [
   '| ↓依赖→   | kernel | ports | adapters | services | ui  | theme |',
@@ -202,6 +203,40 @@ test('行覆盖率任何下降都红，语句/函数/分支保留 0.5pp 容差',
     { metric: 'lines', previous: 92.28, current: 92.27 },
   ]);
   assert.deepEqual(compareCoverage({ ...baseline, branches: 76.8 }, baseline), []);
+});
+
+test('RAG 历史行按阈值自动标记 passed / failed', () => {
+  const base = {
+    at: '2026-12-22T00:00:00Z',
+    items: 31,
+    scoreable: 23,
+    threshold: 0.95,
+    misses: [],
+  };
+  assert.equal(historyEntry({ ...base, retCov: 0.96 }).status, 'passed');
+  assert.equal(historyEntry({ ...base, retCov: 0.5, misses: ['F08'] }).status, 'failed');
+});
+
+test('release-check 只取最近一次通过，失败行不占据最近一次', () => {
+  const rows = [
+    historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
+    historyEntry({
+      at: 't1',
+      retCov: 0.5,
+      items: 31,
+      scoreable: 23,
+      threshold: 0.95,
+      misses: ['F08'],
+    }),
+  ];
+  assert.equal(rows.at(-1).status, 'failed');
+  assert.equal(latestPassed(rows)?.at, 't0');
+});
+
+test('无 status 的旧行按 retCov 判定；全失败时返回 null', () => {
+  assert.equal(latestPassed([{ at: 'legacy', retCov: 0.96, threshold: 0.95 }])?.at, 'legacy');
+  assert.equal(latestPassed([{ at: 'legacy', retCov: 0.5, threshold: 0.95 }]), null);
+  assert.equal(latestPassed([]), null);
 });
 
 test('601 行文件必须被拒绝', () => {

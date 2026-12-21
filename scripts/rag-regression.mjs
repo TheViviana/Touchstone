@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { historyEntry } from './gates/rag-history.mjs';
 
 const goldPath = join(process.cwd(), 'tests/fixtures/rag2/gold_set_v2.json');
 const reportPath = join(process.cwd(), 'reports/rag-regression.json');
@@ -80,18 +81,21 @@ async function main() {
   mkdirSync(dirname(reportPath), { recursive: true });
   writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
 
-  // reports/ 被忽略，趋势入版本控制：每次 live 回归追加一行，供 release:check 读最后一行。
+  // reports/ 被忽略，趋势入版本控制：每次 live 追加一行（含 status），供 release:check 取最近一次通过。
   mkdirSync(dirname(historyPath), { recursive: true });
   appendFileSync(
     historyPath,
-    `${JSON.stringify({
-      at: report.generatedAt,
-      retCov: report.retCov,
-      items: report.items,
-      scoreable: report.scoreable,
-      threshold,
-      misses: misses.map((item) => item.id),
-    })}\n`,
+    `${JSON.stringify(
+      historyEntry({
+        at: report.generatedAt,
+        retCov: report.retCov,
+        items: report.items,
+        scoreable: report.scoreable,
+        threshold,
+        misses: misses.map((item) => item.id),
+        status: coverage >= threshold ? 'passed' : 'failed',
+      }),
+    )}\n`,
   );
 
   process.stdout.write(
