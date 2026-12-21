@@ -26,6 +26,28 @@
 
 ## 三、记录（倒序）
 
+### CL-022 · 2026-12-21 · M2 收尾 · 待审核区与"进入审核"闸门（B3）
+
+- 依据：需求方 2026-12-21「按 1→2→3 的顺序继续 B2」后的 B3（审核界面）指令与选定范围「组件 + 挂载到工作台」；`Prompt.md` 2.1（报告不达标无法进入审核）、9.3（演示流程 A）；`Plan.md` M2 验收「不达标时"进入审核"按钮禁用，界面写明失败项」；CL-021 遗留项「审核界面缺失」。
+- 先红：新增 `src/services/staging-service.test.ts`（5 条）、`src/ui/staging/CoverageReport.test.tsx`（6 条）、`src/ui/staging/StagingPanel.test.tsx`（5 条）、`src/ui/App.test.tsx` 增 1 条、两个 import-store 各增回读用例；`pnpm test:unit` → `Test Files 6 failed | 25 passed (31)`、`Tests 4 failed | 157 passed (161)`，失败原因：`staging-service`/`CoverageReport`/`StagingPanel` 模块不存在、`store.readStaging is not a function`、`Unable to find an element by: [data-testid="import-dropzone"]`。
+- 端口：`src/ports/importer.ts` 的 `ImportStore` 增 `readStaging(noteId)` 与 `readCoverage(noteId)`。内存实现读内部 Map；Tauri 实现分别用 `fs.readText('staging/<id>.md')` + `parseNote`、`fs.readText(coveragePath(id))` + `JSON.parse`，文件缺失或内容损坏一律返回 `null`（由进入审核时明确拒绝，不在适配器里猜）。
+- 服务：新增 `src/services/staging-service.ts`：`import(paths)` 调 `ImportService.start` 后逐个回读；`review(noteId)` 返回 `{note, report}`；`enterReview(noteId)` 在报告缺失时抛 `STATE_INVALID`、`verdict !== 'pass'` 时抛 `COVERAGE_FAILED`，通过则 `repository.write({...note, status:'reviewed', updatedAt:now})` 提升进 `library/`。`src/services/index.ts` 导出。
+- 界面：新增 `src/ui/staging/CoverageReport.tsx`（六项比例与阈值、失败项、删除块的 `kind`/文本/理由/源偏移/已确认、警告、来源；`verdict !== 'pass'` 或手写笔记未勾选保真基线时按钮禁用并写明原因；删除块操作只在传入回调时渲染）与 `src/ui/staging/StagingPanel.tsx`（拖入 → 条目列表 → 报告 + Markdown 预览 → 进入审核成功后移除条目并回调）。`src/ui/App.tsx` 增可选 `staging` prop 并在阅读栏顶部挂载待审核区；状态下拉只保留 `draft`/`cleaned`，`reviewed` 及以上以只读标签呈现，避免绕过闸门。`src/ui/index.ts` 导出组件与 props。
+- 组合根：`src/main.tsx` 组装 `createTauriImportStore`/`createMemoryImportStore`、四导入器 registry、`createImportService`、`createStagingService` 并注入 `App`。
+- 样式：`src/styles/app.css` 增 `.status-locked`、`.staging*`、`.import-dropzone*`、`.coverage-*`。
+- 验证命令与结果：
+  - `pnpm test:unit` → `Test Files 31 passed (31)`、`Tests 177 passed (177)`
+  - `pnpm check` → 全绿（`format:check`、`lint`、`typecheck`、`gate:versions`、`gate:deps`、`gate:file-size`、`gate:docs`、`gate:license`、`test:gates` 26、`test:unit` 177、`gate:test-count`、`test:import` 13、`test:contract`、`test:rag-regression`、`build`、`gate:bundle-size`、`check:rust` 25）
+  - `pnpm test:coverage` → 91.73% 行 / 89.19% 语句 / 90.49% 函数 / 75% 分支
+  - `pnpm gate:coverage-delta` → `ok (lines 91.73%, baseline 89.16%)`
+  - `pnpm gate:test-count` → `ok (runtime 177, source 177, each 0)`
+  - `pnpm test:import` → `pass 13`
+- 结论：通过（B3 范围）。闸门落在三处一致的口径上：服务拒收不达标报告、界面禁用并列出失败项、状态下拉不再提供 `reviewed`；`REG-006`（手动置 `reviewed` 后保存）仍原样通过。
+- 遗留项：
+  - 删除块的"确认/恢复"目前只是组件契约（`onConfirmBlock`/`onRestoreBlock`），服务侧没有确认持久化与恢复实现，`Plan.md` 该条保持未勾。
+  - 手写笔记 `origin='manual'` 保真基线（B4）与真实 Tauri 窗口拖拽落盘烟雾（B5）仍未做。
+  - 暂存笔记只能按 note-id 回读，没有"列出全部暂存"的端口方法；窗口刷新后待审核区不恢复条目，需要时在 B4 一并补。
+
 ### CL-021 · 2026-12-21 · M2 收尾 · 导入侧生成覆盖报告并回填 cleaning
 
 - 依据：需求方 2026-12-21「按 1→2→3 的顺序继续 B2」；`Prompt.md` 5.1（`coverage/<note-id>.json`）、5.2（`cleaning.report/coverage`）、6.3（字符与结构阈值）；`Plan.md` M2 验收「`fidelity` 模式字符保留 < 0.999 判 fail」；CL-020 遗留项「扩展 `ImportResult` 携带原件侧计数后再生成报告」。

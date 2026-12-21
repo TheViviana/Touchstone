@@ -30,7 +30,7 @@
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
-- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 158 用例 / 158 声明。
+- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 177 用例 / 177 声明。
 
 ## 四、覆盖率
 
@@ -39,7 +39,7 @@
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 下降超过 0.5 个百分点即失败；命令层胶水计入分母，不排除文件。
-- 当前覆盖率：JS 90.08% 行 / 71.62% 分支；门禁基线 89.16% 行 / 71.01% 分支；Rust 67.06% 行（基线文件在 `docs/baselines/`，改动基线必须同步两处）。
+- 当前覆盖率：JS 91.73% 行 / 89.19% 语句 / 75% 分支；门禁基线 89.16% 行 / 71.01% 分支；Rust 67.06% 行（基线文件在 `docs/baselines/`，改动基线必须同步两处）。
 
 ## 五、运行时版本
 
@@ -71,9 +71,9 @@
 
 M2 的四条准入标准只认命令结论，不认"看起来没问题"。M2 开工前按下表记录真实状态，不允许写成绿色占位：
 
-| `Plan.md` M2 验收标准   | 判定命令                                                                                               | 判定逻辑                                                                       | 当前状态                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------- |
-| 四格式金样逐字一致      | 导入器测试调用 `tests/import/golden.mjs` 的 `compareGolden()`（Task 8–10 落地）                        | 逐行比较，差异打印行号与两侧内容；`pnpm test:import` 锁定 `expected/*.md` 哈希 | Markdown/PDF/HTML/EPUB 已逐字通过（Task 8–10） |
-| `fidelity`/`clean` 阈值 | `pnpm vitest run src/kernel/coverage.test.ts`（Task 11）                                               | `judgeCoverage()` 严格按 `Prompt.md` 6.3 阈值表判定                            | 未实现（M2）                                   |
-| 被删块可查看可逐块恢复  | `pnpm vitest run src/services/clean-service.test.ts src/ui/staging/CoverageReport.test.tsx`（Task 11） | 断言 `removedBlocks` 的 `sourceOffset`/`text`/`reason` 与恢复按钮状态          | 未实现（M2）                                   |
-| 手写笔记保真基线需确认  | `pnpm vitest run src/services/clean-service.test.ts`（Task 11）                                        | 断言 `origin === 'manual'`、`ratios.chars === 1`、未确认时"进入审核"禁用       | 未实现（M2）                                   |
+| `Plan.md` M2 验收标准   | 判定命令                                                                                    | 判定逻辑                                                                       | 当前状态                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------- |
+| 四格式金样逐字一致      | 导入器测试调用 `tests/import/golden.mjs` 的 `compareGolden()`（Task 8–10 落地）             | 逐行比较，差异打印行号与两侧内容；`pnpm test:import` 锁定 `expected/*.md` 哈希 | Markdown/PDF/HTML/EPUB 已逐字通过（Task 8–10） |
+| `fidelity`/`clean` 阈值 | `pnpm vitest run src/kernel/coverage.test.ts src/services/staging-service.test.ts`          | `judgeCoverage()` 严格按 `Prompt.md` 6.3 阈值表判定                            | 已实现（CL-020 判定、CL-022 闸门）             |
+| 被删块可查看可逐块恢复  | `pnpm vitest run src/ui/staging/CoverageReport.test.tsx`                                    | 断言 `removedBlocks` 的 `sourceOffset`/`text`/`reason` 与恢复按钮状态          | 界面查看已实现；逐块恢复未接线（B4）           |
+| 手写笔记保真基线需确认  | `pnpm vitest run src/services/clean-service.test.ts src/ui/staging/CoverageReport.test.tsx` | 断言 `origin === 'manual'`、`ratios.chars === 1`、未确认时"进入审核"禁用       | 按钮禁用分支已实现；基线生成本身未实现（B4）   |
