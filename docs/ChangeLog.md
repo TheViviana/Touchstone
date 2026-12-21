@@ -26,6 +26,36 @@
 
 ## 三、记录（倒序）
 
+### CL-016 · 2026-12-21 · M2 Task 8 · 导入管线、原件留存与 Markdown 导入器
+
+- 依据：需求方 2026-12-21「M2 第一轮：只做 Task 8（导入管线 + 原件留存 + Markdown 导入器），以 `expected/markdown.md` 逐字红转绿为目标；Task 8 落地必须同时补失败用例」；`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 8；`Prompt.md` 5.1、5.3、7.1、6.2。
+- 先红：
+  - 新增 `src/adapters/importers/markdown.test.ts`（先 3 条，补绿后追加 2 条负向，共 5 条）、`src/services/import-service.test.ts`（4 条）、`src/ui/staging/ImportDropZone.test.tsx`（3 条）与 `tests/import/golden.d.mts`（`golden.mjs` 的 TypeScript 声明）。
+  - `pnpm vitest run <上述三文件>` → `Failed to resolve import "./markdown"`、`Failed to resolve import "./import-service"`、`Failed to resolve import "./ImportDropZone"`；`Test Files 3 failed`、`Tests no tests`，退出码 1。
+- 契约对齐（`src/ports/importer.ts`）：
+  - `ImportResult` 由 `body`/`parserVersion` 改为 Task 8 计划与 `fixtures/import/README.md` 约定的 `markdown`/`parser: { id, version }`；该端口此前无消费者，改动不涉及运行时行为。
+  - 新增 `ImporterRegistry`、`ImportRecord`（含 `title`）、`RetainedOriginal`、`ImportStore`（`retain`/`readText`/`findRecordByHash`/`writeRecord`/`writeStaging`）；services 只依赖端口，实现由组合根注入。
+- 实现：
+  - `src/adapters/importers/markdown.ts`：`normalizeMarkdown()` 只做 CRLF→LF、Setext→ATX、无序列表符号→`- `、`~~~`→围栏四项，围栏内原文不解析；标题取首个 ATX 标题，缺省用文件名；空正文报 `IMPORT_NO_TEXT`，读取失败报 `IMPORT_PARSE_FAILED`；`parser = { id: 'markdown', version: '1.0.0' }`。
+  - `src/adapters/importers/registry.ts`：按 `supports()` 选导入器，无匹配抛 `IMPORT_UNSUPPORTED`。
+  - `src/services/import-service.ts`：顺序为「选导入器 → 原件留存（按内容 sha256 命名，天然幂等）→ 同哈希查导入记录直接复用 noteId → 解析 → 写 `staging/<note-id>.md`（status=draft，source 指向 `inbox/originals/<sha>.<ext>`）→ 写 `inbox/imports/<import-id>.json`」；`cleaning.coverage` 先置 0，覆盖报告由 Task 11 生成。
+  - `src/adapters/memory/import-store.ts`：测试与浏览器回退的内存实现；`src/adapters/tauri/import-store.ts`：Tauri 实现（记录与暂存走 `fs_write_atomic`，原件留存走新命令）。
+  - `src-tauri/src/fs_ops.rs`、`src-tauri/src/commands/imports.rs`、`src-tauri/src/lib.rs`：新增 `import_store_original`，分块复制并计算 sha256，拒绝符号链接与非法扩展名（`FILE_ESCAPE`），目标已存在则不重复写。
+  - `src/ui/staging/ImportDropZone.tsx`：只接收磁盘路径并交给回调；未取得路径时提示而不伪装导入；未接入 `App.tsx`（Task 8 文件清单未含组合根改动）。
+  - 导出更新：`src/ports/index.ts`、`src/adapters/index.ts`、`src/services/index.ts`、`src/ui/index.ts`。
+- 验证命令与结果：
+  - `pnpm vitest run src/adapters/importers/markdown.test.ts src/services/import-service.test.ts src/ui/staging/ImportDropZone.test.tsx` → `Tests 12 passed (12)`，退出码 0；金样用例经 `compareGolden()` 与 `fixtures/import/expected/markdown.md` 逐字一致。
+  - `pnpm test:unit` → `Test Files 20 passed (20)`、`Tests 95 passed`（门禁前 80，新增 15 条），退出码 0。
+  - `pnpm test:import` → `pass 13 / fail 0`，退出码 0。
+  - `pnpm check` → 末行 `[check] all steps passed`，退出码 0（含 format/lint/typecheck/gate、契约 8、build、bundle-size、Rust）。
+  - `pnpm check:rust` → `23 passed`（新增 3 条原件留存用例），退出码 0。
+  - `pnpm test:coverage` → 总行 90.53%、分支 72.35%；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 90.53%, baseline 89.16%)`，退出码 0。
+- 结论：通过。Task 8 的 Markdown 金样由红转绿，导入管线与原件留存均有正向与负向用例支撑。
+- 遗留项：
+  - 计划 Task 8 文件清单中的 `src-tauri/src/commands/jobs.rs` 未实现：Task 8 接口只定义 `Importer`/`ImportInput`/`ImportResult`，未定义 `JobInput`/`JobStatus`（设计 9.1 属 v1.0 目标契约），本轮不臆造契约；导入记录已落 `inbox/imports/<id>.json`，任务队列留到 M2 后续任务并需先补契约。
+  - `ImportDropZone` 未接入 `App.tsx`/`main.tsx`，`import_store_original` 目前只有 Rust 单测与适配器假 `invoke` 验证，未做 `tauri dev` 手工烟雾。
+  - 覆盖报告生成、`fidelity`/`clean` 判定、删除块恢复（Task 11）与 PDF/HTML/EPUB 导入器（Task 9–10）未开始，M2 状态保持 🔄。
+
 ### CL-015 · 2026-12-21 · M2 准入加固 · 金样基线、版本口径、矩阵校验、提交钩子与记录纠偏
 
 - 依据：需求方 2026-12-21 复核报告（M2 两项阻塞 + P1 三项加固 + P2 两条记录滞后）；`Implement.md` 二·第 5 步；`Plan.md` M2 验收第 6/7/8/9 条。未取得"开始 M2"指令，`Plan.md` 中 M2 状态保持 ⬜，本轮不写 `src/kernel/coverage.ts` 实现、不写导入器、不写 `jobs.rs`。

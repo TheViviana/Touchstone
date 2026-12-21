@@ -70,9 +70,9 @@
 
 M2 的四条准入标准只认命令结论，不认"看起来没问题"。M2 开工前按下表记录真实状态，不允许写成绿色占位：
 
-| `Plan.md` M2 验收标准   | 判定命令                                                                                               | 判定逻辑                                                                       | 当前状态                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------- |
-| 四格式金样逐字一致      | 导入器测试调用 `tests/import/golden.mjs` 的 `compareGolden()`（Task 8–10 落地）                        | 逐行比较，差异打印行号与两侧内容；`pnpm test:import` 锁定 `expected/*.md` 哈希 | 金样与对比器就绪；导入器未实现，M2 未开工 |
-| `fidelity`/`clean` 阈值 | `pnpm vitest run src/kernel/coverage.test.ts`（Task 11）                                               | `judgeCoverage()` 严格按 `Prompt.md` 6.3 阈值表判定                            | 未实现（M2）                              |
-| 被删块可查看可逐块恢复  | `pnpm vitest run src/services/clean-service.test.ts src/ui/staging/CoverageReport.test.tsx`（Task 11） | 断言 `removedBlocks` 的 `sourceOffset`/`text`/`reason` 与恢复按钮状态          | 未实现（M2）                              |
-| 手写笔记保真基线需确认  | `pnpm vitest run src/services/clean-service.test.ts`（Task 11）                                        | 断言 `origin === 'manual'`、`ratios.chars === 1`、未确认时"进入审核"禁用       | 未实现（M2）                              |
+| `Plan.md` M2 验收标准   | 判定命令                                                                                               | 判定逻辑                                                                       | 当前状态                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| 四格式金样逐字一致      | 导入器测试调用 `tests/import/golden.mjs` 的 `compareGolden()`（Task 8–10 落地）                        | 逐行比较，差异打印行号与两侧内容；`pnpm test:import` 锁定 `expected/*.md` 哈希 | Markdown 已逐字通过（Task 8）；PDF/HTML/EPUB 待 Task 9–10 |
+| `fidelity`/`clean` 阈值 | `pnpm vitest run src/kernel/coverage.test.ts`（Task 11）                                               | `judgeCoverage()` 严格按 `Prompt.md` 6.3 阈值表判定                            | 未实现（M2）                                              |
+| 被删块可查看可逐块恢复  | `pnpm vitest run src/services/clean-service.test.ts src/ui/staging/CoverageReport.test.tsx`（Task 11） | 断言 `removedBlocks` 的 `sourceOffset`/`text`/`reason` 与恢复按钮状态          | 未实现（M2）                                              |
+| 手写笔记保真基线需确认  | `pnpm vitest run src/services/clean-service.test.ts`（Task 11）                                        | 断言 `origin === 'manual'`、`ratios.chars === 1`、未确认时"进入审核"禁用       | 未实现（M2）                                              |
