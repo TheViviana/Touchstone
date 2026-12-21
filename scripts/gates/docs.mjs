@@ -190,6 +190,15 @@ export function checkPendingBindings(
         const declared = [...String(row.exports ?? '').matchAll(/`([^`]+)`/g)].map((match) =>
           match[1].trim(),
         );
+        const testToken = tokens.find(
+          (token) => token.startsWith('tests/') || /\.(?:spec|test)\.tsx?$/.test(token),
+        );
+        if (testToken) {
+          const body = readText(testToken);
+          if (!/\btest\s*\(/.test(body) || !/\bexpect\s*\(/.test(body)) {
+            violations.push({ section, reason: 'BOUND_TEST_UNASSERTED', item: row.item });
+          }
+        }
         if (declared.length === 0) {
           if (tokens.some(isSource)) {
             violations.push({ section, reason: 'EXPORT_DECLARATION_MISSING', item: row.item });
@@ -197,9 +206,8 @@ export function checkPendingBindings(
           continue;
         }
         const source = tokens.map((token) => readText(token)).join('\n');
-        const missingSymbol = declared.find(
-          (name) => !new RegExp(`\\bexport\\b[^\\n]*\\b${name}\\b`).test(source),
-        );
+        const exported = new Set(exportedNames(source));
+        const missingSymbol = declared.find((name) => !exported.has(name));
         if (missingSymbol) {
           violations.push({
             section,
@@ -228,6 +236,42 @@ export function checkPendingBindings(
 const SOURCE_TOKEN = /\.(?:ts|tsx|rs)$/;
 
 /**
+ * 解析真实导出名，避免"用过 ≠ 导出"的误判：
+ * TS 支持 `export function|const|class…`、`export default function X`、`export { a as b }`；
+ * Rust 支持 `pub fn|struct|enum|trait|const|static|type`。
+ */
+export function exportedNames(text) {
+  const names = new Set();
+  const source = String(text ?? '');
+  for (const match of source.matchAll(
+    /^export\s+(?:async\s+)?(?:function|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm,
+  )) {
+    names.add(match[1]);
+  }
+  for (const match of source.matchAll(
+    /^export\s+default\s+(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)/gm,
+  )) {
+    names.add(match[1]);
+  }
+  for (const match of source.matchAll(/^export\s+(?:type\s+)?\{([^}]*)\}/gm)) {
+    for (const part of match[1].split(',')) {
+      const name = part
+        .trim()
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim();
+      if (name && /^[A-Za-z_$][\w$]*$/.test(name)) names.add(name);
+    }
+  }
+  for (const match of source.matchAll(
+    /\bpub\s+(?:async\s+)?(?:fn|struct|enum|trait|const|static|type)\s+([A-Za-z_][\w]*)/g,
+  )) {
+    names.add(match[1]);
+  }
+  return [...names];
+}
+
+/**
  * 交付项不止"文件在"，还要有导出面与测试：源码必须导出符号并有同名测试文件
  * （Rust 用内联 `#[cfg(test)]`）。判据写成确定规则，避免"符号名"靠猜。
  */
@@ -247,11 +291,7 @@ export function checkDeliveryBindings(
       continue;
     }
     const source = readText(token);
-    const names = [
-      ...source.matchAll(
-        /^export\s+(?:async\s+)?(?:function|const|let|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm,
-      ),
-    ].map((match) => match[1]);
+    const names = exportedNames(source);
     const reexports = /^export\s+(?:type\s+)?(?:\*|\{)/m.test(source);
     if (names.length === 0 && !reexports) {
       violations.push({ token, reason: 'NO_EXPORT' });

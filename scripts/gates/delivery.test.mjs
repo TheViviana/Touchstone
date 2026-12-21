@@ -6,6 +6,7 @@ import {
   checkDeliveryBindings,
   checkPendingBindings,
   deliveryTokens,
+  exportedNames,
   summarizeDelivery,
 } from './docs.mjs';
 
@@ -357,6 +358,61 @@ test('脚本类交付绑到源码目录时不允许写 —', () => {
       () => '',
     ),
     [{ section: '8.4', reason: 'EXPORT_DECLARATION_MISSING', item: '隔离烟雾脚本' }],
+  );
+});
+
+test('导出名解析覆盖重命名导出、默认导出与 Rust pub 符号', () => {
+  assert.deepEqual(exportedNames('export function rollbackPublish() {}\n'), ['rollbackPublish']);
+  assert.deepEqual(exportedNames('export { internal as rollbackPublish };\n'), ['rollbackPublish']);
+  assert.deepEqual(exportedNames('export default function App() {}\n'), ['App']);
+  assert.deepEqual(exportedNames('pub fn finish() {}\n'), ['finish']);
+});
+
+test('符号被使用但没导出时仍算缺失', () => {
+  const prompt = boundRow882('回滚', 3, 'src/ui/App.tsx', '`rollbackPublish`');
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => 'export const y = rollbackPublish();\n',
+    ),
+    [{ section: '8.4', reason: 'BOUND_SYMBOL_MISSING', item: '回滚 rollbackPublish' }],
+  );
+});
+
+test('绑定 Rust 源码时按 pub 符号判定', () => {
+  const prompt = boundRow882('回滚', 3, 'src-tauri/src/jobs.rs', '`finish`');
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => 'pub fn finish() {}\n',
+    ),
+    [],
+  );
+});
+
+test('绑定的测试文件没有 test/expect 必须被拒绝', () => {
+  const prompt = boundRow882('Playwright 假宿主 E2E', 7, 'tests/e2e/host.spec.ts', '—');
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => 'export {};\n',
+    ),
+    [{ section: '8.4', reason: 'BOUND_TEST_UNASSERTED', item: 'Playwright 假宿主 E2E' }],
+  );
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => "test('发布', async () => { expect(1).toBe(1); });\n",
+    ),
+    [],
   );
 });
 

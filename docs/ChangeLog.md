@@ -26,6 +26,27 @@
 
 ## 三、记录（倒序）
 
+### CL-043 · 2026-12-22 · 门禁 · 导出名按语法解析、Rust 绑定可判、E2E 必须含断言
+
+- 依据：CL-042 遗留②（`export { a as b }` 等写法误报）与遗留③（第 8 项写 `—` 后只校验存在性）；排查时另发现一个必然误红的缺陷——绑定到 `src-tauri/src/*.rs` 时旧实现只认 `export` 关键字，Rust 的 `pub fn` 永远判不过。
+- 改动文件：
+  - `scripts/gates/docs.mjs`：新增并导出 `exportedNames()`，按语法解析导出名（`export function|const|let|var|class|interface|type|enum`、`export default function|class X`、`export { a as b }`、Rust `pub fn|struct|enum|trait|const|static|type`）；`checkPendingBindings()` 的符号判定改为"导出名集合包含声明符号"，不再用"同一行同时出现 export 与符号名"的弱匹配；新增 `BOUND_TEST_UNASSERTED`——已绑到 `tests/` 或 `*.spec.ts|*.test.ts` 的文件必须同时含 `test(` 与 `expect(`。
+  - `scripts/gates/delivery.test.mjs`：新增 4 条（导出名解析四种写法、符号被使用但未导出仍判缺失、绑定 Rust `pub fn` 放行、E2E 无断言必红/有断言放行），门禁用例 67 → 71。
+  - `Prompt.md` §8.4：补一句"第 8 项绑定的测试文件必须包含至少一条 `test(` 与 `expect(`"，让门禁规则与规格同步。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 71 / pass 71 / fail 0`
+  - `pnpm gate:docs` → `8.4 tokens=0 missing=0 bound=0 pending=8/8` + `docs: ok`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（真实改 Prompt 表格后还原）：
+  - 第 6 行绑 `src-tauri/src/jobs.rs`、声明 `enqueue` → `8.4 tokens=1 missing=0 bound=1 pending=7/8 paths=src-tauri/src/jobs.rs` + `docs: ok`（旧实现此例必红）。
+  - 第 6 行改绑 `src/ui/App.tsx`、仍声明 `enqueue` → `DOC_DELIVERY_PENDING BOUND_SYMBOL_MISSING §8.4 历史文档标注 enqueue`，exit 1。
+  - 还原 → `pending=8/8`、`docs: ok`。
+- 遗留项：
+  - `BOUND_TEST_UNASSERTED` 只看文件里是否出现 `test(` 与 `expect(`，不校验断言数量、是否在具体用例内、是否真的断言了行为。
+  - 一行绑多个文件时只挑第一个测试文件做断言检查；`export default class {}` 匿名形式取不到符号名（会被判缺失）。
+  - RAG live 仍缺一台带 8010 的 self-hosted runner；`gate:rust-coverage` 不在 `pnpm check`（既定裁决）；这两项属环境/流程，不是代码缺陷。
+
 ### CL-042 · 2026-12-22 · 规格+门禁 · §8.4 每条交付项登记"必备导出"，绑错文件即红
 
 - 依据：CL-041 遗留①——"把 `src/ui/App.tsx` 绑到回滚"机器发现不了。需求方 2026-12-22 授权做规格变更，把符号名写进 `Prompt.md` §8.4（B 类），再由门禁消费。
