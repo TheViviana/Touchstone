@@ -208,7 +208,7 @@ E2E 出口口径（写入 M2 评估）：`e2e/*.spec.ts` 只跑 `vite preview` +
 | 2026-12-21 | M2 收尾：删块记账、逐块确认与恢复（`confirmBlock`/`restoreBlock`/`appendRestoredBlock`/`remeasure` + HTML 导入器偏移 + 服务写回报告与暂存正文 + 面板接线）；真机点过确认与恢复（报告 `confirmed` 落盘、正文出现 `<!-- restored: … -->`）。`pnpm test:unit` 214 passed（34 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 214 / source 214）、`pnpm test:import` 13 passed、`pnpm test:e2e` 3 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 92.03% 行 / 89.64% 语句 / 76.42% 分支，`gate:coverage-delta` ok                                                                                              | CL-025         |
 | 2026-12-21 | 任务队列（`Prompt.md` 8.3 补齐）：`JobQueue` 契约为建记录即 `running`、单次收尾、`list` 倒序；记录双写 `state.db` 的 `jobs` 表与 `.touchstone/jobs/<job-id>.jsonl`；导入服务逐文件记 `succeeded`/`failed`（去重也记），Tauri 四个 job 命令 + 界面只读最近 10 条任务日志。`pnpm test:unit` 238 passed（38 文件）、`gate:test-count` ok（runtime 238 / source 238）、`pnpm test:import` 13 passed、Rust 33 passed、`pnpm check` 全绿；覆盖率 92.28% 行 / 89.70% 语句 / 77.07% 分支，`gate:coverage-delta` ok、`gate:rust-coverage` ok（72.71% 行）                                                                                | CL-027         |
 
-**M2 评估（12 项验收 + 8.3 交付清单全部达成）**：12 项验收由 CL-019～CL-025 逐项关闭，最后一项（删块记账与逐块恢复）已在真机点过；`Prompt.md` 8.3 交付清单的最后一项「任务队列」由 CL-027 补齐——`jobs` 表与 `.touchstone/jobs/<job-id>.jsonl` 双写、导入逐文件记 `running → succeeded/failed`（去重也记）、Tauri 四个 job 命令、界面只读最近 10 条。收口当日验证：`pnpm test:unit` 238 passed（38 文件）、`gate:test-count` ok（runtime 238 / source 238）、`pnpm test:import` 13 passed、`pnpm test:gates` 26 passed、Rust 33 passed、`pnpm check` 全绿；覆盖率 92.28% 行 / 89.70% 语句 / 77.07% 分支，`gate:coverage-delta` ok、`gate:rust-coverage` ok（72.71% 行）。E2E 出口口径不变：`e2e/*.spec.ts` 只跑 `vite preview` + 浏览器内存适配器（`main.tsx` 的 Tauri 分支不在覆盖内），Tauri IPC 出口（含新增 job 命令）豁免到 M3，由假宿主 E2E 或 IPC 桩补齐；CL-024 的三个缺陷正属于该盲区，不能用"E2E 通过"替代真机烟雾。遗留缺口：`clean` 清洗器与 `src/adapters/cleaners/` 未实现，导入链路仍只出 `fidelity` 报告；任务进度事件推送（设计 6 的 `job://progress`）随 M3 发布任务再接。
+**M2 评估（12 项验收达成；8.3 交付清单除 `clean` 清洗器外达成）**：12 项验收由 CL-019～CL-025 逐项关闭，最后一项（删块记账与逐块恢复）已在真机点过；`Prompt.md` 8.3 交付清单里当时唯一缺口「任务队列」由 CL-027 补齐——`jobs` 表与 `.touchstone/jobs/<job-id>.jsonl` 双写、导入逐文件记 `running → succeeded/failed`（去重也记）、Tauri 四个 job 命令、界面只读最近 10 条。收口当日验证：`pnpm test:unit` 238 passed（38 文件）、`gate:test-count` ok（runtime 238 / source 238）、`pnpm test:import` 13 passed、`pnpm test:gates` 26 passed、Rust 33 passed、`pnpm check` 全绿；覆盖率 92.28% 行 / 89.70% 语句 / 77.07% 分支，`gate:coverage-delta` ok、`gate:rust-coverage` ok（72.71% 行）。E2E 出口口径不变：`e2e/*.spec.ts` 只跑 `vite preview` + 浏览器内存适配器（`main.tsx` 的 Tauri 分支不在覆盖内），Tauri IPC 出口（含新增 job 命令）豁免到 M3，由假宿主 E2E 或 IPC 桩补齐；CL-024 的三个缺陷正属于该盲区，不能用"E2E 通过"替代真机烟雾。遗留缺口：`clean` 清洗器与 `src/adapters/cleaners/` 未实现，导入链路仍只出 `fidelity` 报告——2026-12-21 裁决把该条从 `Prompt.md` 8.3 拆到 8.5（M4），CL-028 记录了这次口径修正；任务进度事件推送（设计 6 的 `job://progress`）随 M3 发布任务再接。
 
 ---
 
@@ -268,12 +268,13 @@ pnpm test:smoke:isolated
 
 **目标**：在不覆盖原文的前提下，提供分块翻译、提示词包与 AI 写作。
 
-**范围**：`src/adapters/llm/`、`src/services/translate-service.ts`、`writing-service.ts`、`src/ui/translate/`、`src/ui/write/`、`prompts/`。
+**范围**：`src/adapters/llm/`、`src/adapters/cleaners/`、`src/services/translate-service.ts`、`writing-service.ts`、`src/ui/translate/`、`src/ui/write/`、`prompts/`。
 **不做**：不做译文自动入库；不自动接受生成内容。
 
 **验收标准**
 
 - [ ] oMLX API Key 只存 Keychain；未配置时功能禁用并提示
+- [ ] `clean` 清洗器按 `Prompt.md` 6.3 的 clean 阈值判定（去页眉页脚、合并断行，删除块仍可查看与恢复）
 - [ ] 翻译按标题/段落分块，代码块与 URL 不送模型；失败只重试该块
 - [ ] 译文写 `translations/<note-id>/<lang>.md` 与对齐映射，原文哈希不变
 - [ ] 缓存命中不再请求模型；取消后已完成块保留

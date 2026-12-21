@@ -26,6 +26,48 @@
 
 ## 三、记录（倒序）
 
+### CL-028 · 2026-12-21 · 一致性修正 · 按只读审查裁决收口规格、文档、门禁与回归四处漂移
+
+- 依据：外部《Touchstone 工程化只读审查报告》（2026-12-21；P0 2 条、P1 6 条、P2 7 条）与需求方同日裁决：D1/D2 `clean` 清洗器拆到 M4；D3 Keychain 文档降级为 M4 规划；D4 120s/2s/300MB/800ms 写入 `Prompt.md` 第七节；D5 版本升 0.4.0 并补发布说明。规格变更只做这四处，其余只改文档口径与门禁。
+- 口径更正（不删历史记录）：CL-027 与 `Plan.md` M2 评估里"8.3 交付清单全部达成"的表述被本条更正为"12 项验收达成；8.3 交付清单除 `clean` 清洗器外达成"，原因是 `src/adapters/` 一直没有 cleaners 实现，而 `Prompt.md` 8.3 交付项写了 `fidelity`/`clean` 两种清洗器。
+- 改动文件（规格与里程碑）：
+  - `Prompt.md`：8.3 只保留 `fidelity` 清洗器；8.5 M4 增 `clean` 清洗器条目；8.1 的 Keychain 指向 8.5；8.2/8.3 交付项补具体文件引用（把交付项变成可校验路径，不改要求）；第七节新增构建 ≤120 s、启动 ≤2 s（M3）、空闲内存 ≤300 MB（M3）、RAG p95 ≤800 ms（M3）四行，并把覆盖率差量基线改为 92.28% 行 / 77.07% 分支。
+  - `Plan.md`：M2 评估改为"12 项验收达成；8.3 交付清单除 `clean` 清洗器外达成"并注明拆分依据；M4 范围加 `src/adapters/cleaners/`，验收加一条 clean 阈值条目。
+  - `README.md`：M2 状态补任务队列（CL-027）与 clean 拆 M4（CL-028）的口径。
+- 改动文件（文档同步）：
+  - `docs/02-MODULES.md`：adapters 层与 Rust 宿主两处 Keychain 改为"M4，未实现"。
+  - `docs/04-USER-GUIDE.md`：状态行与「导入资料」改为 M2 已可用，写清拖入 → 覆盖报告 → 逐块确认/恢复 → 进入审核 → 任务日志的实际步骤。
+  - `docs/05-FAQ.md`：可用范围改写（导入可用、发布与问答 M3、`clean` 在 M4）。
+  - `docs/06-TESTING.md`：§四 基线抬升到实测值并写明"每次里程碑验收抬升"；§六 改为只记测量方式与生效期、阈值引用 `Prompt.md` 第七节；新增「六之二 `pnpm check` 的边界」（四条发布级命令不在 check 内）；§五 版本门补充应用版本三处同源。
+  - `docs/08-RAG-REGRESSION.md`：live 结果追加 `docs/baselines/rag-regression-history.jsonl` 的说明。
+  - `docs/flaky.md`：补字段说明与采集口径，写明"暂无采集样本"而不是留空表。
+  - `docs/03-COMMITS.md`：评审留痕改为里程碑制（线性直推 main 的实际工作流），合并前检查加版本三处一致。
+  - `docs/baselines/coverage.json`、`rust-coverage.json`：抬升到 92.28 / 89.70 / 90.07 / 77.07 与 72.71。
+  - 新增 `docs/baselines/rag-regression-history.jsonl`（首行取自 2026-12-20 真实 live 结果：retCov 0.9565、miss F08）、`docs/releases/0.4.0.md`、`docs/reviews/2026-12-21-m2-review.md`。
+- 改动文件（门禁、脚本、配置）：
+  - `scripts/gates/docs.mjs`：新增 `deliverySections()` 解析 8.1–8.4；`checkDeliveryArtifacts()` 只对路径型 token 做存在性校验（`fidelity` 这类能力名不再被误判为文件）；报错文案改为 `8.1-8.4`。
+  - `scripts/gates/versions.mjs`：`readVersionSources()` 增 `appVersion`/`tauriVersion`/`releaseNotes`；`checkVersionSources()` 增 `APP_VERSION_INVALID`、`TAURI_VERSION_MISMATCH`、`RELEASE_NOTES_MISSING`。
+  - `scripts/gates/gates.test.mjs`：新增 8.1–8.4 解析、8.2/8.3/8.4 缺文件、非路径 token、版本三源、覆盖率比较共 8 条，门禁用例 26 → 34。
+  - `scripts/rag-regression.mjs`：`--live` 成功后向 `docs/baselines/rag-regression-history.jsonl` 追加一行。
+  - `scripts/release-check.mjs`：增版本同源、覆盖率不低于基线、最近一次 live retCov ≥ 阈值。
+  - `.github/workflows/ci.yml`：增 `workflow_dispatch` 与每周一 02:00 UTC `schedule`；新增 `rag-regression-live`（self-hosted + `vars.TOUCHSTONE_RAG_URL`）。
+  - `package.json`、`src-tauri/tauri.conf.json`：0.3.0 → 0.4.0。
+  - 未改：`config/quality-gates.json` 与 `vite.config.ts` 的任何阈值（覆盖率差量仍 0.5pp，见遗留）。
+- 验证命令与结果：
+  - `pnpm gate:docs` → `docs: ok`；反例（临时移走 `src/services/workspace-store.ts`）→ `DOC_ARTIFACT_MISSING Prompt.md 8.1-8.4 src/services/workspace-store.ts`，exit 1；还原后 ok。
+  - `pnpm gate:versions` → `versions: ok`；反例（`tauri.conf.json` 改 9.9.9）→ `VERSION_DRIFT TAURI_VERSION_MISMATCH tauri.conf 9.9.9 ≠ package.json 0.4.0`，exit 1；还原后 ok。
+  - `pnpm test:gates` → 34 passed。
+  - `pnpm test:unit` → 38 文件 / 238 passed；`gate:test-count` → runtime 238 / source 238。
+  - `pnpm test:coverage` → 92.28% 行 / 89.70% 语句 / 90.07% 函数 / 77.07% 分支；`pnpm gate:coverage-delta` → `ok (lines 92.28%, baseline 92.28%)`；`pnpm gate:rust-coverage` → `ok (lines 72.71%)`。
+  - `pnpm release:check` → `release-check: ok (0.4.0)`；`pnpm release:check:final` 在本条落盘前失败于 `docs/ChangeLog.md 未记录版本 0.4.0`（证明检查生效），落盘后重跑通过。
+  - `pnpm check` 共 17 步全部通过（format / lint / typecheck / 5 门禁 / 门禁用例 34 / 单测 238 / 用例数 / 导入 13 / 契约 8 / RAG 离线 / build / bundle / Rust 33）。不在 check 内的 `test:e2e` 与 `test:rag-regression --live` 本轮未跑（分别需浏览器与 8010 服务）；`test:coverage`、`gate:coverage-delta`、`gate:rust-coverage` 已单独跑过，结果见上。
+- 结论：通过。P0 两条（M2 口径冲突、8.2–8.4 门禁盲区）与 P1 的文档失同步、基线陈旧、版本纪律均已收敛；`clean` 清洗器与 Keychain 按裁决明确落在 M4，`Prompt.md`、`Plan.md`、`README.md`、`ChangeLog.md` 对同一事实不再出现相反断言。
+- 遗留项：
+  - 覆盖率棘轮（任何下降即红）未启用：`config/quality-gates.json` 的 `coverage.maxDropPoints` 仍是 0.5，改它需同步 `Prompt.md` 第七节并立 ADR，留给规格方裁决；本轮以"基线抬升到实测值"消除 3–5pp 的静默侵蚀。
+  - 交付项门禁只校验"文件存在"，"关键导出符号 + 测试引用"未自动绑定（需要逐条交付清单，避免自造映射）。
+  - `rag-regression-live` 依赖 self-hosted runner 与 8010 服务，本轮只验证 YAML 与脚本，未在 CI 实跑。
+  - `clean` 清洗器（M4）、Keychain/SecretStore（M4）仍未实现。
+
 ### CL-027 · 2026-12-21 · M2 补齐 · 任务队列：双写留痕、导入逐文件记任务与只读任务日志
 
 - 依据：`Prompt.md` 8.3「任务队列」、5.1 `.touchstone/jobs/<job-id>.jsonl`、5.4 `jobs` 表；设计稿 9.1 `enqueue`/`status`；CL-026 遗留项「8.3 的任务队列仍未交付」。

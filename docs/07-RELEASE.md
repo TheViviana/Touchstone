@@ -4,7 +4,7 @@
 
 - 语义化版本：`MAJOR.MINOR.PATCH`。
 - 里程碑对应：`0.3.x`（M0–M1）、`0.4.x`（M2）、`0.5.x`（M3 首个可用闭环）、`1.0.0`（M5 完成）。
-- 版本号只写在 `package.json` 与 `src-tauri/tauri.conf.json`；发布前必须一致。
+- 版本号只写在 `package.json` 与 `src-tauri/tauri.conf.json`；发布前必须一致，且 `docs/releases/<version>.md` 必须存在。`pnpm gate:versions` 校验这三处同源，`pnpm release:check:final` 再复核一次。
 
 ## 二、发布前检查
 

@@ -22,7 +22,7 @@ pnpm test:rag-regression
 pnpm test:rag-regression --live
 ```
 
-阈值：`RAG_RET_COV_MIN`，默认 `0.95`。报告写入 `reports/rag-regression.json`（不入库）。
+阈值：`RAG_RET_COV_MIN`，默认 `0.95`。报告写入 `reports/rag-regression.json`（不入库）；每次 `--live` 另向 `docs/baselines/rag-regression-history.jsonl` 追加一行（`at`/`retCov`/`items`/`scoreable`/`threshold`/`misses`），该文件入库，供趋势与 `release:check` 读取最后一行。
 
 ## 四、口径
 

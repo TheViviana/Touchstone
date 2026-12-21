@@ -40,27 +40,34 @@
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 下降超过 0.5 个百分点即失败；命令层胶水计入分母，不排除文件。
-- 当前覆盖率：JS 92.28% 行 / 89.70% 语句 / 77.07% 分支；门禁基线 89.16% 行 / 71.01% 分支；Rust 72.71% 行（基线文件在 `docs/baselines/`，改动基线必须同步两处）。
+- 当前覆盖率：JS 92.28% 行 / 89.70% 语句 / 77.07% 分支；门禁基线 92.28% 行 / 77.07% 分支（2026-12-21 M2 验收时抬升，`docs/baselines/coverage.json` 同步）；Rust 72.71% 行（基线 `docs/baselines/rust-coverage.json` 同步抬升）。基线在每次里程碑验收时抬升，任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
 
 ## 五、运行时版本
 
 - Node 版本唯一来源 `.nvmrc`（26.14.0）；`package.json` 的 `engines` 与 CI 的 `node-version-file` 均跟随，禁止在 CI 硬编码其他版本。
-- `pnpm gate:versions` 自动校验这两条：`engines` 必须包含 `.nvmrc` 的版本、每个用了 `setup-node` 的工作流必须写 `node-version-file: .nvmrc` 且不得出现 `node-version:` 硬编码、当前 Node 必须与 `.nvmrc` 同主版本且不低于它；不一致输出 `VERSION_DRIFT` 并退出 1。`pnpm bootstrap` 用同一模块做前置校验，版本不对直接停。
+- `pnpm gate:versions` 自动校验：`engines` 必须包含 `.nvmrc` 的版本、每个用了 `setup-node` 的工作流必须写 `node-version-file: .nvmrc` 且不得出现 `node-version:` 硬编码、当前 Node 必须与 `.nvmrc` 同主版本且不低于它；同时校验应用版本三处同源（`package.json` ↔ `src-tauri/tauri.conf.json` ↔ `docs/releases/<version>.md`）；不一致分别输出 `VERSION_DRIFT` 的 `NVMRC_*`/`ENGINES_*`/`CI_*`/`TAURI_VERSION_MISMATCH`/`RELEASE_NOTES_MISSING` 并退出 1。`pnpm bootstrap` 用同一模块做前置校验，版本不对直接停。
 - Rust 使用 `rust-toolchain.toml` 的 stable；`check:rust` 与 CI 均执行 `cargo clippy --all-targets -- -D warnings`，保证测试目标也被 lint。
 
 ## 六、性能与资源门
 
-| 指标                 | 阈值                | 测量方式                            | 生效时间 |
-| -------------------- | ------------------- | ----------------------------------- | -------- |
-| 构建时长             | ≤ 120 s             | `pnpm build` 输出                   | 现在     |
-| 初始 JS（gzip）      | ≤ 1.5 MB            | `pnpm gate:bundle-size`             | 现在     |
-| CSS（gzip）          | ≤ 60 KB             | `pnpm gate:bundle-size`             | 现在     |
-| 导入器异步块（gzip） | 单个 ≤ 500 KB       | `pnpm gate:bundle-size`             | M2       |
-| 应用启动到可交互     | ≤ 2 s               | 发布前手工计时 + `performance.mark` | M3       |
-| 空闲内存（10 分钟）  | ≤ 300 MB            | `ps -o rss=` 采样                   | M3       |
-| RAG 检索 p95         | ≤ 800 ms（2440 块） | `pnpm perf:rag`                     | M3       |
+阈值唯一来源是 `Prompt.md` 第七节；本表只记录测量方式与生效期，不另立数字。
+
+| 指标             | 测量方式                            | 生效时间 | 说明                                               |
+| ---------------- | ----------------------------------- | -------- | -------------------------------------------------- |
+| 构建时长         | `pnpm build` 输出                   | 现在     | 读取构建末端 `built in` 秒数；超阈值先定位新增模块 |
+| 初始 JS / CSS    | `pnpm gate:bundle-size`             | 现在     | 自动门禁，超限 exit 1                              |
+| 导入器异步块     | `pnpm gate:bundle-size`             | M2       | 自动门禁，单个懒加载块上限见 `Prompt.md` 第七节    |
+| 应用启动到可交互 | 发布前手工计时 + `performance.mark` | M3       | 无自动门禁，记录在发布说明                         |
+| 空闲内存         | `ps -o rss=` 采样 10 分钟           | M3       | 无自动门禁，人工记录                               |
+| RAG 检索 p95     | `pnpm perf:rag`（需 8010 在线）     | M3       | 有人工脚本，不在 CI；跑不通时发布说明写"未验证"    |
 
 超过阈值先定位来源，再决定优化或立 ADR 调整；不得只改阈值。
+
+## 六之二、`pnpm check` 的边界
+
+- `pnpm check` 覆盖 17 步（format / lint / typecheck / 5 个门禁 / 门禁用例 / 单测 / 用例数 / 导入 / 契约 / RAG 离线 / build / bundle / Rust）。
+- **不包含**：`test:coverage`、`gate:coverage-delta`、`test:e2e`、`gate:rust-coverage`。这四条属发布级门禁，发布前必须按 `docs/07-RELEASE.md §二` 单独跑；CI 的 quality 与 rust job 会跑前三条中的 coverage 三项，E2E 由独立 job 跑。
+- 不得用"`pnpm check` 全绿"宣称"可发布"。
 
 ## 七、测试隔离
 

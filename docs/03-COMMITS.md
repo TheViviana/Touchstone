@@ -42,14 +42,15 @@
 - 回归范围：新增/修改的测试用例；缺陷修复必须附回归用例。
 - 文档同步：`docs/ChangeLog.md` 条目、相关 ADR 或规格变更。
 
-评审记录存放在 `docs/reviews/<日期>-<主题>.md`，至少包含：评审人、范围、发现、处置、结论。仓库内没有评审记录视为未评审。
+评审留痕以里程碑为单位（2026-12-21 起）：本仓库是个人项目，线性直推 `main`，不强制 PR。因此每个里程碑验收时必须写一份 `docs/reviews/<日期>-<里程碑>-review.md`，至少包含：评审人、范围、发现、处置、验证、结论。已有记录：`2026-12-20-baseline-review.md`（M0 基线）、`2026-12-21-m2-review.md`（M2，含 M1 复盘）；M3 起沿用。若将来改为多人协作或接受外部 PR，再恢复"每 PR 一份评审记录"并启用分支保护。
 
 ## 五、合并前检查
 
 - [ ] `pnpm check` 全绿
 - [ ] 新增行为有测试；缺陷修复有回归用例
-- [ ] 覆盖率不低于基线（`pnpm gate:coverage-delta`）
+- [ ] 覆盖率不低于基线（`pnpm test:coverage && pnpm gate:coverage-delta`）
 - [ ] 文档与代码一致，`pnpm gate:docs` 通过
 - [ ] 没有越层依赖，`pnpm gate:deps` 通过
+- [ ] 版本三处一致（`package.json`、`src-tauri/tauri.conf.json`、`docs/releases/<version>.md`），`pnpm gate:versions` 通过
 - [ ] `docs/ChangeLog.md` 有对应条目
 - [ ] 提交信息符合本规范
