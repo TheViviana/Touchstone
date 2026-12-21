@@ -26,6 +26,27 @@
 
 ## 三、记录（倒序）
 
+### CL-042 · 2026-12-22 · 规格+门禁 · §8.4 每条交付项登记"必备导出"，绑错文件即红
+
+- 依据：CL-041 遗留①——"把 `src/ui/App.tsx` 绑到回滚"机器发现不了。需求方 2026-12-22 授权做规格变更，把符号名写进 `Prompt.md` §8.4（B 类），再由门禁消费。
+- 改动文件：
+  - `Prompt.md` §8.4：登记表增加「必备导出」列，逐项写死符号——`createPublishIdentity`、`publishDocument`、`rebuildIndex`/`reloadIndex`/`verifyIndex`、`rollbackPublish`、`askWithCitations`、`markHistoricalDocument`；第 7、8 项（脚本/E2E）写 `—`。表下补规则：绑到源码目录必须导出声明符号，脚本/测试类写 `—` 且不得绑到源码目录。
+  - `scripts/gates/docs.mjs`：`deliveryRows()` 支持 5 列（兼容旧 4 列）；`checkPendingBindings()` 增 `readText` 参数——已绑源码行未声明符号 → `EXPORT_DECLARATION_MISSING`，声明了但文件没导出 → `BOUND_SYMBOL_MISSING <项> <符号>`；新增 `readTextFor(root)` 读取绑定文件内容。
+  - `scripts/gates/delivery.test.mjs`：新增 4 条（源码已绑未声明符号必红、声明但未导出必红、导出后放行、脚本类 `—` 允许且绑到源码目录必红），门禁用例 63 → 67。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 67 / pass 67 / fail 0`
+  - `pnpm gate:docs` → `8.4 tokens=0 missing=0 bound=0 pending=8/8` + `docs: ok`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（真实改 Prompt 表格后还原）：
+  - 第 4 行改为 `已绑 / \`src/ui/App.tsx\` / \`rollbackPublish\``→`DOC_DELIVERY_PENDING BOUND_SYMBOL_MISSING §8.4 回滚 rollbackPublish`，`8.4 tokens=1 missing=0 bound=1 pending=7/8 paths=src/ui/App.tsx`，exit 1——这就是"绑错文件"。
+  - 第 5 行改为 `已绑 / \`src/services/import-service.ts\` / \`createImportService\``→ 同样`bound=1 pending=7/8`，但 `docs: ok`，exit 0。
+  - 还原 → `pending=8/8`、`docs: ok`。
+- 遗留项：
+  - 这 6 个符号名是本轮定的规格契约（M3 实现必须照此命名）；改名等于改规格，需再走一次 B 类裁决。
+  - 只校验"导出名为 X"，不校验签名/行为；`export { a as b }` 这类重命名导出依赖同一行同时出现 `export` 与符号名，可能误报。
+  - 第 7、8 项写 `—` 后仍只受"存在性 + 脚本接线"约束，E2E 没有"必须断言什么"的校验。
+
 ### CL-041 · 2026-12-22 · 流程 · `release:check` 并入 `pnpm check`（第 18 步）
 
 - 依据：CL-040 遗留——`release:check` 靠文档要求"发布前另跑"，实际没有任何命令强制；需求方 2026-12-22 选择"只并入 release:check，不动 rust-coverage"。

@@ -293,6 +293,73 @@ test('汇总行列出已绑路径', () => {
   );
 });
 
+function boundRow882(item, index, path, exports) {
+  const rows = [...PENDING_ROWS];
+  rows[index] = `| ${index + 1} | ${item} | 已绑 | \`${path}\` | ${exports} |`;
+  return section84(rows);
+}
+
+test('已绑到源码却没声明必备导出必须被拒绝', () => {
+  const prompt = boundRow882('回滚', 3, 'src/ui/App.tsx', '—');
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => 'export function App() {}\n',
+    ),
+    [{ section: '8.4', reason: 'EXPORT_DECLARATION_MISSING', item: '回滚' }],
+  );
+});
+
+test('已绑源码没有导出登记的符号必须被拒绝', () => {
+  const prompt = boundRow882('回滚', 3, 'src/ui/App.tsx', '`rollbackPublish`');
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => 'export function App() {}\n',
+    ),
+    [{ section: '8.4', reason: 'BOUND_SYMBOL_MISSING', item: '回滚 rollbackPublish' }],
+  );
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => 'export function rollbackPublish() {}\n',
+    ),
+    [],
+  );
+});
+
+test('脚本类交付允许必备导出写 —', () => {
+  const prompt = boundRow882('隔离烟雾脚本', 6, 'scripts/smoke-isolated.mjs', '—');
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      ['node scripts/smoke-isolated.mjs'],
+      () => '',
+    ),
+    [],
+  );
+});
+
+test('脚本类交付绑到源码目录时不允许写 —', () => {
+  const prompt = boundRow882('隔离烟雾脚本', 6, 'src/ui/App.tsx', '—');
+  assert.deepEqual(
+    checkPendingBindings(
+      prompt,
+      () => true,
+      [],
+      () => '',
+    ),
+    [{ section: '8.4', reason: 'EXPORT_DECLARATION_MISSING', item: '隔离烟雾脚本' }],
+  );
+});
+
 test('绑定路径没写反引号时按缺失处理', () => {
   const rows = [
     ...PENDING_ROWS.slice(0, 7),

@@ -104,13 +104,23 @@ function expandBraces(token) {
 /** 各段交付项总数（以 Prompt.md 的登记表为准），用于"已绑 + 待绑 = 总数"的守恒校验。 */
 export const DELIVERY_SECTION_TOTALS = { 8.4: 8 };
 
-const PENDING_ROW = /^\|\s*\d+\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*$/;
+const PENDING_ROW =
+  /^\|\s*\d+\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*([^|]*?)\s*\|\s*$/;
+const PENDING_ROW_V4 = /^\|\s*\d+\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|\s*$/;
 
 function deliveryRows(text) {
   const rows = [];
   for (const line of text.split('\n')) {
-    const match = PENDING_ROW.exec(line.trim());
-    if (match) rows.push({ item: match[1], status: match[2], path: match[3] });
+    const trimmed = line.trim();
+    const match = PENDING_ROW.exec(trimmed);
+    if (match) {
+      rows.push({ item: match[1], status: match[2], path: match[3], exports: match[4] });
+      continue;
+    }
+    const legacy = PENDING_ROW_V4.exec(trimmed);
+    if (legacy) {
+      rows.push({ item: legacy[1], status: legacy[2], path: legacy[3], exports: '' });
+    }
   }
   return rows;
 }
@@ -146,10 +156,17 @@ export function checkDeliveryAccounting(promptText) {
 
 /**
  * 已绑 + 待绑必须等于登记总数；已绑行必须有可达路径、待绑行不得偷填路径；
- * 绑到 `scripts/` 的交付项必须真的被某个 package.json 脚本调用（否则只是躺在仓库里）。
+ * 绑到 `scripts/` 的交付项必须真的被某个 package.json 脚本调用；
+ * 绑到源码的行必须导出登记表「必备导出」列声明的符号（防止把 App.tsx 绑到"回滚"）。
  */
-export function checkPendingBindings(promptText, exists = existsSync, scriptCommands = []) {
+export function checkPendingBindings(
+  promptText,
+  exists = existsSync,
+  scriptCommands = [],
+  readText = () => '',
+) {
   const violations = [];
+  const isSource = (token) => token.startsWith('src/') || token.startsWith('src-tauri/src/');
   for (const { section, lines } of deliverySections(promptText)) {
     const text = lines.join('\n');
     const rows = deliveryRows(text);
@@ -169,6 +186,26 @@ export function checkPendingBindings(promptText, exists = existsSync, scriptComm
         const script = tokens.find((token) => token.startsWith('scripts/'));
         if (script && !scriptCommands.some((command) => command.includes(script))) {
           violations.push({ section, reason: 'BOUND_SCRIPT_UNWIRED', item: row.item });
+        }
+        const declared = [...String(row.exports ?? '').matchAll(/`([^`]+)`/g)].map((match) =>
+          match[1].trim(),
+        );
+        if (declared.length === 0) {
+          if (tokens.some(isSource)) {
+            violations.push({ section, reason: 'EXPORT_DECLARATION_MISSING', item: row.item });
+          }
+          continue;
+        }
+        const source = tokens.map((token) => readText(token)).join('\n');
+        const missingSymbol = declared.find(
+          (name) => !new RegExp(`\\bexport\\b[^\\n]*\\b${name}\\b`).test(source),
+        );
+        if (missingSymbol) {
+          violations.push({
+            section,
+            reason: 'BOUND_SYMBOL_MISSING',
+            item: `${row.item} ${missingSymbol}`,
+          });
         }
       } else if (tokens.length > 0) {
         violations.push({ section, reason: 'PENDING_HAS_PATH', item: row.item });
@@ -337,7 +374,7 @@ export function checkDocs(root) {
     accounting: specText !== null ? checkDeliveryAccounting(specText) : [],
     pending:
       specText !== null
-        ? checkPendingBindings(specText, existsFor(root), scriptCommands(root))
+        ? checkPendingBindings(specText, existsFor(root), scriptCommands(root), readTextFor(root))
         : [],
     layers: checkLayerPlaceholders(modulesText, layers),
   };
@@ -356,6 +393,16 @@ function scriptCommands(root) {
   } catch {
     return [];
   }
+}
+
+function readTextFor(root) {
+  return (token) => {
+    try {
+      return readFileSync(join(root, token), 'utf8');
+    } catch {
+      return '';
+    }
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
