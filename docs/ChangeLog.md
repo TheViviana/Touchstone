@@ -26,6 +26,36 @@
 
 ## 三、记录（倒序）
 
+### CL-014 · 2026-12-21 · M2 准入准备 · 夹具、端口、解析栈与冲突断言
+
+- 依据：需求方 2026-12-21 的 M2 最小启动清单与《M2-M3 准入核查报告》。本轮只做 P0 准备与 P1-1，不实现 M2 代码，`Plan.md` 中 M2 状态保持 ⬜。
+- P0-1 未执行：清单要求“取得‘开始 M2’的明确指令”后才把状态改为 🔄；当前指令是“这些内容完成后，经我同意才可以进入 M2”，因此不改状态、不写 `jobs.rs`、不实现导入器。
+- P0-2 夹具：
+  - 统一路径为 `fixtures/import/`（Prompt/Plan 口径），新建 `pdf/`、`html/`、`epub/`、`markdown/` 四套源夹具：`text-layer.pdf`（两页文本层）、`scanned.pdf`（两页无文本层）、`article.html`、`book.epub`、`note.md`。
+  - `manifest.json` 锁定 SHA-256 与字节数；`README.md` 说明来源、ASCII 原因、只增不改与 `expected/*.md` 随 Task 8–10 落地。
+  - PDF 夹具用 `pdfjs-dist` 实测：文本层 136 字符，扫描件 0 字符，符合 `IMPORT_NO_TEXT` 预期。
+- P0-3 端口：
+  - 新增 `src/ports/importer.ts`：`Importer`、`Cleaner`、`ImportInput`、`ImportResult`、`ImportAsset`。
+  - 新增 `src/kernel/coverage.ts`：`CoverageReport` 类型（仅契约，无实现），由 kernel 出口导出；ports 通过 kernel 类型引用，依赖方向仍为 ports → kernel。
+- P0-4 解析栈：
+  - 新增 `pdfjs-dist@6.5.438`、`linkedom@0.18.15`、`turndown@7.2.5`、`turndown-plugin-gfm@1.0.2`、`@likecoin/epub-ts@0.7.4`，精确版本由 lockfile 固定。
+  - 新增 `docs/adr/0008-import-parser-stack.md`：记录选型、许可、懒加载策略、夹具策略与“不做 OCR / 不访问 CDN”。
+  - 许可白名单新增 `Zlib`：`@likecoin/epub-ts` 传递依赖 `pako` 为 `MIT AND Zlib`，属宽松许可；`gate:license` 通过。
+  - 懒加载：解析库当前未被引用，构建产物不变（首屏 gzip 80.43 kB、编辑器块 176.52 kB），说明未进入首屏；每个导入器单块 gzip ≤ 500 KB 由现有 `gate:bundle-size` 在 Task 9/10 接线后自动生效。
+- P0-5 入口：新增 `pnpm test:import`（`tests/import/fixtures.test.mjs`），当前只校验夹具格式覆盖、哈希、字节数与说明文件，**不冒充导入器行为测试**；已加入 `pnpm check` 与 CI。
+- P1-1 冲突 UI：`App.test.tsx` 新增“冲突时可放弃本地并恢复磁盘版本”，覆盖 `alert`、`放弃本地` 按钮与活跃正文恢复。
+- 未执行：P1-2 `jobs.rs`（M2 范围）、P1-3/P1-4 RAG 契约 ADR 与隔离烟雾（M3 开工前）、P2 Keychain/SecretStore（M4）。
+- 验证命令与结果：
+  - `pnpm test:import` → 3 passed（夹具完整性）
+  - `pnpm test:unit` → 16 文件 80 用例全绿
+  - `pnpm gate:license` → ok（含 `MIT AND Zlib`）
+  - `pnpm gate:deps` / `pnpm typecheck` → 通过
+  - `pnpm build` → 78 modules；首屏 gzip 80.43 kB；编辑器块 176.52 kB（与接入前一致）
+  - `pnpm test:coverage` → 89.16% 行 / 85.97% 语句 / 88.05% 函数 / 71.01% 分支；`gate:coverage-delta` 通过
+  - `pnpm check` → `[check] all steps passed`（新增 test:import 步骤）
+- 结论：P0 除“取得开工指令”外全部就绪，P1-1 完成；M2 尚未开工，等待需求方明确指令后再改 `Plan.md` 状态并写 `jobs.rs`。
+- 遗留项：Tauri WebView IPC E2E、M2 导入器与 expected 金样、M3 隔离烟雾、theme 单例。
+
 ### CL-013 · 2026-12-21 · 质量补强 · 真实磁盘测试、默认常量、Rust 覆盖率门禁与版本同源
 
 - 依据：需求方 2026-12-21 风险清单（真实 Rust 磁盘链路无 E2E、默认常量无断言、Rust 无覆盖率门限且 E2E 偏薄、回归手册漂移、Node/clippy 版本不可复核）。

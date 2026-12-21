@@ -449,9 +449,9 @@ export interface TouchstoneError {
 | 类型检查             | 0 error                                         | `pnpm typecheck`                  | 0 error                                          | 回到类型定义修；禁止 `any`/`@ts-ignore` |
 | Lint                 | 0 error、0 warning                              | `pnpm lint`                       | 0 error / 0 warning                              | 修 import 方向；不得放宽 `ALLOWED` 表   |
 | 格式                 | 通过                                            | `pnpm format:check`               | 通过                                             | `pnpm format` 后重跑                    |
-| 单元测试             | 全绿，用例数不得减少                            | `pnpm test:unit`                  | 16 文件 / 79 用例                                | 恢复被删用例；不得改断言迁就实现        |
-| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%            | `pnpm test:coverage`              | 88.97% 行 / 85.81% 语句 / 70.74% 分支（全源码）  | 补测试；不得排除文件凑数                |
-| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点                     | `pnpm gate:coverage-delta`        | 基线 88.97% 行                                   | 补测试；不得只改基线                    |
+| 单元测试             | 全绿，用例数不得减少                            | `pnpm test:unit`                  | 16 文件 / 80 用例                                | 恢复被删用例；不得改断言迁就实现        |
+| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%            | `pnpm test:coverage`              | 89.16% 行 / 85.97% 语句 / 71.01% 分支（全源码）  | 补测试；不得排除文件凑数                |
+| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点                     | `pnpm gate:coverage-delta`        | 基线 89.16% 行                                   | 补测试；不得只改基线                    |
 | 依赖方向             | 0 违规                                          | `pnpm gate:deps`                  | 0 违规                                           | 按六层矩阵改 import                     |
 | 文件长度             | 源码单文件 ≤ 600 行（文档不计）                 | `pnpm gate:file-size`             | 0 违规                                           | 拆分文件，不得调阈值                    |
 | 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                      | `pnpm gate:bundle-size`           | 首屏 80.43 kB＋编辑器懒加载 176.52 kB＝256.95 kB | 定位新增模块，懒加载或回退              |

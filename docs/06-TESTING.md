@@ -2,19 +2,19 @@
 
 ## 一、测试分层
 
-| 层            | 位置                           | 工具                      | 是否进 CI                    |
-| ------------- | ------------------------------ | ------------------------- | ---------------------------- |
-| kernel 纯函数 | `src/kernel/*.test.ts`         | Vitest                    | 是                           |
-| services 用例 | `src/services/*.test.ts`       | Vitest + 内存适配器       | 是                           |
-| adapters      | `src/adapters/**/*.test.ts`    | Vitest + 临时目录/假 HTTP | 是                           |
-| 门禁脚本      | `scripts/gates/gates.test.mjs` | `node --test`             | 是                           |
-| 契约          | `tests/contract/*.test.mjs`    | `node --test`             | 是                           |
-| 导入金样      | `tests/import/`                | Vitest / Node             | M2 接入；M1 前不提供占位命令 |
-| UI            | `src/ui/**/*.test.tsx`         | Testing Library           | 是                           |
-| E2E           | `e2e/*.spec.ts`                | Playwright + 假宿主       | 是（M1 起）                  |
-| 隔离烟雾      | 临时工作区 + 8011 隔离桥       | Node                      | M3 接入；不提供绿色占位      |
-| Rust          | `src-tauri/**`                 | `cargo test`              | 是（src-tauri 存在时）       |
-| Rust 覆盖率   | `src-tauri/**`                 | `cargo llvm-cov`          | 是（`gate:rust-coverage`）   |
+| 层            | 位置                                 | 工具                      | 是否进 CI                                                             |
+| ------------- | ------------------------------------ | ------------------------- | --------------------------------------------------------------------- |
+| kernel 纯函数 | `src/kernel/*.test.ts`               | Vitest                    | 是                                                                    |
+| services 用例 | `src/services/*.test.ts`             | Vitest + 内存适配器       | 是                                                                    |
+| adapters      | `src/adapters/**/*.test.ts`          | Vitest + 临时目录/假 HTTP | 是                                                                    |
+| 门禁脚本      | `scripts/gates/gates.test.mjs`       | `node --test`             | 是                                                                    |
+| 契约          | `tests/contract/*.test.mjs`          | `node --test`             | 是                                                                    |
+| 导入金样      | `fixtures/import/` + `tests/import/` | Node                      | `pnpm test:import`（当前仅校验夹具完整性，行为金样随 Task 8–10 接入） |
+| UI            | `src/ui/**/*.test.tsx`               | Testing Library           | 是                                                                    |
+| E2E           | `e2e/*.spec.ts`                      | Playwright + 假宿主       | 是（M1 起）                                                           |
+| 隔离烟雾      | 临时工作区 + 8011 隔离桥             | Node                      | M3 接入；不提供绿色占位                                               |
+| Rust          | `src-tauri/**`                       | `cargo test`              | 是（src-tauri 存在时）                                                |
+| Rust 覆盖率   | `src-tauri/**`                       | `cargo llvm-cov`          | 是（`gate:rust-coverage`）                                            |
 
 ## 二、缺陷必须回填为回归用例
 

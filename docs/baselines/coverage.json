@@ -1,10 +1,10 @@
 {
-  "note": "M1 收尾（自动保存与文件监听）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。",
+  "note": "M2 准入准备（导入端口与覆盖率类型）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。",
   "scope": "src/**/*.{ts,tsx}, excluding src/**/*.test.*, src/test/**, src/main.tsx",
   "metrics": {
-    "lines": 88.97,
-    "statements": 85.81,
-    "functions": 87.42,
-    "branches": 70.74
+    "lines": 89.16,
+    "statements": 85.97,
+    "functions": 88.05,
+    "branches": 71.01
   }
 }

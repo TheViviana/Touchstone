@@ -79,5 +79,5 @@ pnpm test:rag-regression --live
 
 - 答案质量与引用回跳成功率：依赖 M3 的 `/ask` 与引用映射，尚未建立基线。
 - 撤回后不可召回、发布失败回滚一致性：M3 隔离烟雾尚未实现。
-- 导入金样：M2 接入；当前不提供绿色占位命令。
+- 导入器行为金样：M2 Task 8–10 接入；当前 `pnpm test:import` 只校验夹具完整性（格式覆盖、哈希、字节数），不冒充导入行为测试。
 - Tauri WebView ↔ IPC 真实磁盘端到端：macOS WKWebView 无 WebDriver，Linux 需 `tauri-driver` + WebKitWebDriver + xvfb；当前 E2E 走 Memory 仓库，Rust 真实磁盘链路由 `cargo test` 的临时目录用例覆盖（`fs_ops`/`db`），但**不覆盖 IPC 序列化与 WKWebView 交互**。接入时作为独立 CI job，不在本机冒充绿色。
