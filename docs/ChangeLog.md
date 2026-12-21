@@ -26,6 +26,27 @@
 
 ## 三、记录（倒序）
 
+### CL-035 · 2026-12-22 · 发布门禁 · 最新一次 RAG 失败即阻断，豁免须三字段齐全
+
+- 依据：复核发现 `release-check` 对最新一条 `status === 'failed'` 只打印"注意"、不进入 `problems`，发布照常放行——P1-3 的"取最近一次通过"被误读成"失败可以无视"。
+- 改动文件：
+  - `scripts/gates/rag-history.mjs`：新增 `waiverComplete()`（`waived` + `waivedReason` + `waivedAt` 三者齐备才算）与 `releaseVerdict()`（① 最近一次通过 `retCov ≥ threshold`；② 最新一条必须 `passed`，否则阻断，除非三字段齐全的豁免存在）。无 `status` 的旧行语义定为 `passed`（与现有 2026-12-20 那行一致，不改写历史）。
+  - `scripts/release-check.mjs`：改用 `releaseVerdict()`，把问题并入 `problems`；被豁免的行输出 `release-check: WAIVED <at> <reason>（status=…, retCov=…）`，不静默。
+  - `scripts/gates/gates.test.mjs`：新增 3 条（最新失败无豁免阻断、三字段齐全放行并高亮、缺字段仍阻断），门禁用例 53 → 56。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 56 / pass 56 / fail 0`
+  - `pnpm release:check` → `release-check: ok (0.4.0)`
+  - `pnpm check` → `[check] all steps passed`
+- 门禁反例（三次，均在真实历史文件上追加/删改后还原）：
+  - 追加 `status: failed` 假行 → `RELEASE_CHECK 最近一次 RAG 回归未达标（status=failed, retCov=0.5），且没有三字段齐全的豁免…`，exit 1。
+  - 给该行补 `waived/waivedReason/waivedAt` → `release-check: WAIVED 2026-12-22T11:05:00+08:00 8010 未启动（反例演示）（status=failed, retCov=0.5）` + `ok (0.4.0)`，exit 0。
+  - 删除假行还原 → `ok (0.4.0)`，exit 0，`wc -l = 1`（历史仍是原来那一行，未改写）。
+- 遗留项：
+  - 豁免没有有效期与审批人字段（只有时间与原因），长期豁免可能变成永久绿灯；若要加 `waivedUntil` 需再改判定（A 类可做，但会改行 schema，先记录）。
+  - `release-check` 仍是发布前手动命令，不在 `pnpm check` 内；CI 未接。
+  - 历史文件的 `status` 没有 schema 校验，手工把 `failed` 写成 `passed` 不会被发现。
+
 ### CL-034 · 2026-12-22 · 门禁 · §8.4 自由声明换成待绑清单，遗忘变成数字对不上
 
 - 依据：复核发现"豁免没有失效条件"——`Prompt.md` §8.4 只有一句"（本节暂无源码交付项…）"，`docs.mjs` 用 `text.includes()` 判定，M3 开工后忘删声明也不会红。

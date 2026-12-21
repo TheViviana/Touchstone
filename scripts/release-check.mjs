@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { latestPassed } from './gates/rag-history.mjs';
+import { releaseVerdict } from './gates/rag-history.mjs';
 
 const root = process.cwd();
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -57,25 +57,15 @@ if (coverage) {
   problems.push('缺少 coverage/coverage-summary.json，请先跑 pnpm test:coverage');
 }
 
-// 最近一次"通过"的 live 回归必须达到阈值；失败运行只留轨迹，不占住最近一次的位置。
+// 两条独立断言：① 最近一次"通过"必须达标；② 最新一条必须 passed，否则要有三字段齐全的豁免。
 const history = readJsonl('docs/baselines/rag-regression-history.jsonl');
-const latest = history.at(-1);
-const passed = latestPassed(history);
-if (passed) {
-  const threshold = Number(passed.threshold ?? 0.95);
-  if (!(Number(passed.retCov) >= threshold)) {
-    problems.push(`最近一次通过的 RAG 回归 retCov ${passed.retCov} < ${threshold}`);
-  }
-  if (latest && latest.status === 'failed') {
-    process.stdout.write(
-      `release-check: 注意最近一次 RAG live 未达标（retCov ${latest.retCov} < ${latest.threshold}），以 ${passed.at} 的通过记录为准\n`,
-    );
-  }
-} else if (final) {
-  problems.push(
-    '缺少通过的 RAG live 记录（docs/baselines/rag-regression-history.jsonl），请先跑 pnpm test:rag-regression --live',
+const verdict = releaseVerdict(history, { final });
+for (const item of verdict.waived) {
+  process.stdout.write(
+    `release-check: WAIVED ${item.waivedAt} ${item.waivedReason}（status=${item.status ?? 'passed'}, retCov=${item.retCov}）\n`,
   );
 }
+problems.push(...verdict.problems);
 
 if (final) {
   const releaseNotes = join(root, 'docs/releases', `${pkg.version}.md`);

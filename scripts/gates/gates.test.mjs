@@ -9,7 +9,7 @@ import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
 import { compareTestCounts, staticTestCount } from './test-count.mjs';
 import { checkVersionSources } from './versions.mjs';
-import { historyEntry, latestPassed } from './rag-history.mjs';
+import { historyEntry, latestPassed, releaseVerdict, waiverComplete } from './rag-history.mjs';
 
 const MATRIX_DOCS = [
   '| ↓依赖→   | kernel | ports | adapters | services | ui  | theme |',
@@ -228,6 +228,65 @@ test('无 status 的旧行按 retCov 判定；全失败时返回 null', () => {
   assert.equal(latestPassed([{ at: 'legacy', retCov: 0.96, threshold: 0.95 }])?.at, 'legacy');
   assert.equal(latestPassed([{ at: 'legacy', retCov: 0.5, threshold: 0.95 }]), null);
   assert.equal(latestPassed([]), null);
+});
+
+test('最新一条失败且无豁免时阻断发布', () => {
+  const rows = [
+    historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
+    historyEntry({
+      at: 't1',
+      retCov: 0.5,
+      items: 31,
+      scoreable: 23,
+      threshold: 0.95,
+      misses: ['F08'],
+    }),
+  ];
+  const verdict = releaseVerdict(rows);
+  assert.equal(verdict.waived.length, 0);
+  assert.equal(verdict.problems.length, 1);
+  assert.match(verdict.problems[0], /未达标/);
+});
+
+test('最新一条失败但豁免三字段齐全时放行并高亮', () => {
+  const rows = [
+    historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
+    {
+      ...historyEntry({
+        at: 't1',
+        retCov: 0.5,
+        items: 31,
+        scoreable: 23,
+        threshold: 0.95,
+        misses: [],
+      }),
+      waived: true,
+      waivedReason: '8010 未启动',
+      waivedAt: '2026-12-22T10:00:00+08:00',
+    },
+  ];
+  const verdict = releaseVerdict(rows);
+  assert.equal(verdict.problems.length, 0);
+  assert.equal(verdict.waived.length, 1);
+  assert.equal(waiverComplete({ waived: true, waivedReason: 'x', waivedAt: 'y' }), true);
+  assert.equal(waiverComplete({ waived: true, waivedReason: 'x' }), false);
+});
+
+test('豁免缺字段仍视为未豁免并阻断', () => {
+  const rows = [
+    {
+      ...historyEntry({
+        at: 't1',
+        retCov: 0.5,
+        items: 31,
+        scoreable: 23,
+        threshold: 0.95,
+        misses: [],
+      }),
+      waived: true,
+    },
+  ];
+  assert.equal(releaseVerdict(rows).problems.length, 1);
 });
 
 test('Rust 行覆盖率任何下降都红（与 JS 同规则）', () => {
