@@ -27,18 +27,21 @@
 
 ## 环境
 
-- Node 26.14.0（见 `.nvmrc`，CI 与本地同源）
+- Node 26.14.0（见 `.nvmrc`，CI 与本地同源，`pnpm gate:versions` 自动校验）
 - pnpm、Rust stable（见 `rust-toolchain.toml`）
 - `cargo-llvm-cov` 0.9.4（仅运行 `pnpm gate:rust-coverage` 时需要）
 
 ## 命令
 
 ```bash
-pnpm bootstrap            # 安装依赖并检查文档
+pnpm bootstrap            # 校验版本口径、安装依赖并检查文档
 pnpm tauri dev            # 启动桌面应用
 pnpm check                # 全量检查：格式、lint、类型、门禁、测试、构建
 pnpm test:e2e             # Playwright 工作台流程（3 条）
+pnpm test:import          # 导入夹具与金样材料校验（M2 逐字对比随导入器接入）
 pnpm gate:rust-coverage   # Rust 行覆盖率相对基线校验
 ```
+
+提交前检查由 `.githooks/pre-commit` 承担（`pnpm install` 自动安装）：只跑格式化、lint、类型与两个秒级门禁，完整门禁仍是 `pnpm check`。
 
 许可：[LICENSE](./LICENSE)（PolyForm Noncommercial 1.0.0）

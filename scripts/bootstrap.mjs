@@ -2,8 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-
-const MIN_NODE = [22, 18, 0];
+import { checkEnvironment } from './gates/versions.mjs';
 
 const LAYOUT = [
   'inbox/originals',
@@ -22,22 +21,6 @@ const LAYOUT = [
   '.touchstone/cache/translation',
 ];
 
-function parseVersion(text) {
-  return text
-    .replace(/^v/, '')
-    .split('.')
-    .map((part) => Number.parseInt(part, 10));
-}
-
-function assertVersion(label, actual, minimum) {
-  for (let i = 0; i < minimum.length; i += 1) {
-    if ((actual[i] ?? 0) > minimum[i]) return;
-    if ((actual[i] ?? 0) < minimum[i]) {
-      throw new Error(`${label} 版本过低：${actual.join('.')} < ${minimum.join('.')}`);
-    }
-  }
-}
-
 function run(command, args) {
   const result = spawnSync(command, args, { stdio: 'inherit', cwd: process.cwd() });
   if (result.status !== 0) {
@@ -45,7 +28,13 @@ function run(command, args) {
   }
 }
 
-assertVersion('Node', parseVersion(process.versions.node), MIN_NODE);
+const versionIssues = checkEnvironment(process.cwd());
+if (versionIssues.length > 0) {
+  for (const issue of versionIssues) {
+    process.stderr.write(`VERSION_DRIFT ${issue.rule} ${issue.detail}\n`);
+  }
+  throw new Error('版本口径不一致：先对齐 .nvmrc / engines / CI，再执行 pnpm bootstrap');
+}
 
 const pnpmVersion = spawnSync('pnpm', ['--version'], { encoding: 'utf8' });
 if (pnpmVersion.status !== 0) throw new Error('未找到 pnpm');

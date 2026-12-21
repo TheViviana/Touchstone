@@ -1,0 +1,25 @@
+#!/bin/sh
+# 本地提交钩子：只跑秒级、可确定复现的检查；完整门禁仍由 pnpm check 与 CI 负责。
+set -eu
+
+if ! command -v pnpm >/dev/null 2>&1; then
+  echo "[pre-commit] 未找到 pnpm：请先安装 pnpm 并确保它在 PATH 中" >&2
+  exit 1
+fi
+
+echo "[pre-commit] format:check"
+pnpm format:check
+
+echo "[pre-commit] lint"
+pnpm lint
+
+echo "[pre-commit] typecheck"
+pnpm typecheck
+
+echo "[pre-commit] gate:versions"
+pnpm gate:versions
+
+echo "[pre-commit] gate:file-size"
+pnpm gate:file-size
+
+echo "[pre-commit] ok"

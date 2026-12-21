@@ -2,11 +2,132 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkAssets, missingAssetKinds } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
-import { checkLayerImports } from './deps.mjs';
+import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency } from './deps.mjs';
 import { checkDocPurity, checkLayerPlaceholders, checkThresholdText } from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
+import { checkVersionSources } from './versions.mjs';
+
+const MATRIX_DOCS = [
+  '| ↓依赖→   | kernel | ports | adapters | services | ui  | theme |',
+  '| -------- | ------ | ----- | -------- | -------- | --- | ----- |',
+  '| kernel   | —      | ✗     | ✗        | ✗        | ✗   | ✗     |',
+  '| ports    | ✓      | —     | ✗        | ✗        | ✗   | ✗     |',
+  '| adapters | ✓      | ✓     | —        | ✗        | ✗   | ✗     |',
+  '| services | ✓      | ✓     | ✗        | —        | ✗   | ✗     |',
+  '| ui       | ✓      | ✗     | ✗        | ✓        | —   | ✓     |',
+  '| theme    | ✗      | ✗     | ✗        | ✗        | ✗   | —     |',
+].join('\n');
+
+function eslintMatrixFrom(allowed = ALLOWED) {
+  return LAYERS.map((layer) => ({
+    files: [`src/${layer}/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: LAYERS.filter((other) => other !== layer && !allowed[layer].has(other)).map(
+                (other) => `@${other}`,
+              ),
+            },
+          ],
+        },
+      ],
+    },
+  }));
+}
+
+test('三处依赖矩阵一致时放行', () => {
+  assert.deepEqual(
+    checkMatrixConsistency({ eslintConfig: eslintMatrixFrom(), docsText: MATRIX_DOCS }),
+    [],
+  );
+});
+
+test('ESLint 放行越层依赖时必须被拒绝', () => {
+  const config = eslintMatrixFrom();
+  config[4].rules['no-restricted-imports'][1].patterns[0].group = ['@ports'];
+  const violations = checkMatrixConsistency({ eslintConfig: config });
+  assert.equal(
+    violations.some((item) => item.source === 'eslint' && item.layer === 'ui'),
+    true,
+  );
+});
+
+test('文档矩阵与门禁表不一致时必须被拒绝', () => {
+  const drifted = MATRIX_DOCS.replace(
+    '| services | ✓      | ✓     | ✗        | —        | ✗   | ✗     |',
+    '| services | ✓      | ✓     | ✓        | —        | ✗   | ✗     |',
+  );
+  assert.deepEqual(checkMatrixConsistency({ docsText: drifted }), [
+    {
+      source: 'docs',
+      layer: 'services',
+      rule: 'matrix-drift adapters+kernel+ports+services != kernel+ports+services',
+    },
+  ]);
+});
+
+test('文档缺少依赖矩阵时必须被拒绝', () => {
+  assert.deepEqual(checkMatrixConsistency({ docsText: '没有矩阵' }), [
+    { source: 'docs', layer: '*', rule: 'matrix-missing' },
+  ]);
+});
+
+test('engines 与 .nvmrc 不一致时必须被拒绝', () => {
+  const violations = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=22.18.0 <23',
+    workflows: [],
+    nodeVersion: '26.14.0',
+  });
+  assert.deepEqual(
+    violations.map((item) => item.rule),
+    ['ENGINES_MISMATCH'],
+  );
+});
+
+test('CI 硬编码 Node 版本或未跟随 .nvmrc 时必须被拒绝', () => {
+  const pinned = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [{ path: 'ci.yml', text: 'uses: actions/setup-node@v4\nwith:\n  node-version: 22' }],
+    nodeVersion: '26.14.0',
+  });
+  assert.deepEqual(
+    pinned.map((item) => item.rule),
+    ['CI_HARDCODED_NODE'],
+  );
+
+  const missing = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [{ path: 'ci.yml', text: 'uses: actions/setup-node@v4' }],
+    nodeVersion: '26.14.0',
+  });
+  assert.deepEqual(
+    missing.map((item) => item.rule),
+    ['CI_NODE_NOT_FROM_NVMRC'],
+  );
+});
+
+test('本地 Node 低于 .nvmrc 时必须被拒绝', () => {
+  const violations = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [
+      { path: 'ci.yml', text: 'uses: actions/setup-node@v4\n  node-version-file: .nvmrc' },
+    ],
+    nodeVersion: '22.12.0',
+  });
+  assert.deepEqual(
+    violations.map((item) => item.rule),
+    ['NODE_MAJOR_MISMATCH'],
+  );
+});
 
 test('601 行文件必须被拒绝', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 601 }]), [

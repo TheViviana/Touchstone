@@ -27,6 +27,7 @@
     "test:rag-regression": "node scripts/rag-regression.mjs",
     "test:live": "node scripts/test-live.mjs",
     "gate:deps": "node scripts/gates/deps.mjs",
+    "gate:versions": "node scripts/gates/versions.mjs",
     "gate:file-size": "node scripts/gates/file-size.mjs",
     "gate:docs": "node scripts/gates/docs.mjs",
     "gate:license": "node scripts/gates/license.mjs",
@@ -36,6 +37,7 @@
     "release:check": "node scripts/release-check.mjs",
     "release:check:final": "node scripts/release-check.mjs --release",
     "bootstrap": "node scripts/bootstrap.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "check": "node scripts/check.mjs",
     "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
     "gate:rust-coverage": "node scripts/gates/rust-coverage.mjs"

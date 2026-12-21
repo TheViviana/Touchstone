@@ -58,7 +58,7 @@ ui ──→ services ──→ ports ──→ kernel
 ## 四、强制方式
 
 - `eslint.config.js` 用 `no-restricted-imports` 按层拦截；`scripts/gates/deps.mjs` 另有一份同名 `ALLOWED` 表，扫描 `src/**` 的 import 做静态校验。
-- 两张表分别生效、互不读取：`gate:deps` 不解析 ESLint 配置，ESLint 也不读取门禁脚本；新增层或例外必须同时改本文、ESLint 与门禁，三处保持一致。
+- 三处必须一致：本文的依赖矩阵、`eslint.config.js` 的分层规则、`deps.mjs` 的 `ALLOWED`。`gate:deps` 会解析本文矩阵与 ESLint 规则，与本表逐层比对，不一致输出 `MATRIX_DRIFT <source> <layer>` 并退出 1；因此新增层或例外只需改一处而漏改其余两处，门禁会直接失败。
 - 例外仅限：`src/main.tsx`、`**/*.test.{ts,tsx}`、`src/test/**/*.ts`。
 - `pnpm lint` 或 `pnpm gate:deps` 失败即视为违反契约。
 

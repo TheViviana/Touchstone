@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const LAYERS = ['kernel', 'ports', 'adapters', 'services', 'ui', 'theme'];
+export const LAYERS = ['kernel', 'ports', 'adapters', 'services', 'ui', 'theme'];
 const ALIASES = {
   '@kernel': 'kernel',
   '@ports': 'ports',
@@ -12,7 +12,7 @@ const ALIASES = {
   '@theme': 'theme',
 };
 
-const ALLOWED = {
+export const ALLOWED = {
   kernel: new Set(['kernel']),
   ports: new Set(['kernel', 'ports']),
   adapters: new Set(['kernel', 'ports', 'adapters']),
@@ -29,6 +29,98 @@ const EXTERNAL_DENY = {
   ui: /^@tauri-apps\//,
   theme: /^$/,
 };
+
+function sorted(values) {
+  return [...values].sort();
+}
+
+export function matrixFromAllowed(allowed = ALLOWED) {
+  return LAYERS.map((layer) => ({ layer, allowed: sorted(allowed[layer] ?? [layer]) }));
+}
+
+export function matrixFromEslintConfig(config) {
+  const denied = new Map(LAYERS.map((layer) => [layer, new Set()]));
+  const entries = (Array.isArray(config) ? config : [config]).flat(Infinity);
+  for (const entry of entries) {
+    if (!entry?.files || !entry.rules) continue;
+    const files = Array.isArray(entry.files) ? entry.files : [entry.files];
+    const rule = entry.rules['no-restricted-imports'];
+    if (!Array.isArray(rule) || rule[0] !== 'error') continue;
+    for (const layer of LAYERS) {
+      if (!files.some((pattern) => String(pattern).startsWith(`src/${layer}/`))) continue;
+      const patterns = rule[1]?.patterns ?? [];
+      for (const pattern of patterns) {
+        const groups = Array.isArray(pattern.group) ? pattern.group : [pattern.group];
+        for (const group of groups) {
+          const name = String(group).replace(/^@/, '');
+          if (LAYERS.includes(name)) denied.get(layer).add(name);
+        }
+      }
+    }
+  }
+  return LAYERS.map((layer) => ({
+    layer,
+    allowed: sorted([
+      layer,
+      ...LAYERS.filter((other) => other !== layer && !denied.get(layer).has(other)),
+    ]),
+  }));
+}
+
+export function matrixFromDocs(text) {
+  const splitRow = (line) =>
+    line
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+  const rows = String(text)
+    .split('\n')
+    .filter((line) => line.trim().startsWith('|'))
+    .map(splitRow);
+  const headerIndex = rows.findIndex((cells) => cells.slice(1).join(',') === LAYERS.join(','));
+  if (headerIndex < 0) return [];
+  const columns = rows[headerIndex].slice(1);
+  return rows
+    .slice(headerIndex + 1)
+    .filter((cells) => cells.length === columns.length + 1 && LAYERS.includes(cells[0]))
+    .map((cells) => ({
+      layer: cells[0],
+      allowed: sorted(
+        columns.filter((column, index) => {
+          const cell = cells[index + 1];
+          return cell === '✓' || (cell === '—' && column === cells[0]);
+        }),
+      ),
+    }));
+}
+
+export function checkMatrixConsistency({ allowed = ALLOWED, eslintConfig, docsText }) {
+  const expected = matrixFromAllowed(allowed);
+  const violations = [];
+  const compare = (source, actual) => {
+    if (actual.length === 0) {
+      violations.push({ source, layer: '*', rule: 'matrix-missing' });
+      return;
+    }
+    for (const want of expected) {
+      const got = actual.find((item) => item.layer === want.layer);
+      if (!got) {
+        violations.push({ source, layer: want.layer, rule: 'row-missing' });
+        continue;
+      }
+      if (got.allowed.join(',') !== want.allowed.join(',')) {
+        violations.push({
+          source,
+          layer: want.layer,
+          rule: `matrix-drift ${got.allowed.join('+') || 'none'} != ${want.allowed.join('+')}`,
+        });
+      }
+    }
+  };
+  if (eslintConfig !== undefined) compare('eslint', matrixFromEslintConfig(eslintConfig));
+  if (docsText !== undefined) compare('docs', matrixFromDocs(docsText));
+  return violations;
+}
 
 export function layerOf(filePath) {
   const match = filePath.replaceAll('\\', '/').match(/^src\/([^/]+)\//);
@@ -129,6 +221,16 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (violations.length > 0) {
     for (const item of violations) {
       process.stderr.write(`DEP_VIOLATION ${item.path} ${item.specifier} ${item.rule}\n`);
+    }
+    process.exit(1);
+  }
+
+  const eslintConfig = (await import(pathToFileURL(join(root, 'eslint.config.js')).href)).default;
+  const docsText = readFileSync(join(root, 'docs/02-MODULES.md'), 'utf8');
+  const drift = checkMatrixConsistency({ eslintConfig, docsText });
+  if (drift.length > 0) {
+    for (const item of drift) {
+      process.stderr.write(`MATRIX_DRIFT ${item.source} ${item.layer} ${item.rule}\n`);
     }
     process.exit(1);
   }

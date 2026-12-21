@@ -26,6 +26,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm gate:versions
       - run: pnpm gate:deps
       - run: pnpm gate:file-size
       - run: pnpm gate:docs

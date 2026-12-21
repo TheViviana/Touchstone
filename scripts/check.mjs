@@ -4,6 +4,7 @@ const steps = [
   ['format:check', ['pnpm', 'format:check']],
   ['lint', ['pnpm', 'lint']],
   ['typecheck', ['pnpm', 'typecheck']],
+  ['gate:versions', ['pnpm', 'gate:versions']],
   ['gate:deps', ['pnpm', 'gate:deps']],
   ['gate:file-size', ['pnpm', 'gate:file-size']],
   ['gate:docs', ['pnpm', 'gate:docs']],
