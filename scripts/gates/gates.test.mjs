@@ -289,6 +289,13 @@ test('豁免缺字段仍视为未豁免并阻断', () => {
   assert.equal(releaseVerdict(rows).problems.length, 1);
 });
 
+test('Rust 覆盖率报错必须自证差异（4 位精度 + 差值）', () => {
+  const [message] = compareRustCoverage({ lines: 72.712 }, { lines: 72.7126 });
+  assert.match(message, /72\.7120%/);
+  assert.match(message, /72\.7126%/);
+  assert.match(message, /-0\.0006pp/);
+});
+
 test('Rust 行覆盖率任何下降都红（与 JS 同规则）', () => {
   assert.equal(compareRustCoverage({ lines: 72.71 }, { lines: 72.7127 }).length, 1);
   assert.equal(compareRustCoverage({ lines: 72.7127 }, { lines: 72.7127 }).length, 0);

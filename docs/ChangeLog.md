@@ -26,6 +26,22 @@
 
 ## 三、记录（倒序）
 
+### CL-036 · 2026-12-22 · 门禁日志 · Rust 覆盖率报错改 4 位精度并输出差值
+
+- 依据：复核发现 `rust-coverage.mjs` 用 `toFixed(2)` 打印，基线 72.7126、实测 72.712680 时会输出"72.71% 低于基线 72.71% 超过 0pp"，两个数看着相等却报下降，误导排查。
+- 改动文件：
+  - `scripts/gates/rust-coverage.mjs`：新增 `pct()`（统一 4 位小数）；失败消息改为 `lines 72.7120% 低于基线 72.7126%（差 -0.0006pp，允许 0pp）`；成功消息同精度输出实测与基线。
+  - `scripts/gates/gates.test.mjs`：新增 1 条断言（报错含 4 位实测、4 位基线、差值），门禁用例 56 → 57。
+  - `docs/ChangeLog.md`：本条。
+- 验证输出：
+  - `pnpm test:gates` → `tests 57 / pass 57 / fail 0`
+  - 反例（把基线临时改成 73.5 并真跑一次 llvm-cov）→ `RUST_COV lines 72.7127% 低于基线 73.5000%（差 -0.7873pp，允许 0pp）`，exit 1
+  - 还原基线 → `rust-coverage: ok (lines 72.7127%, baseline 72.7126%)`，exit 0
+  - `pnpm check` → `[check] all steps passed`
+- 遗留项：
+  - 差值按百分点（pp）显示，未同时给出覆盖行数的绝对差（`covered/total`）；若需要可再加。
+  - `coverage/rust-coverage.json` 的 `percent` 由 llvm-cov 给出全精度，门禁比较用它，显示用 4 位，两者不会互相影响。
+
 ### CL-035 · 2026-12-22 · 发布门禁 · 最新一次 RAG 失败即阻断，豁免须三字段齐全
 
 - 依据：复核发现 `release-check` 对最新一条 `status === 'failed'` 只打印"注意"、不进入 `problems`，发布照常放行——P1-3 的"取最近一次通过"被误读成"失败可以无视"。

@@ -9,11 +9,17 @@ const CONFIG = JSON.parse(
 /** 与 JS 行覆盖率一致：默认 0 容差（ADR 0010），任何下降即红。 */
 const TOLERANCE = CONFIG.coverage.rustMaxDropPoints ?? 0;
 
+/** 4 位精度：两位小数会把 72.7126 与 72.7120 都打成 72.71，报"72.71 低于 72.71"自相矛盾。 */
+function pct(value) {
+  return `${Number(value).toFixed(4)}%`;
+}
+
 export function compareCoverage(current, baseline, tolerance = TOLERANCE) {
   const violations = [];
+  const delta = Number((current.lines - baseline.lines).toFixed(4));
   if (current.lines + tolerance < baseline.lines) {
     violations.push(
-      `lines ${current.lines.toFixed(2)}% 低于基线 ${baseline.lines.toFixed(2)}% 超过 ${tolerance}pp`,
+      `lines ${pct(current.lines)} 低于基线 ${pct(baseline.lines)}（差 ${delta}pp，允许 ${tolerance}pp）`,
     );
   }
   return violations;
@@ -57,5 +63,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     process.exit(1);
   }
-  process.stdout.write(`rust-coverage: ok (lines ${current.lines.toFixed(2)}%)\n`);
+  process.stdout.write(
+    `rust-coverage: ok (lines ${pct(current.lines)}, baseline ${pct(baseline.lines)})\n`,
+  );
 }
