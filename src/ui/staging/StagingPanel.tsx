@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CoverageVerdict, Note } from '@kernel';
 import { toTouchstoneError } from '@kernel';
+import type { FileDropSubscribe } from '@services';
 import type { StagedReview, StagingService } from '@services';
 import { MarkdownView } from '../markdown/MarkdownView';
 import { CoverageReportView } from './CoverageReport';
@@ -9,6 +10,8 @@ import { ImportDropZone } from './ImportDropZone';
 export interface StagingPanelProps {
   staging: StagingService;
   onPromoted?(note: Note): void;
+  /** 原生窗口的拖放订阅；有则拖拽由 Tauri 事件驱动，否则用 HTML5 事件。 */
+  subscribe?: FileDropSubscribe;
 }
 
 const REPORT_LABEL: Record<CoverageVerdict, string> = {
@@ -21,7 +24,7 @@ const REPORT_LABEL: Record<CoverageVerdict, string> = {
  * 待审核区：拖入文件 → 列出转换结果 → 展示覆盖报告 → 达标后"进入审核"提升进 library。
  * 条目状态只来自服务回读结果，不用界面猜测：报告缺失时不给进入审核的入口。
  */
-export function StagingPanel({ staging, onPromoted }: StagingPanelProps) {
+export function StagingPanel({ staging, onPromoted, subscribe }: StagingPanelProps) {
   const [items, setItems] = useState<StagedReview[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,7 +67,11 @@ export function StagingPanel({ staging, onPromoted }: StagingPanelProps) {
   return (
     <section className="staging" aria-label="导入待审核">
       <p className="column-title">导入 · 待审核</p>
-      <ImportDropZone onImport={(paths) => void handleImport(paths)} disabled={busy} />
+      <ImportDropZone
+        onImport={(paths) => void handleImport(paths)}
+        disabled={busy}
+        subscribe={subscribe}
+      />
       {error !== '' && (
         <p className="error-banner staging-error" role="alert">
           {error}

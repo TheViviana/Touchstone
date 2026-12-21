@@ -1,7 +1,8 @@
 import type { CoverageCounts, CoverageReport, Note } from '@kernel';
 import { TouchstoneError } from '@kernel';
+import type { FileDropHandlers } from '@ports';
 import type { StagedReview, StagingService } from '@services';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { StagingPanel } from './StagingPanel';
@@ -153,4 +154,20 @@ test('导入失败时在面板内显示原因，不留下空条目', async () =>
 
   expect(await screen.findByRole('alert')).toHaveTextContent('不支持的文件类型');
   expect(screen.queryByTestId('staging-item')).not.toBeInTheDocument();
+});
+
+test('原生窗口拖放订阅接入后走同一条导入流程', async () => {
+  let handlers: FileDropHandlers | null = null;
+  const subscribe = vi.fn(async (next: FileDropHandlers) => {
+    handlers = next;
+    return () => undefined;
+  });
+  const staging = fakeStaging([{ note: note(), report: report() }]);
+  render(<StagingPanel staging={staging} subscribe={subscribe} />);
+  await waitFor(() => expect(subscribe).toHaveBeenCalled());
+
+  act(() => handlers?.onDrop(['/tmp/a.md']));
+
+  expect(await screen.findByTestId('staging-item')).toHaveTextContent('备份笔记');
+  expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md']);
 });

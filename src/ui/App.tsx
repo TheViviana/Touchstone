@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { excerpt, noteStats } from '@kernel';
-import type { CleanService, StagingService, WorkspaceStore } from '@services';
+import type { CleanService, FileDropSubscribe, StagingService, WorkspaceStore } from '@services';
 import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
 import { TitleBar } from './shell/TitleBar';
@@ -16,6 +16,8 @@ interface AppProps {
   staging?: StagingService;
   /** 组合根注入的手写基线闸门；未注入时不渲染保真基线段。 */
   cleaning?: CleanService;
+  /** 组合根注入的原生拖放订阅；Tauri 窗口必须注入，浏览器预览留空。 */
+  fileDrop?: FileDropSubscribe;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -41,7 +43,7 @@ function noteExcerpt(body: string, query: string): string {
   return excerpt(plain, query);
 }
 
-export function App({ store, onDragStart, staging, cleaning }: AppProps) {
+export function App({ store, onDragStart, staging, cleaning, fileDrop }: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const notes = store.search();
   const active = snapshot.active;
@@ -234,7 +236,13 @@ export function App({ store, onDragStart, staging, cleaning }: AppProps) {
         </main>
 
         <section className="preview" aria-label="阅读区">
-          {staging && <StagingPanel staging={staging} onPromoted={() => void store.load()} />}
+          {staging && (
+            <StagingPanel
+              staging={staging}
+              onPromoted={() => void store.load()}
+              subscribe={fileDrop}
+            />
+          )}
           <p className="column-title">阅读</p>
           {active ? (
             <>

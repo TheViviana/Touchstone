@@ -1,5 +1,6 @@
 export type { Clock, IdGenerator, NoteIssue, NoteRepository, Workspace } from './workspace';
 export type { FileWatcher } from './file-watcher';
+export type { FileDropEvent, FileDropHandlers, FileDropSubscribe } from './file-drop';
 export type {
   Cleaner,
   ImportAsset,

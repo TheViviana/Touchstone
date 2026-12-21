@@ -142,14 +142,24 @@ pub fn list(root: &Path, relative: &str) -> Result<Vec<Entry>, AppError> {
 pub fn stat(root: &Path, relative: &str) -> Result<serde_json::Value, AppError> {
     ensure_layout(root)?;
     let path = resolve_inside(root, relative)?;
-    let metadata = fs::metadata(&path).map_err(|error| io_error(relative, error))?;
-    Ok(serde_json::json!({
-        "exists": true,
-        "isFile": metadata.is_file(),
-        "isDir": metadata.is_dir(),
-        "size": metadata.len(),
-        "path": relative,
-    }))
+    match fs::metadata(&path) {
+        Ok(metadata) => Ok(serde_json::json!({
+            "exists": true,
+            "isFile": metadata.is_file(),
+            "isDir": metadata.is_dir(),
+            "size": metadata.len(),
+            "path": relative,
+        })),
+        // 新建笔记、首次落盘都先 stat：缺失是正常态，不是错误。
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({
+            "exists": false,
+            "isFile": false,
+            "isDir": false,
+            "size": 0,
+            "path": relative,
+        })),
+        Err(error) => Err(io_error(relative, error)),
+    }
 }
 
 pub fn move_to_trash(root: &Path, relative: &str) -> Result<String, AppError> {
@@ -398,13 +408,12 @@ mod tests {
     }
 
     #[test]
-    fn stat_reports_missing_file_as_error() {
+    fn stat_reports_missing_file_as_absent() {
         let root = tempdir().unwrap();
         ensure_layout(root.path()).unwrap();
-        assert_eq!(
-            stat(root.path(), "library/missing.md").unwrap_err().code,
-            "STATE_INVALID"
-        );
+        let value = stat(root.path(), "library/missing.md").unwrap();
+        assert_eq!(value["exists"], serde_json::json!(false));
+        assert_eq!(value["size"], serde_json::json!(0));
     }
 
     #[test]

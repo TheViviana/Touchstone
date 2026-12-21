@@ -27,6 +27,7 @@ export interface FsPort {
   writeAtomic(path: string, contents: string): Promise<FsWriteResult>;
   writeBytes(path: string, bytes: Uint8Array): Promise<FsWriteResult>;
   list(path: string): Promise<FsEntry[]>;
+  /** 文件不存在时返回 exists=false，不抛错（新建笔记依赖此语义）。 */
   stat(path: string): Promise<FsStat>;
   moveToTrash(path: string): Promise<string>;
   hashFile(path: string): Promise<string>;

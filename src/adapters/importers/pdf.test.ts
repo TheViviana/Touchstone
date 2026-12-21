@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TouchstoneError, buildRatios, countMarkdown } from '@kernel';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { compareGolden, formatGoldenFailure } from '../../../tests/import/golden.mjs';
 import type { PdfDocument } from './pdf';
-import { createPdfImporter } from './pdf';
+import { createPdfImporter, ensurePdfWorker } from './pdf';
 
 const fixtures = resolve(process.cwd(), 'fixtures/import');
 const importer = createPdfImporter({
@@ -89,4 +89,34 @@ test('解析失败映射为 IMPORT_PARSE_FAILED，不吞掉原有错误码', asy
       },
     }).import({ path: 'inbox/originals/a.pdf', sha256: 'sha', originalPath: '/tmp/a.pdf' }),
   ).rejects.toMatchObject({ code: 'FILE_ESCAPE' });
+});
+
+test('浏览器环境缺少 worker 时注入打包好的 pdf worker', async () => {
+  const host: { workerPort: { id: number } | null } = { workerPort: null };
+  const worker = { id: 1 };
+
+  await ensurePdfWorker(host, { createWorker: async () => worker, canUseWorker: () => true });
+
+  expect(host.workerPort).toBe(worker);
+});
+
+test('已有 worker 端口时不重复创建', async () => {
+  const existing = { id: 7 };
+  const host = { workerPort: existing };
+  const createWorker = vi.fn(async () => ({ id: 8 }));
+
+  await ensurePdfWorker(host, { createWorker, canUseWorker: () => true });
+
+  expect(createWorker).not.toHaveBeenCalled();
+  expect(host.workerPort).toBe(existing);
+});
+
+test('没有 Worker 全局（Node 测试环境）时不设置端口', async () => {
+  const host: { workerPort: { id: number } | null } = { workerPort: null };
+  const createWorker = vi.fn(async () => ({ id: 9 }));
+
+  await ensurePdfWorker(host, { createWorker, canUseWorker: () => false });
+
+  expect(createWorker).not.toHaveBeenCalled();
+  expect(host.workerPort).toBeNull();
 });

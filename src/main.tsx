@@ -8,6 +8,7 @@ import {
   createMemoryImportStore,
   createMemoryNoteRepository,
   createPdfImporter,
+  createTauriFileDrop,
   createTauriFileWatcher,
   createTauriFs,
   createTauriImportStore,
@@ -59,6 +60,9 @@ const cleaning = createCleanService({ importStore, repository, clock });
 const workspace = createWorkspaceStore({ repository, clock, ids, watcher, baseline: cleaning });
 void workspace.load();
 
+// Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
+const fileDrop = fs ? createTauriFileDrop() : undefined;
+
 createRoot(root).render(
   <StrictMode>
     <App
@@ -66,6 +70,7 @@ createRoot(root).render(
       onDragStart={windowService.startDragging}
       staging={staging}
       cleaning={cleaning}
+      fileDrop={fileDrop}
     />
   </StrictMode>,
 );

@@ -22,8 +22,33 @@ export const PDF_PARSER = { id: 'pdf', version: '1.0.0' } as const;
 
 const MIN_PAGE_CHARS = 20;
 
+export interface WorkerHost<T> {
+  workerPort: T | null;
+}
+
+type CreateWorker<T> = () => Promise<T>;
+
+/** 由 Vite 打包成独立 worker 文件；WebView 里 pdfjs 必须要有 worker 才能解析。 */
+async function createPdfWorker(): Promise<Worker> {
+  const { default: PdfWorker } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker');
+  return new PdfWorker();
+}
+
+export async function ensurePdfWorker<T = Worker>(
+  host: WorkerHost<T>,
+  options: { createWorker?: CreateWorker<T>; canUseWorker?: () => boolean } = {},
+): Promise<void> {
+  if (host.workerPort) return;
+  const canUseWorker = options.canUseWorker ?? (() => typeof Worker !== 'undefined');
+  if (!canUseWorker()) return;
+  host.workerPort = options.createWorker
+    ? await options.createWorker()
+    : ((await createPdfWorker()) as T);
+}
+
 async function loadWithPdfjs(data: Uint8Array): Promise<PdfDocument> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  await ensurePdfWorker(pdfjs.GlobalWorkerOptions);
   return pdfjs.getDocument({ data, useSystemFonts: true }).promise;
 }
 

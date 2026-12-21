@@ -4,6 +4,8 @@ export { createTauriNoteRepository, parseNote, serializeNote } from './tauri/not
 export { createTauriFileWatcher } from './tauri/file-watcher';
 export { createTauriImportStore } from './tauri/import-store';
 export { startWindowDrag } from './tauri/window';
+export { createTauriFileDrop } from './tauri/file-drop';
+export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
 export { createMemoryNoteRepository } from './memory/note-repository';
 export { createMemoryImportStore } from './memory/import-store';
 export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/import-store';
