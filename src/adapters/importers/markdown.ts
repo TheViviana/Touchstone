@@ -1,4 +1,4 @@
-import { TouchstoneError } from '@kernel';
+import { TouchstoneError, countMarkdown } from '@kernel';
 import type { Importer } from '@ports';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/;
@@ -114,6 +114,7 @@ export function createMarkdownImporter(deps: {
       return {
         title: markdownTitle(markdown, fallbackTitle(input.originalPath || input.path)),
         markdown,
+        source: countMarkdown(raw),
         assets: [],
         warnings: [],
         parser: { ...MARKDOWN_PARSER },

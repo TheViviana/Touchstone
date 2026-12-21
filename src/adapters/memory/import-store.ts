@@ -1,5 +1,5 @@
-import { attachmentPath } from '@kernel';
-import type { Note } from '@kernel';
+import { attachmentPath, coveragePath } from '@kernel';
+import type { CoverageReport, Note } from '@kernel';
 import { TouchstoneError } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
 import { sha256Hex } from '../sha256';
@@ -15,6 +15,7 @@ export interface MemoryImportStore extends ImportStore {
   records(): ImportRecord[];
   staging(noteId: string): Note | undefined;
   staged(): Note[];
+  coverage(noteId: string): CoverageReport | undefined;
 }
 
 const encoder = new TextEncoder();
@@ -31,6 +32,7 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
   const originalPaths: string[] = [];
   const records: ImportRecord[] = [];
   const staged = new Map<string, Note>();
+  const reports = new Map<string, CoverageReport>();
 
   return {
     get originals() {
@@ -47,6 +49,10 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
 
     staged() {
       return [...staged.values()];
+    },
+
+    coverage(noteId) {
+      return reports.get(noteId);
     },
 
     async retain({ sourcePath, extension }): Promise<RetainedOriginal> {
@@ -97,6 +103,13 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
 
     async writeRecord(record) {
       records.push(record);
+    },
+
+    async writeCoverage(report) {
+      const path = coveragePath(report.noteId);
+      files.set(path, encode(`${JSON.stringify(report, null, 2)}\n`));
+      reports.set(report.noteId, report);
+      return { path };
     },
 
     async writeStaging(note) {

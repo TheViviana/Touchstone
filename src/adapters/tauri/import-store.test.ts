@@ -1,4 +1,4 @@
-import type { Note } from '@kernel';
+import type { CoverageReport, Note } from '@kernel';
 import { expect, test, vi } from 'vitest';
 import type { FsPort } from './fs';
 import { createTauriImportStore } from './import-store';
@@ -138,6 +138,30 @@ test('导入记录与 staging 笔记都写入工作区', async () => {
   });
   expect(files.get('staging/note-1.md')).toContain('"id": "note-1"');
   expect(files.get('staging/note-1.md')).toContain('# 备份笔记');
+});
+
+test('覆盖报告写到工作区 .touchstone/coverage', async () => {
+  const { fs, files } = fakeFs();
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+  const report: CoverageReport = {
+    noteId: 'note-1',
+    mode: 'fidelity',
+    origin: 'import',
+    source: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
+    output: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
+    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    removedBlocks: [],
+    warnings: [],
+    verdict: 'pass',
+  };
+
+  const written = await store.writeCoverage(report);
+
+  expect(written.path).toBe('.touchstone/coverage/note-1.json');
+  expect(JSON.parse(files.get(written.path)!)).toMatchObject({
+    noteId: 'note-1',
+    verdict: 'pass',
+  });
 });
 
 test('附件按内容哈希写入 attachments，命名规则与内存实现一致', async () => {

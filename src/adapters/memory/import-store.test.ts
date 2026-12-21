@@ -1,3 +1,4 @@
+import type { CoverageReport } from '@kernel';
 import { expect, test } from 'vitest';
 import { createMemoryImportStore } from './import-store';
 
@@ -26,4 +27,28 @@ test('同一份字节重复写入只保留一份，路径稳定', async () => {
 
   expect(second.path).toBe(first.path);
   expect(await store.readBytes(first.path)).toEqual(BYTES);
+});
+
+test('覆盖报告写到 .touchstone/coverage 并按 note-id 可回读', async () => {
+  const store = createMemoryImportStore();
+  const report: CoverageReport = {
+    noteId: 'note-1',
+    mode: 'fidelity',
+    origin: 'import',
+    source: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
+    output: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
+    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    removedBlocks: [],
+    warnings: [],
+    verdict: 'pass',
+  };
+
+  const written = await store.writeCoverage(report);
+
+  expect(written.path).toBe('.touchstone/coverage/note-1.json');
+  expect(store.coverage('note-1')).toEqual(report);
+  expect(JSON.parse(await store.readText(written.path))).toMatchObject({
+    noteId: 'note-1',
+    verdict: 'pass',
+  });
 });

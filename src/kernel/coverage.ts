@@ -1,3 +1,5 @@
+import { TouchstoneError } from './errors';
+
 export type CoverageMode = 'fidelity' | 'clean';
 export type CoverageVerdict = 'pass' | 'fail' | 'needs-confirmation';
 export type CoverageMetric = 'chars' | 'headings' | 'links' | 'images' | 'tables' | 'footnotes';
@@ -40,6 +42,31 @@ export const CLEANING_THRESHOLDS: Record<CoverageMode, CoverageCounts> = {
 
 const HARD_METRICS: readonly CoverageMetric[] = ['chars', 'headings', 'links', 'images'];
 const CONFIRMABLE_METRICS: readonly CoverageMetric[] = ['tables', 'footnotes'];
+
+const NOTE_ID = /^[a-z0-9-]{1,64}$/i;
+
+/** 覆盖报告的固定落点：`.touchstone/coverage/<note-id>.json`（`Prompt.md` 5.1）。 */
+export function coveragePath(noteId: string): string {
+  if (!NOTE_ID.test(noteId)) {
+    throw new TouchstoneError('FILE_ESCAPE', `笔记 id 非法：${noteId}`);
+  }
+  return `.touchstone/coverage/${noteId}.json`;
+}
+
+export function zeroCounts(): CoverageCounts {
+  return { chars: 0, headings: 0, links: 0, images: 0, tables: 0, footnotes: 0 };
+}
+
+export function addCounts(total: CoverageCounts, part: CoverageCounts): CoverageCounts {
+  return {
+    chars: total.chars + part.chars,
+    headings: total.headings + part.headings,
+    links: total.links + part.links,
+    images: total.images + part.images,
+    tables: total.tables + part.tables,
+    footnotes: total.footnotes + part.footnotes,
+  };
+}
 
 export function ratioOf(source: number, output: number): number {
   if (source === 0) return output === 0 ? 1 : 0;

@@ -2,6 +2,7 @@ import { TouchstoneError } from '@kernel';
 import type { ImportAsset, Importer } from '@ports';
 import { parseHTML } from 'linkedom';
 import { assetName, decodeDataUri, isAbsoluteUrl } from './assets';
+import { countDom } from './dom-count';
 import { htmlToMarkdown } from './markdown-convert';
 
 export const HTML_PARSER = { id: 'html', version: '1.0.0' } as const;
@@ -126,6 +127,7 @@ export function createHtmlImporter(deps: {
       return {
         title: titleOf(document, root) || fallbackTitle(input.originalPath || input.path),
         markdown: `${markdown}\n`,
+        source: countDom(root),
         assets,
         warnings,
         parser: { ...HTML_PARSER },

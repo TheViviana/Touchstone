@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { buildRatios, countMarkdown } from '@kernel';
 import { expect, test } from 'vitest';
 import { compareGolden, formatGoldenFailure } from '../../../tests/import/golden.mjs';
 import { createHtmlImporter } from './html';
@@ -30,6 +31,9 @@ test('HTML 与 expected/html.md 逐字一致', async () => {
   expect(result.parser.id).toBe('html');
   expect(result.parser.version).not.toBe('');
   expect(result.assets).toEqual([]);
+  expect(result.source).toMatchObject({ headings: 1, links: 1, tables: 1, images: 0 });
+  expect(result.source.chars).toBeGreaterThan(0);
+  expect(buildRatios(result.source, countMarkdown(result.markdown)).chars).toBe(1);
 });
 
 test('去掉脚本、样式、导航与页脚，不产出空行噪声', async () => {

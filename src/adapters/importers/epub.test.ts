@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { buildRatios, countMarkdown } from '@kernel';
 import { expect, test } from 'vitest';
 import { compareGolden, formatGoldenFailure } from '../../../tests/import/golden.mjs';
 import type { EpubBook } from './epub';
@@ -34,6 +35,9 @@ test('EPUB 与 expected/epub.md 逐字一致', async () => {
   expect(result.parser.id).toBe('epub');
   expect(result.parser.version).not.toBe('');
   expect(result.assets).toEqual([]);
+  expect(result.source).toMatchObject({ headings: 2, links: 0, images: 0, tables: 0 });
+  expect(result.source.chars).toBeGreaterThan(0);
+  expect(buildRatios(result.source, countMarkdown(result.markdown)).chars).toBe(1);
 });
 
 test('按 spine 顺序输出章节，章节标题提升为二级标题', async () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { TouchstoneError } from '@kernel';
+import { TouchstoneError, buildRatios, countMarkdown } from '@kernel';
 import { expect, test } from 'vitest';
 import { compareGolden, formatGoldenFailure } from '../../../tests/import/golden.mjs';
 import type { PdfDocument } from './pdf';
@@ -42,6 +42,9 @@ test('文本层 PDF 与 expected/pdf.md 逐字一致', async () => {
   expect(result.markdown).toContain('# Backup Strategy: Full and Incremental');
   expect(result.title).toBe('Backup Strategy: Full and Incremental');
   expect(result.parser.id).toBe('pdf');
+  expect(result.source).toMatchObject({ headings: 2, links: 0, images: 0, tables: 0 });
+  expect(result.source.chars).toBeGreaterThan(0);
+  expect(buildRatios(result.source, countMarkdown(result.markdown)).chars).toBe(1);
 });
 
 test('扫描件返回 IMPORT_NO_TEXT，不产出正文', async () => {
@@ -66,6 +69,7 @@ test('无文本层页被跳过并给出警告，不阻断其余页面', async ()
 
   expect(result.markdown).toBe('<!-- page: 1 -->\n# Title\n\nBody text long enough for a page.\n');
   expect(result.warnings).toEqual(['1 页无文本层，已跳过']);
+  expect(result.source).toMatchObject({ headings: 1, links: 0, images: 0, tables: 0 });
 });
 
 test('解析失败映射为 IMPORT_PARSE_FAILED，不吞掉原有错误码', async () => {

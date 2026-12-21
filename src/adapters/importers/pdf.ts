@@ -1,4 +1,4 @@
-import { TouchstoneError } from '@kernel';
+import { TouchstoneError, countText, zeroCounts } from '@kernel';
 import type { Importer } from '@ports';
 
 export interface PdfTextItem {
@@ -106,6 +106,7 @@ export function createPdfImporter(deps: {
       }
 
       const blocks: string[] = [];
+      const source = zeroCounts();
       let title = '';
       let emptyPages = 0;
 
@@ -128,6 +129,9 @@ export function createPdfImporter(deps: {
           lines[0]!,
         ).text;
         blocks.push(pageBlock(pageNumber, lines));
+        // 每页字号最大的行就是输出里的页标题，源侧同样按"一页一标题"计数。
+        source.headings += 1;
+        source.chars += countText(lines.map((line) => line.text).join(' '));
       }
 
       if (emptyPages * 2 > pdf.numPages) {
@@ -143,6 +147,7 @@ export function createPdfImporter(deps: {
       return {
         title: title || fallbackTitle(input.originalPath || input.path),
         markdown: `${blocks.join('\n\n')}\n`,
+        source,
         assets: [],
         warnings: emptyPages > 0 ? [`${emptyPages} 页无文本层，已跳过`] : [],
         parser: { ...PDF_PARSER },

@@ -1,4 +1,4 @@
-import type { CoverageReport, Note } from '@kernel';
+import type { CoverageCounts, CoverageReport, Note } from '@kernel';
 
 /**
  * 导入器产出的二进制资产（图片等）。
@@ -25,6 +25,8 @@ export interface ImportInput {
 export interface ImportResult {
   title: string;
   markdown: string;
+  /** 源文档侧的计数（清洗前）；服务用它与输出计数算覆盖比例。 */
+  source: CoverageCounts;
   assets: ImportAsset[];
   warnings: string[];
   parser: { id: string; version: string };
@@ -66,6 +68,8 @@ export interface ImportStore {
   writeAttachment(asset: ImportAsset): Promise<WrittenAttachment>;
   findRecordByHash(sha256: string): Promise<ImportRecord | null>;
   writeRecord(record: ImportRecord): Promise<void>;
+  /** 覆盖报告写到 `.touchstone/coverage/<note-id>.json`，返回工作区相对路径。 */
+  writeCoverage(report: CoverageReport): Promise<{ path: string }>;
   writeStaging(note: Note): Promise<{ hash: string }>;
 }
 

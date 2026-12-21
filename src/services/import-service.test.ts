@@ -112,16 +112,57 @@ test('扫描件不产空笔记：原件留存，但不写 staging 与导入记�
   expect(store.staged()).toEqual([]);
 });
 
-test('导入未测量的清洗结果写 null，不把 0 当测量值', async () => {
+test('导入生成保真覆盖报告，回填报告路径与字符覆盖率', async () => {
   const { store, service } = setup();
 
   const outcome = (await service.start([SOURCE_PATH]))[0]!;
 
   expect(store.staging(outcome.noteId)!.cleaning).toEqual({
     mode: 'fidelity',
-    report: null,
-    coverage: null,
+    report: '.touchstone/coverage/note-1.json',
+    coverage: 1,
   });
+  const report = store.coverage(outcome.noteId)!;
+  expect(report).toMatchObject({
+    noteId: outcome.noteId,
+    mode: 'fidelity',
+    origin: 'import',
+    verdict: 'pass',
+    removedBlocks: [],
+  });
+  expect(report.ratios).toEqual({
+    chars: 1,
+    headings: 1,
+    links: 1,
+    images: 1,
+    tables: 1,
+    footnotes: 1,
+  });
+  expect(JSON.parse(await store.readText('.touchstone/coverage/note-1.json'))).toMatchObject({
+    noteId: outcome.noteId,
+    verdict: 'pass',
+  });
+});
+
+test('HTML 导入的覆盖报告按源文档计标题、链接、表格与图片', async () => {
+  const htmlPath = resolve(process.cwd(), 'fixtures/import/html/article.html');
+  const store = createMemoryImportStore({
+    sources: { [htmlPath]: readFileSync(htmlPath, 'utf8') },
+  });
+  const htmlImporter = createHtmlImporter({ readText: (path) => store.readText(path) });
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([htmlImporter]),
+    clock,
+    ids: { next: (prefix: string) => `${prefix}-1` },
+  });
+
+  const outcome = (await service.start([htmlPath]))[0]!;
+  const report = store.coverage(outcome.noteId)!;
+
+  expect(report.source).toMatchObject({ headings: 1, links: 1, tables: 1, images: 0 });
+  expect(report.output).toMatchObject({ headings: 1, links: 1, tables: 1, images: 0 });
+  expect(report.verdict).toBe('pass');
 });
 
 test('图片资产写入 attachments，笔记正文引用改写为最终哈希路径', async () => {

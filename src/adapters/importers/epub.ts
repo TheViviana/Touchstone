@@ -1,6 +1,7 @@
-import { TouchstoneError } from '@kernel';
+import { TouchstoneError, addCounts, zeroCounts } from '@kernel';
 import type { ImportAsset, Importer } from '@ports';
 import { assetName, decodeDataUri, isAbsoluteUrl, mediaTypeOfPath } from './assets';
+import { countDom } from './dom-count';
 import { htmlToMarkdown } from './markdown-convert';
 
 export const EPUB_PARSER = { id: 'epub', version: '1.0.0' } as const;
@@ -152,6 +153,7 @@ export function createEpubImporter(deps: {
       const assets: ImportAsset[] = [];
       const warnings: string[] = [];
       let firstHeading = '';
+      let source = zeroCounts();
 
       for (const chapter of book.chapters) {
         let document: Document;
@@ -172,6 +174,7 @@ export function createEpubImporter(deps: {
 
         const markdown = htmlToMarkdown(body.innerHTML);
         if (markdown) blocks.push(markdown);
+        source = addCounts(source, countDom(body));
       }
 
       if (blocks.length === 0) {
@@ -181,6 +184,7 @@ export function createEpubImporter(deps: {
       return {
         title: book.title.trim() || firstHeading || fallbackTitle(input.originalPath || input.path),
         markdown: `${blocks.join('\n\n')}\n`,
+        source,
         assets,
         warnings,
         parser: { ...EPUB_PARSER },

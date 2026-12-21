@@ -1,5 +1,5 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
-import { attachmentPath, toTouchstoneError } from '@kernel';
+import { attachmentPath, coveragePath, toTouchstoneError } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
 import { sha256Hex } from '../sha256';
 import type { FsPort, InvokeFn } from './fs';
@@ -57,6 +57,12 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
         `${RECORD_DIR}/${record.id}.json`,
         `${JSON.stringify(record, null, 2)}\n`,
       );
+    },
+
+    async writeCoverage(report) {
+      const path = coveragePath(report.noteId);
+      await fs.writeAtomic(path, `${JSON.stringify(report, null, 2)}\n`);
+      return { path };
     },
 
     async writeStaging(note) {

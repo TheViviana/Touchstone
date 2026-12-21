@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { buildRatios, countMarkdown } from '@kernel';
 import { expect, test } from 'vitest';
 import { compareGolden, formatGoldenFailure } from '../../../tests/import/golden.mjs';
 import { createMarkdownImporter } from './markdown';
@@ -19,6 +20,15 @@ test('导入 Markdown 与 expected/markdown.md 逐字一致', async () => {
   expect(result.title).toBe('Backup Notes');
   expect(result.parser.id).toBe('markdown');
   expect(result.parser.version).not.toBe('');
+  expect(result.source).toMatchObject({
+    headings: 1,
+    links: 0,
+    images: 0,
+    tables: 0,
+    footnotes: 0,
+  });
+  expect(result.source.chars).toBeGreaterThan(0);
+  expect(buildRatios(result.source, countMarkdown(result.markdown)).chars).toBe(1);
 });
 
 test('只认 Markdown 扩展名', () => {

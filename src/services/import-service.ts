@@ -1,5 +1,5 @@
-import type { Note } from '@kernel';
-import { toTouchstoneError } from '@kernel';
+import type { CoverageCounts, CoverageReport, Note } from '@kernel';
+import { buildRatios, countMarkdown, judgeCoverage, toTouchstoneError } from '@kernel';
 import type {
   Clock,
   IdGenerator,
@@ -44,6 +44,7 @@ function stagedNote(input: {
   originalPath: string;
   sha256: string;
   now: string;
+  cleaning: Note['cleaning'];
 }): Note {
   return {
     id: input.id,
@@ -57,7 +58,7 @@ function stagedNote(input: {
       sha256: input.sha256,
       importedAt: input.now,
     },
-    cleaning: { mode: 'fidelity', report: null, coverage: null },
+    cleaning: input.cleaning,
     rag: {
       docId: null,
       publishedTitle: null,
@@ -88,6 +89,34 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     return body;
   }
 
+  /**
+   * 保真模式只做语法规范化，不做内容删除：删块列表为空，判定完全由源/输出计数比决定。
+   * 报告先落盘，再把路径与字符覆盖率回填到笔记，`null` 只用于"尚未测量"。
+   */
+  async function measure(input: {
+    noteId: string;
+    source: CoverageCounts;
+    markdown: string;
+    warnings: string[];
+  }): Promise<{ report: CoverageReport; path: string }> {
+    const output = countMarkdown(input.markdown);
+    const ratios = buildRatios(input.source, output);
+    const removedBlocks: CoverageReport['removedBlocks'] = [];
+    const report: CoverageReport = {
+      noteId: input.noteId,
+      mode: 'fidelity',
+      origin: 'import',
+      source: input.source,
+      output,
+      ratios,
+      removedBlocks,
+      warnings: input.warnings,
+      verdict: judgeCoverage({ ratios, removedBlocks }, 'fidelity'),
+    };
+    const { path } = await deps.store.writeCoverage(report);
+    return { report, path };
+  }
+
   async function importOne(sourcePath: string): Promise<ImportOutcome> {
     const importer = deps.registry.find(sourcePath);
     const retained = await deps.store.retain({
@@ -114,6 +143,12 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     const markdown = await persistAttachments(result.assets, result.markdown);
     const now = deps.clock.now();
     const noteId = deps.ids.next('note');
+    const measured = await measure({
+      noteId,
+      source: result.source,
+      markdown,
+      warnings: result.warnings,
+    });
     const note = stagedNote({
       id: noteId,
       title: result.title,
@@ -122,6 +157,11 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       originalPath: retained.path,
       sha256: retained.sha256,
       now,
+      cleaning: {
+        mode: 'fidelity',
+        report: measured.path,
+        coverage: measured.report.ratios.chars,
+      },
     });
     await deps.store.writeStaging(note);
 

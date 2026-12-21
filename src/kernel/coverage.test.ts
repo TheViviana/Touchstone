@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 import type { CoverageCounts, CoverageMode, CoverageReport, RemovedBlock } from './coverage';
-import { buildRatios, judgeCoverage, ratioOf } from './coverage';
+import {
+  addCounts,
+  buildRatios,
+  coveragePath,
+  judgeCoverage,
+  ratioOf,
+  zeroCounts,
+} from './coverage';
 
 const BASE: CoverageCounts = {
   chars: 1000,
@@ -80,4 +87,26 @@ test('ratioOf 在源为 0 时不给无穷大', () => {
   expect(ratioOf(0, 0)).toBe(1);
   expect(ratioOf(0, 3)).toBe(0);
   expect(ratioOf(1000, 999)).toBe(0.999);
+});
+
+test('覆盖报告落在 .touchstone/coverage，非法 note-id 直接拒绝', () => {
+  expect(coveragePath('note-01J8Z3')).toBe('.touchstone/coverage/note-01J8Z3.json');
+  expect(() => coveragePath('../etc/passwd')).toThrowError(/id 非法/);
+  expect(() => coveragePath('')).toThrowError(/id 非法/);
+});
+
+test('计数字段按章节累加，零值不污染汇总', () => {
+  const empty = zeroCounts();
+  const part: CoverageCounts = {
+    chars: 3,
+    headings: 1,
+    links: 0,
+    images: 2,
+    tables: 0,
+    footnotes: 0,
+  };
+
+  expect(empty).toEqual({ chars: 0, headings: 0, links: 0, images: 0, tables: 0, footnotes: 0 });
+  expect(addCounts(empty, part)).toEqual(part);
+  expect(addCounts(part, part)).toMatchObject({ chars: 6, headings: 2, images: 4 });
 });
