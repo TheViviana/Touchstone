@@ -3,6 +3,7 @@ mod config;
 mod db;
 mod error;
 mod fs_ops;
+mod jobs;
 mod workspace;
 
 pub use error::AppError;
@@ -29,6 +30,10 @@ pub fn run() {
             commands::fs::fs_move_to_trash,
             commands::fs::hash_file,
             commands::imports::import_store_original,
+            commands::jobs::job_enqueue,
+            commands::jobs::job_finish,
+            commands::jobs::job_status,
+            commands::jobs::job_list,
             commands::db::db_migrate,
             commands::db::db_stats,
         ])

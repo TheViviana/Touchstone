@@ -10,6 +10,8 @@ import { ImportDropZone } from './ImportDropZone';
 export interface StagingPanelProps {
   staging: StagingService;
   onPromoted?(note: Note): void;
+  /** 一次导入结束（无论成败）后通知上级刷新任务日志。 */
+  onImported?(): void;
   /** 原生窗口的拖放订阅；有则拖拽由 Tauri 事件驱动，否则用 HTML5 事件。 */
   subscribe?: FileDropSubscribe;
 }
@@ -24,7 +26,7 @@ const REPORT_LABEL: Record<CoverageVerdict, string> = {
  * 待审核区：拖入文件 → 列出转换结果 → 展示覆盖报告 → 达标后"进入审核"提升进 library。
  * 条目状态只来自服务回读结果，不用界面猜测：报告缺失时不给进入审核的入口。
  */
-export function StagingPanel({ staging, onPromoted, subscribe }: StagingPanelProps) {
+export function StagingPanel({ staging, onPromoted, onImported, subscribe }: StagingPanelProps) {
   const [items, setItems] = useState<StagedReview[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,6 +48,7 @@ export function StagingPanel({ staging, onPromoted, subscribe }: StagingPanelPro
       setError(toTouchstoneError(failure).message);
     } finally {
       setBusy(false);
+      onImported?.();
     }
   }
 

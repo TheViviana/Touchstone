@@ -6,12 +6,14 @@ import {
   createImporterRegistry,
   createMarkdownImporter,
   createMemoryImportStore,
+  createMemoryJobQueue,
   createMemoryNoteRepository,
   createPdfImporter,
   createTauriFileDrop,
   createTauriFileWatcher,
   createTauriFs,
   createTauriImportStore,
+  createTauriJobQueue,
   createTauriNoteRepository,
   startWindowDrag,
 } from '@adapters';
@@ -41,7 +43,9 @@ const repository = fs
 const watcher = fs ? createTauriFileWatcher({ fs }) : undefined;
 
 // 导入链路：原件留存 → 导入器 → 覆盖报告 → 暂存；staging 只读回读结果并守闸门。
+// 任务记录写 state.db 与 .touchstone/jobs/*.jsonl，界面只读最近若干条。
 const importStore = fs ? createTauriImportStore({ fs }) : createMemoryImportStore();
+const jobs = fs ? createTauriJobQueue() : createMemoryJobQueue({ clock, ids });
 const imports = createImportService({
   store: importStore,
   registry: createImporterRegistry([
@@ -52,6 +56,7 @@ const imports = createImportService({
   ]),
   clock,
   ids,
+  jobs,
 });
 const staging = createStagingService({ imports, importStore, repository, clock });
 // 手写链路：新建时记录保真基线，进入审核前由用户核对。
@@ -70,6 +75,7 @@ createRoot(root).render(
       onDragStart={windowService.startDragging}
       staging={staging}
       cleaning={cleaning}
+      jobs={jobs}
       fileDrop={fileDrop}
     />
   </StrictMode>,

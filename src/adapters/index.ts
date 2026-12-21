@@ -3,12 +3,15 @@ export type { FsEntry, FsPort, FsStat, FsWriteResult, InvokeFn } from './tauri/f
 export { createTauriNoteRepository, parseNote, serializeNote } from './tauri/note-repository';
 export { createTauriFileWatcher } from './tauri/file-watcher';
 export { createTauriImportStore } from './tauri/import-store';
+export { createTauriJobQueue } from './tauri/jobs';
 export { startWindowDrag } from './tauri/window';
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
 export { createMemoryNoteRepository } from './memory/note-repository';
 export { createMemoryImportStore } from './memory/import-store';
 export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/import-store';
+export { createMemoryJobQueue } from './memory/jobs';
+export type { MemoryJobQueueOptions } from './memory/jobs';
 export { createMarkdownImporter, MARKDOWN_PARSER, normalizeMarkdown } from './importers/markdown';
 export { createHtmlImporter, HTML_PARSER } from './importers/html';
 export { createEpubImporter, EPUB_PARSER, openEpub } from './importers/epub';

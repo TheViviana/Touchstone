@@ -1,10 +1,17 @@
-import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { excerpt, noteStats } from '@kernel';
-import type { CleanService, FileDropSubscribe, StagingService, WorkspaceStore } from '@services';
+import type {
+  CleanService,
+  FileDropSubscribe,
+  JobQueue,
+  StagingService,
+  WorkspaceStore,
+} from '@services';
 import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
 import { TitleBar } from './shell/TitleBar';
 import { BaselinePanel } from './staging/BaselinePanel';
+import { JobLogPanel } from './staging/JobLogPanel';
 import { StagingPanel } from './staging/StagingPanel';
 
 const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'));
@@ -16,6 +23,8 @@ interface AppProps {
   staging?: StagingService;
   /** 组合根注入的手写基线闸门；未注入时不渲染保真基线段。 */
   cleaning?: CleanService;
+  /** 组合根注入的任务队列；未注入时不渲染任务日志。 */
+  jobs?: JobQueue;
   /** 组合根注入的原生拖放订阅；Tauri 窗口必须注入，浏览器预览留空。 */
   fileDrop?: FileDropSubscribe;
 }
@@ -43,8 +52,9 @@ function noteExcerpt(body: string, query: string): string {
   return excerpt(plain, query);
 }
 
-export function App({ store, onDragStart, staging, cleaning, fileDrop }: AppProps) {
+export function App({ store, onDragStart, staging, cleaning, jobs, fileDrop }: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const [jobTick, setJobTick] = useState(0);
   const notes = store.search();
   const active = snapshot.active;
   const stats = noteStats(snapshot.notes.map((note) => (note.id === active?.id ? active : note)));
@@ -240,9 +250,11 @@ export function App({ store, onDragStart, staging, cleaning, fileDrop }: AppProp
             <StagingPanel
               staging={staging}
               onPromoted={() => void store.load()}
+              onImported={() => setJobTick((value) => value + 1)}
               subscribe={fileDrop}
             />
           )}
+          {jobs && <JobLogPanel jobs={jobs} refreshToken={jobTick} />}
           <p className="column-title">阅读</p>
           {active ? (
             <>

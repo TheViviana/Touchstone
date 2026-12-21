@@ -9,6 +9,7 @@ import type {
   ImportStore,
   Importer,
   ImporterRegistry,
+  JobQueue,
 } from '@ports';
 
 export interface ImportOutcome {
@@ -24,6 +25,8 @@ export interface ImportServiceDeps {
   registry: ImporterRegistry;
   clock: Clock;
   ids: IdGenerator;
+  /** 每个文件的导入都记一条任务；失败也要收尾，不能只留 running。 */
+  jobs: JobQueue;
 }
 
 export interface ImportService {
@@ -118,7 +121,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     return { report, path };
   }
 
-  async function importOne(sourcePath: string): Promise<ImportOutcome> {
+  async function runImport(sourcePath: string): Promise<ImportOutcome> {
     const importer = deps.registry.find(sourcePath);
     const retained = await deps.store.retain({
       sourcePath,
@@ -189,15 +192,32 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     };
   }
 
+  /**
+   * 任务记录跟着真实执行走：先建 running，成功写 output，失败写 error 再抛原错误。
+   * 收尾本身失败会冒泡，不静默吞掉任何一侧。
+   */
+  async function importOne(sourcePath: string): Promise<ImportOutcome> {
+    const job = await deps.jobs.enqueue({ kind: 'import', input: { sourcePath } });
+    try {
+      const outcome = await runImport(sourcePath);
+      await deps.jobs.finish({
+        id: job.id,
+        status: 'succeeded',
+        output: { noteIds: [outcome.noteId], deduped: outcome.deduped },
+      });
+      return outcome;
+    } catch (error) {
+      const failure = toTouchstoneError(error, 'IMPORT_PARSE_FAILED');
+      await deps.jobs.finish({ id: job.id, status: 'failed', error: failure.message });
+      throw failure;
+    }
+  }
+
   return {
     async start(paths) {
       const outcomes: ImportOutcome[] = [];
-      try {
-        for (const path of paths) {
-          outcomes.push(await importOne(path));
-        }
-      } catch (error) {
-        throw toTouchstoneError(error, 'IMPORT_PARSE_FAILED');
+      for (const path of paths) {
+        outcomes.push(await importOne(path));
       }
       return outcomes;
     },

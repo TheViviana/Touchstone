@@ -1,4 +1,4 @@
-import { createMemoryNoteRepository } from '@adapters';
+import { createMemoryJobQueue, createMemoryNoteRepository } from '@adapters';
 import type { Note } from '@kernel';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -141,6 +141,21 @@ test('证伪台统计等于逐篇重算并随结论同步', async () => {
   await userEvent.click(screen.getByRole('button', { name: '支持' }));
   expect(screen.getByTestId('stat-verified')).toHaveTextContent('2');
   expect(screen.getByTestId('stat-open')).toHaveTextContent('0');
+});
+
+test('注入任务队列后，阅读列展示最近任务与失败原因', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  const jobs = createMemoryJobQueue({ clock, ids });
+  const job = await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
+  await jobs.finish({ id: job.id, status: 'failed', error: '不支持的文件类型：a.docx' });
+
+  render(<App store={store} jobs={jobs} />);
+
+  const row = await screen.findByTestId('job-row');
+  expect(row).toHaveTextContent('import');
+  expect(row).toHaveTextContent('不支持的文件类型：a.docx');
 });
 
 test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸门', async () => {

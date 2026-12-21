@@ -26,6 +26,60 @@
 
 ## 三、记录（倒序）
 
+### CL-027 · 2026-12-21 · M2 补齐 · 任务队列：双写留痕、导入逐文件记任务与只读任务日志
+
+- 依据：`Prompt.md` 8.3「任务队列」、5.1 `.touchstone/jobs/<job-id>.jsonl`、5.4 `jobs` 表；设计稿 9.1 `enqueue`/`status`；CL-026 遗留项「8.3 的任务队列仍未交付」。
+- 契约先行：`Prompt.md` 6.2 增补 `JobKind`/`JobStatus`/`JobRecord`/`JobQueue` 与状态机说明；新增 `docs/adr/0009-job-queue.md`（即时执行、无 `queued`、单次收尾、双写、失败不静默）。
+- 改动文件：
+  - 新增 `src/kernel/job.ts` + `.test.ts`（类型、`JOB_KINDS`/`JOB_STATUSES` 与守卫）、`src/ports/jobs.ts`（`JobQueue` 契约）、`src/adapters/memory/jobs.ts` + `.test.ts`、`src/adapters/tauri/jobs.ts` + `.test.ts`、`src/ui/staging/JobLogPanel.tsx` + `.test.tsx`。
+  - 新增 Rust `src-tauri/src/jobs.rs`（`enqueue`/`finish`/`status_of`/`list` + jsonl 追加日志 + 8 条内置测试）、`src-tauri/src/commands/jobs.rs`（4 个 `spawn_blocking` 命令）。
+  - 修改 `src/kernel/index.ts`、`src/ports/index.ts`、`src/adapters/index.ts`、`src/services/index.ts`（契约类型经服务层转出，界面不直连 `@ports`）。
+  - 修改 `src/services/import-service.ts`：依赖增 `jobs`，每个文件先 `enqueue`，成功 `finish(succeeded, {noteIds, deduped})`，失败 `finish(failed, error)` 后再抛原始错误；去重路径同样留痕。
+  - 修改 `src/ui/App.tsx`（可选 `jobs` 属性渲染任务日志、导入后递增刷新）、`src/ui/staging/StagingPanel.tsx`（`onImported`）、`src/ui/index.ts`、`src/styles/app.css`、`src/main.tsx`（Tauri 注入 `createTauriJobQueue`，浏览器注入 `createMemoryJobQueue`）。
+  - 修改 `src-tauri/src/commands/mod.rs`、`src-tauri/src/lib.rs`（`mod jobs;` + 注册 `job_enqueue`/`job_finish`/`job_status`/`job_list`）。
+  - 测试同步：`src/services/import-service.test.ts`（5 处构造补 `jobs`，新增 3 条）、`src/services/staging-service.test.ts`（构造补 `jobs`）、`src/services/import-service.test.ts` 去重用例断言任务输出、`src/ui/App.test.tsx`（新增 1 条）。
+  - 文档：`Plan.md` M2 完成记录追加一行并把 M2 评估改写为收口结论（12 项验收 + 8.3 交付清单全部达成、当日证据、E2E 豁免口径、遗留缺口）；`Prompt.md` 当前阶段行由「M2 未开工」改为 M0/M1/M2 已验收、第七节基线；`docs/06-TESTING.md` 第三/四节数字。
+- 验证命令与结果：
+  - 先红后绿：`pnpm exec vitest run src/kernel/job.test.ts` → 先 `Failed to resolve import "./job"`，实现后 4 passed；适配器测试先 2 failed 后 12 passed；`import-service.test.ts` 先 3 failed 后 12 passed；`cargo test --lib` 先 `E0425 cannot find function enqueue`，实现后 33 passed。
+  - `pnpm test:unit` → 38 文件 / 238 passed
+  - `pnpm test:coverage` → 92.28% 行 / 89.70% 语句 / 77.07% 分支；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 92.28%, baseline 89.16%)`
+  - `pnpm gate:test-count` → `test-count: ok (runtime 238, source 238, each 0)`
+  - `pnpm gate:rust-coverage` → `rust-coverage: ok (lines 72.71%)`
+  - `pnpm build` → 2.30 s / 413 modules；`dist/assets/index-CaS2z6Xe.css` 16.17 kB（gzip 4.01 kB）；`pnpm gate:bundle-size` → `bundle-size: ok (js gzip 1049395 B, css gzip 4011 B)`
+  - `pnpm check` → `[check] all steps passed`，退出码 0
+- 结论：通过。`Prompt.md` 8.3 的最后一项交付落地：每次导入（成功、失败、去重）都能在 `state.db` 的 `jobs` 表与 `.touchstone/jobs/<job-id>.jsonl` 查到，界面可看最近 10 条。
+- 遗留项：
+  - 任务进度事件推送（设计 6 的 `job://progress`）与界面展开 jsonl 明细未做，M3 随发布/重建任务再接。
+  - 进程崩溃会留下 `running` 悬挂记录，不做超时判死（`docs/adr/0009-job-queue.md` 已记录后果）。
+  - `clean` 清洗器与 `src/adapters/cleaners/` 仍未实现（CL-025 遗留）。
+
+### CL-026 · 2026-12-21 · 文档一致性 · 修正 M2 验收后的基线漂移与 Plan 状态标记
+
+- 依据：`Prompt.md` 第七节「当前基线」必须是真实测量；`Implement.md` 第 7 步与第七节自检「`Plan.md` 状态与顶部概览表一致、文档与代码一致」；复核发现 CL-025 只更新了状态与用例数，基线数字与三处状态说明仍停在 B4/Task 11 时点。
+- 改动文件：`Prompt.md`、`Plan.md`、`docs/06-TESTING.md`、`docs/08-RAG-REGRESSION.md`、`docs/ChangeLog.md`。
+- `Prompt.md` 第七节（只改「当前基线」与测量命令，阈值一字未动）：
+  - 单元测试 33 文件 / 193 用例 → 34 文件 / 214 用例（声明 214，`each` 0）
+  - 覆盖率 91.97% 行 / 89.51% 语句 / 75.91% 分支 → 92.03% 行 / 89.64% 语句 / 76.42% 分支
+  - 初始 JS 体积 405.67 kB → 合计 1023.7 kB（js gzip 1048253 B，含 PDF worker 分块）
+  - CSS 体积 3.42 kB → 3.96 kB（15.61 kB raw）
+  - 导入器懒加载块「尚未接入（M2）」→ pdf 154.90 kB、epub 77.25 kB
+  - 构建 676 ms / 78 modules → 2.27 s / 409 modules
+  - 导入金样「金样与对比器就绪…随 Task 8–10」→ 四个 `expected/*.md` 逐字通过（Task 8–10）
+- `Plan.md`：M2 小节标题 `🔄` → `✅`；顶部概览表与第 7 行状态行在 CL-025 已是 ✅，只有标题漏改。
+- `docs/06-TESTING.md`：第四节当前覆盖率改为 92.03% / 89.64% / 76.42%；第八节「被删块可查看可逐块恢复」状态由「逐块恢复未接线（clean 模式待补）」改为「已实现（HTML 导入器记账；确认/恢复经 `staging-service` 写回报告与暂存正文，CL-025）」。
+- `docs/08-RAG-REGRESSION.md` 第八节：删除块恢复由「尚未实现、待 Task 11」改为已实现（仅 HTML 记账、恢复追加在正文末尾），保留「`clean` 清洗器与双模式真实样本回归未实现」的口径。
+- 未改动：所有阈值与验收标准；`Plan.md` M2 完成记录里 193 用例 / 91.97% 属当日事实，按历史记录保持原样。
+- 验证命令与结果：
+  - `pnpm exec prettier --write Prompt.md Plan.md docs/06-TESTING.md docs/08-RAG-REGRESSION.md` → 仅重排 `Prompt.md` 第七节表格列宽
+  - `pnpm format:check` → `All matched files use Prettier code style!`，退出码 0
+  - `pnpm gate:docs` → `docs: ok`，退出码 0
+  - `pnpm check` → `[check] all steps passed`，退出码 0（`test:unit` 214、`test:import` 13、`test:gates` 26、Rust 25）
+- 结论：通过。四处文档漂移与 `Plan.md` 的 M2 状态标记已与本机实测一致；本次只改文档，未触碰源码、测试与阈值。
+- 遗留项：
+  - `Prompt.md` 8.3 的「任务队列」仍未交付（CL-016 记录），且 `gate:docs` 只校验 8.1 交付清单，发现不了 8.3 缺口。
+  - `clean` 清洗器与 `src/adapters/cleaners/` 未实现（CL-025 遗留），导入链路仍只出 `fidelity` 报告。
+  - 本地 `pnpm check` 不含 `test:coverage`、`gate:coverage-delta`、`test:e2e`、`gate:rust-coverage`，与 CI 门禁集不等价。
+
 ### CL-025 · 2026-12-21 · M2 收尾 · 删除块的记账、逐块确认与恢复（M2 第 12 项）
 
 - 依据：需求方 2026-12-21「补上被删块恢复的持久化与 UI 实现，完成 M2 最后一项验收」；`Prompt.md` 三·G3（删除块可查看、可恢复）、6.3（`removedBlocks` 五个字段与 `needs-confirmation` 判定）；`Plan.md` M2 验收「被删块带源偏移、文本、理由；界面可查看并逐块恢复」；CL-022 遗留项「确认/恢复只是组件契约，服务侧没有持久化与恢复实现」。

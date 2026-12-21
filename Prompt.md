@@ -3,8 +3,8 @@
 > **用途**：本项目唯一的需求规格来源。它定义做什么、不做什么、做到什么程度算完成。
 > **谁来读**：需求方、每轮开工的 AI 编码代理、接手代码的人类开发者。
 > **何时读**：每轮编码开始前读一遍；需求变更时改这里；验收前用第九节逐条对照。
-> **最后更新**：2026-12-20
-> **当前阶段**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 未开工。
+> **最后更新**：2026-12-21
+> **当前阶段**：M0 地基（2026-12-20）、M1 Markdown 核心（2026-12-20）与 M2 导入与清洗（2026-12-21）已验收；M3 发布与 RAG 闭环待开工。
 
 ---
 
@@ -328,7 +328,38 @@ export interface SecretStore {
   set(key: string, value: string): Promise<void>;
   delete(key: string): Promise<void>;
 }
+
+export type JobKind = 'import' | 'rebuild' | 'publish' | 'translate' | 'panorama';
+export type JobStatus = 'running' | 'succeeded' | 'failed';
+
+export interface JobRecord {
+  id: string;
+  kind: JobKind;
+  status: JobStatus;
+  input: Record<string, unknown>;
+  output: Record<string, unknown> | null;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface JobQueue {
+  /** 建任务并立刻进入 running：单进程即时执行，没有后台调度。 */
+  enqueue(input: { kind: JobKind; input: Record<string, unknown> }): Promise<JobRecord>;
+  /** 收尾：succeeded 需要 output，failed 需要 error；不存在或重复收尾抛 STATE_INVALID。 */
+  finish(input: {
+    id: string;
+    status: 'succeeded' | 'failed';
+    output?: Record<string, unknown>;
+    error?: string;
+  }): Promise<JobRecord>;
+  status(id: string): Promise<JobRecord | null>;
+  /** startedAt 倒序，limit 默认 20，上限 100。 */
+  list(limit?: number): Promise<JobRecord[]>;
+}
 ```
+
+状态机与落盘：`running → succeeded | failed`，只允许一次收尾，没有 `queued`（见 `docs/adr/0009-job-queue.md`）；记录写 `state.db` 的 `jobs` 表，每次状态变化向 `.touchstone/jobs/<job-id>.jsonl` 追加一行 JSON。
 
 ### 6.3 覆盖报告
 
@@ -456,29 +487,29 @@ export interface TouchstoneError {
 
 > 基线由 M0 首次真实构建记录；表中"待记录"不是达标声明。任何阈值调整必须先改本文件并立 ADR，禁止编码代理自行放宽。
 
-| 指标                 | 阈值                                                                | 测量命令                                 | 当前基线                                                       | 不达标怎么办                            |
-| -------------------- | ------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------- | --------------------------------------- |
-| 类型检查             | 0 error                                                             | `pnpm typecheck`                         | 0 error                                                        | 回到类型定义修；禁止 `any`/`@ts-ignore` |
-| Lint                 | 0 error、0 warning                                                  | `pnpm lint`                              | 0 error / 0 warning                                            | 修 import 方向；不得放宽 `ALLOWED` 表   |
-| 格式                 | 通过                                                                | `pnpm format:check`                      | 通过                                                           | `pnpm format` 后重跑                    |
-| 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释） | `pnpm test:unit`；`pnpm gate:test-count` | 33 文件 / 193 用例（声明 193，`each` 0）                       | 恢复被删用例；不得改断言迁就实现        |
-| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                | `pnpm test:coverage`                     | 91.97% 行 / 89.51% 语句 / 75.91% 分支（全源码）                | 补测试；不得排除文件凑数                |
-| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点                                         | `pnpm gate:coverage-delta`               | 基线 89.16% 行                                                 | 补测试；不得只改基线                    |
-| 依赖方向             | 0 违规                                                              | `pnpm gate:deps`                         | 0 违规                                                         | 按六层矩阵改 import                     |
-| 文件长度             | 源码单文件 ≤ 600 行（文档不计）                                     | `pnpm gate:file-size`                    | 0 违规                                                         | 拆分文件，不得调阈值                    |
-| 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                                          | `pnpm gate:bundle-size`                  | 首屏 229.15 kB＋编辑器懒加载 176.52 kB＝405.67 kB              | 定位新增模块，懒加载或回退              |
-| CSS 体积（gzip）     | ≤ 60 KB                                                             | `pnpm gate:bundle-size`                  | 3.42 kB（11.84 kB raw）                                        | 删除未使用选择器                        |
-| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                                               | `pnpm gate:bundle-size`                  | 尚未接入（M2）                                                 | 拆分导入器依赖                          |
-| 构建                 | 成功                                                                | `pnpm build`                             | 成功，676 ms，78 modules                                       | 修构建错误，不得跳过                    |
-| Rust                 | fmt + clippy `--all-targets -D warnings` + test                     | `pnpm check:rust`                        | 通过，25 个测试                                                | 修代码；不得 `#[allow]` 掩盖            |
-| E2E                  | 工作台主流程可重复                                                  | `pnpm test:e2e`                          | 3 passed（编辑保存/自动保存+统计/搜索）                        | 修 UI 或补假宿主；不得跳过              |
-| 导入金样             | 固定样本逐字一致                                                    | M2 接入后提供                            | 金样与对比器就绪（4 个 `expected/*.md`），逐字对比随 Task 8–10 | 有意变更需更新快照并说明                |
-| 契约测试             | 全绿                                                                | `pnpm test:contract`                     | 8 passed（含假服务健康/搜索/401/超时）                         | 修适配器或契约                          |
-| RAG 31 题检索覆盖    | `fact + multi` ≥ 0.95                                               | `pnpm test:rag-regression --live`        | 0.9565（22/23）                                                | 定位检索/切块；不得删题                 |
-| 文档一致性           | 0 缺失引用、0 生成器元数据                                          | `pnpm gate:docs`                         | 0 / 0                                                          | 改文档或补文件；删除生成器头/脚注       |
-| 许可                 | 依赖白名单通过                                                      | `pnpm gate:license`                      | 通过（含 devDependencies）                                     | 移除不合规依赖或立 ADR                  |
-| 发布超时             | ≤ 180 s，超时即失败并回滚                                           | M3 接入后提供                            | M3 前不适用                                                    | 定位重建命令；不得静默延长              |
-| 生产库写入           | 自动化测试 0 次                                                     | 见 9.4 演示流程 D                        | 未启用（M3）                                                   | 立即停止，检查测试指向的端口与目录      |
+| 指标                 | 阈值                                                                | 测量命令                                         | 当前基线                                                | 不达标怎么办                            |
+| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------- | --------------------------------------- |
+| 类型检查             | 0 error                                                             | `pnpm typecheck`                                 | 0 error                                                 | 回到类型定义修；禁止 `any`/`@ts-ignore` |
+| Lint                 | 0 error、0 warning                                                  | `pnpm lint`                                      | 0 error / 0 warning                                     | 修 import 方向；不得放宽 `ALLOWED` 表   |
+| 格式                 | 通过                                                                | `pnpm format:check`                              | 通过                                                    | `pnpm format` 后重跑                    |
+| 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释） | `pnpm test:unit`；`pnpm gate:test-count`         | 38 文件 / 238 用例（声明 238，`each` 0）                | 恢复被删用例；不得改断言迁就实现        |
+| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                | `pnpm test:coverage`                             | 92.28% 行 / 89.70% 语句 / 77.07% 分支（全源码）         | 补测试；不得排除文件凑数                |
+| 覆盖率差量           | 相对基线下降 ≤ 0.5 个百分点                                         | `pnpm gate:coverage-delta`                       | 基线 89.16% 行                                          | 补测试；不得只改基线                    |
+| 依赖方向             | 0 违规                                                              | `pnpm gate:deps`                                 | 0 违规                                                  | 按六层矩阵改 import                     |
+| 文件长度             | 源码单文件 ≤ 600 行（文档不计）                                     | `pnpm gate:file-size`                            | 0 违规                                                  | 拆分文件，不得调阈值                    |
+| 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                                          | `pnpm gate:bundle-size`                          | 合计 1024.8 kB（js gzip 1049395 B，含 PDF worker 分块） | 定位新增模块，懒加载或回退              |
+| CSS 体积（gzip）     | ≤ 60 KB                                                             | `pnpm gate:bundle-size`                          | 3.92 kB（16.17 kB raw）                                 | 删除未使用选择器                        |
+| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                                               | `pnpm gate:bundle-size`                          | pdf 154.90 kB、epub 77.25 kB                            | 拆分导入器依赖                          |
+| 构建                 | 成功                                                                | `pnpm build`                                     | 成功，2.30 s，413 modules                               | 修构建错误，不得跳过                    |
+| Rust                 | fmt + clippy `--all-targets -D warnings` + test                     | `pnpm check:rust`                                | 通过，33 个测试                                         | 修代码；不得 `#[allow]` 掩盖            |
+| E2E                  | 工作台主流程可重复                                                  | `pnpm test:e2e`                                  | 3 passed（编辑保存/自动保存+统计/搜索）                 | 修 UI 或补假宿主；不得跳过              |
+| 导入金样             | 固定样本逐字一致                                                    | `pnpm test:import`；导入器测试内 `compareGolden` | 四个 `expected/*.md` 逐字通过（Task 8–10）              | 有意变更需更新快照并说明                |
+| 契约测试             | 全绿                                                                | `pnpm test:contract`                             | 8 passed（含假服务健康/搜索/401/超时）                  | 修适配器或契约                          |
+| RAG 31 题检索覆盖    | `fact + multi` ≥ 0.95                                               | `pnpm test:rag-regression --live`                | 0.9565（22/23）                                         | 定位检索/切块；不得删题                 |
+| 文档一致性           | 0 缺失引用、0 生成器元数据                                          | `pnpm gate:docs`                                 | 0 / 0                                                   | 改文档或补文件；删除生成器头/脚注       |
+| 许可                 | 依赖白名单通过                                                      | `pnpm gate:license`                              | 通过（含 devDependencies）                              | 移除不合规依赖或立 ADR                  |
+| 发布超时             | ≤ 180 s，超时即失败并回滚                                           | M3 接入后提供                                    | M3 前不适用                                             | 定位重建命令；不得静默延长              |
+| 生产库写入           | 自动化测试 0 次                                                     | 见 9.4 演示流程 D                                | 未启用（M3）                                            | 立即停止，检查测试指向的端口与目录      |
 
 ---
 

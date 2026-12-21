@@ -2,6 +2,7 @@ import {
   createImporterRegistry,
   createMarkdownImporter,
   createMemoryImportStore,
+  createMemoryJobQueue,
   createMemoryNoteRepository,
 } from '@adapters';
 import type { CoverageReport, Note } from '@kernel';
@@ -26,6 +27,7 @@ function setup(sources: Record<string, string> = { [SOURCE_PATH]: SOURCE }) {
     ]),
     clock,
     ids,
+    jobs: createMemoryJobQueue({ clock, ids }),
   });
   const staging = createStagingService({ imports, importStore: store, repository, clock });
   return { store, repository, staging };

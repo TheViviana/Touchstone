@@ -2,6 +2,8 @@ export { createWindowService } from './window-service';
 export type { WindowDrag, WindowService } from './window-service';
 // 原生拖放订阅由适配器实现，界面只经服务层拿契约类型。
 export type { FileDropHandlers, FileDropSubscribe } from '@ports';
+// 任务队列契约同理：界面只读 list，不直接依赖 ports 模块。
+export type { JobKind, JobQueue, JobRecord, JobStatus } from '@ports';
 export { createWorkspaceStore } from './workspace-store';
 export type { WorkspaceDeps, WorkspaceSnapshot, WorkspaceStore } from './workspace-store';
 export { createImportService } from './import-service';

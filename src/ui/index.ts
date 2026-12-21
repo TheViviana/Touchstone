@@ -5,5 +5,7 @@ export { CoverageReportView } from './staging/CoverageReport';
 export type { CoverageReportProps } from './staging/CoverageReport';
 export { StagingPanel } from './staging/StagingPanel';
 export type { StagingPanelProps } from './staging/StagingPanel';
+export { JobLogPanel } from './staging/JobLogPanel';
+export type { JobLogPanelProps } from './staging/JobLogPanel';
 export { BaselinePanel } from './staging/BaselinePanel';
 export type { BaselinePanelProps } from './staging/BaselinePanel';

@@ -1,4 +1,5 @@
 export type { Clock, IdGenerator, NoteIssue, NoteRepository, Workspace } from './workspace';
+export type { JobKind, JobQueue, JobRecord, JobStatus } from './jobs';
 export type { FileWatcher } from './file-watcher';
 export type { FileDropEvent, FileDropHandlers, FileDropSubscribe } from './file-drop';
 export type {

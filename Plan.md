@@ -150,7 +150,7 @@ pnpm gate:file-size
 
 ---
 
-## M2 · 导入与清洗 🔄
+## M2 · 导入与清洗 ✅
 
 **目标**：把 PDF/HTML/EPUB/Markdown 变成可审核的 Markdown，并且让"丢没丢内容"可测、可看、可回退。M2 结束时，不达标的导入无法进入审核。
 
@@ -206,8 +206,9 @@ E2E 出口口径（写入 M2 评估）：`e2e/*.spec.ts` 只跑 `vite preview` +
 | 2026-12-21 | B4：手写保真基线（`clean-service` + `ensureReviewable` + `BaselinePanel`，新建时回填 `cleaning`，未勾选核对不能进入审核）；`pnpm test:unit` 193 passed（33 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 193 / source 193）、`gate:docs` ok、`pnpm test:import` 13 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.97% 行 / 89.51% 语句 / 75.91% 分支，`gate:coverage-delta` ok                                                                                                                                                                                                                       | CL-023         |
 | 2026-12-21 | B5：真实窗口烟雾（`TOUCHSTONE_WORKSPACE=/tmp/touchstone-b5-smoke pnpm tauri dev`）跑通「拖入 → 原件 sha 留存 → staging md → coverage json → 进入审核 → library 落盘」，同文件再拖不新增原件；烟雾查出三处宿主差异并修复（原生拖放订阅、pdfjs worker、`fs_stat` 缺失语义）。`pnpm test:unit` 202 passed（34 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 202 / source 202）、`gate:docs` ok、`pnpm test:import` 13 passed、`pnpm test:e2e` 3 passed、`gate:bundle-size` ok（js gzip 1047337 B）、Rust 25 passed、`pnpm check` 全绿；覆盖率 91.87% 行 / 89.39% 语句 / 76.45% 分支，`gate:coverage-delta` ok | CL-024         |
 | 2026-12-21 | M2 收尾：删块记账、逐块确认与恢复（`confirmBlock`/`restoreBlock`/`appendRestoredBlock`/`remeasure` + HTML 导入器偏移 + 服务写回报告与暂存正文 + 面板接线）；真机点过确认与恢复（报告 `confirmed` 落盘、正文出现 `<!-- restored: … -->`）。`pnpm test:unit` 214 passed（34 文件）、`pnpm test:gates` 26 passed、`gate:test-count` ok（runtime 214 / source 214）、`pnpm test:import` 13 passed、`pnpm test:e2e` 3 passed、Rust 25 passed、`pnpm check` 全绿；覆盖率 92.03% 行 / 89.64% 语句 / 76.42% 分支，`gate:coverage-delta` ok                                                                                              | CL-025         |
+| 2026-12-21 | 任务队列（`Prompt.md` 8.3 补齐）：`JobQueue` 契约为建记录即 `running`、单次收尾、`list` 倒序；记录双写 `state.db` 的 `jobs` 表与 `.touchstone/jobs/<job-id>.jsonl`；导入服务逐文件记 `succeeded`/`failed`（去重也记），Tauri 四个 job 命令 + 界面只读最近 10 条任务日志。`pnpm test:unit` 238 passed（38 文件）、`gate:test-count` ok（runtime 238 / source 238）、`pnpm test:import` 13 passed、Rust 33 passed、`pnpm check` 全绿；覆盖率 92.28% 行 / 89.70% 语句 / 77.07% 分支，`gate:coverage-delta` ok、`gate:rust-coverage` ok（72.71% 行）                                                                                | CL-027         |
 
-**M2 评估（12 项全部达成）**：CL-025 补齐最后一项——HTML 导入器删 `script/style/nav/footer` 前记账（文本、理由、原文偏移），确认与恢复都经服务写回报告与暂存正文，并已在真机点过。E2E 只跑 `vite preview` + 浏览器内存适配器（`main.tsx` 的 Tauri 分支不在覆盖内），Tauri IPC 出口豁免到 M3；CL-024 的三个缺陷正属于该盲区，不能用"E2E 通过"替代真机烟雾。
+**M2 评估（12 项验收 + 8.3 交付清单全部达成）**：12 项验收由 CL-019～CL-025 逐项关闭，最后一项（删块记账与逐块恢复）已在真机点过；`Prompt.md` 8.3 交付清单的最后一项「任务队列」由 CL-027 补齐——`jobs` 表与 `.touchstone/jobs/<job-id>.jsonl` 双写、导入逐文件记 `running → succeeded/failed`（去重也记）、Tauri 四个 job 命令、界面只读最近 10 条。收口当日验证：`pnpm test:unit` 238 passed（38 文件）、`gate:test-count` ok（runtime 238 / source 238）、`pnpm test:import` 13 passed、`pnpm test:gates` 26 passed、Rust 33 passed、`pnpm check` 全绿；覆盖率 92.28% 行 / 89.70% 语句 / 77.07% 分支，`gate:coverage-delta` ok、`gate:rust-coverage` ok（72.71% 行）。E2E 出口口径不变：`e2e/*.spec.ts` 只跑 `vite preview` + 浏览器内存适配器（`main.tsx` 的 Tauri 分支不在覆盖内），Tauri IPC 出口（含新增 job 命令）豁免到 M3，由假宿主 E2E 或 IPC 桩补齐；CL-024 的三个缺陷正属于该盲区，不能用"E2E 通过"替代真机烟雾。遗留缺口：`clean` 清洗器与 `src/adapters/cleaners/` 未实现，导入链路仍只出 `fidelity` 报告；任务进度事件推送（设计 6 的 `job://progress`）随 M3 发布任务再接。
 
 ---
 

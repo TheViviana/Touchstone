@@ -5,6 +5,7 @@ import {
   createImporterRegistry,
   createMarkdownImporter,
   createMemoryImportStore,
+  createMemoryJobQueue,
   createPdfImporter,
 } from '@adapters';
 import { expect, test } from 'vitest';
@@ -18,13 +19,19 @@ function setup(sources: Record<string, string> = { [SOURCE_PATH]: SOURCE }) {
   const store = createMemoryImportStore({ sources });
   const importer = createMarkdownImporter({ readText: (path) => store.readText(path) });
   let seq = 0;
+  let jobSeq = 0;
+  const jobs = createMemoryJobQueue({
+    clock,
+    ids: { next: (prefix: string) => `${prefix}-${++jobSeq}` },
+  });
   const service = createImportService({
     store,
     registry: createImporterRegistry([importer]),
     clock,
     ids: { next: (prefix: string) => `${prefix}-${++seq}` },
+    jobs,
   });
-  return { store, service };
+  return { store, service, jobs };
 }
 
 test('同一哈希重复导入不生成第二份原件', async () => {
@@ -54,6 +61,7 @@ test('导入器记下的删除块按原样进覆盖报告', async () => {
     ]),
     clock,
     ids: { next: (prefix) => `${prefix}-${++seq}` },
+    jobs: createMemoryJobQueue({ clock }),
   });
 
   const [outcome] = await service.start(['/Users/reader/Downloads/page.html']);
@@ -133,6 +141,7 @@ test('扫描件不产空笔记：原件留存，但不写 staging 与导入记�
     registry: createImporterRegistry([pdf]),
     clock,
     ids: { next: (prefix: string) => `${prefix}-1` },
+    jobs: createMemoryJobQueue({ clock }),
   });
 
   await expect(service.start([scanPath])).rejects.toMatchObject({ code: 'IMPORT_NO_TEXT' });
@@ -184,6 +193,7 @@ test('HTML 导入的覆盖报告按源文档计标题、链接、表格与图片
     registry: createImporterRegistry([htmlImporter]),
     clock,
     ids: { next: (prefix: string) => `${prefix}-1` },
+    jobs: createMemoryJobQueue({ clock }),
   });
 
   const outcome = (await service.start([htmlPath]))[0]!;
@@ -205,6 +215,7 @@ test('图片资产写入 attachments，笔记正文引用改写为最终哈希�
     registry: createImporterRegistry([htmlImporter]),
     clock,
     ids: { next: (prefix: string) => `${prefix}-1` },
+    jobs: createMemoryJobQueue({ clock }),
   });
 
   const outcome = (await service.start([htmlPath]))[0]!;
@@ -213,4 +224,53 @@ test('图片资产写入 attachments，笔记正文引用改写为最终哈希�
 
   expect(store.staging(outcome.noteId)!.body).toBe(`# 图\n\n![示意图](${attachmentPath})\n`);
   expect([...(await store.readBytes(attachmentPath))]).toEqual([0, 1, 2, 3]);
+});
+
+test('导入成功留下 succeeded 任务记录，输出带上暂存笔记', async () => {
+  const { service, jobs } = setup();
+
+  const outcome = (await service.start([SOURCE_PATH]))[0]!;
+
+  const [record] = await jobs.list();
+  expect(record).toMatchObject({
+    id: 'job-1',
+    kind: 'import',
+    status: 'succeeded',
+    input: { sourcePath: SOURCE_PATH },
+    output: { noteIds: [outcome.noteId], deduped: false },
+    error: null,
+    startedAt: clock.now(),
+    finishedAt: clock.now(),
+  });
+});
+
+test('导入失败留下 failed 任务记录，再抛原始错误', async () => {
+  const { service, jobs } = setup({ '/Users/reader/Downloads/a.docx': 'x' });
+
+  await expect(service.start(['/Users/reader/Downloads/a.docx'])).rejects.toMatchObject({
+    code: 'IMPORT_UNSUPPORTED',
+  });
+
+  const [record] = await jobs.list();
+  expect(record).toMatchObject({
+    kind: 'import',
+    status: 'failed',
+    input: { sourcePath: '/Users/reader/Downloads/a.docx' },
+    output: null,
+    error: '不支持的文件类型：/Users/reader/Downloads/a.docx',
+  });
+});
+
+test('重复导入去重时也记任务，输出标记 deduped', async () => {
+  const { service, jobs } = setup();
+  const first = (await service.start([SOURCE_PATH]))[0]!;
+
+  await service.start([SOURCE_PATH]);
+
+  const [record] = await jobs.list();
+  expect(record).toMatchObject({
+    status: 'succeeded',
+    output: { noteIds: [first.noteId], deduped: true },
+  });
+  expect(await jobs.list()).toHaveLength(2);
 });
