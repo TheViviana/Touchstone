@@ -80,6 +80,7 @@ test('不合规许可证必须被拒绝', () => {
 test('白名单内单许可证与 OR 表达式放行', () => {
   assert.deepEqual(checkLicenses({ MIT: [{ name: 'a', version: '1.0.0' }] }), []);
   assert.deepEqual(checkLicenses({ 'MIT OR GPL-3.0': [{ name: 'b', version: '1.0.0' }] }), []);
+  assert.deepEqual(checkLicenses({ 'MIT AND Zlib': [{ name: 'pako', version: '2.1.0' }] }), []);
   assert.deepEqual(checkLicenses({ 'MIT AND GPL-3.0': [{ name: 'c', version: '1.0.0' }] }), [
     { license: 'MIT AND GPL-3.0', name: 'c', version: '1.0.0' },
   ]);

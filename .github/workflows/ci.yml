@@ -32,6 +32,7 @@ jobs:
       - run: pnpm gate:license
       - run: pnpm test:gates
       - run: pnpm test:unit
+      - run: pnpm test:import
       - run: pnpm test:coverage
       - run: pnpm gate:coverage-delta
       - run: pnpm test:contract

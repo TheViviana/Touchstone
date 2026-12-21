@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "files": {
+    "pdf/text-layer.pdf": {
+      "kind": "pdf",
+      "sha256": "014500c5ddb2509b87f1356a8cbdf1e5d7d33a2879ecb19188b2745b77c93646",
+      "bytes": 1012
+    },
+    "pdf/scanned.pdf": {
+      "kind": "pdf",
+      "sha256": "b0753634cee9e59cacbd070561458f799316eb80a601a214805baf1b4a79496d",
+      "bytes": 764
+    },
+    "html/article.html": {
+      "kind": "html",
+      "sha256": "4cf99be2553bd86eb18d28bca762c40abc9a66f9edf883bf9d74b5875c57f62d",
+      "bytes": 760
+    },
+    "epub/book.epub": {
+      "kind": "epub",
+      "sha256": "658d7bce0d64a62367464303e06c8d9200bc006f53389c30890da6269fa7ca56",
+      "bytes": 1405
+    },
+    "markdown/note.md": {
+      "kind": "markdown",
+      "sha256": "e5d48b98f071849d7d978e5b54ab3134bfb672448c52d1058a5e6eaf87615110",
+      "bytes": 112
+    }
+  }
+}

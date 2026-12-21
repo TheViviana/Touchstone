@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Backup Guide</title>
+    <script>window.tracker = function () {};</script>
+    <style>body { color: #111; }</style>
+  </head>
+  <body>
+    <nav><a href="/">Home</a> | <a href="/about">About</a></nav>
+    <main>
+      <h1>Backup Guide</h1>
+      <p>Backups fall into two categories.</p>
+      <table>
+        <thead><tr><th>Type</th><th>Frequency</th></tr></thead>
+        <tbody><tr><td>Full</td><td>Weekly</td></tr><tr><td>Incremental</td><td>Daily</td></tr></tbody>
+      </table>
+      <pre><code>tar -czf backup.tgz /data</code></pre>
+      <p><a href="https://example.com/restore">Restore manual</a></p>
+    </main>
+    <footer>Internal use only</footer>
+  </body>
+</html>

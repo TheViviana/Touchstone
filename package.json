@@ -22,6 +22,7 @@
     "test:coverage": "vitest run --coverage",
     "test:gates": "node --test scripts/gates/gates.test.mjs",
     "test:contract": "node --test tests/contract/*.test.mjs",
+    "test:import": "node --test tests/import/*.test.mjs",
     "test:e2e": "playwright test",
     "test:rag-regression": "node scripts/rag-regression.mjs",
     "test:live": "node scripts/test-live.mjs",
@@ -44,9 +45,14 @@
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
+    "@likecoin/epub-ts": "^0.7.4",
     "@tauri-apps/api": "^2.13.0",
+    "linkedom": "^0.18.15",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

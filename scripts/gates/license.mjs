@@ -13,6 +13,7 @@ const ALLOWED = new Set([
   'Python-2.0',
   'BlueOak-1.0.0',
   'CC-BY-4.0',
+  'Zlib',
 ]);
 
 function isAllowed(license) {
