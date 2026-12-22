@@ -45,8 +45,8 @@
   - `docs/06-TESTING.md`：第五节补 pnpm 版本单一来源口径。
   - `docs/ChangeLog.md`：本条。
 - 验证命令与结果：分支 PR 的 ci 运行需在推送后确认（quality / e2e / rust / rag-schema）；本地 `pnpm exec prettier --check .github/workflows/ci.yml` 通过，pre-commit 的 format / lint / typecheck / gate:versions / gate:file-size 全过。
-- 结论：待 CI 结论后落定；绿则合并并关闭 dependabot #2。
-- 遗留项：dependabot #1（`actions/checkout 4 → 7`）已重建并全绿，等待合并确认。
+- 结论：通过。PR #11 的 ci 全绿（quality / e2e / rust / rag-regression-schema 均 success），已 squash 合并；dependabot #2 已关闭。
+- 遗留项：dependabot #1（`actions/checkout 4 → 7`）重建后同样全绿（quality / rust / e2e / schema success），等待合并确认。
 
 ### CL-062 · 2026-12-23 · 依赖治理 · 收窄 tooling 升级组并排除 typescript/vite 大版本
 
