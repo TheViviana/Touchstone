@@ -26,6 +26,17 @@
 
 ## 三、记录（倒序）
 
+### CL-064 · 2026-12-23 · 依赖安全 · 抬升 htmlparser2/domutils 清除 2 条 high 告警
+
+- 依据：CI 的 `pnpm audit --prod --audit-level high` 在新一轮 advisory 数据后转红——`domutils 3.2.2` 命中两条 high（深层嵌套/宽文档导致 `removeSubsets()`、`getFeed()` CPU 放大），修复版本 `>=4.1.0`；依赖链是 `linkedom@0.18.15 > htmlparser2@10 > domutils@3`，linkedom 最新版仍锁 `htmlparser2 ^10`，没有上游升级路径。
+- 改动文件：
+  - `pnpm-workspace.yaml`：新增 `overrides`，把 `htmlparser2` 抬到 `^12.0.0`（其依赖 `domutils ^4.0.2`）并显式锁 `domutils ^4.1.0`；注释写明原因。注意 pnpm 12 已不再读取 `package.json` 的 `pnpm` 字段（会告警 ignored），override 必须写在 `pnpm-workspace.yaml`。
+  - `pnpm-lock.yaml`：按 override 重算（+3 / −7 包）。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：`pnpm audit --prod --audit-level high` → 退出码 **0**（`1 vulnerabilities found`，仅 low）；`pnpm vitest run src/adapters/importers/html` → 20 passed（`parseHTML` 在 htmlparser2 12 下行为不变）；`pnpm check` → `all steps passed`（19 步，bundle js gzip 1,226,927 B，低于规格 1,233,048 B 且落在 1% 容差内；用例 432）。
+- 结论：通过。两条 high 告警消除，HTML 导入链路未退化；这条同时说明 CL-058 加的审计闸门有效——依赖没变，仅靠 advisory 数据更新就抓到了新风险。
+- 遗留项：剩余 `1 low` 按既定口径只记录不阻断；若上游后续要求不同 domutils 主版本，需要重新评估 override。
+
 ### CL-063 · 2026-12-23 · 依赖治理 · pnpm/action-setup v4 → v6 并去掉重复的版本指定
 
 - 依据：dependabot #2（`pnpm/action-setup 4 → 6`）的两轮 rebase/recreate 都未被接受，分支一直停在 `2f5aff8`，唯一失败是旧提交上的 `gate:baseline` 平台体积差；`pnpm/action-setup@v6` 的 `action.yml` 仍保留 `version`、`package_json_file`、`cache_dependency_path` 等输入，可以改为只读 `package.json` 的 `packageManager`。
