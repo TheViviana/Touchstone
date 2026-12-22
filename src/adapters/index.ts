@@ -30,6 +30,8 @@ export type {
   RagHealth,
   RagHit,
 } from './rag/rag2';
+export { createRagMaintenance } from './rag/maintenance';
+export type { MaintenanceBridge, MaintenanceBuild, RagMaintenanceOptions } from './rag/maintenance';
 export { createOmlxAdapter } from './llm/omlx';
 export type { ChatMessage, ChatOptions, ChatResult, OmlxAdapter, OmlxOptions } from './llm/omlx';
 export {

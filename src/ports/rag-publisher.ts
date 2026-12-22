@@ -29,7 +29,7 @@ export interface PublishInput {
 export interface RagPublisher {
   publish(input: PublishInput): Promise<PublishRecord>;
   withdraw(record: PublishRecord): Promise<void>;
-  /** 恢复上一版文档并重建重载；由 Task 13 的发布校验器实现。 */
+  /** 把该文档标记为不一致（`status='failed'`）；文件与索引的恢复由发布校验器编排。 */
   rollback(record: PublishRecord): Promise<void>;
 }
 
@@ -37,6 +37,12 @@ export interface RagPublisher {
 export interface PublishLog {
   read(docId: string): Promise<PublishRecord | null>;
   list(): Promise<PublishRecord[]>;
+}
+
+/** 写侧发布记录：回滚要写回旧记录或删掉本次新建的记录；与只读面分开，读侧不拿写权限。 */
+export interface PublishLogWriter {
+  write(record: PublishRecord): Promise<void>;
+  remove(docId: string): Promise<void>;
 }
 
 /**

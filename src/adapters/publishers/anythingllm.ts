@@ -11,6 +11,7 @@ import type {
   Clock,
   PublishInput,
   PublishLog,
+  PublishLogWriter,
   PublishRecord,
   PublishStorage,
   RagPublisher,
@@ -116,11 +117,12 @@ export interface AnythingLlmOptions {
   trashDir?: string;
 }
 
-export interface AnythingLlmPublisher extends RagPublisher, PublishLog {}
+export interface AnythingLlmPublisher extends RagPublisher, PublishLog, PublishLogWriter {}
 
 /**
  * AnythingLLM 文件契约适配器：文档写入、发布记录（publish-log）读写与撤回都走同一个
- * `PublishStorage`。重建、重载、校验与回滚属于 Task 13，本轮不触碰。
+ * `PublishStorage`。重建、重载、校验的事务编排在 `src/services/publish-verifier.ts`；
+ * 适配器只提供文件动作与"把不一致写进记录"这一步。
  */
 export function createAnythingLlmPublisher(options: AnythingLlmOptions): AnythingLlmPublisher {
   const { storage, clock } = options;
@@ -256,11 +258,31 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
       }
     },
 
-    async rollback(): Promise<void> {
-      throw new TouchstoneError(
-        'STATE_INVALID',
-        '回滚由 Task 13 的发布校验器实现，Task 12 不执行任何变更',
-      );
+    /**
+     * 标记不一致：回滚失败时把 `publish-log` 的状态改为 `failed`，
+     * 后续发布看到该状态即阻断（`Prompt.md` 6.6）。文件与索引的恢复不在这里。
+     */
+    async rollback(record: PublishRecord): Promise<void> {
+      try {
+        await writeJsonAtomic(storage, logPathOf(record.docId), {
+          ...record,
+          status: 'failed',
+        });
+      } catch (error) {
+        throw new TouchstoneError(
+          'RAG_ROLLBACK_FAILED',
+          `无法把文档标记为不一致：${record.docId}`,
+          { cause: error },
+        );
+      }
+    },
+
+    async write(record: PublishRecord): Promise<void> {
+      await writeJsonAtomic(storage, logPathOf(record.docId), record);
+    },
+
+    async remove(docId: string): Promise<void> {
+      await storage.remove(logPathOf(docId));
     },
 
     read: readRecord,

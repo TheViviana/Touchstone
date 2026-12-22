@@ -426,8 +426,8 @@ test('withdraw 后记录写失败且搬不回文档时报 RAG_ROLLBACK_FAILED', 
   });
 });
 
-test('rollback 属于 Task 13，本轮显式拒绝而不是假装成功', async () => {
-  const { publisher } = setup();
+test('rollback 把记录标记为 failed（知识库不一致），供后续发布阻断', async () => {
+  const { publisher, storage } = setup();
   const identity = createPublishIdentity(note());
   const record = await publisher.publish({
     note: note(),
@@ -436,5 +436,26 @@ test('rollback 属于 Task 13，本轮显式拒绝而不是假装成功', async 
     contentHash: 'h1',
   });
 
-  await expect(publisher.rollback(record)).rejects.toThrowError(/Task 13/);
+  await publisher.rollback(record);
+
+  expect((await publisher.read(identity.docId))?.status).toBe('failed');
+  expect(await storage.list('.touchstone/publish-log')).toHaveLength(1);
+});
+
+test('不一致标记写不进去时报 RAG_ROLLBACK_FAILED', async () => {
+  const { publisher, storage } = setup();
+  const identity = createPublishIdentity(note());
+  const record = await publisher.publish({
+    note: note(),
+    docId: identity.docId,
+    title: identity.publishedTitle,
+    contentHash: 'h1',
+  });
+  storage.guard = (_from, to) => {
+    if (to.endsWith('.json')) throw new Error('disk full');
+  };
+
+  await expect(publisher.rollback(record)).rejects.toMatchObject({
+    code: 'RAG_ROLLBACK_FAILED',
+  });
 });

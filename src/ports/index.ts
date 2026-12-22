@@ -26,8 +26,18 @@ export type {
 export type {
   PublishInput,
   PublishLog,
+  PublishLogWriter,
   PublishRecord,
   PublishStatus,
   PublishStorage,
   RagPublisher,
 } from './rag-publisher';
+export type {
+  MaintenanceDoc,
+  MaintenanceHealth,
+  ProgramInput,
+  ProgramOutput,
+  ProgramRunner,
+  RagMaintenance,
+  RebuildInput,
+} from './rag-maintenance';

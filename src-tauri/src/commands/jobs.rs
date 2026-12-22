@@ -53,3 +53,16 @@ pub async fn job_list(limit: Option<u32>) -> Result<Vec<JobRecord>, AppError> {
     .await
     .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
+
+/// 跑一次外部维护进程（索引重建）。进程等待与超时都在阻塞线程里，
+/// 不占 IPC 线程；退出码由调用方映射为发布错误码。
+#[tauri::command(async)]
+pub async fn run_job(
+    command: String,
+    args: Vec<String>,
+    timeout_ms: u64,
+) -> Result<jobs::ProgramOutput, AppError> {
+    tauri::async_runtime::spawn_blocking(move || jobs::run_program(&command, &args, timeout_ms))
+        .await
+        .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
