@@ -17,7 +17,7 @@
 - 单文件 ≤ 600 行；超过必须拆分，不得调高阈值。
 - 不引入全局状态库；services 暴露 store，UI 用 `useSyncExternalStore`。
 - 禁止 `any`、`@ts-ignore`、`as unknown as` 掩盖类型问题。
-- 只有 `library/` 中 `status=published` 且 `rag.content_hash` 匹配正文的笔记可进入 RAG。
+- 发布准入看状态：`reviewed`（首发）或 `published`（重发）可发布，`draft`/`cleaned`/`withdrawn` 一律拒绝；`rag.content_hash` 是发布时记录的结果，不作为准入条件（`docs/adr/0003-publish-file-contract.md` 修订 · 2026-12-23）。
 - 现有 118 篇历史文档保留可问答；引用显示「历史文档，无对应笔记」，不计入回跳验收。
 - 发布硬依赖 RAG2 桥与 oMLX；任一不可用则阻断发布，不写半成品、不 reload。
 - 测试默认不访问真实 3001/8010/8000；真实写入链路只允许在隔离桥（8011 + 临时目录）中运行。

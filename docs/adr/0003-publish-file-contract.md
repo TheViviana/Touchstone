@@ -9,7 +9,7 @@ RAG2 的 `index_build.py` 直接读取 AnythingLLM 的 `custom-documents`，重�
 
 ## 决策
 
-- 只有 `library/` 中 `status=published` 且 `content_hash` 匹配正文的笔记允许发布。
+- 只有 `library/` 中 `status=published` 且 `content_hash` 匹配正文的笔记允许发布。（准入口径已由文末「修订 · 2026-12-23」取代：改为 `reviewed`/`published`，`content_hash` 不再作为准入门槛。）
 - `doc_id` 只由 `note.id` 经 UUIDv5 派生；正文变化不换 ID，重复发布覆盖同一文件。
 - 发布标题在发布时冻结为 `published_title`；改名或改标签走"撤回旧版 → 发布新版"，`publish-log` 保留旧标题映射。
 - 写入 `custom-documents` 使用临时文件 + rename；随后执行重建、`/reload`、`/health`（`drift=false`）、`/docs` 校验。
@@ -32,3 +32,13 @@ RAG2 的 `index_build.py` 直接读取 AnythingLLM 的 `custom-documents`，重�
 
 - `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 第七节 7.3–7.4、第九节 9.3
 - `Prompt.md` 第六节 6.5
+
+## 修订 · 2026-12-23 · 准入改为「reviewed / published」，`content_hash` 不再是准入门槛
+
+- 问题：原文要求「`status=published` 且 `content_hash` 匹配正文才允许发布」自相矛盾——首次发布前笔记不可能已是 `published`；而 `content_hash` 是发布时对正文的计算产物（随后写入 `publish-log.contentHash` 与 `NoteMeta.rag.contentHash`），要求它在发布前等于正文哈希，等于禁止"改了正文再重发"，恰好取消掉重发存在的理由。
+- 决策（对应 `Prompt.md` 5.2、5.3、6.2）：
+  - 准入只看状态：`reviewed`（首次发布）与 `published`（重发：改名、改标签、改正文、幂等重发）可发布；`draft`、`cleaned`、`withdrawn` 一律 `STATE_INVALID`，且不写文档、不写记录。实现落在 `src/services/publish-service.ts` 的 `PUBLISHABLE`，由 `src/services/publish-service.test.ts` 锁定。
+  - `content_hash` 是发布产物而非前置条件：发布时用 `contentHashOf(body)` 计算并记录；发布前不校验它与正文相等，也不要求它与上一次记录的哈希不同。
+  - `Prompt.md` 5.2 的铁律「只有 `published` 且 `rag.content_hash === hash(body)` 的文档被视为『进入知识库』」保留原意：它定义"何时算已进入知识库、何时提示『已发布，内容已过期』"，不是发布准入。
+  - 重发不要求标题或哈希变化：`doc_id` 只由笔记 ID 派生，重复发布覆盖同一文件（`Plan.md` M3 验收第 1 条）；改标题时新标题冻结进 `publish-log`，旧标题进 `previousPublishedTitles` 供回跳。
+- 影响：本次只修正措辞与补齐回归用例；实现与既有测试本来按此口径执行，无运行时行为变化。

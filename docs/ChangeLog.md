@@ -26,6 +26,27 @@
 
 ## 三、记录（倒序）
 
+### CL-067 · 2026-12-23 · 文档/规格 · ADR 0003 准入修正与 §7 实测行收口
+
+- 依据：需求方 2026-12-23 授权同步 `Prompt.md` §7「Markdown 渲染回归」；CL-066 遗留项「ADR 0003 第 12 行准入表述与 5.3/6.2 不一致，待修订 ADR」。
+- 改动文件：
+  - `docs/adr/0003-publish-file-contract.md`：原文保留并在第 12 行加指针，文末新增「修订 · 2026-12-23」——准入改为 `reviewed`（首发）/`published`（重发），`draft`/`cleaned`/`withdrawn` 一律拒绝；`content_hash` 是发布时 `contentHashOf(body)` 的产物（写 `publish-log` 与 `NoteMeta.rag.contentHash`），不作前置条件、也不要求与上次不同；5.2 铁律只定义"何时算进入知识库/何时提示过期"。
+  - `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md`：第 20 行同一处陈旧准入描述同步为状态准入，并指向 ADR 修订，避免任务计划与规格再分叉。
+  - `src/services/publish-service.ts`：`PUBLISHABLE` 注释标注 `content_hash` 不是准入门槛并指向 ADR 修订（无行为变化）。
+  - `src/services/publish-service.test.ts`：新增 1 条回归用例「published 笔记正文已改（rag.contentHash 过期）仍可重发，准入不看哈希」，用真实适配器断言记录里写入的是新哈希。
+  - `Prompt.md` §7：「单元测试」改 68 文件 / 471 用例；「Markdown 渲染回归」由 432 改为 471 passed；「覆盖率」实测维持 92.99% 行 / 90.22% 语句 / 90.91% 函数 / 78.42% 分支（棘轮基线与 `docs/baselines/*.json` 未改）。
+  - `Plan.md`：完成记录栏同步 39 passed / 471 passed，条目号补 CL-067。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：
+  - `pnpm vitest run src/kernel/publish.test.ts src/adapters/publishers/anythingllm.test.ts src/services/publish-service.test.ts` → `3 passed`、`39 passed`。
+  - `pnpm test:unit` → `68 passed (68)`、`471 passed (471)`。
+  - `pnpm test:coverage` → 行 92.99% / 语句 90.22% / 函数 90.91% / 分支 78.42%（与 CL-066 持平，新用例只覆盖既有分支）。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 92.99%, baseline 92.6%)`。
+  - `pnpm gate:docs` → `8.4 tokens=3 missing=0 bound=2 pending=6/8`、`docs: ok`；`pnpm gate:baseline` → `baseline: ok (… 用例 471 个)`；`pnpm gate:test-count` → `runtime 471, source 471, each 0`。
+  - `pnpm check` → `[check] all steps passed`。
+- 结论：通过。ADR 0003、任务计划、实现注释与测试四处口径一致：准入只看状态，`content_hash` 只记录不校验；§7 全部实测行与当前仓库一致。
+- 遗留项：无。
+
 ### CL-066 · 2026-12-23 · M3 · Task 12：发布身份、发布记录与 AnythingLLM 写入
 
 - 依据：`Prompt.md` 6.1（`docIdFor`/`publishedTitle`）、6.2（`RagPublisher`）、6.5（发布文档格式）、6.6（错误模型）、8.4 第 1/2 项；`Plan.md` M3 验收第 1、2、6 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 12；`docs/adr/0003-publish-file-contract.md`、`docs/adr/0010-coverage-ratchet.md`。
