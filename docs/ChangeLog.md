@@ -37,6 +37,17 @@
 - 结论：通过。两条 high 告警消除，HTML 导入链路未退化；这条同时说明 CL-058 加的审计闸门有效——依赖没变，仅靠 advisory 数据更新就抓到了新风险。
 - 遗留项：剩余 `1 low` 按既定口径只记录不阻断；若上游后续要求不同 domutils 主版本，需要重新评估 override。
 
+### CL-063 · 2026-12-23 · 依赖治理 · pnpm/action-setup v4 → v6 并去掉重复的版本指定
+
+- 依据：dependabot #2（`pnpm/action-setup 4 → 6`）的两轮 rebase/recreate 都未被接受，分支一直停在 `2f5aff8`，唯一失败是旧提交上的 `gate:baseline` 平台体积差；`pnpm/action-setup@v6` 的 `action.yml` 仍保留 `version`、`package_json_file`、`cache_dependency_path` 等输入，可以改为只读 `package.json` 的 `packageManager`。
+- 改动文件：
+  - `.github/workflows/ci.yml`：两处 `pnpm/action-setup@v4` 改为 `@v6`，删掉 `with: version: 12.25.1`——pnpm 版本唯一来源是 `package.json` 的 `packageManager: pnpm@12.25.1`，避免 CI 与应用两处手抄漂移。
+  - `docs/06-TESTING.md`：第五节补 pnpm 版本单一来源口径。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：分支 PR 的 ci 运行需在推送后确认（quality / e2e / rust / rag-schema）；本地 `pnpm exec prettier --check .github/workflows/ci.yml` 通过，pre-commit 的 format / lint / typecheck / gate:versions / gate:file-size 全过。
+- 结论：待 CI 结论后落定；绿则合并并关闭 dependabot #2。
+- 遗留项：dependabot #1（`actions/checkout 4 → 7`）已重建并全绿，等待合并确认。
+
 ### CL-062 · 2026-12-23 · 依赖治理 · 收窄 tooling 升级组并排除 typescript/vite 大版本
 
 - 依据：dependabot #6（tooling 组）把 `eslint 10.17` + `typescript 7.1.2` + `vite 8.4.4` 混在一次升级里，`pnpm lint` 崩在 `typescript-eslint does not support TS 7.0`；#7（`@eslint/js 10.0.1`）单独升级同样让 lint 失败，因为它的 `peerDependencies` 要求 `eslint ^10`。
