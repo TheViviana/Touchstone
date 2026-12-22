@@ -1,0 +1,123 @@
+# PDF 解析引擎 A/B 基准协议
+
+> 用途：为 `docs/adr/0012-external-pdf-engine.md` 提供可执行的评测口径。没有这份结果，不允许把默认引擎从 `builtin` 切到 `auto`/`mineru`。
+> 原则：只比较事实（同一样本、同一闸门、同一指标），不用"看起来更整齐"代替判定；不达标就不切换，不回退阈值。
+
+## 一、样本分层
+
+每层至少 3 份可分发样本；真实样本优先于合成样本。首版以现有 `fixtures/import/` 为种子，逐步替换为真实文档。
+
+| 层  | 类型                         | 考察点                                        | 种子样本                                               |
+| --- | ---------------------------- | --------------------------------------------- | ------------------------------------------------------ |
+| A   | 单栏纯文本/学术 PDF          | 标题层级、段落顺序、字符守恒                  | `pdf/text-layer.pdf`                                   |
+| B   | 双栏/多栏 PDF                | 阅读顺序、跨栏段落、脚注归位                  | `pdf/two-column.pdf`                                   |
+| C   | 复杂表格（合并/嵌套/无表头） | `tables`/`tableRows`/`tableCells`、单元格文本 | `html/colspan-table.html`、`html/nested-table.html` 等 |
+| D   | 扫描件/图片型 PDF            | OCR 可用性、页号与 `limitations`              | `pdf/scanned.pdf`（现为 `IMPORT_NO_TEXT` 反例）        |
+| E   | 公式与图表                   | 公式是否进入正文、图注与图片资产              | 待补                                                   |
+| F   | 长表/跨页表                  | 跨页合并、行边界切分、行数守恒                | `html/long-table.html`                                 |
+| G   | 网页打印/剪藏 PDF            | 页眉页脚、导航残留、链接                      | 待补                                                   |
+| H   | 中文报告/公文                | 中文字符、标点、页眉页脚、编号标题            | 待补                                                   |
+
+## 二、样本采集与脱敏
+
+1. 优先收真实"审核不通过"的样本：原始 PDF 保留在本机 `.touchstone-bench/raw/`，不提交仓库。
+2. 可提交样本放 `fixtures/import/real/`，必须满足其一：公开文档、作者授权、或已彻底脱敏（删除姓名/账号/金额/联系方式，保留版面与结构）。
+3. 每份样本在 `fixtures/import/real/manifest.json` 登记：`sha256`、`bytes`、`kind`、`pages`、`layer`、`source`（公开链接或"脱敏自真实样本"）、`expected`（金样文件名）。
+4. 不得为了"更容易通过"裁剪页面或删表格；样本改动即视为新样本，旧金样作废并记录原因。
+
+## 三、金样格式
+
+每份样本三件套：
+
+- `expected-real/<name>.md`：人工核对过的目标 Markdown（允许与引擎输出排版不同，但结构必须一致）。
+- `expected-real/<name>.json`：结构真值，字段固定为 `tables`、`tableRows`、`tableCells`、`headings`（含层级序列）、`images`、`paragraphOrder`（按阅读顺序的段落首句指纹数组）。
+- `manifest.json`：与源样本一一对应，`expected` 指向上面两份。
+
+`paragraphOrder` 用每段前 12 个非空白字符作为指纹，避免逐字维护整篇；顺序不一致即视为顺序错误。
+
+## 四、运行方式
+
+目标命令（ADR 0012 落地后实现）：
+
+```bash
+pnpm bench:pdf --set real --engine builtin --out docs/benchmarks/results/2026-12-22-builtin.json
+pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-22-mineru.json
+```
+
+未实现前的等价手工步骤：
+
+1. 用同一份原件分别跑内置解析与 `mineru-kit parse --format zip`。
+2. 两边产物都过 `countMarkdown` + `judgeCoverage`（不绕过闸门）。
+3. 按第五节的字段手工记入结果 JSON，注明引擎版本与模型档位。
+
+## 五、结果字段
+
+```json
+{
+  "generatedAt": "2026-12-22T10:00:00+08:00",
+  "set": "real",
+  "engine": { "id": "mineru", "version": "x.y.z", "mode": "pipeline" },
+  "files": [
+    {
+      "name": "report-01",
+      "pages": 12,
+      "sha256": "…",
+      "metrics": {
+        "chars": { "source": 12000, "output": 11998, "ratio": 0.9998 },
+        "tables": { "source": 3, "output": 3 },
+        "tableRows": { "source": 18, "output": 18 },
+        "tableCells": { "source": 54, "output": 54 },
+        "headings": { "source": 9, "output": 9 },
+        "images": { "source": 4, "output": 4, "unmeasured": false },
+        "orderMatch": true
+      },
+      "verdict": "pass",
+      "warnings": [],
+      "limitations": [],
+      "durationMs": 42000,
+      "peakMemoryMb": 1800
+    }
+  ],
+  "failures": []
+}
+```
+
+失败样本必须留在 `failures` 并写原因，不允许从结果里删除。
+
+## 六、判定
+
+硬门槛（任一不满足 → 不切换默认）：
+
+1. 每个样本 `tables`/`tableRows`/`tableCells` 不低于内置结果。
+2. `headings` 数量与层级序列与金样一致。
+3. `chars` 比例不低于内置结果。
+4. `paragraphOrder` 与金样逐段一致。
+5. `images` 若引擎抽出了图片，必须落地资产并计入可测；不得继续记 `unreachable`。
+
+记录值（不作门槛，但必须写进结果）：
+
+- 单文件耗时、峰值内存、模型档位（pipeline/VLM/flash）、OCR 页数。
+- 单文件超过 10 分钟或崩溃 → 视为该引擎不可用该样本，`auto` 回退内置并写 warning。
+
+## 七、结果归档与反作弊
+
+- 结果写 `docs/benchmarks/results/<日期>-<引擎>.json`，并在 `docs/ChangeLog.md` 记一条（样本数、通过率、失败样本）。
+- 不允许：改阈值、删失败样本、挑页跑、只报通过样本、用"人工确认"把 `fail` 抬成 `pass`。
+- 允许：修正金样错误，但必须写明"金样修正原因"并保留修正前结果。
+
+## 八、当前状态与实测记录
+
+- 真实样本：2 份，只在本机 `.touchstone-bench/raw/`（`physics-philosophy.pdf` 6 页、`deepseek-harness.pdf` 120 页），未脱敏、不入库；可分发子集仍为 0 份。
+- 引擎：MinerU 4.4.6（`uv tool install --python 3.12 "mineru[core]"`，basic 档模型经 ModelScope 下载到本机 `~/.mineru/models`）。
+- 复现方式：临时脚本走适配层（`createMineruPdfEngine` + Node runner/io），命令固定为 `mineru-kit parse <原件> --output <临时目录> --format zip`，解包后读 `markdown.md` 与 `middle_json.json`；原始结果只落本机 `.touchstone-bench/results/`。`pnpm bench:pdf` 命令仍未实现。
+- 外部进程桥：已接入（`mineru_probe`/`mineru_run`/`mineru_extract`/`mineru_cleanup` + 配置 `pdf_engine`/`mineru_bin`），`auto`/`mineru` 可在应用内使用。
+- 默认引擎：仍是 `builtin`，原因见下表判决。
+
+| 文件               | 引擎         | 耗时  | chars | headings | tables | rows | cells | images | 资产 | 说明                                                  |
+| ------------------ | ------------ | ----- | ----- | -------- | ------ | ---- | ----- | ------ | ---- | ----------------------------------------------------- |
+| physics-philosophy | MinerU 4.4.6 | 10.7s | 6144  | 15       | 0      | 0    | 0     | 0      | 0    | 标题块 15＝正文 15；字符覆盖率 99.77%                 |
+| physics-philosophy | 内置         | —     | 6159  | 12       | 不可测 | —    | —     | 0      | 0    | 4 条"多列文本无法判定表格结构"                        |
+| deepseek-harness   | MinerU 4.4.6 | 136s  | 89790 | 168      | 34     | 252  | 857   | 25     | 59   | 表格 34/31、行 252/253、格 857/850 与 Markdown 不一致 |
+| deepseek-harness   | 内置         | —     | 89084 | 184      | 不可测 | —    | —     | 24     | —    | 121 条 warning；链接 7 条可测                         |
+
+判决：**不切换默认**。表格三项与图片资产从"不可测"变成可测、字符不低，但标题数 168 < 内置 184，且 MinerU 不提供链接目标（内置可测到 7 条），不满足硬门槛"结构三项与标题不下降"，因此 `builtin` 继续作为默认，`auto` 只在用户显式配置时启用。

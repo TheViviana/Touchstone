@@ -2,7 +2,7 @@
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
-> 更新：2026-12-21
+> 更新：2026-12-22
 
 ## 一、规则
 
@@ -25,6 +25,183 @@
 ```
 
 ## 三、记录（倒序）
+
+### CL-052 · 2026-12-22 · Markdown 内核 · 以 micromark/mdast 重建解析、渲染、阅读与编辑体验
+
+- 依据：`Prompt.md` 4.1、6.1.1、8.2.1 与 ADR 0013：阅读区改为 CommonMark + GFM + 项目方言，保持源码编辑、不做富文本。
+- 改动文件：`src/kernel/markdown/*`、`src/kernel/knowledge.ts`、`src/kernel/index.ts`、`src/kernel/note.ts`、`src/ui/markdown/*`、`src/ui/reading/*`、`src/ui/notes/NoteList.tsx`、`src/ui/editor/*`、`src/ui/App.tsx`、`src/ui/shell/TitleBar.tsx`、`src/ui/shell/useTheme.ts`、`src/services/asset-service.ts`、`src/services/attachment-service.ts`、`src/services/index.ts`、`src/main.tsx`、`src/styles/app.css`、`Prompt.md`、`docs/02-MODULES.md`、`docs/04-USER-GUIDE.md`、`docs/adr/0013-markdown-render-kernel.md`。
+- 验证命令与结果：`pnpm check` → all steps passed；`pnpm test:unit` → 399 passed；`gate:bundle-size` → js gzip 1232970 B、css gzip 13681 B；Rust → 46 passed。
+- 结论：通过。阅读区支持嵌套/任务列表、表格对齐、脚注、图片、公式、callout、代码高亮与复制；新增大纲、滚动同步、双链/反链/标签、命令面板、格式快捷键、图片粘贴入附件与主题切换。
+- 遗留项：`![[笔记#章节]]` 仍按普通双链打开，不展开章节内容；Mermaid 因单块体积门禁未接入；白名单 HTML 之外的标签按文本显示。
+
+### CL-051 · 2026-12-22 · 导入闸门 · 跑通真实 MinerU 4.4.6，按实测产物改适配层
+
+- 依据：需求方 2026-12-22"1. 跑真实引擎"；ADR 0012 决策 3、4、12 与基准协议。
+- 本机事实：用 `uv tool install --python 3.12 "mineru[core]"` 装出 MinerU 4.4.6（含 `mineru-kit`），basic 档模型经 ModelScope 落到 `~/.mineru/models`；本机访问 huggingface 不通，所以跑引擎时固定 `MINERU_MODEL_SOURCE=modelscope`。安装与模型都留在用户环境，不随应用分发。
+- 实测纠正了 CL-048/049 里三处推测：
+  1. argv 是 `mineru-kit parse <原件> --output <目录> --format zip`，不是 `--input … --format md`；`mineru parse` 需要本地常驻服务，故探测候选只留 `mineru-kit`。
+  2. 产物：zip 解包后是 `markdown.md` + `middle_json.json`（另有 `structured_content.json`）；`--format markdown` 与 `--format middle_json` 各只产一半，跑两次等于解析两遍，因此选 zip。
+  3. Middle JSON 是 `docvortex.middle 2.0`：`pages[].blocks[]`、块文本在 `content[].content`、表格 HTML 也在 `content[].content`、`bbox` 为 0–1 归一化，不是 CL-048 假设的 `pdf_info[].para_blocks[]`。
+- 改动文件：
+  - `src/adapters/importers/mineru/probe.ts`：候选只留 `mineru-kit`；主版本窗口 1–4（实测 4.4.6）。
+  - `src/adapters/importers/mineru/client.ts`：argv 固定为 zip；`MineruIo` 增 `extractArchive`；解包到 `<job>/extracted` 后按 `middle_?json.json` 取结构，读 `markdown.md` 与图片资产。
+  - `src/adapters/importers/mineru/middle-json.ts`：同时支持 docvortex 2.0 与旧 `pdf_info` 形态；`doc_title`/`paragraph_title` 映射标题，表格 HTML 计行列，`header` 进删除块。
+  - `src-tauri/src/mineru.rs`：argv 白名单改为 zip 形态；新增 `extract_archive`（只解临时目录内的 zip、固定 `/usr/bin/unzip -o -q`、120 秒超时、解后复核符号链接与越界）。
+  - `src-tauri/src/commands/mineru.rs`、`src-tauri/src/lib.rs`：新增并注册 `mineru_extract`。
+  - `src/adapters/tauri/mineru.ts`：io 增 `extractArchive`。
+  - 测试：Rust 增 2 条（解压边界、符号链接逃逸）并改 argv 用例；`middle-json.test.ts` 增 docvortex 用例；`client.test.ts`、`probe.test.ts`、`tauri/mineru.test.ts` 同步改期望。
+  - 文档：`docs/benchmarks/pdf-engine-ab.md` 第八节换成实测表与判决；ADR 0012 决策 3、12 更正。
+- 实测结果（本机两份真实样本，明细见 benchmark §八）：字符与内置相当（6144 vs 6159、89790 vs 89084），标题 15 vs 12 与 168 vs 184，表格 34 表 / 252 行 / 857 格（内置不可测），图片 25 块、59 个资产；但标题数 168 < 内置 184，且 MinerU 不给链接目标（内置可测 7 条），按硬门槛**不切换默认**，`builtin` 继续是默认。
+- 验证命令与结果：
+  - 真实引擎：MinerU 4.4.6 经适配层跑通两份本机样本（`physics-philosophy.pdf` 10.7s、`deepseek-harness.pdf` 136s，后者产出 59 个图片资产）；结果只写本机 `.touchstone-bench/results/`，不入库。
+  - `cd src-tauri && cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 干净；`cargo test` → `46 passed`（44 → +2）。
+  - `pnpm typecheck` / `pnpm lint` → 0 error；`pnpm test:unit` → `Test Files 48 passed`、`Tests 340 passed`（+7）；`pnpm gate:test-count` → `runtime 340, source 340, each 0`。
+  - `pnpm check` → `[check] all steps passed`。
+- 遗留项：`pnpm bench:pdf` 仍未固化为仓库命令（本轮用临时脚本跑适配层）；可分发脱敏样本仍为 0；OCR 与公式质量未逐页核对。
+
+### CL-050 · 2026-12-22 · 知识库 · 补笔记删除入口（移入回收站，已发布须先撤回）
+
+- 依据：需求方 2026-12-22"知识库中的内容没有删除选项"。
+- 改动文件：
+  - `src/ports/workspace.ts`：`NoteRepository.remove(id)`，删除后返回回收站相对路径。
+  - `src/adapters/tauri/note-repository.ts`：删除走 `fs.moveToTrash('library/<id>.md')`，缺失笔记报 `STATE_INVALID`；原件、导入记录与覆盖报告不动。
+  - `src/adapters/memory/note-repository.ts`：内存实现同语义，返回 `.touchstone/trash/<时间戳>/<id>.md`。
+  - `src/services/workspace-store.ts`：新增 `remove(id)`；`rag.docId` 非空时拒绝并提示"已发布笔记需先撤回发布再删除"；删除当前笔记时停止文件监听、清空 `active` 与保存哈希，状态栏给出回收站路径。
+  - `src/ui/App.tsx`：编辑区工具栏加"删除"，点击后出现二次确认条（取消 / 确认删除），切换笔记时自动收起。
+  - 测试：`src/adapters/memory/note-repository.test.ts` 1 条、`src/adapters/tauri/note-repository.test.ts` 1 条、`src/services/workspace-store.test.ts` 2 条、`src/ui/App.test.tsx` 1 条。
+  - 文档：`Prompt.md` 5.3 增"任意（非 published）→ 删除"迁移行，6.2 契约补 `remove`。
+- 验证命令与结果：`pnpm test:unit` 增 5 条用例（memory 1、tauri 1、store 2、App 1）；`pnpm typecheck` 0 error；`pnpm lint` 0 warning；`pnpm check` 全绿（同轮结果见 CL-051）。
+- 结论：知识库笔记可删除到回收站；已发布笔记必须先撤回再删，避免 RAG 侧留下孤儿文档；原件与导入记录不动。
+
+### CL-049 · 2026-12-22 · 导入闸门 · 接入 Tauri 子进程桥，应用内可用 mineru/auto
+
+- 依据：需求方 2026-12-22 指令"继续推进 Tauri 侧子进程桥接，让应用内 mineru/auto 可用"；ADR 0012 决策 2、3、11、12 与落地清单第 3 步。
+- 改动文件：
+  - `src-tauri/src/mineru.rs`（新增）：argv 白名单只认 `parse --input <原件> --output <临时目录> --format md`，实际执行的参数由 Rust 按校验后的路径重建（调用方 argv 只用于核对形状）；二进制必须是绝对路径、普通文件、带执行位；输入只读 `inbox/originals/` 且 canonicalize 后复核前缀；输出只写 `.touchstone/tmp/mineru/<job>/` 且 cwd 必须等于输出目录；进程级串行守卫；`process_group(0)` + `/bin/kill -KILL -<pgid>` 超时杀整组；`MINERU_TELEMETRY_DISABLED=1`；stdin/stdout/stderr 全部 null，不把正文回传界面；探测顺序"配置 → `TOUCHSTONE_MINERU_BIN` → PATH 的 `mineru-kit`/`mineru`"，版本输出截断 200 字；`cleanup` 只删临时根下的子目录。
+  - `src-tauri/src/commands/mineru.rs`（新增）：`mineru_probe`/`mineru_run`/`mineru_cleanup`，全部 `spawn_blocking`，错误统一 `AppError`。
+  - `src-tauri/src/commands/fs.rs`、`src-tauri/src/fs_ops.rs`：新增 `fs_ensure_dir`，复用 `resolve_inside` 的越界与符号链接守卫。
+  - `src-tauri/src/config.rs`：`AppConfig` 增 `pdf_engine`（默认 `builtin`，只允许 `builtin`/`mineru`/`auto`）与 `mineru_bin`（默认空）；旧配置缺这两项按默认补齐；环境变量 `TOUCHSTONE_PDF_ENGINE`/`TOUCHSTONE_MINERU_BIN` 可覆盖；默认配置模板带中文注释。
+  - `src-tauri/src/lib.rs`、`src-tauri/src/commands/mod.rs`：注册新命令与模块。
+  - `src/adapters/tauri/mineru.ts`（新增）：`createTauriMineruRunner`（调 `mineru_run`，不回传 stdout/stderr）、`createTauriMineruProbe`（原生找二进制并跑版本，版本窗口仍在 TS 判定）、`createTauriMineruIo`（`fs_ensure_dir`/`mineru_cleanup` + 递归列文件 + fs 读文本/字节，上限 1000 个文件）。
+  - `src/adapters/tauri/pdf-engines.ts`（新增）：装配内置引擎与 MinerU 引擎，启动时读 `config_load` 决定档位；配置读完前 `mode` 保持 `builtin`；枚举外值回 `builtin`；`ready` 返回 `{ mode, mineruAvailable, reason }`。
+  - `src/adapters/index.ts`、`src/main.tsx`：组合根接线，删掉上一轮"固定 builtin"的临时写法。
+  - 测试：Rust 新增 11 条（`mineru` 8 + `config` 3），覆盖 argv 白名单外拒绝、越界输入/输出、退出码透传、超时杀进程组、探测候选顺序与原因、清理边界、非可执行二进制、旧配置默认与枚举校验、环境变量覆盖；TS 新增 `src/adapters/tauri/mineru.test.ts` 5 条与 `src/adapters/tauri/pdf-engines.test.ts` 5 条。
+  - 文档：`docs/06-TESTING.md` 增"MinerU 进程桥"行并更新三档行；`docs/benchmarks/pdf-engine-ab.md` 第八节更新；ADR 0012 状态与落地清单第 3 步更新。
+- 验证命令与结果：
+  - `cd src-tauri && cargo fmt --check` → 0 差异；`cargo clippy --all-targets -- -D warnings` → 0 warning；`cargo test` → `44 passed`（33 → +11）。
+  - `pnpm typecheck` → 0 error；`pnpm lint` → 0 error / 0 warning。
+  - `pnpm test:unit` → `Test Files 48 passed`、`Tests 333 passed`（+10：`mineru.test.ts` 5、`pdf-engines.test.ts` 5）；`pnpm gate:test-count` → `runtime 333, source 333, each 0`。
+  - `pnpm check` → `[check] all steps passed`（format → lint → typecheck → gates → unit → import → contract → rag-regression → build → bundle → release → cargo test 44 passed）。
+  - 界面回归：`pnpm dev --port 5199` 后用浏览器打开，主界面正常渲染、console 无未捕获异常（组合根改动后复验）。
+- 结论：应用内 `builtin`/`mineru`/`auto` 三档可用，默认仍 `builtin`；外部引擎必须在配置里显式开启，不可用与失败都带原因进覆盖报告 `warnings`，不会静默换引擎。
+- 遗留项：`pnpm bench:pdf` 与可分发脱敏样本仍未完成；本机未安装 MinerU 且 Python 3.15 与 3.10–3.13 不兼容，进程桥只经 fake 二进制与单测验证，未跑真实引擎。
+
+### CL-048 · 2026-12-22 · 导入闸门 · 落地 ADR 0012 第 3–4 步：PDF 引擎端口、MinerU 适配器、引擎选择与块级交叉校验
+
+- 依据：需求方 2026-12-22 指令"继续脱敏并落地第 3-4 步"；`docs/adr/0012-external-pdf-engine.md` 落地清单第 3–4 步；`Prompt.md` 6.7、6.3。
+- 改动文件：
+  - `src/ports/pdf-engine.ts`（新增）：`PdfEngineId`/`PdfEngineMode`/`PdfEngineBlock`/`PdfEngineResult`/`PdfParseEngine`/`PdfEngineSelection`；块口径直接复用 kernel 的 `CoverageBlock`，不新造一套字段。
+  - `src/ports/importer.ts`：`ImportResult.parser` 与 `ImportRecord.parser` 增可选 `mode`。
+  - `src/kernel/coverage.ts`：`RemovedBlock.sourceOffset` 改为可选，新增 `page`/`bbox`；报告新增可选 `engine`；`appendRestoredBlock` 按锚点写标记（页号+坐标优先，缺位置如实写）；`normalizeCoverage` 接受页/坐标删除块并归一化 `engine`。
+  - `src/kernel/coverage-blocks.ts`（新增）：`countBlocks`（标题/表格行/单元格/图片，页眉页脚字符也计入源侧）、`auditBlocks`（块统计 vs `countMarkdown`，不一致写 `warnings` + `limitations`，字符容差 0.999）、`removedBlocksFrom`。
+  - `src/adapters/importers/pdf-builtin-engine.ts`（新增）：内置解析器包成 `PdfParseEngine`，块为空（布局层不给稳定块），引擎记 `builtin`。
+  - `src/adapters/importers/mineru/probe.ts`（新增）：探测顺序"配置 → `TOUCHSTONE_MINERU_BIN` → PATH 的 `mineru-kit`/`mineru`"；固定 argv `--version`；主版本窗口 1–2；候选不可用继续找下一个，全部失败给可操作原因。
+  - `src/adapters/importers/mineru/middle-json.ts`（新增）：`pdf_info`/`page_idx` → 1 起页号；类型映射（title→heading、page_number→footer 等）；表格 HTML 按 `tr` 与 `colspan` 计行/单元格；无结构不猜测。
+  - `src/adapters/importers/mineru/client.ts`（新增）：只读 `inbox/originals/`（绝对路径/`..`/反斜杠一律 `FILE_ESCAPE`）；固定 argv `parse --input … --output … --format md`、不经 shell、`MINERU_TELEMETRY_DISABLED=1`、默认超时 10 分钟；产物读 Middle JSON + Markdown + 图片资产；无 Middle JSON 直接失败；成功与失败都清理 `.touchstone/tmp/mineru/<job>/`；引擎不给链接 → `links: unreachable`，表格无结构、图片无资产 → 对应指标 `unreachable`。
+  - `src/services/pdf-engine-import.ts`（新增）：三档选择（`builtin` 永不碰外部进程；`auto` 回退必写 warning 并带原因；`mineru` 不可用/失败/未配置一律 `IMPORT_PARSE_FAILED`）；`PdfEngineResult` → `ImportResult`（标题取首个 ATX，缺则退回文件名；页眉页脚进删除块）；`engineOf` 映射报告引擎标识。
+  - `src/services/import-service.ts`：新增可选 `pdfEngines`；PDF 走引擎选择，其余格式行为不变；报告写 `engine`，导入记录写 `parser.mode`。
+  - `src/main.tsx`：组合根构造内置引擎并固定 `mode: 'builtin'`（本地进程桥未接，不允许偷偷换引擎）。
+  - `src/ui/staging/CoverageReport.tsx`：显示引擎（版本 + 档位，缺省"引擎未记录"）；删除块位置支持页号 + 坐标。
+  - 测试：`src/kernel/coverage-blocks.test.ts`（4）、`src/adapters/importers/pdf-builtin-engine.test.ts`（2）、`src/adapters/importers/mineru/probe.test.ts`（8）、`middle-json.test.ts`（5）、`client.test.ts`（9）、`src/services/pdf-engine-import.test.ts`（7）；`src/services/import-service.test.ts` +4、`src/kernel/coverage.test.ts` +2、`src/ui/staging/CoverageReport.test.tsx` +2、`src/adapters/importers/html.test.ts` 修可选锚点断言。
+  - 文档：`Prompt.md` 6.3 契约补 `removedBlocks` 可选锚点与 `engine`；`docs/06-TESTING.md` 增"PDF 引擎三档选择"与"块级交叉校验"两行判定命令；`docs/benchmarks/pdf-engine-ab.md` 第八节更新现状；ADR 0012 状态改为实施中。
+- 验证命令与结果：
+  - `pnpm typecheck` → 0 error，退出码 0；`pnpm lint` → 0 error / 0 warning，退出码 0。
+  - `pnpm test:unit` → `Test Files 46 passed`、`Tests 323 passed`（较上轮 +43：kernel 6、adapters 24、services 11、ui 2），退出码 0。
+  - `pnpm gate:test-count` → `test-count: ok (runtime 323, source 323, each 0)`，退出码 0。
+  - `pnpm gate:docs` → `8.3 tokens=10 missing=0`、`docs: ok`，退出码 0。
+  - `pnpm check` → `[check] all steps passed`（format → lint → typecheck → gates → unit → import → contract → rag-regression → build → bundle → release → cargo test 33 passed），退出码 0。
+  - 界面回归：`pnpm dev --port 5199` 后用浏览器打开 → 顶部导航、知识库面板、编辑区、导入待审核区与任务日志区正常渲染，console 只有 vite/devtools 提示、无未捕获异常。
+  - 本机 `mineru`/`mineru-kit` 未安装、Python 3.15 与 MinerU 要求的 3.10–3.13 不兼容，真实引擎解析**未运行**；适配器只经注入 `run`/`io` 的单测验证。
+- 结论：通过（第 3–4 步落地）。阈值未动（PDF 字符 0.995、结构 0.999、确认下限 0.5 保持原样），默认引擎保持 `builtin`；`auto` 与 `mineru` 只有探测通过才生效，回退与失败都不静默。
+- 遗留项：外部进程桥（Tauri 命令）未接，应用内 `mineru`/`auto` 实际不可用；`pnpm bench:pdf` 未实现；可分发脱敏样本仍为 0 份，本机两份真实失败样本只留在 `.touchstone-bench/raw/`（真实的 PDF 脱敏需要能改写文本层的 PDF 写入器，本机没有，未伪造样本）。
+
+### CL-047 · 2026-12-22 · 导入闸门 · 修旧报告白屏，并用真实失败样本修掉 PDF 假表格与链接丢失
+
+- 依据：需求方 2026-12-22 指令"项目界面打不开了，你可以自己上传一份本地文档，然后继续脱敏并落地第 3-4 步"；`Prompt.md` 6.3（v1.1）；ADR 0012 落地清单第 1–2 步的样本前提。
+- 改动文件：
+  - `src/kernel/coverage.ts`：新增 `normalizeCoverage(raw, sourceKind)`，读回旧覆盖报告时补齐 `unmeasured`/`acknowledged`/`limitations`、缺失计数按 0 补齐、按当前口径重算比值与判定；非法 metric/reason 过滤，非法 noteId/mode 返回 `null`。
+  - `src/services/staging-service.ts`、`src/services/clean-service.ts`：`list`/`review` 读回报告统一走 `normalizeCoverage`，旧数据不再让 UI 崩。
+  - `src/ui/staging/CoverageReport.tsx`：`removedBlocks`/`unmeasured`/`acknowledged`/`limitations`/`warnings` 空值兜底，阈值回退 `CLEANING_THRESHOLDS.fidelity`。
+  - `src/adapters/importers/pdf-layout.ts`：规则线表格要求 ≥3 横 ≥3 竖且 ≥6 交点（整页边框不再成表）；列对齐表格要求 2–12 列、行格数众数 ≥3 且覆盖 ≥60% 行、单元格 ≥6；逐字排版页记 `tables: unreachable`；链接按同一目标合并文本项后再渲染与计数；空页/装饰页不再计入源侧；正文行首 `#` 转义；表格内链接记 `links` limitation。
+  - `src/adapters/pdf.ts`：`attachLinks` 跳过空白文本项，避免源侧被空项虚增。
+  - `src/kernel/markdown-count.ts`：只有含 GFM 分隔行的竖线块才计为表格，正文里的 `|` 段落不再虚增 `tables`。
+  - 测试：`src/adapters/importers/pdf-layout.test.ts` 增至 10 条（规则线优先、边框回退、逐字链接合并、逐字行不算表、整页边框不算表）；`src/kernel/coverage.test.ts`、`src/services/staging-service.test.ts` 补旧报告归一化用例。
+  - 本机样本（仅本地，不入库）：`.touchstone-bench/raw/physics-philosophy.pdf`（821K）、`.touchstone-bench/raw/deepseek-harness.pdf`（13M），来源为本机 `Touchstone Vault/inbox/originals/` 两份真实审核失败文档。
+- 验证命令与结果：
+  - 真实样本跑测（临时脚本，已删除）：`physics-philosophy.pdf` 修复前 `fail`（字符比 0.99643、5 张假表格）→ 修复后 `needs-confirmation`（字符比 0.99903、表格 `unreachable` 待确认）；`deepseek-harness.pdf` 修复前 `fail`（链接 0/20、标题 120→125、假表格 116 张）→ 修复后 `needs-confirmation`（字符比 0.99941、标题 184/184、链接 7/7、表格与图片 `unreachable` 待确认）。
+  - `pnpm vitest run src/adapters/importers src/kernel` → `Test Files 14 passed`、`Tests 107 passed`，退出码 0（含临时样本脚本；脚本随后删除）。
+  - `pnpm vitest run src/adapters/importers/pdf-layout.test.ts` → `Tests 10 passed`，退出码 0。
+  - `pnpm check` → `[check] all steps passed`，退出码 0（format → lint → typecheck → unit/import/docs/gates → cargo test 33 passed）。
+- 结论：通过（识别修复 + 界面恢复）。两份真实失败样本均从 `fail` 变为"可确认的缺口"，且缺口是实际不可达项，不是放宽阈值。
+- 遗留项：真实样本仍含个人内容，只保留在 `.touchstone-bench/raw/`，未脱敏、未入库；PDF 图片仍只计数；逐字排版页的表格只能待 MinerU 补齐；ADR 0012 落地清单第 3–4 步（端口、MinerU 适配器、引擎选择、块级交叉校验）待实现。
+
+### CL-046 · 2026-12-22 · 规格 · 引入可选外部 PDF 解析引擎（MinerU）的 ADR 与 A/B 基准协议
+
+- 依据：需求方 2026-12-22 指令"看看 MinerU 能否继续优化功能，而不是放宽要求降低标准"；随后拍板"外部 CLI/服务优先、先出 ADR 0012 + 基准集、MinerU 模式下允许 OCR"。
+- 改动文件：
+  - 新增 `docs/adr/0012-external-pdf-engine.md`（草案 v1）：外部进程隔离、`builtin`/`mineru`/`auto` 三档、CLI 优先、不采信引擎自报、结构指标只升不降、OCR 仅 MinerU 模式、失败不静默、子进程安全与离线遥测关闭、版本窗口、许可隔离、A/B 切换门槛、否决方案与文件级落地清单。
+  - 新增 `docs/benchmarks/pdf-engine-ab.md`：A–H 八层样本、脱敏与登记规则、金样三件套（`md` + 结构真值 `json` + `manifest.json`）、结果字段、硬门槛（表格三项/标题/字符/段落顺序/图片可测）、失败样本保留与反作弊、当前状态（真实样本 0 份）。
+  - 新增 `fixtures/import/real/README.md`：可提交样本的范围、脱敏要求、`manifest.json` 字段与改样本即新样本的规则。
+  - `Prompt.md`：4.1 非目标 #2/#5 改为"外部引擎可选、默认不 OCR、MinerU 模式允许 OCR"，并写明唯一例外须可关闭/可探测/可回退；6.3.1 标题行与 `unmeasured` 行改为区分内置/MinerU；6.3.2 拆出 `PDF（内置）` 与 `PDF（MinerU，可选）` 两行；新增 6.7 引擎契约与规则；第七节新增"PDF 引擎 A/B"门；首部当前阶段补 v1.1 说明。
+  - `.gitignore`：新增 `.touchstone-bench/`，避免含敏感文档的本机基准样本入库。
+- 验证命令与结果：
+  - `pnpm exec prettier --write Prompt.md docs/adr/0012-external-pdf-engine.md docs/benchmarks/pdf-engine-ab.md fixtures/import/real/README.md` → 文件已写入，未报错，退出码 0
+  - `pnpm gate:docs` → `8.3 tokens=10 missing=0`、`docs: ok`，退出码 0
+  - `pnpm format:check` → `All matched files use Prettier code style!`，退出码 0
+  - `pnpm test:gates` → `tests 71 / pass 71 / fail 0`，退出码 0
+  - `pnpm test:unit`、`pnpm test:import`、`pnpm check` → 未运行（本轮无代码改动）
+- 结论：通过（规格与基准协议阶段）。方向确定为"识别能力升级"，不调整 6.3.3 阈值；默认引擎在 A/B 达标前保持 `builtin`。
+- 遗留项：真实"审核不通过"样本待收集（本机 `.touchstone-bench/raw/`，脱敏后进 `fixtures/import/real/`）；`src/ports/pdf-engine.ts`、`src/adapters/importers/mineru/`、`bench:pdf` 命令、引擎选择与块级交叉校验待实现；ADR 0012 仍为草案，批准后按落地清单推进。
+
+### CL-045 · 2026-12-22 · 导入闸门 · 按 ADR 0011 v2 实现识别与转换、确认兜底与失败可恢复
+
+- 依据：需求方指令"结构指标能否从识别上下功夫，在转换上下功夫？要求可以适当放宽一些，但还没做到极致"；`Prompt.md` 6.3（v1.1）、第七节「导入金样 + 结构回归」、9.3；`docs/adr/0011-import-gate-recoverable.md`（v2）。
+- 改动文件：
+  - kernel：`src/kernel/markdown-count.ts`（`tableRows`/`tableCells`、成对强调才拆、转义先保护、HTML 表格块计数、围栏内不解析）、`src/kernel/coverage.ts`（`unmeasured`/`acknowledged`/`limitations`、PDF 字符 0.995、结构 0.5–1 必须有缺口才可确认、`acknowledgeMetric`/`remeasure`、`confirmBlock` 在 `fidelity` 也可确认），及同名测试。
+  - adapters 新增：`src/adapters/importers/html-table.ts`（任意形态表格→GFM：合成表头、colspan 展开、rowspan 空格位、嵌套表抽出、失败保留 HTML）、`src/adapters/importers/pdf-layout.ts`（字号聚类标题、规则线优先/列对齐次之的表格重建、多列文本记 `unreachable`、图片只计数、行内链接），及同名测试。
+  - adapters 修改：`dom-count.ts`（表格三项、`colspan` 展开、空 href 与懒加载图片口径）、`markdown-convert.ts`（自定义 table/anchor 规则、issues 收集）、`assets.ts`（`resolveImageSource`：`src`→`data-src`→`data-original`→`srcset`→`picture`）、`html.ts`、`epub.ts`（`unmeasured: absent` 脚注、`limitations` 透传）、`pdf.ts`（文本/注释/算子归一化，OPS 编号由加载器注入，`summarizeOps`）。
+  - ports/services：`src/ports/importer.ts`（`listStaging`/`discardStaging`/`findRecordByNoteId`、`unmeasured`/`limitations` 结果字段）、`src/services/import-service.ts`（`start(paths, { force })`，重转复用同一 `noteId` 与导入记录）、`src/services/staging-service.ts`（`list`/`acknowledge`/`remeasure`/`retransform`/`discard`，源类型传入判定）。
+  - stores：`src/adapters/tauri/import-store.ts`、`src/adapters/memory/import-store.ts` 及测试。
+  - ui：`src/ui/staging/CoverageReport.tsx`（`limitations`/`unmeasured` 展示、逐指标确认理由为空禁用）、`src/ui/staging/StagingPanel.tsx`（重启加载、正文编辑 + 重测、重转、丢弃）、相关测试。
+  - 配置/门禁：`config/quality-gates.json` 增 `cleaning.fidelityMinCharsPdf`、`cleaning.structureConfirmMinRatio`；`scripts/gates/docs.mjs`、`scripts/gates/gates.test.mjs` 交叉校验两项新数字。
+  - 夹具：`fixtures/import/` 增 8 个复杂样本（无 thead 表格、嵌套表、跨列合并、懒加载图、含下划线正文、空 href、长表、两栏 PDF），`manifest.json`、`expected/manifest.json` 同步；`expected/pdf.md` 的 `# Restore Drill` 改为 `## Restore Drill`（PDF 标题改为全文字号聚类，20pt 为 h1、16pt 为 h2，旧金样是"每页一行标题"的产物）。
+  - 文档：`Prompt.md` 6.3 节首状态改为已实现、7.1 用例数与 7.x 导入金样基线更新、8.3 登记两个新模块；`docs/06-TESTING.md` 增"复杂夹具结构不下降"与"导入失败可恢复"两行；ADR 0011 改为已实施并补"实施记录"与新增已知限制；`fixtures/import/README.md` 更新 PDF 口径与夹具表。
+- 验证命令与结果：
+  - `pnpm test:import` → 13 个 Node 用例全通过，`expected/pdf.md` 新口径开始生效，退出码 0
+  - `pnpm vitest run src/adapters/importers` → HTML/PDF/EPUB/Markdown 与两个新模块测试全绿，含 8 个复杂夹具的结构不下降断言
+  - `pnpm gate:docs` → `8.3 tokens=10 missing=0`、`docs: ok`，退出码 0
+  - `pnpm gate:test-count` → `test-count: ok (runtime 274, source 274, each 0)`，退出码 0
+  - `pnpm check` → 18 步全部通过（`format`/`lint`/`typecheck`/5 门禁/门禁用例/`274 passed`/用例数/导入/契约/RAG 离线/`build`/`bundle-size`/`release:check`/Rust `33 passed`），`[check] all steps passed`，退出码 0
+  - `pnpm gate:bundle-size` → `bundle-size: ok (js gzip 1056763 B, css gzip 4011 B)`，退出码 0
+- 结论：通过。结构指标现在先由识别与转换负责，人工确认只能抬高 `needs-confirmation`，失败与未登记缺口仍是 `fail`；PDF 字符阈值只放宽到 0.995，其余阈值未动。
+- 遗留项：PDF 同页多个表格按一个区域重建、曲线路径按点对近似（已记入 ADR 已知限制）；PDF 内嵌图片只计数不抽取留到 M4；`clean` 模式仍按 CL-028 留在 M4；真实站点样本仍需继续补进 `fixtures/import/`。
+
+### CL-044 · 2026-12-22 · 规格 · 覆盖闸门改为识别与转换优先、确认只做兜底（草案 v2）
+
+- 依据：需求方 2026-12-22 指令"先出这份规格变更 + ADR 草案"及后续评审意见"结构指标能否从识别上下功夫，在转换上下功夫？要求可以适当放宽一些，但还没做到极致"；`Prompt.md` 第十节变更规则；实测证据见 `docs/adr/0011-import-gate-recoverable.md` 背景表。
+- 改动文件：
+  - `Prompt.md` 6.3：`CoverageCounts` 增 `tableRows`/`tableCells`，`CoverageReport` 增 `unmeasured`/`acknowledged`/`limitations`；新增 6.3.1 计数口径（两侧同口径、强调标记只在成对时移除、表格三项指标、`unmeasured` 不得记 0）、6.3.2 识别与转换能力（HTML/EPUB 表格任意形态与图片多来源、PDF 字号聚类与规则线/列对齐、降级保留不丢弃）、6.3.3 判定阈值（结构以 100% 为目标，0.5 边界仅在报告给出 `limitations` 时允许确认，PDF 字符放宽到 0.995，其余仍 0.999）、6.3.4 失败可恢复。节首标注「草案（v1.1，待需求方批准）」。
+  - `Prompt.md` 第七节：`导入金样` 行改为 `导入金样 + 结构回归`（复杂夹具 ≥ 8 个并断言表格/行/单元格数不下降，基线如实写"复杂夹具 0 个"）。
+  - `Prompt.md` 9.3 演示流程 A：报告项补齐表格行/单元格与 `unmeasured`；PDF 标题层级与表格改为检测所得；新增聚合确认（空理由 `STATE_INVALID`）、重启可见、重测、丢弃三步。
+  - 新增 `docs/adr/0011-import-gate-recoverable.md`（状态：草案 v2），记录 12 条决策、按格式的技术判据、6 条否决方案、后果、验证清单、已知限制与落地清单。
+- 验证命令与结果：
+  - `pnpm exec prettier --write Prompt.md docs/adr/0011-import-gate-recoverable.md docs/ChangeLog.md` → 文件已写入，未报错
+  - `pnpm gate:docs` → `docs: delivery 8.1 tokens=13 missing=0 | 8.2 tokens=6 missing=0 | 8.3 tokens=8 missing=0 | 8.4 tokens=0 missing=0 bound=0 pending=8/8`，`docs: ok`，退出码 0
+  - `pnpm format:check` → `All matched files use Prettier code style!`，退出码 0
+  - 首轮 `pnpm gate:docs` 报 `DOC_MISSING Prompt.md -> url`：6.3.1 表格里写成 Markdown 行内链接样式，被 `checkDocReferences` 当成相对链接；改为纯文字描述后转绿
+  - `pnpm test:unit`、`pnpm test:import`、`pnpm check` → 未运行（本轮无代码改动）
+- 结论：通过（文档阶段）。v2 把"可确认"从主要出口降为兜底，主路径改为提高识别与转换能力；规格与 ADR 仍标为待批准，批准前不得按 6.3 改代码。
+- 遗留项：实现未开始；`config/quality-gates.json` 的 `cleaning.fidelityMinCharsPdf`/`cleaning.structureConfirmMinRatio`、8 个复杂夹具、PDF 布局重建模块、四导入器与 staging 恢复链路待实现轮补；`clean` 模式仍按 CL-028 留在 M4。
 
 ### CL-043 · 2026-12-22 · 门禁 · 导出名按语法解析、Rust 绑定可判、E2E 必须含断言
 

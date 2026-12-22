@@ -3,8 +3,8 @@
 > **用途**：本项目唯一的需求规格来源。它定义做什么、不做什么、做到什么程度算完成。
 > **谁来读**：需求方、每轮开工的 AI 编码代理、接手代码的人类开发者。
 > **何时读**：每轮编码开始前读一遍；需求变更时改这里；验收前用第九节逐条对照。
-> **最后更新**：2026-12-21
-> **当前阶段**：M0 地基（2026-12-20）、M1 Markdown 核心（2026-12-20）与 M2 导入与清洗（2026-12-21）已验收；M3 发布与 RAG 闭环待开工。
+> **最后更新**：2026-12-22
+> **当前阶段**：M0 地基（2026-12-20）、M1 Markdown 核心（2026-12-20）、M1.5 Markdown 阅读与编辑内核（2026-12-22）与 M2 导入与清洗（2026-12-21）已验收；M3 发布与 RAG 闭环待开工；v1.1「可选外部 PDF 解析引擎」按 ADR 0012 在 M3 后另立计划。
 
 ---
 
@@ -75,17 +75,17 @@
 ### 4.1 非目标（v1 明确不做）
 
 1. 不 fork AnythingLLM，不改其源码、不打包其前端。
-2. 不内置模型推理；只调用本机 oMLX 与 RAG2。
+2. 不内置模型推理；只调用本机 oMLX、RAG2，以及用户自装的**可选外部解析引擎**（默认 MinerU，进程隔离，代码与权重都不随应用分发）。
 3. 不做云同步、多用户、账号体系。
 4. 不做移动端。
-5. v1 不做 OCR；扫描件给出可操作错误。
+5. 默认模式不做 OCR；扫描件给出可操作错误。仅当显式启用外部解析引擎（`import.pdfEngine = 'mineru'`）时允许 OCR，并在覆盖报告里写页号、`limitations` 与引擎版本（v1.1）。
 6. 不允许第三方 JavaScript 在本应用内执行；插件是内置能力模块。
 7. 不做富文本所见即所得；Markdown 源码 + 预览/分栏。
 8. 不重写向量库与检索算法。
 9. 不做公网发布、分享链接、协作评论。
 10. 不做 UI 多语言；v1 中文优先。
 
-判定口径：任何改动只要让项目朝上述任一方向前进一步（包括"顺手加一层为将来铺路"），即视为越界，必须回退。
+判定口径：任何改动只要让项目朝上述任一方向前进一步（包括"顺手加一层为将来铺路"），即视为越界，必须回退。外部解析引擎是唯一例外，但必须同时满足：可关闭、可探测、可回退，失败不阻塞导入，且不随应用分发其代码与权重（ADR 0012）。
 
 ### 4.2 反目标（技术上都成立，但这样算失败）
 
@@ -179,14 +179,15 @@ draft ──clean──→ cleaned ──review──→ reviewed ──publish�
                                                      republish ←────────────────────────┘
 ```
 
-| 迁移                  | 守卫                                         | 副作用                           |
-| --------------------- | -------------------------------------------- | -------------------------------- |
-| draft → cleaned       | 导入成功且覆盖报告生成；手写笔记生成保真基线 | 写 `staging/<id>.md`             |
-| cleaned → reviewed    | 覆盖达标且用户确认；手写基线由用户确认       | 移入 `library/`                  |
-| reviewed → published  | RAG 桥与 oMLX 均可用、发布锁空闲             | 写文档、重建、重载、校验、写记录 |
-| published → withdrawn | 发布记录存在                                 | 移出文档、重建、重载、校验       |
-| published → published | 内容哈希或发布标题变化                       | 先撤回旧版再发布新版；失败回滚   |
-| 任意 → draft          | 显式"撤回审核"                               | 保留历史版本                     |
+| 迁移                       | 守卫                                         | 副作用                                                        |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------- |
+| draft → cleaned            | 导入成功且覆盖报告生成；手写笔记生成保真基线 | 写 `staging/<id>.md`                                          |
+| cleaned → reviewed         | 覆盖达标且用户确认；手写基线由用户确认       | 移入 `library/`                                               |
+| reviewed → published       | RAG 桥与 oMLX 均可用、发布锁空闲             | 写文档、重建、重载、校验、写记录                              |
+| published → withdrawn      | 发布记录存在                                 | 移出文档、重建、重载、校验                                    |
+| published → published      | 内容哈希或发布标题变化                       | 先撤回旧版再发布新版；失败回滚                                |
+| 任意 → draft               | 显式"撤回审核"                               | 保留历史版本                                                  |
+| 任意（非 published）→ 删除 | 用户二次确认；`rag.docId` 非空时拒绝         | 笔记移入 `.touchstone/trash/<timestamp>/`，原件与导入记录保留 |
 
 铁律：只有 `published` 且 `rag.content_hash === hash(body)` 的文档被视为"进入知识库"；RAG 侧文件存在只是结果，不是依据。
 
@@ -256,6 +257,37 @@ export function locateSnippet(body: string, snippet: string): { start: number; e
 - `noteStats`：`verified` 统计 `verdict !== 'open'`，`open = notes - verified`，`tags` 去重。
 - `locateSnippet` 去空白、忽略 Markdown 标记，用片段前 80 字定位；失败返回 `null`，不得猜位置。
 
+### 6.1.1 Markdown 文档模型（M1.5，ADR 0013）
+
+```ts
+export interface MarkdownDocument {
+  root: Root; // mdast 树，只在内存中存在，不落盘
+  outline: OutlineItem[]; // { id, text, depth, line }
+  wikiLinks: WikiLinkRef[]; // { target, alias, heading, embed, raw, line }
+  tags: TagRef[]; // { tag, line }
+  links: LinkRef[]; // 仅 http/https/mailto
+}
+export function parseMarkdownDocument(source: string): MarkdownDocument;
+export function textStats(root: Root): { chars: number; words: number; minutes: number };
+export function buildKnowledgeIndex(notes: KnowledgeNote[]): KnowledgeIndex;
+export function resolveWikiNote(
+  index: Pick<KnowledgeIndex, 'byId'>,
+  target: string,
+): KnowledgeNote | null;
+export function extractWikiLinks(body: string): WikiLinkRef[];
+export function extractInlineTags(body: string): string[];
+```
+
+行为约定：
+
+- Markdown 正文是**唯一真相**：解析树、反向链接、标签统计都是只读派生数据，不写入 frontmatter，也不进入导入记录。
+- 解析口径为 CommonMark + GFM（表格、任务列表、脚注、删除线、自动链接）+ 数学公式 + 项目方言（`[[双链]]`、`==高亮==`、`#标签`、`> [!NOTE]` callout）；围栏与行内代码内的标记不参与解析。
+- 标题锚点按 Unicode 字母/数字/空格生成，重名追加 `-1`、`-2`；大纲与渲染共用同一批 id。
+- 双链先按笔记 id、再按标题（NFC、合并空白、忽略大小写、中文去空白）解析；指向缺失笔记的链接进入 `unresolved`，界面必须显式提示，不得静默丢弃。
+- 原始 HTML 不执行：只渲染 `kbd/mark/sup/sub/b/i/code/br` 与 `details/summary` 白名单，其余按文本输出；外部链接仅允许 http/https/mailto。
+- 外部图片默认不联网，用户点击后才加载；工作区图片经 `AssetResolver` 读取并生成 object URL，拒绝绝对路径、协议与 `..`。
+- KaTeX、代码高亮、查找面板、双链补全按需加载，不进入首屏；未知语言回退为纯文本。
+
 ### 6.2 ports
 
 ```ts
@@ -275,6 +307,8 @@ export interface NoteRepository {
   read(id: string): Promise<Note>;
   write(note: Note, options: { expectedHash?: string }): Promise<{ hash: string }>;
   move(id: string, to: NoteStatus): Promise<void>;
+  /** 移入 `.touchstone/trash/<timestamp>/` 并返回该路径；已发布笔记由上层拒绝。 */
+  remove(id: string): Promise<string>;
   hash(id: string): Promise<string>;
 }
 
@@ -363,55 +397,128 @@ export interface JobQueue {
 
 ### 6.3 覆盖报告
 
+> **v1.1（2026-12-22 已实现）**：本节把结构指标从"只数个数"升级为"可测、可确认、可恢复"，
+> 依据与实测证据见 `docs/adr/0011-import-gate-recoverable.md`。实现与验证记录见
+> `docs/ChangeLog.md` 的 CL-044 / CL-045。
+
 ```ts
+export type CoverageMetric =
+  'chars' | 'headings' | 'links' | 'images' | 'tables' | 'tableRows' | 'tableCells' | 'footnotes';
+
+export interface CoverageCounts {
+  chars: number;
+  headings: number;
+  links: number;
+  images: number;
+  tables: number;
+  tableRows: number;
+  tableCells: number;
+  footnotes: number;
+}
+
+export interface UnmeasuredMetric {
+  metric: CoverageMetric;
+  /** absent：该格式没有这种结构；unreachable：可能有但测不到（如 PDF 的表格结构）。 */
+  reason: 'absent' | 'unreachable';
+}
+
+export interface CoverageAck {
+  metric: CoverageMetric;
+  /** 必须写清"这次缺失为什么可接受"；空串不算确认。 */
+  reason: string;
+  confirmedAt: string;
+}
+
+export interface CoverageLimitation {
+  metric: CoverageMetric;
+  /** 导入器自知的能力缺口，例如"PDF 合并单元格未还原"；确认界面必须原样展示。 */
+  detail: string;
+}
+
 export interface CoverageReport {
   noteId: string;
   mode: 'fidelity' | 'clean';
   origin: 'import' | 'manual';
-  source: {
-    chars: number;
-    headings: number;
-    links: number;
-    images: number;
-    tables: number;
-    footnotes: number;
-  };
-  output: {
-    chars: number;
-    headings: number;
-    links: number;
-    images: number;
-    tables: number;
-    footnotes: number;
-  };
-  ratios: {
-    chars: number;
-    headings: number;
-    links: number;
-    images: number;
-    tables: number;
-    footnotes: number;
-  };
+  source: CoverageCounts;
+  output: CoverageCounts;
+  ratios: CoverageCounts;
+  /** 该来源测不到的指标；不得用 0 冒充"没有丢失"。 */
+  unmeasured: UnmeasuredMetric[];
+  /** 逐指标确认的缺失；缺 reason 或 confirmedAt 的不算确认。 */
+  acknowledged: CoverageAck[];
+  /** 导入器自知的转换能力缺口；确认时必须先看到它，避免"盲点确认"。 */
+  limitations: CoverageLimitation[];
   removedBlocks: {
     kind: string;
     text: string;
-    sourceOffset: [number, number];
+    /** 内置模式记字符偏移；MinerU 模式改用 page + bbox（ADR 0012）。 */
+    sourceOffset?: [number, number];
+    page?: number;
+    bbox?: [number, number, number, number];
     reason: string;
     confirmed: boolean;
   }[];
   warnings: string[];
-  verdict: 'pass' | 'fail' | 'needs-confirmation';
+  /** 产出该报告的解析引擎；旧版报告没有这项，不参与判定。 */
+  engine?: { id: 'builtin' | 'mineru'; version: string; mode?: string };
+  verdict: 'pass' | 'needs-confirmation' | 'fail';
 }
 ```
 
-判定阈值：
+#### 6.3.1 计数口径（源侧与输出侧必须同口径）
 
-| 模式       | 字符    | 标题 | 链接   | 表格            | 图片 | 脚注              |
-| ---------- | ------- | ---- | ------ | --------------- | ---- | ----------------- |
-| `fidelity` | ≥ 0.999 | 100% | 100%   | 100%            | 100% | 100%              |
-| `clean`    | ≥ 0.98  | 100% | ≥ 0.99 | 100% 或逐项确认 | 100% | ≥ 0.95 或逐项确认 |
+| 指标               | 源侧                                                                                      | 输出侧                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 字符               | 可见文本的非空白字符数                                                                    | 同口径；只去掉链接 URL、图片语法、表格分隔行、HTML 注释与页锚点        |
+| 标题               | HTML `h1`–`h6`；PDF 内置解析器按字号聚类；MinerU 模式按引擎标题块；Markdown 的 ATX/Setext | ATX/Setext 标题数                                                      |
+| 链接               | `a[href]`，href 非空且链接文字非空                                                        | Markdown 行内链接，链接文字非空                                        |
+| 图片               | `img`，`src`/`srcset`/`data-src` 任一非空                                                 | Markdown 图片语法与保留的 `<img>` 都计                                 |
+| 表格/表格行/单元格 | `<table>` / `<tr>` / `td,th`                                                              | GFM 表格块与 HTML `<table>` 都计；行数不含分隔行，单元格按每行管道切分 |
+| 脚注               | Markdown `[^id]`                                                                          | 同左                                                                   |
 
-任一硬指标不达标 → `verdict = 'fail'`，禁止进入 `reviewed`；用户逐项确认的删除记入报告（`removedBlocks[].confirmed`），`clean` 模式下存在未确认删除时 `verdict = 'needs-confirmation'`，未确认不能放行；`clean` 脚注低于 0.95 视为解析缺陷，同样不可确认放行；`fidelity` 字符不达标必须修解析器，不允许手动放行。
+- 强调标记只在**成对**出现时按标记移除（`_强调_` → `强调`）；不成对的 `*`/`_`（如 `snake_case`、`MAX_SIZE`）按字面计入，转义符（`\_`）先还原为字面字符。**禁止把所有 `_`/`*` 一律删除**：那是把正文吃掉，会把技术文档误判成内容丢失。
+- `tableRows` 只计**数据行**（不含表头；无 `thead` 时以首行为表头）；`tableCells` 按 `colspan` 展开后的宽度计，源侧与输出侧同口径；`rowspan` 不复制值，只在后续行留空格位。
+- 源侧测不到的结构必须登记进 `unmeasured`：HTML/EPUB 的脚注记 `absent`；PDF 内置解析器的内嵌图片、以及无法判定是否存在表格的区域记 `unreachable`。两者都不允许记 `0` 冒充"测得没丢"。MinerU 模式下图片与表格必须落地为可测指标，不得再记 `unreachable`（ADR 0012）。
+
+#### 6.3.2 识别与转换能力（按格式，先做能力再谈阈值）
+
+| 格式                | 必须识别                                                                                                                                                                    | 必须转换成                                                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| HTML/EPUB           | `<table>` 任意形态（`thead` 有无、空单元格、嵌套表、`colspan`/`rowspan`）；`a` 且 href 非空、文字非空；`img` 的 `src`/`srcset`/`data-src` 与 `<picture><source>`；`h1`–`h6` | GFM 表格：缺表头时合成空表头、`colspan` 展开补空、嵌套表抽出为紧随其后的独立表格、空单元格保留；行内链接；图片引用；ATX 标题 |
+| Markdown            | 既有语法原样                                                                                                                                                                | 只做语法规范化，不改结构                                                                                                     |
+| PDF（内置）         | 字号聚类得到的标题层级；文本项 x/y 聚类得到的表格区域（规则线优先、列对齐次之）；`Link` 注释；`paintImageXObject`                                                           | 按列重建 GFM 表格；按字号层级输出 ATX 标题；链接转行内链接；内嵌图片本轮不抽取，计入 `unreachable` 并给出页号                |
+| PDF（MinerU，可选） | 版面块与阅读顺序、标题层级、表格结构（含合并单元格）、图片与图注、公式、扫描页 OCR；来源为 Middle JSON 的 `page_idx`/`bbox`/块类型                                          | 按引擎顺序输出正文；标题按引擎层级输出 ATX；表格保留 HTML 或 GFM；图片落资产；公式转 LaTeX；页眉页脚/页号进 `removedBlocks`  |
+
+- **降级保留而不是丢弃**：转换不出来的结构（例如极度畸形、带合并单元格的表格）必须原样保留为 HTML 块并计入表格计数，不得为了通过闸门而删除。
+- **PDF 表格的置信度**：只有满足"水平规则线 ≥ 2 且垂直规则线 ≥ 2 且交点 ≥ 4"，或"≥ 2 列、跨 ≥ 2 行、列内 x 方差低于阈值"才判为表格；只满足列对齐条件时记 `warnings` 并写入 `limitations`。两者都不满足且页面存在多列文本时，该页的表格指标记 `unreachable`，不得静默按 0 通过。
+- **合并单元格**：HTML 按 `colspan` 展开、`rowspan` 留空格位；PDF 只把文本写入首列并在 `limitations` 写"PDF 合并单元格未还原"。
+- **`limitations` 是确认的前置条件**：报告里有 `limitations` 时，确认界面必须原样展示，用户看不到缺口就不允许确认。
+
+#### 6.3.3 判定阈值
+
+| 模式       | 字符    | 标题 | 链接   | 表格 | 表格行 | 单元格 | 图片 | 脚注   |
+| ---------- | ------- | ---- | ------ | ---- | ------ | ------ | ---- | ------ |
+| `fidelity` | ≥ 0.999 | 100% | 100%   | 100% | 100%   | 100%   | 100% | 100%   |
+| `clean`    | ≥ 0.98  | 100% | ≥ 0.99 | 100% | 100%   | 100%   | 100% | ≥ 0.95 |
+
+- **字符阈值按来源分档**：HTML/EPUB/Markdown 的 `fidelity` 字符 ≥ 0.999（解析器必须做到零丢字）；PDF ≥ 0.995（文本层抽取的连字符、字距与上下标存在固有误差，这是本轮唯一的放宽项）。`clean` 字符仍 ≥ 0.98。
+- **标题与脚注仍是硬指标**：标题数不得下降；`clean` 脚注低于 0.95 视为解析缺陷，不可确认放行。
+- **结构指标以 100% 为目标，确认只做兜底**：链接/图片/表格/表格行/单元格在 `0.5 ≤ 比例 < 1` 时判 `needs-confirmation`，且只有报告对该指标给出 `limitations` 或 `warnings` 时才允许确认——确认的前提是"知道哪条转换能力没覆盖"，不是"点一下放行"；比例 `< 0.5` 判 `fail`。能修转换就必须修，不允许把确认当常规路径。
+- **`unmeasured`**：`absent` 只在输出侧确实出现该结构时要求确认；`unreachable` 按笔记聚合一次确认（一条理由覆盖本笔记全部未测项），不允许静默通过。
+- 汇总规则：任一硬指标不达标或结构比例 `< 0.5` → `fail`；存在未确认删除块、未确认结构指标或未确认 `unreachable` → `needs-confirmation`；全部确认且其余达标 → `pass`。
+- 进入 `reviewed` 仍然只认 `verdict === 'pass'`（`ensureReviewable` 不变），确认动作只把 `needs-confirmation` 抬到 `pass`，不能绕过 `fail`。
+
+#### 6.3.4 失败必须可恢复
+
+待审核区不是单向漏斗。以下能力属于闸门本体，缺任一项视为 M2 未完成：
+
+| 能力       | 契约                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------ |
+| 重启可见   | `ImportStore.listStaging()` 按 `updatedAt` 倒序列出 `staging/` 下全部待审项          |
+| 就地改     | 编辑暂存正文后 `remeasure` 重算比例与判定，不重新转换                                |
+| 重转       | 同一原件可重跑一次转换并覆盖暂存稿；去重只复用原件与导入记录，不得跳过转换           |
+| 丢弃       | `discard(noteId)` 把暂存稿移入 `.touchstone/trash/<timestamp>/`，原件与导入记录保留  |
+| 逐指标确认 | `acknowledge(noteId, metric, reason)` 写回报告并重算判定；理由为空抛 `STATE_INVALID` |
 
 ### 6.4 RAG2 HTTP 契约
 
@@ -481,39 +588,82 @@ export interface TouchstoneError {
 
 面向用户的文案中文且可操作；日志保留原始错误；`RAG_ROLLBACK_FAILED` 必须把知识库置为"不一致"并阻断后续发布。
 
+### 6.7 PDF 解析引擎（可选，v1.1）
+
+```ts
+export type PdfEngineId = 'builtin' | 'mineru';
+
+export interface PdfEngineBlock {
+  page: number; // 1 起，与页锚点一致
+  bbox: [number, number, number, number];
+  type: 'text' | 'heading' | 'table' | 'image' | 'formula' | 'header' | 'footer';
+  level?: number;
+  text?: string;
+}
+
+export interface PdfEngineResult {
+  markdown: string;
+  blocks: PdfEngineBlock[];
+  assets: ImportAsset[];
+  source: CoverageCounts;
+  warnings: string[];
+  limitations: CoverageLimitation[];
+  unmeasured: UnmeasuredMetric[];
+  engine: { id: PdfEngineId; version: string; mode?: string };
+}
+
+export interface PdfParseEngine {
+  readonly id: PdfEngineId;
+  isAvailable(): Promise<{ available: boolean; version?: string; reason?: string }>;
+  parse(input: { path: string; sha256: string; timeoutMs?: number }): Promise<PdfEngineResult>;
+}
+```
+
+规则：
+
+- `import.pdfEngine` 三档：`builtin`（默认，直到 A/B 达标）、`mineru`（强制，外部不可用报 `IMPORT_PARSE_FAILED`）、`auto`（探测通过才用，回退必须写 warning）。
+- 引擎结果不采信自报：Markdown 仍过 `countMarkdown` 与 6.3.3 判定；块级统计与 Markdown 计数不一致时写 `warnings` + `limitations`。
+- 子进程固定 argv、不经 shell、只读 `inbox/originals/`、只写 `.touchstone/tmp/mineru/<job-id>/`，单文件超时默认 10 分钟、并发 1，失败清理临时目录。
+- 离线与隐私：只使用预置模型，`MINERU_TELEMETRY_DISABLED=1`，禁止隐式下载与联网。
+- 可追溯：`ImportRecord.parser` 记录 `{ id, version, mode? }`；不新增 `NoteMeta` 字段。
+- 版本窗口：适配层声明支持的 MinerU 主版本区间，超出视为不可用并给可操作提示，不"尽力解析"。
+- 切换默认必须过 `docs/benchmarks/pdf-engine-ab.md` 的硬门槛；未达标保持 `builtin`。
+
 ---
 
 ## 七、可量化指标与质量门
 
 > 基线由 M0 首次真实构建记录；表中"待记录"不是达标声明。任何阈值调整必须先改本文件并立 ADR，禁止编码代理自行放宽。
 
-| 指标                 | 阈值                                                                     | 测量命令                                         | 当前基线                                                | 不达标怎么办                            |
-| -------------------- | ------------------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------- | --------------------------------------- |
-| 类型检查             | 0 error                                                                  | `pnpm typecheck`                                 | 0 error                                                 | 回到类型定义修；禁止 `any`/`@ts-ignore` |
-| Lint                 | 0 error、0 warning                                                       | `pnpm lint`                                      | 0 error / 0 warning                                     | 修 import 方向；不得放宽 `ALLOWED` 表   |
-| 格式                 | 通过                                                                     | `pnpm format:check`                              | 通过                                                    | `pnpm format` 后重跑                    |
-| 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释）      | `pnpm test:unit`；`pnpm gate:test-count`         | 38 文件 / 238 用例（声明 238，`each` 0）                | 恢复被删用例；不得改断言迁就实现        |
-| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                     | `pnpm test:coverage`                             | 92.28% 行 / 89.70% 语句 / 77.07% 分支（全源码）         | 补测试；不得排除文件凑数                |
-| 覆盖率差量           | 行覆盖率不得低于基线（0）；语句/函数/分支下降 ≤ 0.5 个百分点（ADR 0010） | `pnpm gate:coverage-delta`                       | 基线 92.28% 行 / 77.07% 分支                            | 补测试；不得只改基线                    |
-| Rust 行覆盖率差量    | 不得低于基线（0，ADR 0010 修订）                                         | `pnpm gate:rust-coverage`                        | 基线 72.7126% 行                                        | 补 Rust 测试；不得只改基线              |
-| 依赖方向             | 0 违规                                                                   | `pnpm gate:deps`                                 | 0 违规                                                  | 按六层矩阵改 import                     |
-| 文件长度             | 源码单文件 ≤ 600 行（文档不计）                                          | `pnpm gate:file-size`                            | 0 违规                                                  | 拆分文件，不得调阈值                    |
-| 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                                               | `pnpm gate:bundle-size`                          | 合计 1024.8 kB（js gzip 1049398 B，含 PDF worker 分块） | 定位新增模块，懒加载或回退              |
-| CSS 体积（gzip）     | ≤ 60 KB                                                                  | `pnpm gate:bundle-size`                          | 3.92 kB（16.17 kB raw）                                 | 删除未使用选择器                        |
-| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                                                    | `pnpm gate:bundle-size`                          | pdf 154.90 kB、epub 77.25 kB                            | 拆分导入器依赖                          |
-| 构建                 | 成功，且耗时 ≤ 120 s                                                     | `pnpm build`                                     | 成功，2.30 s，413 modules                               | 修构建错误或定位新增模块；不得跳过      |
-| 启动到可交互         | ≤ 2 s（M3 生效）                                                         | 发布前手工计时 + `performance.mark`              | M3 前不适用                                             | 优化首屏与初始化                        |
-| 空闲内存（10 分钟）  | ≤ 300 MB（M3 生效）                                                      | `ps -o rss=` 采样                                | M3 前不适用                                             | 查泄漏或缓存                            |
-| RAG 检索 p95         | ≤ 800 ms（2440 块，M3 生效）                                             | `pnpm perf:rag`                                  | M3 前不适用                                             | 定位检索/切块                           |
-| Rust                 | fmt + clippy `--all-targets -D warnings` + test                          | `pnpm check:rust`                                | 通过，33 个测试                                         | 修代码；不得 `#[allow]` 掩盖            |
-| E2E                  | 工作台主流程可重复                                                       | `pnpm test:e2e`                                  | 3 passed（编辑保存/自动保存+统计/搜索）                 | 修 UI 或补假宿主；不得跳过              |
-| 导入金样             | 固定样本逐字一致                                                         | `pnpm test:import`；导入器测试内 `compareGolden` | 四个 `expected/*.md` 逐字通过（Task 8–10）              | 有意变更需更新快照并说明                |
-| 契约测试             | 全绿                                                                     | `pnpm test:contract`                             | 8 passed（含假服务健康/搜索/401/超时）                  | 修适配器或契约                          |
-| RAG 31 题检索覆盖    | `fact + multi` ≥ 0.95                                                    | `pnpm test:rag-regression --live`                | 0.9565（22/23）                                         | 定位检索/切块；不得删题                 |
-| 文档一致性           | 0 缺失引用、0 生成器元数据                                               | `pnpm gate:docs`                                 | 0 / 0                                                   | 改文档或补文件；删除生成器头/脚注       |
-| 许可                 | 依赖白名单通过                                                           | `pnpm gate:license`                              | 通过（含 devDependencies）                              | 移除不合规依赖或立 ADR                  |
-| 发布超时             | ≤ 180 s，超时即失败并回滚                                                | M3 接入后提供                                    | M3 前不适用                                             | 定位重建命令；不得静默延长              |
-| 生产库写入           | 自动化测试 0 次                                                          | 见 9.4 演示流程 D                                | 未启用（M3）                                            | 立即停止，检查测试指向的端口与目录      |
+| 指标                 | 阈值                                                                                                                                                        | 测量命令                                         | 当前基线                                                                 | 不达标怎么办                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------ | --------------------------------------- |
+| 类型检查             | 0 error                                                                                                                                                     | `pnpm typecheck`                                 | 0 error                                                                  | 回到类型定义修；禁止 `any`/`@ts-ignore` |
+| Lint                 | 0 error、0 warning                                                                                                                                          | `pnpm lint`                                      | 0 error / 0 warning                                                      | 修 import 方向；不得放宽 `ALLOWED` 表   |
+| 格式                 | 通过                                                                                                                                                        | `pnpm format:check`                              | 通过                                                                     | `pnpm format` 后重跑                    |
+| 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释）                                                                                         | `pnpm test:unit`；`pnpm gate:test-count`         | 48 文件 / 340 用例（声明 340，`each` 0）                                 | 恢复被删用例；不得改断言迁就实现        |
+| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                                                                                                        | `pnpm test:coverage`                             | 92.28% 行 / 89.70% 语句 / 77.07% 分支（全源码）                          | 补测试；不得排除文件凑数                |
+| 覆盖率差量           | 行覆盖率不得低于基线（0）；语句/函数/分支下降 ≤ 0.5 个百分点（ADR 0010）                                                                                    | `pnpm gate:coverage-delta`                       | 基线 92.28% 行 / 77.07% 分支                                             | 补测试；不得只改基线                    |
+| Rust 行覆盖率差量    | 不得低于基线（0，ADR 0010 修订）                                                                                                                            | `pnpm gate:rust-coverage`                        | 基线 72.7126% 行                                                         | 补 Rust 测试；不得只改基线              |
+| 依赖方向             | 0 违规                                                                                                                                                      | `pnpm gate:deps`                                 | 0 违规                                                                   | 按六层矩阵改 import                     |
+| 文件长度             | 源码单文件 ≤ 600 行（文档不计）                                                                                                                             | `pnpm gate:file-size`                            | 0 违规                                                                   | 拆分文件，不得调阈值                    |
+| 初始 JS 体积（gzip） | ≤ 1.5 MB（含懒加载块合计）                                                                                                                                  | `pnpm gate:bundle-size`                          | 合计 1024.8 kB（js gzip 1049398 B，含 PDF worker 分块）                  | 定位新增模块，懒加载或回退              |
+| CSS 体积（gzip）     | ≤ 60 KB                                                                                                                                                     | `pnpm gate:bundle-size`                          | 3.92 kB（16.17 kB raw）                                                  | 删除未使用选择器                        |
+| 导入器懒加载块       | 单个 ≤ 500 KB（gzip）                                                                                                                                       | `pnpm gate:bundle-size`                          | pdf 154.90 kB、epub 77.25 kB                                             | 拆分导入器依赖                          |
+| 构建                 | 成功，且耗时 ≤ 120 s                                                                                                                                        | `pnpm build`                                     | 成功，2.30 s，413 modules                                                | 修构建错误或定位新增模块；不得跳过      |
+| 启动到可交互         | ≤ 2 s（M3 生效）                                                                                                                                            | 发布前手工计时 + `performance.mark`              | M3 前不适用                                                              | 优化首屏与初始化                        |
+| 空闲内存（10 分钟）  | ≤ 300 MB（M3 生效）                                                                                                                                         | `ps -o rss=` 采样                                | M3 前不适用                                                              | 查泄漏或缓存                            |
+| RAG 检索 p95         | ≤ 800 ms（2440 块，M3 生效）                                                                                                                                | `pnpm perf:rag`                                  | M3 前不适用                                                              | 定位检索/切块                           |
+| Rust                 | fmt + clippy `--all-targets -D warnings` + test                                                                                                             | `pnpm check:rust`                                | 通过，33 个测试                                                          | 修代码；不得 `#[allow]` 掩盖            |
+| E2E                  | 工作台主流程可重复                                                                                                                                          | `pnpm test:e2e`                                  | 3 passed（编辑保存/自动保存+统计/搜索）                                  | 修 UI 或补假宿主；不得跳过              |
+| 导入金样 + 结构回归  | 固定样本逐字一致；复杂夹具 ≥ 8 个（无 thead 表格、嵌套表、跨列合并、懒加载图、含下划线正文、空 href、长表、两栏 PDF），并逐项断言表格/表格行/单元格数不下降 | `pnpm test:import`；导入器测试内 `compareGolden` | 四个 `expected/*.md` 逐字通过；复杂夹具 8 个（源与输出结构数逐项不下降） | 补夹具与结构断言；不得只改阈值          |
+| PDF 引擎 A/B         | 真实样本逐文件：表格三项与标题不下降、字符不低于内置、阅读顺序逐段一致；失败样本必须保留                                                                    | `pnpm bench:pdf`（ADR 0012，未实现）             | 未开始（真实样本 0 份，协议见 `docs/benchmarks/pdf-engine-ab.md`）       | 收样本、补适配器；不得删样本或改阈值    |
+| 契约测试             | 全绿                                                                                                                                                        | `pnpm test:contract`                             | 8 passed（含假服务健康/搜索/401/超时）                                   | 修适配器或契约                          |
+| Markdown 渲染回归    | GFM、脚注、任务列表、数学、图片与双链夹具 ≥ 20 个；危险 HTML 不执行                                                                                         | `pnpm test:unit`                                 | 399 passed（含 M1.5 渲染/阅读/编辑断言）                                 | 补夹具；不得放宽断言                    |
+| RAG 31 题检索覆盖    | `fact + multi` ≥ 0.95                                                                                                                                       | `pnpm test:rag-regression --live`                | 0.9565（22/23）                                                          | 定位检索/切块；不得删题                 |
+| 文档一致性           | 0 缺失引用、0 生成器元数据                                                                                                                                  | `pnpm gate:docs`                                 | 0 / 0                                                                    | 改文档或补文件；删除生成器头/脚注       |
+| 许可                 | 依赖白名单通过                                                                                                                                              | `pnpm gate:license`                              | 通过（含 devDependencies）                                               | 移除不合规依赖或立 ADR                  |
+| 发布超时             | ≤ 180 s，超时即失败并回滚                                                                                                                                   | M3 接入后提供                                    | M3 前不适用                                                              | 定位重建命令；不得静默延长              |
+| 生产库写入           | 自动化测试 0 次                                                                                                                                             | 见 9.4 演示流程 D                                | 未启用（M3）                                                             | 立即停止，检查测试指向的端口与目录      |
 
 ---
 
@@ -527,9 +677,20 @@ export interface TouchstoneError {
 
 工作区与笔记仓库（`src/services/workspace-store.ts`、`src/adapters/tauri/note-repository.ts`）、原子写与冲突检测（`src/adapters/tauri/fs.ts`）、CodeMirror 编辑器（`src/ui/editor/MarkdownEditor.tsx`）、知识库列表/详情/检索（`src/ui/App.tsx`）、verdict 与统计（`src/kernel/note.ts`）、命令面板。
 
+### 8.2.1 M1.5 Markdown 阅读与编辑内核（2026-12-22）
+
+在 8.2 基础上补齐，不改变 M1 的既有交付：
+
+- 解析与索引：`src/kernel/markdown/`（parse、transform、links、slug、text-stats、types）、`src/kernel/knowledge.ts`。
+- 渲染：`src/ui/markdown/`（MarkdownView、render、html 白名单、CodeBlock、MathNode、MarkdownImage、highlight）。
+- 阅读：`src/ui/reading/`（ReadingPane、Outline、Backlinks、useReadingPrefs）、`src/ui/notes/NoteList.tsx`、`src/ui/shell/useTheme.ts`。
+- 编辑：`src/ui/editor/`（extensions、commands、format、completion、CommandPalette）。
+- 服务：`src/services/asset-service.ts`、`src/services/attachment-service.ts`。
+- 验收：GFM/扩展夹具、危险 HTML、双链/反链、图片缺失与外部图片、大纲跳转、命令面板与格式快捷键均有单元测试；`pnpm check` 全绿。
+
 ### 8.3 M2 导入与清洗
 
-PDF/HTML/EPUB/Markdown 导入器（`src/adapters/importers/`）、原件留存与暂存（`src/adapters/tauri/import-store.ts`）、任务队列（`src/services/import-service.ts`、`src-tauri/src/jobs.rs`）、覆盖报告（`src/kernel/coverage.ts`）、`fidelity` 清洗器、可逆删除（`src/services/staging-service.ts`）、审核闸门（`src/ui/staging/StagingPanel.tsx`）、导入金样（`fixtures/import/`）。
+PDF/HTML/EPUB/Markdown 导入器（`src/adapters/importers/`）、HTML 表格转换（`src/adapters/importers/html-table.ts`）、PDF 版面重建（`src/adapters/importers/pdf-layout.ts`）、原件留存与暂存（`src/adapters/tauri/import-store.ts`）、任务队列（`src/services/import-service.ts`、`src-tauri/src/jobs.rs`）、覆盖报告（`src/kernel/coverage.ts`）、`fidelity` 清洗器、可逆删除（`src/services/staging-service.ts`）、审核闸门（`src/ui/staging/StagingPanel.tsx`）、导入金样（`fixtures/import/`）。
 
 ### 8.4 M3 发布与 RAG 闭环（首个可用版本）
 
@@ -586,9 +747,11 @@ pnpm gate:docs
 ### 9.3 演示流程 A：导入与清洗闸门
 
 1. 导入 `fixtures/import/pdf/text-layer.pdf`，界面出现原件路径、Markdown 预览、覆盖报告；
-2. 报告显示字符/标题/链接/表格/图片比例，以及删除块列表；
+2. 报告显示字符/标题/链接/表格/表格行/单元格/图片/脚注比例，以及删除块、`unmeasured` 与已确认项列表；
 3. 把脚注保留率降到 0.90（用测试夹具构造），"进入审核"按钮禁用，界面写明失败项；
-4. 恢复达标夹具后按钮可用，确认后笔记出现在 `library/`。
+4. PDF 的标题层级来自字号聚类、表格来自规则线或列对齐；检测不到表格的区域与内嵌图片列为 `unreachable`，聚合确认并写理由后按钮可用；理由为空时服务返回 `STATE_INVALID`；
+5. 关闭应用再打开，待审核项仍在列表；改暂存正文后点重测，判定按新正文重算；点丢弃后条目进入 `.touchstone/trash/` 且原件仍在 `inbox/originals/`；
+6. 恢复达标夹具后按钮可用，确认后笔记出现在 `library/`。
 
 ### 9.4 演示流程 B：发布 → 问答 → 引用 → 撤回（隔离桥）
 
