@@ -2,7 +2,10 @@ import type { Note } from '@kernel';
 import { TouchstoneError, contentHashOf, createPublishIdentity, docIdFor } from '@kernel';
 import type { PublishLog, PublishRecord, RagPublisher } from '@ports';
 
-/** 发布准入：只有审核通过或已发布的笔记能进 RAG；draft/cleaned/withdrawn 一律拒绝且不落文件。 */
+/**
+ * 发布准入：只有审核通过或已发布的笔记能进 RAG；draft/cleaned/withdrawn 一律拒绝且不落文件。
+ * `content_hash` 是发布时记录的结果，不是准入门槛（`docs/adr/0003-publish-file-contract.md` 修订 · 2026-12-23）。
+ */
 const PUBLISHABLE = new Set<Note['status']>(['reviewed', 'published']);
 
 export interface PublishServiceDeps {

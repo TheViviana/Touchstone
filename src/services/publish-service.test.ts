@@ -121,6 +121,26 @@ test('改名重发保留旧标题映射，lookupByPublishedTitle 仍解析到同
   });
 });
 
+test('published 笔记正文已改（rag.contentHash 过期）仍可重发，准入不看哈希', async () => {
+  const { publisher, service } = setup();
+  const stale = note({
+    status: 'published',
+    body: '# 新正文',
+    rag: {
+      docId: 'kb-d4d77680',
+      publishedTitle: '金石/方法/备份策略.md',
+      publishedAt: '2026/12/20 10:05:00',
+      contentHash: 'old-hash',
+      workspace: 'rag2',
+    },
+  });
+
+  const record = await service.publish(stale);
+
+  expect(record.contentHash).not.toBe('old-hash');
+  expect((await publisher.read(record.docId))?.contentHash).toBe(record.contentHash);
+});
+
 test('status 为 cleaned 时发布抛 STATE_INVALID，custom-documents 与 publish-log 零文件', async () => {
   const { storage, service } = setup();
 
