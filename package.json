@@ -36,6 +36,7 @@
     "gate:coverage-delta": "node scripts/gates/coverage-delta.mjs",
     "gate:test-count": "node scripts/gates/test-count.mjs",
     "perf:rag": "node scripts/perf-rag.mjs",
+    "bench:pdf": "node scripts/bench-pdf.mjs",
     "release:check": "node scripts/release-check.mjs",
     "release:check:final": "node scripts/release-check.mjs --release",
     "bootstrap": "node scripts/bootstrap.mjs",
