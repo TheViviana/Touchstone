@@ -26,6 +26,44 @@
 
 ## 三、记录（倒序）
 
+### CL-068 · 2026-12-23 · M3 · Task 13：索引重建、重载校验、回滚与隔离烟雾
+
+- 依据：`Prompt.md` 6.2（`RagPublisher` 端口）、6.6（错误模型）、8.4 第 3/4/7 项；`Plan.md` M3 验收第 4、5、11 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 13 Step 1–5；`docs/adr/0003-publish-file-contract.md`（含「修订 · 2026-12-23」）；需求方本轮裁定 R6–R8。
+- 改动文件：
+  - `src/ports/rag-maintenance.ts`：新增 `ProgramOutput`/`ProgramInput`/`ProgramRunner`（外部进程最小面，测试注入）、`RebuildInput`、`MaintenanceHealth`、`MaintenanceDoc`、`RagMaintenance`（rebuild/reload/health/docs）。
+  - `src/ports/rag-publisher.ts`：新增写侧 `PublishLogWriter`（write/remove），与只读 `PublishLog` 分开；`RagPublisher.rollback` 注释改为"标记不一致"，事务编排交给服务层。
+  - `src/adapters/rag/maintenance.ts`：`createRagMaintenance({ runner, build, bridge })` 把 `--docs-dir/--out/--manifest` 拼成 `index_build.py` 参数，health/reload/docs 原样转发桥；适配器不判成败。
+  - `src/adapters/rag/maintenance.test.ts`：4 用例（参数拼接、缺省前缀、原样返回退出码、三条桥通道转发）。
+  - `src/services/publish-verifier.ts`：`rebuildIndex`（退出码非 0 与进程起不来都映射 `RAG_PUBLISH_FAILED`）、`reloadIndex`（`reloaded=false` 同样失败）、`verifyIndex`（`drift=true` 一律 `RAG_VERIFY_FAILED`；`/docs` 缺文档或回滚后仍在同样失败）、`restorePublishedDocument`（恢复旧字节/删除新文件 + 恢复旧记录）、`rollbackPublish`（恢复 → 重建 → 重载 → 按旧标题校验）、`createPublishVerifier`（write → rebuild → reload → health 固定顺序；重建失败只恢复旧 JSON 不 reload；重建成功后的失败连索引一起回滚；记录为 `failed` 时阻断后续发布）。
+  - `src/services/publish-verifier.test.ts`：15 用例，含红绿反例 T1/T2/T3、控制点顺序、`/docs` 缺文档、首次发布回滚清空、不一致阻断、`expected=absent` 校验。
+  - `src/adapters/publishers/anythingllm.ts`：`rollback` 由"显式拒绝"改为把记录写成 `status='failed'`（失败映射 `RAG_ROLLBACK_FAILED`）；新增 `write(record)`/`remove(docId)` 实现 `PublishLogWriter`。
+  - `src/adapters/publishers/anythingllm.test.ts`：Task 12 的"rollback 显式拒绝"用例替换为"标记 failed"与"标记写失败报 `RAG_ROLLBACK_FAILED`"两条。
+  - `src-tauri/src/jobs.rs`：新增 `ProgramOutput` 与 `run_program(command, args, timeout_ms)`——stdout/stderr 落临时文件避免管道缓冲区死锁、20ms 轮询、超时 kill 并返回 `exitCode=-1`、命令为空或超时越界报 `STATE_INVALID`；补 5 条 Rust 用例。
+  - `src-tauri/src/commands/jobs.rs`、`src-tauri/src/lib.rs`：新增并注册 `run_job` 命令（`spawn_blocking` 内执行，不占 IPC 线程）。
+  - `scripts/test-smoke-isolated.mjs`、`scripts/smoke/README.md`、`package.json`：新增 `test:smoke:isolated`——临时目录 + 8011 跑"写文档 → 重建 → `/reload` → `/health` → `/search` → 删文档 → `/reload` → `/docs`"，`TOUCHSTONE_RAG_URL` 指向 8010 时拒绝运行。
+  - 索引导出：`src/ports/index.ts`、`src/adapters/index.ts`、`src/services/index.ts`。
+  - `Prompt.md`：§8.4 第 3、4、7 项改「已绑」并填路径；§7「单元测试」改 70 文件 / 491 用例、「覆盖率」改 93.08% 行 / 90.33% 语句 / 91.07% 函数 / 78.56% 分支、「Markdown 渲染回归」同步 491 passed。
+  - `Plan.md`：M3 完成记录栏追加本行（Task 13 完成，余 Task 14），状态保持 🔄。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：
+  - 红期：`pnpm vitest run src/adapters/rag/maintenance.test.ts src/services/publish-verifier.test.ts` → `2 failed (2)`、`Tests no tests`，`Failed to resolve import "./maintenance"` / `"./publish-verifier"`。
+  - 绿期：同一命令 → `2 passed`、`19 passed`。
+  - `pnpm typecheck` → 0 error；`pnpm lint` → 0 error；`pnpm format:check` → All matched files use Prettier code style。
+  - `pnpm test:unit` → `70 passed (70)`、`491 passed (491)`。
+  - `pnpm test:coverage` → 93.08% 行 / 90.33% 语句 / 91.07% 函数 / 78.56% 分支；新文件 `maintenance.ts` 100% 行、`publish-verifier.ts` 高覆盖、`anythingllm.ts` 97.56% 行。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 93.08%, baseline 92.6%)`。
+  - `pnpm gate:docs` → `8.4 tokens=8 missing=0 bound=5 pending=3/8`、`docs: ok`。
+  - `pnpm gate:baseline` → `baseline: ok (… 用例 491 个)`；`gate:deps` → `deps: ok`；`gate:file-size` → `file-size: ok`；`gate:test-count` → `test-count: ok (runtime 491, source 491, each 0)`；`gate:bundle-size` → `bundle-size: ok (js gzip 1226927 B, css gzip 13681 B)`。
+  - `pnpm check` → `[check] all steps passed`（19 步，含 Rust 55 passed）。
+  - `pnpm test:smoke:isolated` → `smoke: mode=embed`、`smoke: drift=false`、`smoke: search_hits=2`、`smoke: withdraw_ok=true`、`smoke: ok`，退出码 0。
+- 结论：通过。发布链路补齐"重建 → 重载 → 校验 → 失败回滚"，控制点顺序与错误码按 R7 固定；隔离烟雾在 8011 + 临时目录证明索引可重建、桥可重载、检索可命中、撤回后文档消失，生产 8010 与生产 chunks 零写入。
+- 遗留项：
+  - `run_job` 的 TS 侧 `ProgramRunner` 实现（Tauri invoke 适配器）未落地，本轮的 `ProgramRunner` 只在测试中注入；真实接线随 Task 14 的界面/宿主组合根补齐。
+  - `createRagMaintenance` 的 `MaintenanceBridge` 尚无基于 `Rag2Adapter` 的映射实现（`/health` 的 snake_case 字段、`/docs` 的 `{title, chunks}`），同样留待 Task 14 组合根。
+  - 撤回后的"重建 → 重载 → 校验"未编排进服务层（`withdraw` 仍只做文件动作），由 Task 14 的端到端闭环补。
+  - 跨进程发布/重建锁未实现（`Prompt.md` 5.1 的 `.touchstone/locks/`），当前只有进程内互斥。
+  - 隔离烟雾的 BM25 降级由脚本自建最小 JSONL（`index_build.py --no-embed` 只打印统计不写文件），不代表 RAG2 切块质量；本轮实测走 `embed` 模式。
+
 ### CL-067 · 2026-12-23 · 文档/规格 · ADR 0003 准入修正与 §7 实测行收口
 
 - 依据：需求方 2026-12-23 授权同步 `Prompt.md` §7「Markdown 渲染回归」；CL-066 遗留项「ADR 0003 第 12 行准入表述与 5.3/6.2 不一致，待修订 ADR」。
