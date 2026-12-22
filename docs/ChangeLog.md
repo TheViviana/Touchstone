@@ -26,6 +26,14 @@
 
 ## 三、记录（倒序）
 
+### CL-060 · 2026-12-22 · 评审 · 记录 AU-02 远端确认与 dependabot 首轮结果
+
+- 依据：推送后远端 ci run 51041359233（`main`，head `20b56cb`）结论为 success，quality / rust / e2e / rag-regression-schema 四个 job 全部通过；dependabot 首轮开出 7 条升级 PR，其运行全部为 failure。
+- 改动文件：`docs/reviews/2026-12-22-audit.md`（阶段 0 行把 AU-02 从"待远端复跑确认"改为已确认并附 run 号）、`docs/ChangeLog.md`（本条）。
+- 验证命令与结果：`gh run view 51041359233` → `run completed success`，`quality success`、`rust success`、`e2e success`、`rag-regression-schema success`、`rag-regression-live skipped`；`gh run list` 显示 7 条 dependabot 分支运行均为 failure（其中 `sha2 0.11` 是 cargo clippy 真实 API 破坏，其余多为该分支早于 CL-059 容差修复或需要适配）。
+- 结论：通过。审计报告 13 条发现（AU-01～AU-13）全部关闭，五阶段处置完成，远端 main 恢复绿色。
+- 遗留项：7 条 dependabot PR 需要逐条适配或关闭；需重跑（rebase）后才会吃到 CL-059 的体积容差修复。
+
 ### CL-059 · 2026-12-22 · 工程门禁 · 体积基线容差按 1%/2% 吸收跨平台构建差异
 
 - 依据：dependabot 首个 PR 运行（run 51040127601，`chore(deps): bump sha2`）上 `quality` job 的 `gate:baseline` 报 `BASELINE_DRIFT BUNDLE_JS 初始 JS 体积：规格 1233048 B ≠ 实测 1237874 B`——同一份源码在 Linux CI 与 macOS 本机的构建产物差 4826 B，原 2048 B 固定容差过紧，会把平台差异误判成"规格过期"。
