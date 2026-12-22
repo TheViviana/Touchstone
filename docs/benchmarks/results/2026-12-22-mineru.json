@@ -1,0 +1,115 @@
+{
+  "generatedAt": "2026-12-22T10:31:45.235Z",
+  "set": "real",
+  "engine": {
+    "id": "mineru",
+    "version": "4.4.6",
+    "mode": "pipeline"
+  },
+  "files": [
+    {
+      "name": "deepseek-harness.pdf",
+      "pages": null,
+      "sha256": "b82724b2db869f42a03bce6feaa78674eaba4b4c533f091fbe0e5668dfae4e3e",
+      "metrics": {
+        "chars": {
+          "source": 89790,
+          "output": 90468,
+          "ratio": 1.0076
+        },
+        "tables": {
+          "source": 34,
+          "output": 31
+        },
+        "tableRows": {
+          "source": 252,
+          "output": 253
+        },
+        "tableCells": {
+          "source": 857,
+          "output": 850
+        },
+        "headings": {
+          "source": 168,
+          "output": 168
+        },
+        "images": {
+          "source": 25,
+          "output": 25,
+          "unmeasured": false
+        },
+        "orderMatch": null
+      },
+      "verdict": "fail",
+      "warnings": [
+        "引擎块统计与 Markdown 不一致：表格 块 34 / 正文 31",
+        "引擎块统计与 Markdown 不一致：表格行 块 252 / 正文 253",
+        "引擎块统计与 Markdown 不一致：表格单元格 块 857 / 正文 850"
+      ],
+      "limitations": [
+        {
+          "metric": "tables",
+          "detail": "引擎块统计（34）与生成 Markdown（31）不一致，源侧按引擎计"
+        },
+        {
+          "metric": "tableRows",
+          "detail": "引擎块统计（252）与生成 Markdown（253）不一致，源侧按引擎计"
+        },
+        {
+          "metric": "tableCells",
+          "detail": "引擎块统计（857）与生成 Markdown（850）不一致，源侧按引擎计"
+        }
+      ],
+      "durationMs": 104456,
+      "peakMemoryMb": null
+    },
+    {
+      "name": "physics-philosophy.pdf",
+      "pages": null,
+      "sha256": "f08f5ad41b82a04b3d859c4533ba76e2c0c2e99907384917199d68a01caf62b3",
+      "metrics": {
+        "chars": {
+          "source": 6144,
+          "output": 6130,
+          "ratio": 0.9977
+        },
+        "tables": {
+          "source": 0,
+          "output": 0
+        },
+        "tableRows": {
+          "source": 0,
+          "output": 0
+        },
+        "tableCells": {
+          "source": 0,
+          "output": 0
+        },
+        "headings": {
+          "source": 15,
+          "output": 15
+        },
+        "images": {
+          "source": 0,
+          "output": 0,
+          "unmeasured": true
+        },
+        "orderMatch": null
+      },
+      "verdict": "needs-confirmation",
+      "warnings": [
+        "引擎块字符与 Markdown 不一致：字符覆盖率 99.77%",
+        "段落顺序未测：本轮只比计数，orderMatch 记为 null"
+      ],
+      "limitations": [
+        {
+          "metric": "chars",
+          "detail": "引擎块文本多于生成 Markdown，正文可能被截断"
+        }
+      ],
+      "durationMs": 7174,
+      "peakMemoryMb": null
+    }
+  ],
+  "failures": []
+}

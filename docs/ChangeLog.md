@@ -26,6 +26,22 @@
 
 ## 三、记录（倒序）
 
+### CL-057 · 2026-12-22 · 工程能力 · 阶段 3：`bench:pdf` 落地、基准结果归档与 E2E 覆盖阅读面
+
+- 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 3（AU-10、AU-11、AU-12）；ADR 0012 与 `docs/benchmarks/pdf-engine-ab.md` §四、§五、§七；需求方 2026-12-22 指令"继续阶段 3"。
+- 改动文件：
+  - 新增 `scripts/bench-pdf.mjs` 与 `package.json` 的 `bench:pdf`：经 Vite SSR 复用适配层（`createPdfImporter`、`createBuiltinPdfEngine`、`createMineruPdfEngine`）与 `countMarkdown`，不重写计数口径；支持 `--set real|distributable`、`--engine builtin|mineru|both`、`--samples`、`--sample`、`--out`；MinerU 侧按应用同样的桥接语义把工作区相对原件路径解析成绝对路径并落到临时工作区，探针缺失或解析失败都记入 `failures`；判定按 §六（结构三项与标题不得低于内置、字符比例 ≥ 0.995，段落顺序拿不到判 `needs-confirmation`）。
+  - 新增归档 `docs/benchmarks/results/2026-12-22-builtin.json` 与 `docs/benchmarks/results/2026-12-22-mineru.json`（2 份本机真实样本，双引擎各一轮）。
+  - 新增 `e2e/reading.spec.ts`：4 条阅读面用例（大纲跳转与高亮、公式 KaTeX + 缺失图片占位、双链跳转与反向链接回跳、命令面板搜索执行）。
+  - `Prompt.md` 第七节：E2E 3 → 7 passed；PDF 引擎 A/B 行改为"已跑 2 份本机样本、判决不切换默认、可分发 0 份"，测量命令去掉"未实现"。`README.md`、`docs/flaky.md` 的 E2E 条数同步；`docs/benchmarks/pdf-engine-ab.md` §四改命令口径、§八补归档与复跑数据、耗时列更新；`docs/reviews/2026-12-22-audit.md` 处置进度标记阶段 3 完成。
+- 验证命令与结果：
+  - `pnpm bench:pdf --engine both --set real` → `builtin` 两样本 1550ms / 94ms、`mineru` 两样本 104456ms / 7174ms，写两份结果文件，`failures` 均为 0。
+  - 判定与 CL-051 手工记录一致：`physics-philosophy` = `needs-confirmation`（字符 0.9977、标题 15 ≥ 内置 12，段落顺序未测）；`deepseek-harness` = `fail`（标题 168 < 内置 184）。
+  - 负向验证：`mineru-kit` 未进入 PATH 时 → `bench: mineru … 失败：MinerU 不可用：未找到 mineru-kit`,结果文件写 `failures`，退出码 0 不静默丢样本。
+  - `pnpm test:e2e` → `7 passed`（原 3 + 新增 4）。
+- 结论：通过。AU-10、AU-11、AU-12 关闭：`bench:pdf` 成为可复现命令且结果按协议归档，阅读面有了浏览器级断言，规格与手册的 E2E 数字与实测一致。
+- 遗留项：AU-13（`04-USER-GUIDE` 章节编号缺"二"、dependabot 与 `pnpm audit`）属阶段 4；MinerU 侧判定里的段落顺序（`orderMatch`）仍只记 `null`，需要逐段指纹比对后再抬到 `pass`；AU-02 仍需推送后由远端 CI 复跑确认。
+
 ### CL-056 · 2026-12-22 · 工程门禁 · 阶段 2：新增 `gate:baseline` 并让 `release:check` 的覆盖率不再静默跳过
 
 - 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 2（AU-08、AU-09）；`docs/06-TESTING.md` 第四、六之二节；需求方 2026-12-22 指令"继续阶段 2"。

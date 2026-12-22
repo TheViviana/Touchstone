@@ -37,7 +37,7 @@
 pnpm bootstrap            # 校验版本口径、安装依赖并检查文档
 pnpm tauri dev            # 启动桌面应用
 pnpm check                # 全量检查：格式、lint、类型、门禁、测试、构建
-pnpm test:e2e             # Playwright 工作台流程（3 条）
+pnpm test:e2e             # Playwright 工作台流程（7 条）
 pnpm test:import          # 导入夹具完整性、哈希锁定与四格式金样逐字校验
 pnpm gate:rust-coverage   # Rust 行覆盖率相对基线校验
 ```

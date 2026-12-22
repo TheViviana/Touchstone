@@ -37,14 +37,14 @@
 
 ## 四、运行方式
 
-目标命令（ADR 0012 落地后实现）：
+命令（`scripts/bench-pdf.mjs`，2026-12-22 落地）：
 
 ```bash
 pnpm bench:pdf --set real --engine builtin --out docs/benchmarks/results/2026-12-22-builtin.json
 pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-22-mineru.json
 ```
 
-未实现前的等价手工步骤：
+历史手工步骤（2026-12-21 CL-051 使用，已由命令替代，保留以便复核）：
 
 1. 用同一份原件分别跑内置解析与 `mineru-kit parse --format zip`。
 2. 两边产物都过 `countMarkdown` + `judgeCoverage`（不绕过闸门）。
@@ -109,15 +109,16 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 
 - 真实样本：2 份，只在本机 `.touchstone-bench/raw/`（`physics-philosophy.pdf` 6 页、`deepseek-harness.pdf` 120 页），未脱敏、不入库；可分发子集仍为 0 份。
 - 引擎：MinerU 4.4.6（`uv tool install --python 3.12 "mineru[core]"`，basic 档模型经 ModelScope 下载到本机 `~/.mineru/models`）。
-- 复现方式：临时脚本走适配层（`createMineruPdfEngine` + Node runner/io），命令固定为 `mineru-kit parse <原件> --output <临时目录> --format zip`，解包后读 `markdown.md` 与 `middle_json.json`；原始结果只落本机 `.touchstone-bench/results/`。`pnpm bench:pdf` 命令仍未实现。
+- 复现方式：`pnpm bench:pdf --engine both --set real`（`scripts/bench-pdf.mjs`）。脚本经 Vite SSR 复用适配层（`createPdfImporter` + `createBuiltinPdfEngine` + `createMineruPdfEngine`）与 `countMarkdown`，不在脚本里重写计数口径；MinerU 侧命令仍是 `mineru-kit parse <原件> --output <临时目录> --format zip`，要求本机 `mineru-kit`（`TOUCHSTONE_MINERU_BIN` 或 PATH），缺失时记入 `failures` 而不是静默跳过。
+- 归档：结果按第五节字段写 `docs/benchmarks/results/<日期>-<引擎>.json`。2026-12-22 复跑得 `2026-12-22-builtin.json`（内置 6 页 94ms、120 页 1550ms）与 `2026-12-22-mineru.json`（MinerU 6 页 7.2s、120 页 104.5s）；判定 `physics-philosophy` = `needs-confirmation`（字符 0.9977、标题 15 不低于内置 12，段落顺序未测）、`deepseek-harness` = `fail`（标题 168 < 内置 184），与 CL-051 手工记录一致。
 - 外部进程桥：已接入（`mineru_probe`/`mineru_run`/`mineru_extract`/`mineru_cleanup` + 配置 `pdf_engine`/`mineru_bin`），`auto`/`mineru` 可在应用内使用。
 - 默认引擎：仍是 `builtin`，原因见下表判决。
 
-| 文件               | 引擎         | 耗时  | chars | headings | tables | rows | cells | images | 资产 | 说明                                                  |
-| ------------------ | ------------ | ----- | ----- | -------- | ------ | ---- | ----- | ------ | ---- | ----------------------------------------------------- |
-| physics-philosophy | MinerU 4.4.6 | 10.7s | 6144  | 15       | 0      | 0    | 0     | 0      | 0    | 标题块 15＝正文 15；字符覆盖率 99.77%                 |
-| physics-philosophy | 内置         | —     | 6159  | 12       | 不可测 | —    | —     | 0      | 0    | 4 条"多列文本无法判定表格结构"                        |
-| deepseek-harness   | MinerU 4.4.6 | 136s  | 89790 | 168      | 34     | 252  | 857   | 25     | 59   | 表格 34/31、行 252/253、格 857/850 与 Markdown 不一致 |
-| deepseek-harness   | 内置         | —     | 89084 | 184      | 不可测 | —    | —     | 24     | —    | 121 条 warning；链接 7 条可测                         |
+| 文件               | 引擎         | 耗时   | chars | headings | tables | rows | cells | images | 资产 | 说明                                                  |
+| ------------------ | ------------ | ------ | ----- | -------- | ------ | ---- | ----- | ------ | ---- | ----------------------------------------------------- |
+| physics-philosophy | MinerU 4.4.6 | 7.2s   | 6144  | 15       | 0      | 0    | 0     | 0      | 0    | 标题块 15＝正文 15；字符覆盖率 99.77%                 |
+| physics-philosophy | 内置         | —      | 6159  | 12       | 不可测 | —    | —     | 0      | 0    | 4 条"多列文本无法判定表格结构"                        |
+| deepseek-harness   | MinerU 4.4.6 | 104.5s | 89790 | 168      | 34     | 252  | 857   | 25     | 59   | 表格 34/31、行 252/253、格 857/850 与 Markdown 不一致 |
+| deepseek-harness   | 内置         | —      | 89084 | 184      | 不可测 | —    | —     | 24     | —    | 121 条 warning；链接 7 条可测                         |
 
 判决：**不切换默认**。表格三项与图片资产从"不可测"变成可测、字符不低，但标题数 168 < 内置 184，且 MinerU 不提供链接目标（内置可测到 7 条），不满足硬门槛"结构三项与标题不下降"，因此 `builtin` 继续作为默认，`auto` 只在用户显式配置时启用。
