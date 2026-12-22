@@ -38,9 +38,39 @@ function failingReport(noteId: string): CoverageReport {
     noteId,
     mode: 'fidelity',
     origin: 'import',
-    source: { chars: 100, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    output: { chars: 99, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    ratios: { chars: 0.99, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    source: {
+      chars: 100,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    output: {
+      chars: 99,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    ratios: {
+      chars: 0.99,
+      headings: 1,
+      links: 1,
+      images: 1,
+      tables: 1,
+      tableRows: 1,
+      tableCells: 1,
+      footnotes: 1,
+    },
+    unmeasured: [],
+    acknowledged: [],
+    limitations: [],
     removedBlocks: [],
     warnings: [],
     verdict: 'fail',
@@ -131,9 +161,39 @@ function pendingReport(noteId: string): CoverageReport {
     noteId,
     mode: 'clean',
     origin: 'import',
-    source: { chars: 100, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    output: { chars: 100, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    source: {
+      chars: 100,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    output: {
+      chars: 100,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    ratios: {
+      chars: 1,
+      headings: 1,
+      links: 1,
+      images: 1,
+      tables: 1,
+      tableRows: 1,
+      tableCells: 1,
+      footnotes: 1,
+    },
+    unmeasured: [],
+    acknowledged: [],
+    limitations: [],
     removedBlocks: [
       {
         kind: 'nav',
@@ -144,6 +204,21 @@ function pendingReport(noteId: string): CoverageReport {
       },
     ],
     warnings: [],
+    verdict: 'needs-confirmation',
+  };
+}
+
+function structureReport(noteId: string): CoverageReport {
+  const report = pendingReport(noteId);
+  return {
+    ...report,
+    mode: 'fidelity',
+    source: { ...report.source, tables: 2, tableRows: 4, tableCells: 10 },
+    output: { ...report.output, tables: 2, tableRows: 4, tableCells: 8 },
+    ratios: { ...report.ratios, tables: 1, tableRows: 1, tableCells: 0.8 },
+    limitations: [{ metric: 'tableCells', detail: 'PDF 合并单元格未还原' }],
+    removedBlocks: [],
+    warnings: ['第 1 页表格按列对齐重建'],
     verdict: 'needs-confirmation',
   };
 }
@@ -187,4 +262,106 @@ test('删除块序号越界或缺报告时确认/恢复都不放行', async () =
   await expect(staging.restoreBlock(item!.note.id, 0)).rejects.toMatchObject({
     code: 'STATE_INVALID',
   });
+});
+
+test('重启可见：list 直接读 staging/ 列出待审项', async () => {
+  const { staging } = setup();
+  const [item] = await staging.import([SOURCE_PATH]);
+
+  const listed = await staging.list();
+
+  expect(listed.map((entry) => entry.note.id)).toEqual([item!.note.id]);
+  expect(listed[0]!.report?.verdict).toBe('pass');
+});
+
+test('逐指标确认：空理由抛 STATE_INVALID，有理由后把 needs-confirmation 抬到 pass', async () => {
+  const { store, staging } = setup();
+  const [item] = await staging.import([SOURCE_PATH]);
+  await store.writeCoverage(structureReport(item!.note.id));
+
+  await expect(staging.acknowledge(item!.note.id, 'tableCells', '   ')).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+  });
+
+  const acknowledged = await staging.acknowledge(
+    item!.note.id,
+    'tableCells',
+    'PDF 合并单元格未还原，跨列文本只写首列',
+  );
+
+  expect(acknowledged.report?.acknowledged).toEqual([
+    {
+      metric: 'tableCells',
+      reason: 'PDF 合并单元格未还原，跨列文本只写首列',
+      confirmedAt: clock.now(),
+    },
+  ]);
+  expect(acknowledged.report?.verdict).toBe('pass');
+  expect(store.coverage(item!.note.id)?.verdict).toBe('pass');
+});
+
+test('就地改正文后重测：正文落盘、输出计数与比例重算，来源计数不动', async () => {
+  const { store, staging } = setup();
+  const [item] = await staging.import([SOURCE_PATH]);
+  const body = '# Backup Notes\n\n改过的正文\n';
+
+  const updated = await staging.remeasure(item!.note.id, body);
+
+  expect(updated.note.body).toBe(body);
+  expect(updated.report?.source).toEqual(item!.report?.source);
+  expect(updated.report?.output.chars).toBe(countMarkdown(body).chars);
+  expect((await store.readStaging(item!.note.id))?.body).toBe(body);
+  expect(store.coverage(item!.note.id)?.output.chars).toBe(countMarkdown(body).chars);
+});
+
+test('旧版覆盖报告缺字段时 list 自动补齐，界面不再因 undefined 白屏', async () => {
+  const { store, staging } = setup();
+  await store.writeStaging(stagedNote());
+  await store.writeCoverage({
+    noteId: 'note-x',
+    mode: 'fidelity',
+    origin: 'import',
+    source: { chars: 10, headings: 0, links: 0, images: 0, tables: 0, footnotes: 0 },
+    output: { chars: 10, headings: 0, links: 0, images: 0, tables: 0, footnotes: 0 },
+    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    removedBlocks: [],
+    warnings: [],
+    verdict: 'pass',
+  } as unknown as CoverageReport);
+
+  const [listed] = await staging.list();
+
+  expect(listed?.report?.unmeasured).toEqual([]);
+  expect(listed?.report?.acknowledged).toEqual([]);
+  expect(listed?.report?.limitations).toEqual([]);
+  expect(listed?.report?.ratios.tableCells).toBe(1);
+  expect(listed?.report?.verdict).toBe('pass');
+});
+
+test('重转复用同一笔记 id 与导入记录，重新执行一次转换', async () => {
+  const { store, staging } = setup();
+  const [item] = await staging.import([SOURCE_PATH]);
+
+  const retransformed = await staging.retransform(item!.note.id);
+
+  expect(retransformed.note.id).toBe(item!.note.id);
+  expect(store.records()).toHaveLength(1);
+  expect(store.records()[0]?.noteId).toBe(item!.note.id);
+  expect(retransformed.report?.verdict).toBe('pass');
+});
+
+test('没有导入记录时不能重转；丢弃把暂存稿移入垃圾箱并保留原件与记录', async () => {
+  const { store, staging } = setup();
+  await store.writeStaging(stagedNote());
+
+  await expect(staging.retransform('note-x')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+
+  const [item] = await staging.import([SOURCE_PATH]);
+  const target = await staging.discard(item!.note.id);
+
+  expect(target).toContain('.touchstone/trash/');
+  expect(store.staging(item!.note.id)).toBeUndefined();
+  expect(store.records()).toHaveLength(1);
+  expect(store.originals).toHaveLength(1);
+  expect(store.trash).toHaveLength(1);
 });

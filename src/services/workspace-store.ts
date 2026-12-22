@@ -26,6 +26,8 @@ export interface WorkspaceStore {
   setVerdict(verdict: Verdict): void;
   setStatus(status: NoteStatus): void;
   setQuery(query: string): void;
+  /** 删除笔记到回收站；已发布笔记必须先撤回，返回是否真的删掉。 */
+  remove(id: string): Promise<boolean>;
   save(): Promise<boolean>;
   saveCopy(): Promise<void>;
   overwrite(): Promise<void>;
@@ -285,6 +287,36 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
 
     setQuery(query) {
       set({ query });
+    },
+
+    async remove(id) {
+      const target =
+        snapshot.active?.id === id
+          ? snapshot.active
+          : snapshot.notes.find((note) => note.id === id);
+      if (!target) return false;
+      if (target.rag.docId) {
+        set({ error: '已发布笔记需先撤回发布再删除', message: '删除失败' });
+        return false;
+      }
+      try {
+        const trash = await deps.repository.remove(id);
+        const wasActive = snapshot.active?.id === id;
+        if (wasActive) {
+          stopWatching();
+          savedHash = undefined;
+        }
+        set({
+          notes: snapshot.notes.filter((note) => note.id !== id),
+          ...(wasActive ? { active: null, dirty: false, conflict: false } : {}),
+          message: `已删除，移入 ${trash}`,
+          error: null,
+        });
+        return true;
+      } catch (error) {
+        set({ error: toTouchstoneError(error).message, message: '删除失败' });
+        return false;
+      }
     },
 
     save: saveCurrent,

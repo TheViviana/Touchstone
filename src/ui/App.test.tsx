@@ -43,6 +43,23 @@ function sample(overrides: Partial<Note> = {}): Note {
   };
 }
 
+test('删除笔记需二次确认，确认后从知识库移除', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  const remove = vi.spyOn(repository, 'remove');
+
+  render(<App store={store} />);
+  await userEvent.click(screen.getByTestId('delete-note'));
+  expect(screen.getByTestId('delete-confirm')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByTestId('delete-confirm-yes'));
+
+  await waitFor(() => expect(screen.queryByTestId('note-row')).not.toBeInTheDocument());
+  expect(remove).toHaveBeenCalledWith('n1');
+});
+
 test('工作台可打开笔记、编辑正文、保存并渲染表格', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });
@@ -165,6 +182,7 @@ test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸�
   await store.open('n1');
   const staging = {
     import: async () => [],
+    list: async () => [],
     review: async () => {
       throw new Error('未使用');
     },
@@ -172,6 +190,18 @@ test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸�
       throw new Error('未使用');
     },
     restoreBlock: async () => {
+      throw new Error('未使用');
+    },
+    acknowledge: async () => {
+      throw new Error('未使用');
+    },
+    remeasure: async () => {
+      throw new Error('未使用');
+    },
+    retransform: async () => {
+      throw new Error('未使用');
+    },
+    discard: async () => {
       throw new Error('未使用');
     },
     enterReview: async () => {
@@ -203,7 +233,16 @@ test('手写笔记显示保真基线，确认后刷新为已审核', async () =>
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
   await store.open('n1');
-  const counts = { chars: 10, headings: 0, links: 0, images: 0, tables: 1, footnotes: 0 };
+  const counts = {
+    chars: 10,
+    headings: 0,
+    links: 0,
+    images: 0,
+    tables: 1,
+    tableRows: 0,
+    tableCells: 0,
+    footnotes: 0,
+  };
   const cleaning: CleanService = {
     record: async () => ({ path: '.touchstone/coverage/n1.json', coverage: 1 }),
     reviewBaseline: async (id) => ({
@@ -214,7 +253,19 @@ test('手写笔记显示保真基线，确认后刷新为已审核', async () =>
         origin: 'manual',
         source: counts,
         output: counts,
-        ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+        ratios: {
+          chars: 1,
+          headings: 1,
+          links: 1,
+          images: 1,
+          tables: 1,
+          tableRows: 1,
+          tableCells: 1,
+          footnotes: 1,
+        },
+        unmeasured: [],
+        acknowledged: [],
+        limitations: [],
         removedBlocks: [],
         warnings: [],
         verdict: 'pass',

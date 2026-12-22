@@ -1,5 +1,22 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
-import { excerpt, noteStats } from '@kernel';
+import type { EditorView } from '@codemirror/view';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  buildKnowledgeIndex,
+  extractInlineTags,
+  noteStats,
+  parseMarkdownDocument,
+  resolveWikiNote,
+} from '@kernel';
 import type {
   CleanService,
   FileDropSubscribe,
@@ -7,14 +24,31 @@ import type {
   StagingService,
   WorkspaceStore,
 } from '@services';
+import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
 import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
+import { NoteList } from './notes/NoteList';
+import { ReadingPane } from './reading/ReadingPane';
 import { TitleBar } from './shell/TitleBar';
+import { useTheme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
 import { JobLogPanel } from './staging/JobLogPanel';
 import { StagingPanel } from './staging/StagingPanel';
 
 const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'));
+
+type ViewMode = 'edit' | 'split' | 'read';
+const VIEW_KEY = 'touchstone.view';
+
+function initialView(): ViewMode {
+  try {
+    const stored = window.localStorage.getItem(VIEW_KEY);
+    if (stored === 'edit' || stored === 'split' || stored === 'read') return stored;
+  } catch {
+    // 隐私模式读不到设置时用默认视图。
+  }
+  return 'edit';
+}
 
 interface AppProps {
   store: WorkspaceStore;
@@ -27,6 +61,10 @@ interface AppProps {
   jobs?: JobQueue;
   /** 组合根注入的原生拖放订阅；Tauri 窗口必须注入，浏览器预览留空。 */
   fileDrop?: FileDropSubscribe;
+  /** 图片地址解析；未注入时图片显示为缺失占位。 */
+  resolveAsset?: (path: string) => Promise<string | null>;
+  /** 粘贴/拖入图片写入附件；未注入时不接管粘贴。 */
+  onAttachImage?: (file: File) => Promise<string | null>;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -43,102 +81,191 @@ const VERDICT_LABEL: Record<string, string> = {
   open: '待验证',
 };
 
-function noteExcerpt(body: string, query: string): string {
-  const plain = body
-    .replace(/^---[\s\S]*?---\n?/, '')
-    .replace(/[#>*`|]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return excerpt(plain, query);
-}
-
-export function App({ store, onDragStart, staging, cleaning, jobs, fileDrop }: AppProps) {
+export function App({
+  store,
+  onDragStart,
+  staging,
+  cleaning,
+  jobs,
+  fileDrop,
+  resolveAsset,
+  onAttachImage,
+}: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [jobTick, setJobTick] = useState(0);
-  const notes = store.search();
+  const [pendingDelete, setPendingDelete] = useState(false);
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>(initialView);
+  const [showOutline, setShowOutline] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [focusHeading, setFocusHeading] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const editorRef = useRef<EditorView | null>(null);
+  const railPreviewRef = useRef<HTMLElement | null>(null);
+  const splitPreviewRef = useRef<HTMLDivElement | null>(null);
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
+  const [theme, toggleTheme] = useTheme();
+
   const active = snapshot.active;
-  const stats = noteStats(snapshot.notes.map((note) => (note.id === active?.id ? active : note)));
+  const body = active?.body ?? '';
+  const activeId = active?.id ?? null;
+  const deferredBody = useDeferredValue(body);
+  const doc = useMemo(
+    () => (activeId ? parseMarkdownDocument(deferredBody) : null),
+    [activeId, deferredBody],
+  );
+  const deferredNotes = useDeferredValue(snapshot.notes);
+  const knowledge = useMemo(
+    () =>
+      buildKnowledgeIndex(
+        deferredNotes.map(({ id, title, body: noteBody, tags }) => ({
+          id,
+          title,
+          body: noteBody,
+          tags,
+        })),
+      ),
+    [deferredNotes],
+  );
+  const backlinks = active ? (knowledge.backlinks.get(active.id) ?? []) : [];
+
+  const notes = useMemo(() => {
+    const searched = store.search();
+    if (!tagFilter) return searched;
+    return searched.filter(
+      (note) => note.tags.includes(tagFilter) || extractInlineTags(note.body).includes(tagFilter),
+    );
+  }, [store, snapshot.query, snapshot.notes, tagFilter]);
+
+  const stats = noteStats(
+    snapshot.notes.map((note) => (note.id === active?.id && active ? active : note)),
+  );
   const persisted = active ? snapshot.notes.find((note) => note.id === active.id) : undefined;
   const autosave = useAutosave({
-    value: active?.body ?? '',
+    value: body,
     savedValue: persisted?.body ?? null,
     save: () => store.save(),
   });
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(VIEW_KEY, viewMode);
+    } catch {
+      // 视图偏好不持久化也能继续使用。
+    }
+  }, [viewMode]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+      const modifier = event.metaKey || event.ctrlKey;
+      if (modifier && event.key.toLowerCase() === 's') {
         event.preventDefault();
         void store.save();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((value) => !value);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [store]);
 
+  useEffect(() => {
+    setPendingDelete(false);
+  }, [active?.id]);
+
+  const onViewReady = useCallback((view: EditorView | null) => {
+    editorRef.current = view;
+  }, []);
+
+  const onScrollRatio = useCallback((ratio: number) => {
+    const element =
+      viewModeRef.current === 'split' ? splitPreviewRef.current : railPreviewRef.current;
+    if (!element) return;
+    const range = element.scrollHeight - element.clientHeight;
+    if (range > 0) element.scrollTop = ratio * range;
+  }, []);
+
+  const onPreviewReady = useCallback((element: HTMLElement | null) => {
+    railPreviewRef.current = element;
+  }, []);
+
+  const openWiki = useCallback(
+    (target: string, heading: string | null) => {
+      const note = resolveWikiNote(knowledge, target);
+      if (!note) {
+        setNotice(`未找到笔记「${target}」`);
+        return;
+      }
+      void store.open(note.id).then(() => setFocusHeading(heading));
+    },
+    [knowledge, store],
+  );
+
+  const copyWikiLink = useCallback(async () => {
+    if (!active) return;
+    try {
+      await navigator.clipboard?.writeText(`[[${active.title}]]`);
+      setNotice('已复制双链');
+    } catch {
+      setNotice('复制失败');
+    }
+  }, [active]);
+
+  const actions = useMemo<PaletteAction[]>(() => {
+    const list: PaletteAction[] = [
+      { id: 'new', title: '新建笔记', hint: 'Mod-N', run: () => void store.create() },
+      { id: 'save', title: '保存当前笔记', hint: 'Mod-S', run: () => void store.save() },
+      { id: 'theme', title: '切换主题', run: toggleTheme },
+      {
+        id: 'view',
+        title: '切换分栏预览',
+        run: () => setViewMode((value) => (value === 'split' ? 'edit' : 'split')),
+      },
+      {
+        id: 'outline',
+        title: '显示/隐藏大纲',
+        run: () => setShowOutline((value) => !value),
+      },
+      { id: 'copy-link', title: '复制当前笔记双链', run: () => void copyWikiLink() },
+    ];
+    for (const note of snapshot.notes.slice(0, 30)) {
+      list.push({
+        id: `open-${note.id}`,
+        title: `打开：${note.title || '未命名笔记'}`,
+        run: () => void store.open(note.id),
+      });
+    }
+    return list;
+  }, [copyWikiLink, snapshot.notes, store, toggleTheme]);
+
   return (
     <div className="app-shell">
-      <TitleBar status="v0.4.0 · M2 导入与清洗" onDragStart={onDragStart} />
+      <TitleBar
+        status="v0.4.0 · M1.5 Markdown 内核"
+        onDragStart={onDragStart}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
       <div className="app-body">
-        <aside className="sidebar" aria-label="知识库">
-          <div className="sidebar-head">
-            <h1 className="sidebar-title">知识库</h1>
-            <button className="button button--accent" onClick={() => void store.create()}>
-              新建
-            </button>
-          </div>
-          <input
-            className="input"
-            aria-label="搜索笔记"
-            placeholder="搜索标题、正文或标签"
-            value={snapshot.query}
-            onChange={(event) => store.setQuery(event.target.value)}
-          />
-          <div className="stats" aria-label="知识库统计">
-            <span data-testid="stat-notes">{stats.notes} 篇</span>
-            <span data-testid="stat-tags">{stats.tags} 标签</span>
-            <span data-testid="stat-verified">{stats.verified} 已验证</span>
-            <span data-testid="stat-open">{stats.open} 待验证</span>
-          </div>
-          {snapshot.issues.length > 0 && (
-            <div className="error-banner" role="alert" data-testid="note-issues">
-              <p>以下笔记无法解析，已跳过（不静默修复）：</p>
-              <ul>
-                {snapshot.issues.map((issue) => (
-                  <li key={issue.path}>
-                    {issue.path}：{issue.message}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="note-list">
-            {notes.map((note) => (
-              <button
-                key={note.id}
-                data-testid="note-row"
-                className={`note-item${note.id === active?.id ? ' note-item--active' : ''}`}
-                onClick={() => void store.open(note.id)}
-              >
-                <span className="note-item__title">{note.title || '未命名笔记'}</span>
-                <span className="note-item__meta">
-                  {STATUS_LABEL[note.status] ?? note.status} ·{' '}
-                  {VERDICT_LABEL[note.verdict] ?? note.verdict}
-                  {note.tags.length > 0 ? ` · ${note.tags.join(' / ')}` : ''}
-                </span>
-                <span className="note-item__excerpt" data-testid="note-excerpt">
-                  {noteExcerpt(note.body, snapshot.query)}
-                </span>
-              </button>
-            ))}
-            {snapshot.status === 'ready' && notes.length === 0 && (
-              <p className="empty-hint">
-                {snapshot.query ? '没有匹配的笔记。' : '还没有笔记，点「新建」开始。'}
-              </p>
-            )}
-          </div>
-        </aside>
+        <NoteList
+          notes={notes}
+          activeId={active?.id ?? null}
+          query={snapshot.query}
+          issues={snapshot.issues}
+          tags={knowledge.tags}
+          tagFilter={tagFilter}
+          status={snapshot.status}
+          stats={stats}
+          onOpen={(id) => void store.open(id)}
+          onCreate={() => void store.create()}
+          onQuery={(query) => store.setQuery(query)}
+          onTag={(tag) => setTagFilter(tag)}
+        />
 
         <main className="editor" aria-label="编辑区">
           {snapshot.status === 'loading' && <p className="empty-hint">正在读取工作区…</p>}
@@ -184,12 +311,50 @@ export function App({ store, onDragStart, staging, cleaning, jobs, fileDrop }: A
                     {STATUS_LABEL[active.status] ?? active.status}
                   </span>
                 )}
+                <div className="view-switch" role="group" aria-label="视图模式">
+                  {(['edit', 'split', 'read'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`button button--chip${viewMode === mode ? ' button--chip-active' : ''}`}
+                      aria-label={`${mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}模式`}
+                      aria-pressed={viewMode === mode}
+                      onClick={() => setViewMode(mode)}
+                    >
+                      {mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="button button--chip"
+                  aria-label="命令面板"
+                  onClick={() => setPaletteOpen(true)}
+                >
+                  命令
+                </button>
+                <button
+                  type="button"
+                  className="button button--chip"
+                  aria-label="切换大纲"
+                  aria-pressed={showOutline}
+                  onClick={() => setShowOutline((value) => !value)}
+                >
+                  大纲
+                </button>
                 <button
                   className="button button--accent"
                   disabled={!snapshot.dirty}
                   onClick={() => void store.save()}
                 >
                   保存
+                </button>
+                <button
+                  className="button"
+                  data-testid="delete-note"
+                  onClick={() => setPendingDelete(true)}
+                >
+                  删除
                 </button>
               </div>
               <div className="verdict-row" aria-label="结论检验">
@@ -226,13 +391,60 @@ export function App({ store, onDragStart, staging, cleaning, jobs, fileDrop }: A
                   </button>
                 </div>
               )}
-              <Suspense fallback={<p className="empty-hint">正在加载编辑器…</p>}>
-                <MarkdownEditor
-                  value={active.body}
-                  onChange={(body) => store.updateBody(body)}
-                  onSave={() => void store.save()}
-                />
-              </Suspense>
+              {pendingDelete && (
+                <div className="conflict-banner" role="alert" data-testid="delete-confirm">
+                  <span>删除后笔记移入回收站，界面不再显示；原件与导入记录保留。</span>
+                  <button className="button" onClick={() => setPendingDelete(false)}>
+                    取消
+                  </button>
+                  <button
+                    className="button"
+                    data-testid="delete-confirm-yes"
+                    onClick={() => {
+                      setPendingDelete(false);
+                      void store.remove(active.id);
+                    }}
+                  >
+                    确认删除
+                  </button>
+                </div>
+              )}
+              {viewMode === 'read' && doc ? (
+                <div className="read-main" aria-label="阅读视图">
+                  <MarkdownView
+                    document={doc}
+                    resolveAsset={resolveAsset}
+                    onOpenWiki={openWiki}
+                    onOpenTag={(tag) => setTagFilter(tag)}
+                  />
+                </div>
+              ) : (
+                <div className={`work-area${viewMode === 'split' ? ' work-area--split' : ''}`}>
+                  <div className="editor-pane">
+                    <Suspense fallback={<p className="empty-hint">正在加载编辑器…</p>}>
+                      <MarkdownEditor
+                        value={body}
+                        onChange={(next) => store.updateBody(next)}
+                        onSave={() => void store.save()}
+                        notes={snapshot.notes.map((note) => ({ id: note.id, title: note.title }))}
+                        onAttachImage={onAttachImage}
+                        onViewReady={onViewReady}
+                        onScrollRatio={onScrollRatio}
+                      />
+                    </Suspense>
+                  </div>
+                  {viewMode === 'split' && doc && (
+                    <div className="split-preview" aria-label="分栏预览" ref={splitPreviewRef}>
+                      <MarkdownView
+                        document={doc}
+                        resolveAsset={resolveAsset}
+                        onOpenWiki={openWiki}
+                        onOpenTag={(tag) => setTagFilter(tag)}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           ) : (
             <div className="empty-state">
@@ -245,32 +457,44 @@ export function App({ store, onDragStart, staging, cleaning, jobs, fileDrop }: A
           )}
         </main>
 
-        <section className="preview" aria-label="阅读区">
+        <aside className="rail" aria-label="阅读与审核">
           {staging && (
-            <StagingPanel
-              staging={staging}
-              onPromoted={() => void store.load()}
-              onImported={() => setJobTick((value) => value + 1)}
-              subscribe={fileDrop}
-            />
+            <div className="rail__panel">
+              <StagingPanel
+                staging={staging}
+                onPromoted={() => void store.load()}
+                onImported={() => setJobTick((value) => value + 1)}
+                subscribe={fileDrop}
+              />
+            </div>
           )}
-          {jobs && <JobLogPanel jobs={jobs} refreshToken={jobTick} />}
-          <p className="column-title">阅读</p>
-          {active ? (
-            <>
-              <h2 className="preview-title">{active.title || '未命名笔记'}</h2>
-              <MarkdownView source={active.body} />
-            </>
-          ) : (
-            <p className="empty-hint">打开一篇笔记后在这里阅读渲染结果。</p>
+          {jobs && (
+            <div className="rail__panel">
+              <JobLogPanel jobs={jobs} refreshToken={jobTick} />
+            </div>
           )}
-        </section>
+          <ReadingPane
+            title={active?.title ?? ''}
+            doc={doc}
+            backlinks={backlinks}
+            resolveAsset={resolveAsset}
+            onOpenWiki={openWiki}
+            onOpenTag={(tag) => setTagFilter(tag)}
+            onOpenNote={(id) => void store.open(id)}
+            onReady={onPreviewReady}
+            focusHeading={focusHeading}
+            showOutline={showOutline}
+          />
+        </aside>
       </div>
       <footer className="app-statusbar">
         <span>{snapshot.notes.length} 篇笔记</span>
         <span>{snapshot.dirty ? '有未保存修改' : '已同步到磁盘'}</span>
-        <span>本地 Markdown</span>
+        <span>{notice || '本地 Markdown'}</span>
       </footer>
+      {paletteOpen && <CommandPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
     </div>
   );
 }
+
+export default App;

@@ -105,6 +105,14 @@ pub fn write_bytes(root: &Path, relative: &str, bytes: &[u8]) -> Result<WriteRes
     })
 }
 
+/// 建目录走同一套路径守卫；导入临时目录与附件落盘都复用它。
+pub fn ensure_dir(root: &Path, relative: &str) -> Result<(), AppError> {
+    ensure_layout(root)?;
+    let path = resolve_inside(root, relative)?;
+    fs::create_dir_all(path)?;
+    Ok(())
+}
+
 pub fn list(root: &Path, relative: &str) -> Result<Vec<Entry>, AppError> {
     ensure_layout(root)?;
     let directory = resolve_inside(root, relative)?;

@@ -22,6 +22,7 @@ vi.mock('@codemirror/view', () => {
   class EditorView {
     static lineWrapping = {};
     static contentAttributes = { of: () => ({}) };
+    static domEventHandlers = { of: () => ({}) };
     static updateListener = {
       of: (listener: typeof cm.updateListener) => {
         cm.updateListener = listener;
@@ -50,7 +51,8 @@ vi.mock('@codemirror/view', () => {
     lineNumbers: () => ({}),
     keymap: {
       of: (bindings: { key: string; run: () => boolean }[]) => {
-        cm.saveBinding = bindings.find((binding) => binding.key === 'Mod-s') ?? null;
+        const save = bindings.find((binding) => binding.key === 'Mod-s');
+        if (save) cm.saveBinding = save;
         return {};
       },
     },
@@ -63,6 +65,12 @@ vi.mock('@codemirror/commands', () => ({
   historyKeymap: [],
   history: () => ({}),
 }));
+vi.mock('@codemirror/search', () => ({
+  search: () => ({}),
+  highlightSelectionMatches: () => ({}),
+  searchKeymap: [],
+}));
+vi.mock('@codemirror/autocomplete', () => ({ autocompletion: () => ({}) }));
 
 import { MarkdownEditor } from './MarkdownEditor';
 

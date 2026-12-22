@@ -1,0 +1,176 @@
+import { expect, test } from 'vitest';
+import type { PdfPageInput, PdfTextItem } from './pdf-layout';
+import { buildPdfMarkdown } from './pdf-layout';
+
+function item(
+  text: string,
+  x: number,
+  y: number,
+  size = 12,
+  link: string | null = null,
+): PdfTextItem {
+  return { text, x, y, width: text.length * size * 0.5, height: size, link };
+}
+
+function page(
+  pageNumber: number,
+  items: PdfTextItem[],
+  extra: Partial<PdfPageInput['layout']> = {},
+): PdfPageInput {
+  return { pageNumber, layout: { items, rules: [], links: [], images: 0, ...extra } };
+}
+
+test('标题按字号聚类映射 h1–h3，不再"每页一行标题"', () => {
+  const result = buildPdfMarkdown([
+    page(1, [
+      item('Document Title', 72, 720, 24),
+      item('Section Heading', 72, 690, 18),
+      item('Third Level', 72, 668, 14),
+      item('Body text with enough characters to count.', 72, 640, 12),
+    ]),
+  ]);
+
+  expect(result.markdown).toContain('# Document Title');
+  expect(result.markdown).toContain('## Section Heading');
+  expect(result.markdown).toContain('### Third Level');
+  expect(result.source.headings).toBe(3);
+  expect(result.title).toBe('Document Title');
+});
+
+test('规则线证据优先：有内部横竖线时按规则线重建 GFM 表格', () => {
+  const items = [
+    item('类型', 80, 700),
+    item('频率', 200, 700),
+    item('全量', 80, 670),
+    item('每周', 200, 670),
+  ];
+  const rules = [
+    { x1: 72, y1: 710, x2: 300, y2: 710 },
+    { x1: 72, y1: 685, x2: 300, y2: 685 },
+    { x1: 72, y1: 655, x2: 300, y2: 655 },
+    { x1: 72, y1: 655, x2: 72, y2: 710 },
+    { x1: 140, y1: 655, x2: 140, y2: 710 },
+    { x1: 300, y1: 655, x2: 300, y2: 710 },
+  ];
+
+  const result = buildPdfMarkdown([page(1, items, { rules })]);
+
+  expect(result.markdown).toContain('| 类型 | 频率 |');
+  expect(result.markdown).toContain('| 全量 | 每周 |');
+  expect(result.source).toMatchObject({ tables: 1, tableRows: 1, tableCells: 4 });
+});
+
+test('规则线只构成整页边框时回退列对齐，仍能重建三行两列', () => {
+  const items = [
+    item('类型', 80, 700),
+    item('频率', 200, 700),
+    item('全量', 80, 680),
+    item('每周', 200, 680),
+    item('增量', 80, 660),
+    item('每日', 200, 660),
+  ];
+  const rules = [
+    { x1: 72, y1: 710, x2: 300, y2: 710 },
+    { x1: 72, y1: 650, x2: 300, y2: 650 },
+    { x1: 72, y1: 650, x2: 72, y2: 710 },
+    { x1: 300, y1: 650, x2: 300, y2: 710 },
+  ];
+
+  const result = buildPdfMarkdown([page(1, items, { rules })]);
+
+  expect(result.markdown).toContain('| 类型 | 频率 |');
+  expect(result.source).toMatchObject({ tables: 1, tableRows: 2, tableCells: 6 });
+  expect(result.limitations.some((limitation) => limitation.metric === 'tableCells')).toBe(true);
+});
+
+test('无规则线且页面是多列长文本时，表格指标记 unreachable', () => {
+  const result = buildPdfMarkdown([
+    page(1, [
+      item('Left column line one is prose.', 72, 700),
+      item('Left column line two is prose.', 72, 680),
+      item('Left column line three is prose.', 72, 660),
+      item('Right column line one is prose.', 340, 700),
+      item('Right column line two is prose.', 340, 680),
+      item('Right column line three is prose.', 340, 660),
+    ]),
+  ]);
+
+  expect(result.source.tables).toBe(0);
+  expect(result.unmeasured).toContainEqual({ metric: 'tables', reason: 'unreachable' });
+  expect(result.warnings.join('\n')).toContain('多列文本');
+  // 多列按栏读：左栏三行先于右栏。
+  expect(result.markdown.indexOf('Left column line three')).toBeLessThan(
+    result.markdown.indexOf('Right column line one'),
+  );
+});
+
+test('内嵌图片只计数不抽取，按笔记登记 unreachable 并给出页号', () => {
+  const result = buildPdfMarkdown([
+    page(1, [item('Body text with enough characters to count.', 72, 700)], { images: 2 }),
+  ]);
+
+  expect(result.source.images).toBe(2);
+  expect(result.unmeasured).toContainEqual({ metric: 'images', reason: 'unreachable' });
+  expect(result.warnings.join('\n')).toContain('第 1 页');
+  expect(result.markdown).not.toContain('![');
+});
+
+test('链接按命中文本项落成行内链接，字符数不因 URL 变化', () => {
+  const linked = item('Restore manual', 72, 700, 12, 'https://example.com/restore');
+  const result = buildPdfMarkdown([page(1, [linked])]);
+
+  expect(result.markdown).toContain('[Restore manual](https://example.com/restore)');
+  expect(result.source.links).toBe(1);
+});
+
+test('逐字拆分的链接文字合并成一条链接，源侧只计一次', () => {
+  const url = 'https://example.com/author';
+  const glyphs = ['B', '站', '：', '花', '叔'].map((text, index) =>
+    item(text, 72 + index * 12, 700, 12, url),
+  );
+  const result = buildPdfMarkdown([page(1, glyphs)]);
+
+  expect(result.markdown).toContain('[B站：花叔](https://example.com/author)');
+  expect(result.source.links).toBe(1);
+});
+
+test('整页边框没有内部横竖线时不算表格', () => {
+  const items = [
+    item('第一段正文内容足够长，不构成多列。', 72, 700),
+    item('第二段正文内容足够长，不构成多列。', 72, 680),
+    item('第三段正文内容足够长，不构成多列。', 72, 660),
+  ];
+  const rules = [
+    { x1: 60, y1: 720, x2: 540, y2: 720 },
+    { x1: 60, y1: 640, x2: 540, y2: 640 },
+    { x1: 60, y1: 640, x2: 60, y2: 720 },
+    { x1: 540, y1: 640, x2: 540, y2: 720 },
+  ];
+
+  const result = buildPdfMarkdown([page(1, items, { rules })]);
+
+  expect(result.source.tables).toBe(0);
+  expect(result.markdown).not.toContain('| --- |');
+});
+
+test('逐字排版的长行不会被列对齐误判为表格', () => {
+  const rows = [700, 680, 660, 640].map((y) =>
+    Array.from({ length: 15 }, (_, index) => item('字', 72 + index * 10, y)),
+  );
+  const result = buildPdfMarkdown([page(1, rows.flat())]);
+
+  expect(result.source.tables).toBe(0);
+  expect(result.markdown).not.toContain('| --- |');
+  expect(result.unmeasured).toContainEqual({ metric: 'tables', reason: 'unreachable' });
+});
+
+test('无文本层页记警告并跳过，不产出空页块', () => {
+  const result = buildPdfMarkdown(
+    [page(2, [item('Only page with text long enough to count.', 72, 700)])],
+    { emptyPages: [1] },
+  );
+
+  expect(result.markdown).toContain('<!-- page: 2 -->');
+  expect(result.markdown).not.toContain('<!-- page: 1 -->');
+  expect(result.warnings).toEqual(['1 页无文本层，已跳过']);
+});

@@ -25,5 +25,7 @@ export interface NoteRepository {
   read(id: string): Promise<Note>;
   write(note: Note, options?: { expectedHash?: string }): Promise<{ hash: string }>;
   move(id: string, to: NoteStatus): Promise<void>;
+  /** 删除笔记：移入 `.touchstone/trash/<timestamp>/` 并返回该路径；原件与导入记录不动。 */
+  remove(id: string): Promise<string>;
   hash(id: string): Promise<string>;
 }

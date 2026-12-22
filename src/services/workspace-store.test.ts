@@ -30,6 +30,41 @@ function sample(overrides: Partial<Note> = {}): Note {
   };
 }
 
+test('删除笔记移入回收站并从列表移除', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+
+  await expect(store.remove('n1')).resolves.toBe(true);
+
+  const snapshot = store.getSnapshot();
+  expect(snapshot.notes).toEqual([]);
+  expect(snapshot.active).toBeNull();
+  expect(snapshot.message).toContain('移入');
+  expect(await repository.list()).toEqual([]);
+});
+
+test('已发布笔记不能直接删除，给出可操作原因', async () => {
+  const published = sample({
+    rag: {
+      docId: 'kb-1',
+      publishedTitle: '金石/备份.md',
+      publishedAt: clock.now(),
+      contentHash: 'hash',
+      workspace: 'rag2',
+    },
+  });
+  const repository = createMemoryNoteRepository([published], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(false);
+
+  expect(store.getSnapshot().error).toContain('先撤回发布');
+  expect(await repository.list()).toHaveLength(1);
+});
+
 test('REG-001 新建笔记后可编辑并保存到仓库', async () => {
   const repository = createMemoryNoteRepository([], clock);
   const store = createWorkspaceStore({ repository, clock, ids });

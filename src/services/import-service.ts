@@ -1,4 +1,11 @@
-import type { CoverageCounts, CoverageReport, Note } from '@kernel';
+import type {
+  CoverageCounts,
+  CoverageEngine,
+  CoverageLimitation,
+  CoverageReport,
+  Note,
+  UnmeasuredMetric,
+} from '@kernel';
 import { buildRatios, countMarkdown, judgeCoverage, toTouchstoneError } from '@kernel';
 import type {
   Clock,
@@ -6,11 +13,14 @@ import type {
   ImportAsset,
   ImportInput,
   ImportRecord,
+  ImportResult,
   ImportStore,
   Importer,
   ImporterRegistry,
   JobQueue,
+  PdfEngineSelection,
 } from '@ports';
+import { engineOf, parsePdfWithEngine } from './pdf-engine-import';
 
 export interface ImportOutcome {
   noteId: string;
@@ -27,10 +37,19 @@ export interface ImportServiceDeps {
   ids: IdGenerator;
   /** 每个文件的导入都记一条任务；失败也要收尾，不能只留 running。 */
   jobs: JobQueue;
+  /**
+   * PDF 引擎三档配置。缺省时直接走 registry 里的内置 PDF 导入器（行为与旧版一致）；
+   * 提供时按 `builtin`/`mineru`/`auto` 选择，并把引擎写进导入记录与覆盖报告。
+   */
+  pdfEngines?: PdfEngineSelection;
 }
 
 export interface ImportService {
-  start(paths: string[]): Promise<ImportOutcome[]>;
+  /**
+   * 逐文件导入。`force` 用于"重转"：只复用原件与导入记录，必须重新转换，
+   * 覆盖同一笔记的暂存稿与覆盖报告，不生成第二篇笔记。
+   */
+  start(paths: string[], options?: { force?: boolean }): Promise<ImportOutcome[]>;
 }
 
 function extensionOf(path: string): string {
@@ -98,10 +117,14 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
    */
   async function measure(input: {
     noteId: string;
+    kind: Importer['kind'];
     source: CoverageCounts;
     markdown: string;
     warnings: string[];
     removedBlocks?: CoverageReport['removedBlocks'];
+    unmeasured?: UnmeasuredMetric[];
+    limitations?: CoverageLimitation[];
+    engine?: CoverageEngine;
   }): Promise<{ report: CoverageReport; path: string }> {
     const output = countMarkdown(input.markdown);
     const ratios = buildRatios(input.source, output);
@@ -110,25 +133,58 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       noteId: input.noteId,
       mode: 'fidelity',
       origin: 'import',
+      ...(input.engine ? { engine: input.engine } : {}),
       source: input.source,
       output,
       ratios,
+      unmeasured: input.unmeasured ?? [],
+      acknowledged: [],
+      limitations: input.limitations ?? [],
       removedBlocks,
       warnings: input.warnings,
-      verdict: judgeCoverage({ ratios, removedBlocks }, 'fidelity'),
+      verdict: judgeCoverage(
+        {
+          output,
+          ratios,
+          removedBlocks,
+          unmeasured: input.unmeasured ?? [],
+          acknowledged: [],
+          limitations: input.limitations ?? [],
+          warnings: input.warnings,
+        },
+        'fidelity',
+        input.kind,
+      ),
     };
     const { path } = await deps.store.writeCoverage(report);
     return { report, path };
   }
 
-  async function runImport(sourcePath: string): Promise<ImportOutcome> {
+  /** PDF 走引擎选择（三档配置），其余格式仍直接调导入器。 */
+  async function runTransform(
+    importer: Importer,
+    input: ImportInput,
+    sourcePath: string,
+  ): Promise<ImportResult> {
+    if (importer.kind === 'pdf' && deps.pdfEngines) {
+      return parsePdfWithEngine({
+        path: input.path,
+        sha256: input.sha256,
+        originalPath: sourcePath,
+        selection: deps.pdfEngines,
+      });
+    }
+    return importer.import(input);
+  }
+
+  async function runImport(sourcePath: string, force: boolean): Promise<ImportOutcome> {
     const importer = deps.registry.find(sourcePath);
     const retained = await deps.store.retain({
       sourcePath,
       extension: extensionOf(sourcePath),
     });
     const existing = await deps.store.findRecordByHash(retained.sha256);
-    if (existing) {
+    if (existing && !force) {
       return {
         noteId: existing.noteId,
         title: existing.title,
@@ -143,16 +199,20 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       sha256: retained.sha256,
       originalPath: sourcePath,
     };
-    const result = await importer.import(input);
+    const result = await runTransform(importer, input, sourcePath);
     const markdown = await persistAttachments(result.assets, result.markdown);
     const now = deps.clock.now();
-    const noteId = deps.ids.next('note');
+    const noteId = existing?.noteId ?? deps.ids.next('note');
     const measured = await measure({
       noteId,
+      kind: importer.kind,
       source: result.source,
       markdown,
       warnings: result.warnings,
       removedBlocks: result.removedBlocks,
+      unmeasured: result.unmeasured,
+      limitations: result.limitations,
+      engine: importer.kind === 'pdf' && deps.pdfEngines ? engineOf(result.parser) : undefined,
     });
     const note = stagedNote({
       id: noteId,
@@ -170,18 +230,20 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     });
     await deps.store.writeStaging(note);
 
-    const record: ImportRecord = {
-      id: deps.ids.next('import'),
-      noteId,
-      title: result.title,
-      sha256: retained.sha256,
-      kind: importer.kind,
-      originalPath: retained.path,
-      sourcePath,
-      parser: result.parser,
-      createdAt: now,
-    };
-    await deps.store.writeRecord(record);
+    if (!existing) {
+      const record: ImportRecord = {
+        id: deps.ids.next('import'),
+        noteId,
+        title: result.title,
+        sha256: retained.sha256,
+        kind: importer.kind,
+        originalPath: retained.path,
+        sourcePath,
+        parser: result.parser,
+        createdAt: now,
+      };
+      await deps.store.writeRecord(record);
+    }
 
     return {
       noteId,
@@ -196,10 +258,10 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
    * 任务记录跟着真实执行走：先建 running，成功写 output，失败写 error 再抛原错误。
    * 收尾本身失败会冒泡，不静默吞掉任何一侧。
    */
-  async function importOne(sourcePath: string): Promise<ImportOutcome> {
-    const job = await deps.jobs.enqueue({ kind: 'import', input: { sourcePath } });
+  async function importOne(sourcePath: string, force: boolean): Promise<ImportOutcome> {
+    const job = await deps.jobs.enqueue({ kind: 'import', input: { sourcePath, force } });
     try {
-      const outcome = await runImport(sourcePath);
+      const outcome = await runImport(sourcePath, force);
       await deps.jobs.finish({
         id: job.id,
         status: 'succeeded',
@@ -214,10 +276,10 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
   }
 
   return {
-    async start(paths) {
+    async start(paths, options) {
       const outcomes: ImportOutcome[] = [];
       for (const path of paths) {
-        outcomes.push(await importOne(path));
+        outcomes.push(await importOne(path, options?.force === true));
       }
       return outcomes;
     },

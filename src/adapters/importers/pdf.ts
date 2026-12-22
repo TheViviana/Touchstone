@@ -1,24 +1,31 @@
-import { TouchstoneError, countText, zeroCounts } from '@kernel';
+import { TouchstoneError } from '@kernel';
 import type { Importer } from '@ports';
+import type { PdfLinkAnnotation, PdfPageInput, PdfRule, PdfTextItem } from './pdf-layout';
+import { buildPdfMarkdown } from './pdf-layout';
 
-export interface PdfTextItem {
-  str: string;
-  height: number;
-  transform: number[];
+export interface PdfRawPage {
+  getTextContent(): Promise<{ items: readonly unknown[] }>;
+  getOperatorList?(): Promise<{ fnArray: readonly number[]; argsArray: readonly unknown[][] }>;
+  getAnnotations?(): Promise<readonly unknown[]>;
 }
 
-export interface PdfPage {
-  getTextContent(): Promise<{ items: readonly unknown[] }>;
+/** pdfjs 的算子编号随版本变化，由加载器把真实编号注入，布局层只认这几个名字。 */
+export interface PdfOpCodes {
+  constructPath: number;
+  rectangle: number;
+  image: number;
+  jpeg: number;
 }
 
 export interface PdfDocument {
   numPages: number;
-  getPage(pageNumber: number): Promise<PdfPage>;
+  getPage(pageNumber: number): Promise<PdfRawPage>;
+  ops?: PdfOpCodes;
 }
 
 export type LoadPdfDocument = (data: Uint8Array) => Promise<PdfDocument>;
 
-export const PDF_PARSER = { id: 'pdf', version: '1.0.0' } as const;
+export const PDF_PARSER = { id: 'pdf', version: '2.0.0' } as const;
 
 const MIN_PAGE_CHARS = 20;
 
@@ -49,55 +56,166 @@ export async function ensurePdfWorker<T = Worker>(
 async function loadWithPdfjs(data: Uint8Array): Promise<PdfDocument> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   await ensurePdfWorker(pdfjs.GlobalWorkerOptions);
-  return pdfjs.getDocument({ data, useSystemFonts: true }).promise;
+  const document = await pdfjs.getDocument({ data, useSystemFonts: true }).promise;
+  return {
+    numPages: document.numPages,
+    ops: {
+      constructPath: pdfjs.OPS.constructPath,
+      rectangle: pdfjs.OPS.rectangle,
+      image: pdfjs.OPS.paintImageXObject,
+      jpeg: pdfjs.OPS.paintInlineImageXObject,
+    },
+    getPage(pageNumber) {
+      return document.getPage(pageNumber) as unknown as Promise<PdfRawPage>;
+    },
+  };
 }
 
 function textItem(value: unknown): PdfTextItem | null {
   if (typeof value !== 'object' || value === null) return null;
-  const item = value as { str?: unknown; height?: unknown; transform?: unknown };
+  const item = value as {
+    str?: unknown;
+    height?: unknown;
+    width?: unknown;
+    transform?: unknown;
+  };
   if (typeof item.str !== 'string') return null;
+  const transform = Array.isArray(item.transform) ? item.transform.map(Number) : [];
   return {
-    str: item.str,
+    text: item.str,
+    x: transform[4] ?? 0,
+    y: transform[5] ?? 0,
+    width: typeof item.width === 'number' ? item.width : 0,
     height: typeof item.height === 'number' ? item.height : 0,
-    transform: Array.isArray(item.transform) ? item.transform.map(Number) : [],
+    link: null,
   };
 }
 
-interface PositionedLine {
-  text: string;
-  height: number;
-  y: number;
+interface RawAnnotation {
+  subtype?: unknown;
+  url?: unknown;
+  rect?: unknown;
 }
 
-function groupLines(items: PdfTextItem[]): PositionedLine[] {
-  const sorted = items
-    .map((item) => ({
-      text: item.str.trim(),
-      height: item.height,
-      x: item.transform[4] ?? 0,
-      y: item.transform[5] ?? 0,
-    }))
-    .filter((item) => item.text !== '')
-    .sort((left, right) => right.y - left.y || left.x - right.x);
-
-  const lines: PositionedLine[] = [];
-  for (const item of sorted) {
-    const current = lines.at(-1);
-    if (current && Math.abs(current.y - item.y) <= 1) {
-      current.text = `${current.text} ${item.text}`;
-      current.height = Math.max(current.height, item.height);
-    } else {
-      lines.push({ text: item.text, height: item.height, y: item.y });
-    }
+function linkAnnotations(annotations: readonly unknown[]): PdfLinkAnnotation[] {
+  const links: PdfLinkAnnotation[] = [];
+  for (const value of annotations) {
+    if (typeof value !== 'object' || value === null) continue;
+    const annotation = value as RawAnnotation;
+    if (typeof annotation.subtype !== 'string' || annotation.subtype !== 'Link') continue;
+    if (typeof annotation.url !== 'string' || annotation.url.trim() === '') continue;
+    const rect = Array.isArray(annotation.rect) ? annotation.rect.map(Number) : [];
+    const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = rect;
+    links.push({
+      url: annotation.url,
+      x: Math.min(x1, x2),
+      y: Math.min(y1, y2),
+      width: Math.abs(x2 - x1),
+      height: Math.abs(y2 - y1),
+    });
   }
-  return lines;
+  return links;
 }
 
-function pageBlock(pageNumber: number, lines: PositionedLine[]): string {
-  const title = lines.reduce((best, line) => (line.height > best.height ? line : best), lines[0]!);
-  const body = lines.filter((line) => line !== title).map((line) => line.text);
-  const head = `<!-- page: ${pageNumber} -->\n# ${title.text}`;
-  return body.length === 0 ? head : `${head}\n\n${body.join('\n\n')}`;
+function rectangleRules(x: number, y: number, width: number, height: number): PdfRule[] {
+  return [
+    { x1: x, y1: y, x2: x + width, y2: y },
+    { x1: x, y1: y + height, x2: x + width, y2: y + height },
+    { x1: x, y1: y, x2: x, y2: y + height },
+    { x1: x + width, y1: y, x2: x + width, y2: y + height },
+  ];
+}
+
+function pathRules(args: readonly unknown[], codes: PdfOpCodes): PdfRule[] {
+  const [first, second] = args;
+  const ops =
+    Array.isArray(first) && first.every((value) => typeof value === 'number')
+      ? (first as number[])
+      : typeof first === 'number'
+        ? [first]
+        : [];
+  const coords = Array.isArray(second)
+    ? (second as unknown[]).filter((value): value is number => typeof value === 'number')
+    : args.slice(1).filter((value): value is number => typeof value === 'number');
+  if (ops.length === 0 || coords.length === 0) return [];
+
+  const rules: PdfRule[] = [];
+  let cursor = 0;
+  let previous: { x: number; y: number } | null = null;
+  for (const op of ops) {
+    if (op === codes.rectangle) {
+      const [x = 0, y = 0, width = 0, height = 0] = coords.slice(cursor, cursor + 4);
+      cursor += 4;
+      if (
+        [x, y, width, height].every((value) => Number.isFinite(value)) &&
+        width !== 0 &&
+        height !== 0
+      ) {
+        rules.push(...rectangleRules(x, y, width, height));
+      }
+      previous = null;
+      continue;
+    }
+    if (cursor + 2 > coords.length) break;
+    const x = coords[cursor] ?? 0;
+    const y = coords[cursor + 1] ?? 0;
+    cursor += 2;
+    if (previous) rules.push({ x1: previous.x, y1: previous.y, x2: x, y2: y });
+    previous = { x, y };
+  }
+  return rules;
+}
+
+interface OpSummary {
+  rules: PdfRule[];
+  images: number;
+}
+
+/** 读算子列表：规则线取 `constructPath`，图片按 `paintImageXObject`/`paintJpegXObject` 计数。 */
+export function summarizeOps(
+  list: { fnArray: readonly number[]; argsArray: readonly unknown[][] },
+  codes: PdfOpCodes | undefined,
+): OpSummary {
+  const summary: OpSummary = { rules: [], images: 0 };
+  if (!codes) return summary;
+  list.fnArray.forEach((fn, index) => {
+    if (fn === codes.image || fn === codes.jpeg) {
+      summary.images += 1;
+      return;
+    }
+    if (fn !== codes.constructPath) return;
+    summary.rules.push(...pathRules(list.argsArray[index] ?? [], codes));
+  });
+  return summary;
+}
+
+function attachLinks(items: PdfTextItem[], links: readonly PdfLinkAnnotation[]): void {
+  if (links.length === 0) return;
+  for (const item of items) {
+    const link = links.find(
+      (candidate) =>
+        item.x >= candidate.x - 2 &&
+        item.x <= candidate.x + candidate.width + 2 &&
+        item.y >= candidate.y - 2 &&
+        item.y <= candidate.y + candidate.height + 2,
+    );
+    if (link) item.link = link.url;
+  }
+}
+
+async function pageLayout(
+  page: PdfRawPage,
+  codes: PdfOpCodes | undefined,
+): Promise<PdfPageInput['layout']> {
+  const content = await page.getTextContent();
+  const items = content.items.map(textItem).filter((item): item is PdfTextItem => item !== null);
+  const annotations = page.getAnnotations ? await page.getAnnotations() : [];
+  const links = linkAnnotations(annotations);
+  attachLinks(items, links);
+  const ops = page.getOperatorList
+    ? summarizeOps(await page.getOperatorList(), codes)
+    : { rules: [], images: 0 };
+  return { items, rules: ops.rules, links, images: ops.images };
 }
 
 function fallbackTitle(path: string): string {
@@ -130,51 +248,42 @@ export function createPdfImporter(deps: {
         });
       }
 
-      const blocks: string[] = [];
-      const source = zeroCounts();
-      let title = '';
-      let emptyPages = 0;
+      const pages: PdfPageInput[] = [];
+      const emptyPages: number[] = [];
 
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
         const page = await pdf.getPage(pageNumber);
-        const content = await page.getTextContent();
-        const items = content.items
-          .map(textItem)
-          .filter((item): item is PdfTextItem => item !== null);
-        const visibleChars = items.reduce((total, item) => total + item.str.trim().length, 0);
-        const lines = groupLines(items);
-
-        if (visibleChars < MIN_PAGE_CHARS || lines.length === 0) {
-          emptyPages += 1;
+        const layout = await pageLayout(page, pdf.ops);
+        const visibleChars = layout.items.reduce(
+          (total, item) => total + item.text.replace(/\s/g, '').length,
+          0,
+        );
+        if (visibleChars < MIN_PAGE_CHARS || layout.items.length === 0) {
+          emptyPages.push(pageNumber);
           continue;
         }
-
-        title ||= lines.reduce(
-          (best, line) => (line.height > best.height ? line : best),
-          lines[0]!,
-        ).text;
-        blocks.push(pageBlock(pageNumber, lines));
-        // 每页字号最大的行就是输出里的页标题，源侧同样按"一页一标题"计数。
-        source.headings += 1;
-        source.chars += countText(lines.map((line) => line.text).join(' '));
+        pages.push({ pageNumber, layout });
       }
 
-      if (emptyPages * 2 > pdf.numPages) {
+      if (emptyPages.length * 2 > pdf.numPages) {
         throw new TouchstoneError(
           'IMPORT_NO_TEXT',
-          `疑似扫描件，v1 不做 OCR：${input.path}（${emptyPages}/${pdf.numPages} 页无文本层）`,
+          `疑似扫描件，v1 不做 OCR：${input.path}（${emptyPages.length}/${pdf.numPages} 页无文本层）`,
         );
       }
-      if (blocks.length === 0) {
+      if (pages.length === 0) {
         throw new TouchstoneError('IMPORT_NO_TEXT', `PDF 没有可提取的文本：${input.path}`);
       }
 
+      const result = buildPdfMarkdown(pages, { emptyPages });
       return {
-        title: title || fallbackTitle(input.originalPath || input.path),
-        markdown: `${blocks.join('\n\n')}\n`,
-        source,
+        title: result.title || fallbackTitle(input.originalPath || input.path),
+        markdown: result.markdown,
+        source: result.source,
         assets: [],
-        warnings: emptyPages > 0 ? [`${emptyPages} 页无文本层，已跳过`] : [],
+        warnings: result.warnings,
+        unmeasured: result.unmeasured,
+        limitations: result.limitations,
         parser: { ...PDF_PARSER },
       };
     },

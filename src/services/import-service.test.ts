@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  createBuiltinPdfEngine,
   createHtmlImporter,
   createImporterRegistry,
   createMarkdownImporter,
@@ -8,6 +9,7 @@ import {
   createMemoryJobQueue,
   createPdfImporter,
 } from '@adapters';
+import type { Importer, PdfEngineSelection, PdfParseEngine } from '@ports';
 import { expect, test } from 'vitest';
 import { createImportService } from './import-service';
 
@@ -73,7 +75,8 @@ test('导入器记下的删除块按原样进覆盖报告', async () => {
     text: '站点导航',
     confirmed: false,
   });
-  expect(report?.verdict).toBe('pass');
+  // 删除块未确认只停在 needs-confirmation：既不再直接 fail，也不允许静默放行。
+  expect(report?.verdict).toBe('needs-confirmation');
 });
 
 test('不支持的类型返回 IMPORT_UNSUPPORTED，且不落原件', async () => {
@@ -174,6 +177,8 @@ test('导入生成保真覆盖报告，回填报告路径与字符覆盖率', as
     links: 1,
     images: 1,
     tables: 1,
+    tableRows: 1,
+    tableCells: 1,
     footnotes: 1,
   });
   expect(JSON.parse(await store.readText('.touchstone/coverage/note-1.json'))).toMatchObject({
@@ -201,7 +206,9 @@ test('HTML 导入的覆盖报告按源文档计标题、链接、表格与图片
 
   expect(report.source).toMatchObject({ headings: 1, links: 1, tables: 1, images: 0 });
   expect(report.output).toMatchObject({ headings: 1, links: 1, tables: 1, images: 0 });
-  expect(report.verdict).toBe('pass');
+  // 脚本/导航/页脚被删掉，必须逐块确认后才允许进入审核（不是直接 fail，也不是静默 pass）。
+  expect(report.removedBlocks.length).toBeGreaterThan(0);
+  expect(report.verdict).toBe('needs-confirmation');
 });
 
 test('图片资产写入 attachments，笔记正文引用改写为最终哈希路径', async () => {
@@ -273,4 +280,119 @@ test('重复导入去重时也记任务，输出标记 deduped', async () => {
     output: { noteIds: [first.noteId], deduped: true },
   });
   expect(await jobs.list()).toHaveLength(2);
+});
+
+function pdfSetup(selectionFor: (pdf: Importer) => PdfEngineSelection) {
+  const source = resolve(process.cwd(), 'fixtures/import/pdf/text-layer.pdf');
+  const store = createMemoryImportStore({
+    sources: { [source]: new Uint8Array(readFileSync(source)) },
+  });
+  const pdf = createPdfImporter({ readBytes: (path) => store.readBytes(path) });
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([pdf]),
+    clock,
+    ids: { next: (prefix) => `${prefix}-1` },
+    jobs: createMemoryJobQueue({ clock }),
+    pdfEngines: selectionFor(pdf),
+  });
+  return { store, service, source };
+}
+
+test('提供 pdfEngines 时 PDF 导入把引擎写进导入记录与覆盖报告', async () => {
+  const { store, service, source } = pdfSetup((pdf) => ({
+    mode: 'builtin',
+    builtin: createBuiltinPdfEngine(pdf),
+  }));
+
+  const outcome = (await service.start([source]))[0]!;
+
+  expect(store.records()[0]?.parser).toMatchObject({ id: 'pdf', version: '2.0.0' });
+  expect(store.coverage(outcome.noteId)?.engine).toEqual({ id: 'builtin', version: '2.0.0' });
+});
+
+test('auto 档外部引擎不可用时回退内置，回退原因写进覆盖报告', async () => {
+  const { store, service, source } = pdfSetup((pdf) => ({
+    mode: 'auto',
+    builtin: createBuiltinPdfEngine(pdf),
+    mineru: {
+      id: 'mineru',
+      isAvailable: async () => ({ available: false, reason: '未找到 mineru-kit / mineru' }),
+      parse: async () => {
+        throw new Error('auto 档回退时不得调用外部引擎');
+      },
+    },
+  }));
+
+  const outcome = (await service.start([source]))[0]!;
+  const report = store.coverage(outcome.noteId)!;
+
+  expect(report.warnings.join('\n')).toContain('未找到 mineru-kit');
+  expect(report.engine).toEqual({ id: 'builtin', version: '2.0.0' });
+});
+
+test('mineru 强制模式不可用时导入失败，不落暂存稿', async () => {
+  const { store, service, source } = pdfSetup((pdf) => ({
+    mode: 'mineru',
+    builtin: createBuiltinPdfEngine(pdf),
+  }));
+
+  await expect(service.start([source])).rejects.toMatchObject({
+    code: 'IMPORT_PARSE_FAILED',
+    message: expect.stringContaining('未配置外部 PDF 引擎'),
+  });
+  expect(store.staged()).toEqual([]);
+  expect(store.records()).toEqual([]);
+});
+
+test('mineru 强制模式成功时记录引擎版本与档位', async () => {
+  const source = resolve(process.cwd(), 'fixtures/import/pdf/text-layer.pdf');
+  const store = createMemoryImportStore({
+    sources: { [source]: new Uint8Array(readFileSync(source)) },
+  });
+  const pdf = createPdfImporter({ readBytes: (path) => store.readBytes(path) });
+  const mineru: PdfParseEngine = {
+    id: 'mineru',
+    isAvailable: async () => ({ available: true, version: '2.1.0' }),
+    parse: async () => ({
+      markdown: '# 报告\n\n正文\n',
+      blocks: [],
+      assets: [],
+      source: {
+        chars: 4,
+        headings: 1,
+        links: 0,
+        images: 0,
+        tables: 0,
+        tableRows: 0,
+        tableCells: 0,
+        footnotes: 0,
+      },
+      warnings: [],
+      limitations: [],
+      unmeasured: [],
+      engine: { id: 'mineru', version: '2.1.0', mode: 'pipeline' },
+    }),
+  };
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([pdf]),
+    clock,
+    ids: { next: (prefix) => `${prefix}-1` },
+    jobs: createMemoryJobQueue({ clock }),
+    pdfEngines: { mode: 'mineru', builtin: createBuiltinPdfEngine(pdf), mineru },
+  });
+
+  const outcome = (await service.start([source]))[0]!;
+
+  expect(store.records()[0]?.parser).toEqual({
+    id: 'mineru',
+    version: '2.1.0',
+    mode: 'pipeline',
+  });
+  expect(store.coverage(outcome.noteId)?.engine).toEqual({
+    id: 'mineru',
+    version: '2.1.0',
+    mode: 'pipeline',
+  });
 });

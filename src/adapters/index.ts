@@ -5,6 +5,8 @@ export { createTauriFileWatcher } from './tauri/file-watcher';
 export { createTauriImportStore } from './tauri/import-store';
 export { createTauriJobQueue } from './tauri/jobs';
 export { startWindowDrag } from './tauri/window';
+export { createTauriPdfEngines, normalizePdfEngineMode } from './tauri/pdf-engines';
+export type { PdfEngineBootstrap, PdfEngineStatus } from './tauri/pdf-engines';
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
 export { createMemoryNoteRepository } from './memory/note-repository';
@@ -17,6 +19,7 @@ export { createHtmlImporter, HTML_PARSER } from './importers/html';
 export { createEpubImporter, EPUB_PARSER, openEpub } from './importers/epub';
 export type { EpubBook, EpubChapter, OpenEpub } from './importers/epub';
 export { createPdfImporter, PDF_PARSER } from './importers/pdf';
+export { createBuiltinPdfEngine } from './importers/pdf-builtin-engine';
 export { createImporterRegistry } from './importers/registry';
 export { createRag2Adapter } from './rag/rag2';
 export type {

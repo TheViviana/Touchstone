@@ -10,6 +10,18 @@ pub struct AppConfig {
     pub llm_url: String,
     pub anythingllm_url: String,
     pub rag_workspace: String,
+    /// PDF 解析引擎：builtin / mineru / auto（ADR 0012）。
+    #[serde(default = "default_pdf_engine")]
+    pub pdf_engine: String,
+    /// MinerU 可执行文件绝对路径；空串表示按 PATH 探测。
+    #[serde(default)]
+    pub mineru_bin: String,
+}
+
+pub const PDF_ENGINES: [&str; 3] = ["builtin", "mineru", "auto"];
+
+fn default_pdf_engine() -> String {
+    "builtin".to_string()
 }
 
 impl Default for AppConfig {
@@ -25,8 +37,20 @@ impl Default for AppConfig {
             llm_url: "http://127.0.0.1:8000".to_string(),
             anythingllm_url: "http://127.0.0.1:3001".to_string(),
             rag_workspace: "rag2".to_string(),
+            pdf_engine: default_pdf_engine(),
+            mineru_bin: String::new(),
         }
     }
+}
+
+pub fn validate_pdf_engine(value: &str) -> Result<(), AppError> {
+    if PDF_ENGINES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "CONFIG_INVALID",
+        format!("pdf_engine 只能是 builtin/mineru/auto，当前为 {value}"),
+    ))
 }
 
 pub fn config_path() -> Result<PathBuf, AppError> {
@@ -45,12 +69,19 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
          rag_url = {}\n\
          llm_url = {}\n\
          anythingllm_url = {}\n\
-         rag_workspace = {}\n",
+         rag_workspace = {}\n\
+         # PDF 解析引擎：builtin（只用内置解析）/ mineru（强制外部，失败即报错）/ auto（探测通过才用外部）。\n\
+         # 外部引擎需自行安装 MinerU，不随应用分发。\n\
+         pdf_engine = {}\n\
+         # MinerU 可执行文件绝对路径；留空表示按 PATH 探测 mineru-kit / mineru。\n\
+         mineru_bin = {}\n",
         text(&config.workspace),
         text(&config.rag_url),
         text(&config.llm_url),
         text(&config.anythingllm_url),
         text(&config.rag_workspace),
+        text(&config.pdf_engine),
+        text(&config.mineru_bin),
     ))
 }
 
@@ -71,6 +102,8 @@ pub fn apply_env_overrides(config: &mut AppConfig, lookup: impl Fn(&str) -> Opti
         "TOUCHSTONE_ANYTHINGLLM_URL",
         &lookup,
     );
+    override_value(&mut config.pdf_engine, "TOUCHSTONE_PDF_ENGINE", &lookup);
+    override_value(&mut config.mineru_bin, "TOUCHSTONE_MINERU_BIN", &lookup);
 }
 
 pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
@@ -87,6 +120,7 @@ pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
         defaults
     };
     apply_env_overrides(&mut config, |key| std::env::var(key).ok());
+    validate_pdf_engine(&config.pdf_engine)?;
     Ok((config, path))
 }
 
@@ -160,5 +194,42 @@ mod tests {
         assert_eq!(config.rag_url, original.rag_url);
         assert_eq!(config.llm_url, original.llm_url);
         assert_eq!(config.anythingllm_url, original.anythingllm_url);
+    }
+
+    #[test]
+    fn pdf_engine_defaults_to_builtin_and_accepts_three_modes() {
+        let config = AppConfig::default();
+        assert_eq!(config.pdf_engine, "builtin");
+        assert!(config.mineru_bin.is_empty());
+        for mode in PDF_ENGINES {
+            assert!(validate_pdf_engine(mode).is_ok());
+        }
+        assert!(validate_pdf_engine("cloud").is_err());
+    }
+
+    #[test]
+    fn legacy_config_without_pdf_keys_keeps_builtin() {
+        let legacy = "workspace = \"/tmp/vault\"\n\
+             rag_url = \"http://127.0.0.1:8010\"\n\
+             llm_url = \"http://127.0.0.1:8000\"\n\
+             anythingllm_url = \"http://127.0.0.1:3001\"\n\
+             rag_workspace = \"rag2\"\n";
+        let parsed: AppConfig = toml::from_str(legacy).unwrap();
+        assert_eq!(parsed.pdf_engine, "builtin");
+        assert!(parsed.mineru_bin.is_empty());
+    }
+
+    #[test]
+    fn env_overrides_pdf_engine_and_mineru_bin() {
+        let mut config = AppConfig::default();
+        apply_env_overrides(
+            &mut config,
+            lookup(&[
+                ("TOUCHSTONE_PDF_ENGINE", "auto"),
+                ("TOUCHSTONE_MINERU_BIN", "/opt/mineru-kit"),
+            ]),
+        );
+        assert_eq!(config.pdf_engine, "auto");
+        assert_eq!(config.mineru_bin, "/opt/mineru-kit");
     }
 }

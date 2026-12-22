@@ -8,6 +8,14 @@ export { createWorkspaceStore } from './workspace-store';
 export type { WorkspaceDeps, WorkspaceSnapshot, WorkspaceStore } from './workspace-store';
 export { createImportService } from './import-service';
 export type { ImportOutcome, ImportService, ImportServiceDeps } from './import-service';
+export {
+  PDF_ENGINE_TIMEOUT_MS,
+  engineOf,
+  importResultFromEngine,
+  parsePdfWithEngine,
+  titleFromMarkdown,
+} from './pdf-engine-import';
+export type { ParsePdfInput } from './pdf-engine-import';
 export { createStagingService } from './staging-service';
 export type { StagedReview, StagingService, StagingServiceDeps } from './staging-service';
 export { createCleanService } from './clean-service';
@@ -17,3 +25,7 @@ export type {
   CleanServiceDeps,
   ManualBaseline,
 } from './clean-service';
+export { createAssetResolver } from './asset-service';
+export type { AssetResolver, AssetResolverDeps } from './asset-service';
+export { createAttachmentService } from './attachment-service';
+export type { AttachmentInput, AttachmentService } from './attachment-service';

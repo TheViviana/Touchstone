@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { CoverageMetric, CoverageReport } from '@kernel';
-import { CLEANING_THRESHOLDS } from '@kernel';
+import type { CoverageMetric, CoverageReport, RemovedBlock } from '@kernel';
+import { CLEANING_THRESHOLDS, STRUCTURE_CONFIRM_MIN_RATIO } from '@kernel';
 
 export interface CoverageReportProps {
   report: CoverageReport;
@@ -9,6 +9,8 @@ export interface CoverageReportProps {
   blockedHint?: string;
   onConfirmBlock?(index: number): void;
   onRestoreBlock?(index: number): void;
+  /** 逐指标确认缺失；理由为空时按钮禁用，不允许"点一下放行"。 */
+  onAcknowledge?(metric: CoverageMetric, reason: string): void;
   onEnterReview?(): void;
 }
 
@@ -18,6 +20,8 @@ const METRICS: readonly CoverageMetric[] = [
   'links',
   'images',
   'tables',
+  'tableRows',
+  'tableCells',
   'footnotes',
 ];
 
@@ -27,6 +31,8 @@ const METRIC_LABEL: Record<CoverageMetric, string> = {
   links: '链接',
   images: '图片',
   tables: '表格',
+  tableRows: '表格行',
+  tableCells: '表格单元格',
   footnotes: '脚注',
 };
 
@@ -36,8 +42,41 @@ const VERDICT_LABEL: Record<CoverageReport['verdict'], string> = {
   'needs-confirmation': '待确认',
 };
 
+const STRUCTURE_METRICS: readonly CoverageMetric[] = [
+  'links',
+  'images',
+  'tables',
+  'tableRows',
+  'tableCells',
+];
+
+const UNMEASURED_LABEL: Record<'absent' | 'unreachable', string> = {
+  absent: '该格式没有这种结构',
+  unreachable: '可能有但测不到',
+};
+
 function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
+}
+
+const ENGINE_LABEL: Record<'builtin' | 'mineru', string> = {
+  builtin: '内置解析',
+  mineru: 'MinerU',
+};
+
+/** 引擎必须可追溯：同一份报告的源计数口径由它决定，版本与档位一起显示。 */
+function engineLabel(engine: CoverageReport['engine']): string {
+  if (!engine) return '引擎未记录';
+  return `${ENGINE_LABEL[engine.id]} ${engine.version}${engine.mode ? ` · ${engine.mode}` : ''}`;
+}
+
+/** 删除块的位置：内置模式是字符偏移，MinerU 模式是页号 + 坐标。 */
+function blockPosition(block: RemovedBlock): string {
+  if (block.sourceOffset) return `源偏移 ${block.sourceOffset[0]}-${block.sourceOffset[1]}`;
+  if (block.page !== undefined) {
+    return `第 ${block.page} 页${block.bbox ? ` · 坐标 ${block.bbox.join(',')}` : ''}`;
+  }
+  return '位置未记录';
 }
 
 /**
@@ -50,13 +89,37 @@ export function CoverageReportView({
   blockedHint,
   onConfirmBlock,
   onRestoreBlock,
+  onAcknowledge,
   onEnterReview,
 }: CoverageReportProps) {
   const [baselineConfirmed, setBaselineConfirmed] = useState(false);
-  const threshold = CLEANING_THRESHOLDS[report.mode];
-  const failures = METRICS.filter((metric) => report.ratios[metric] < threshold[metric]);
-  const unconfirmed = report.removedBlocks.filter((block) => !block.confirmed).length;
+  const [ackReasons, setAckReasons] = useState<Partial<Record<CoverageMetric, string>>>({});
+  const threshold = CLEANING_THRESHOLDS[report.mode] ?? CLEANING_THRESHOLDS.fidelity;
+  const removedBlocks = report.removedBlocks ?? [];
+  const unmeasured = report.unmeasured ?? [];
+  const ackList = report.acknowledged ?? [];
+  const gaps = report.limitations ?? [];
+  const warnings = report.warnings ?? [];
+  const failures = METRICS.filter((metric) => (report.ratios[metric] ?? 0) < threshold[metric]);
+  const unconfirmed = removedBlocks.filter((block) => !block.confirmed).length;
   const manualBlocked = report.origin === 'manual' && !baselineConfirmed;
+
+  const acknowledged = new Set(ackList.map((item) => item.metric));
+  const gapMetrics = new Set(gaps.map((item) => item.metric));
+  const hasGap = (metric: CoverageMetric) =>
+    gapMetrics.has(metric) || warnings.some((warning) => warning.includes(METRIC_LABEL[metric]));
+  const unmeasuredPending = unmeasured.filter((item) => {
+    if (acknowledged.has(item.metric)) return false;
+    return item.reason === 'unreachable' || report.output[item.metric] > 0;
+  });
+  const pendingMetrics = METRICS.filter((metric) => {
+    if (acknowledged.has(metric)) return false;
+    if (unmeasuredPending.some((item) => item.metric === metric)) return true;
+    if (!STRUCTURE_METRICS.includes(metric)) return false;
+    const ratio = report.ratios[metric];
+    // 低于 0.5 或报告没写能力缺口时不可确认；确认只覆盖"转换器已尽力"的缺口。
+    return ratio >= STRUCTURE_CONFIRM_MIN_RATIO && ratio < 1 && hasGap(metric);
+  });
 
   function blockedReasons(): string[] {
     const reasons: string[] = [];
@@ -67,7 +130,13 @@ export function CoverageReportView({
       reasons.push(`覆盖报告未通过（${detail}），不能进入审核`);
     }
     if (report.verdict === 'needs-confirmation') {
-      reasons.push(`还有 ${unconfirmed} 个删除块未确认，不能进入审核`);
+      if (unconfirmed > 0) reasons.push(`还有 ${unconfirmed} 个删除块未确认，不能进入审核`);
+      if (pendingMetrics.length > 0) {
+        reasons.push(`还有 ${pendingMetrics.length} 个覆盖指标未确认，不能进入审核`);
+      }
+      if (unconfirmed === 0 && pendingMetrics.length === 0) {
+        reasons.push('报告待确认，不能进入审核');
+      }
     }
     if (manualBlocked) reasons.push('手写笔记需先勾选"我已核对保真基线"，才能进入审核');
     if (blockedHint) reasons.push(blockedHint);
@@ -91,6 +160,7 @@ export function CoverageReportView({
       <p className="coverage-report__meta">
         <span data-testid="coverage-origin">{report.origin === 'manual' ? '手写' : '导入'}</span>
         <span>{report.mode === 'fidelity' ? '保真模式' : '清洗模式'}</span>
+        <span data-testid="coverage-engine">{engineLabel(report.engine)}</span>
       </p>
       <ul className="coverage-ratios" aria-label="覆盖比例">
         {METRICS.map((metric) => (
@@ -118,20 +188,73 @@ export function CoverageReportView({
           ))}
         </ul>
       )}
-      {report.removedBlocks.length > 0 && (
+      {unmeasured.length > 0 && (
+        <ul className="coverage-unmeasured" data-testid="coverage-unmeasured" aria-label="未测指标">
+          {unmeasured.map((item) => (
+            <li key={`${item.metric}-${item.reason}`}>
+              {METRIC_LABEL[item.metric]}：{UNMEASURED_LABEL[item.reason]}
+            </li>
+          ))}
+        </ul>
+      )}
+      {gaps.length > 0 && (
+        <ul
+          className="coverage-limitations"
+          data-testid="coverage-limitations"
+          aria-label="转换能力缺口"
+        >
+          {gaps.map((item) => (
+            <li key={`${item.metric}-${item.detail}`}>
+              {METRIC_LABEL[item.metric]}：{item.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+      {pendingMetrics.length > 0 && (
+        <div className="coverage-ack" data-testid="coverage-ack">
+          <h4 className="coverage-ack__title">待确认指标 {pendingMetrics.length} 项</h4>
+          <p className="coverage-ack__hint">确认前必须先看上面的能力缺口；理由为空不能确认。</p>
+          <ul className="coverage-ack__list">
+            {pendingMetrics.map((metric) => (
+              <li key={metric} className="coverage-ack__row" data-testid={`coverage-ack-${metric}`}>
+                <span className="coverage-ack__metric">
+                  {METRIC_LABEL[metric]} {percent(report.ratios[metric])}
+                </span>
+                <input
+                  className="input coverage-ack__reason"
+                  aria-label={`确认理由-${METRIC_LABEL[metric]}`}
+                  placeholder="写清这次缺失为什么可接受"
+                  value={ackReasons[metric] ?? ''}
+                  disabled={busy || !onAcknowledge}
+                  onChange={(event) =>
+                    setAckReasons((current) => ({ ...current, [metric]: event.target.value }))
+                  }
+                />
+                <button
+                  className="button"
+                  disabled={busy || !onAcknowledge || (ackReasons[metric] ?? '').trim() === ''}
+                  onClick={() => onAcknowledge?.(metric, ackReasons[metric] ?? '')}
+                >
+                  确认该指标
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {removedBlocks.length > 0 && (
         <div className="coverage-blocks">
-          <h4 className="coverage-blocks__title">删除块 {report.removedBlocks.length} 处</h4>
+          <h4 className="coverage-blocks__title">删除块 {removedBlocks.length} 处</h4>
           <ul className="coverage-blocks__list">
-            {report.removedBlocks.map((block, index) => (
+            {removedBlocks.map((block, index) => (
               <li
-                key={`${block.kind}-${block.sourceOffset[0]}`}
+                key={`${block.kind}-${block.page ?? 'p'}-${block.sourceOffset?.[0] ?? 'o'}`}
                 className="coverage-block"
                 data-testid="removed-block"
               >
                 <p className="coverage-block__text">{block.text}</p>
                 <p className="coverage-block__meta">
-                  {block.kind} · {block.reason} · 源偏移 {block.sourceOffset[0]}-
-                  {block.sourceOffset[1]}
+                  {block.kind} · {block.reason} · {blockPosition(block)}
                   {block.confirmed ? ' · 已确认' : ''}
                 </p>
                 {(onConfirmBlock || onRestoreBlock) && (
@@ -161,9 +284,9 @@ export function CoverageReportView({
           </ul>
         </div>
       )}
-      {report.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <ul className="coverage-warnings" data-testid="coverage-warnings" aria-label="导入警告">
-          {report.warnings.map((warning) => (
+          {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
         </ul>

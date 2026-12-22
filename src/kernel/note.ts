@@ -28,18 +28,46 @@ export function stripFrontmatter(raw: string): string {
   return bodyStart === -1 ? '' : raw.slice(bodyStart + 1);
 }
 
+function queryTerms(query: string): string[] {
+  return query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((term) => term.length > 0);
+}
+
+function scoreNote(note: Note, terms: string[]): number {
+  const title = note.title.toLowerCase();
+  const tags = note.tags.join(' ').toLowerCase();
+  const body = note.body.toLowerCase();
+  let score = 0;
+  for (const term of terms) {
+    if (title.includes(term)) score += 8;
+    if (tags.includes(term)) score += 4;
+    if (body.includes(term)) score += 1;
+    if (!title.includes(term) && !tags.includes(term) && !body.includes(term)) return 0;
+  }
+  return score;
+}
+
+/** 多词按 AND 过滤，标题命中权重高于标签与正文；空查询保持原顺序。 */
 export function searchNotes(notes: Note[], query: string): Note[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [...notes];
-  return notes.filter((note) => {
-    const haystack = [note.title, note.body, ...note.tags].join('\n').toLowerCase();
-    return haystack.includes(needle);
-  });
+  const terms = queryTerms(query);
+  if (terms.length === 0) return [...notes];
+  return notes
+    .map((note) => ({ note, score: scoreNote(note, terms) }))
+    .filter((item) => item.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .map((item) => item.note);
 }
 
 export function excerpt(body: string, query: string, length = 96): string {
-  const needle = query.trim().toLowerCase();
-  const index = needle ? body.toLowerCase().indexOf(needle) : -1;
+  const needles = [query.trim(), ...queryTerms(query)].filter((needle) => needle.length > 0);
+  const lower = body.toLowerCase();
+  const hit = needles
+    .map((needle) => lower.indexOf(needle.toLowerCase()))
+    .find((index) => index >= 0);
+  const index = hit ?? -1;
   if (index === -1) return body.slice(0, length);
 
   const before = Math.floor((length * 2) / 3);

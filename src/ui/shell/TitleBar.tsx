@@ -1,11 +1,14 @@
 import type { PointerEvent } from 'react';
+import type { Theme } from './useTheme';
 
 interface TitleBarProps {
   status: string;
   onDragStart?: () => Promise<void>;
+  theme?: Theme;
+  onToggleTheme?: () => void;
 }
 
-export function TitleBar({ status, onDragStart }: TitleBarProps) {
+export function TitleBar({ status, onDragStart, theme, onToggleTheme }: TitleBarProps) {
   const handlePointerDown = async (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !onDragStart) return;
     await onDragStart();
@@ -21,7 +24,20 @@ export function TitleBar({ status, onDragStart }: TitleBarProps) {
       >
         <span className="app-brand">金石 Touchstone</span>
       </div>
-      <span className="app-status">{status}</span>
+      <div className="app-titlebar-actions">
+        {onToggleTheme && (
+          <button
+            type="button"
+            className="button button--chip"
+            aria-label="切换主题"
+            title={theme === 'light' ? '切换到深色' : '切换到浅色'}
+            onClick={onToggleTheme}
+          >
+            {theme === 'light' ? '深色' : '浅色'}
+          </button>
+        )}
+        <span className="app-status">{status}</span>
+      </div>
     </header>
   );
 }

@@ -3,7 +3,10 @@ import { countMarkdown } from './markdown-count';
 
 export type CoverageMode = 'fidelity' | 'clean';
 export type CoverageVerdict = 'pass' | 'fail' | 'needs-confirmation';
-export type CoverageMetric = 'chars' | 'headings' | 'links' | 'images' | 'tables' | 'footnotes';
+export type CoverageMetric =
+  'chars' | 'headings' | 'links' | 'images' | 'tables' | 'tableRows' | 'tableCells' | 'footnotes';
+/** 来源决定字符阈值分档：PDF 文本层有连字符与字距的固有误差。 */
+export type CoverageSourceKind = 'pdf' | 'html' | 'epub' | 'markdown' | 'manual';
 
 export interface CoverageCounts {
   chars: number;
@@ -11,38 +14,129 @@ export interface CoverageCounts {
   links: number;
   images: number;
   tables: number;
+  tableRows: number;
+  tableCells: number;
   footnotes: number;
+}
+
+export interface UnmeasuredMetric {
+  metric: CoverageMetric;
+  /** absent：该格式没有这种结构；unreachable：可能有但测不到（如 PDF 的内嵌图片）。 */
+  reason: 'absent' | 'unreachable';
+}
+
+export interface CoverageAck {
+  metric: CoverageMetric;
+  /** 必须写清"这次缺失为什么可接受"；空串不算确认。 */
+  reason: string;
+  confirmedAt: string;
+}
+
+export interface CoverageLimitation {
+  metric: CoverageMetric;
+  /** 导入器自知的能力缺口，例如"PDF 合并单元格未还原"；确认界面必须原样展示。 */
+  detail: string;
+}
+
+/** 原件里的位置锚点：MinerU 模式用页号 + 坐标，内置模式仍用字符偏移。 */
+export interface RemovedBlockAnchor {
+  page: number;
+  bbox: [number, number, number, number];
 }
 
 export interface RemovedBlock {
   kind: string;
   text: string;
-  sourceOffset: [number, number];
+  /** 内置模式的字符偏移；与 `page`/`bbox` 二选一，两者都没有时视为"位置未记录"。 */
+  sourceOffset?: [number, number];
+  page?: number;
+  bbox?: [number, number, number, number];
   reason: string;
   /** 用户逐块确认"这次删除合理"；未确认的删除不能放行。 */
   confirmed: boolean;
+}
+
+/** 生成该报告的解析引擎；内置解析器记 `builtin`，`version` 取解析器版本。 */
+export interface CoverageEngine {
+  id: 'builtin' | 'mineru';
+  version: string;
+  mode?: string;
 }
 
 export interface CoverageReport {
   noteId: string;
   mode: CoverageMode;
   origin: 'import' | 'manual';
+  /** 产出该报告的解析引擎；旧版报告没有这项，不参与判定。 */
+  engine?: CoverageEngine;
   source: CoverageCounts;
   output: CoverageCounts;
   ratios: CoverageCounts;
+  /** 该来源测不到的指标；不得用 0 冒充"没有丢失"。 */
+  unmeasured: UnmeasuredMetric[];
+  /** 逐指标确认的缺失；缺 reason 或 confirmedAt 的不算确认。 */
+  acknowledged: CoverageAck[];
+  /** 导入器自知的转换能力缺口；确认时必须先看到它，避免"盲点确认"。 */
+  limitations: CoverageLimitation[];
   removedBlocks: RemovedBlock[];
   warnings: string[];
   verdict: CoverageVerdict;
 }
 
-/** 与 `Prompt.md` 6.3 阈值表一一对应；改这里必须先改规格。 */
+/** 判定所需的最小报告面：确认与未测登记都参与判定。 */
+export type CoverageJudgeInput = Pick<
+  CoverageReport,
+  'output' | 'ratios' | 'removedBlocks' | 'unmeasured' | 'acknowledged' | 'limitations' | 'warnings'
+>;
+
+/** 与 `Prompt.md` 6.3.3 阈值表一一对应；改这里必须先改规格。 */
 export const CLEANING_THRESHOLDS: Record<CoverageMode, CoverageCounts> = {
-  fidelity: { chars: 0.999, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
-  clean: { chars: 0.98, headings: 1, links: 0.99, images: 1, tables: 1, footnotes: 0.95 },
+  fidelity: {
+    chars: 0.999,
+    headings: 1,
+    links: 1,
+    images: 1,
+    tables: 1,
+    tableRows: 1,
+    tableCells: 1,
+    footnotes: 1,
+  },
+  clean: {
+    chars: 0.98,
+    headings: 1,
+    links: 0.99,
+    images: 1,
+    tables: 1,
+    tableRows: 1,
+    tableCells: 1,
+    footnotes: 0.95,
+  },
 };
 
-const HARD_METRICS: readonly CoverageMetric[] = ['chars', 'headings', 'links', 'images'];
-const CONFIRMABLE_METRICS: readonly CoverageMetric[] = ['tables', 'footnotes'];
+/** PDF 文本层抽取的固有误差；本轮唯一放宽的字符阈值（`Prompt.md` 6.3.3）。 */
+export const CLEANING_PDF_MIN_CHARS = 0.995;
+/** 结构指标低于该比例直接 fail，不允许确认（`Prompt.md` 6.3.3）。 */
+export const STRUCTURE_CONFIRM_MIN_RATIO = 0.5;
+
+/** 硬指标不因确认而放行；结构指标缺失必须由 `limitations`/`warnings` 说明能力缺口。 */
+const STRUCTURE_METRICS: readonly CoverageMetric[] = [
+  'links',
+  'images',
+  'tables',
+  'tableRows',
+  'tableCells',
+];
+
+export const METRIC_LABEL: Record<CoverageMetric, string> = {
+  chars: '字符',
+  headings: '标题',
+  links: '链接',
+  images: '图片',
+  tables: '表格',
+  tableRows: '表格行',
+  tableCells: '表格单元格',
+  footnotes: '脚注',
+};
 
 const NOTE_ID = /^[a-z0-9-]{1,64}$/i;
 
@@ -55,7 +149,16 @@ export function coveragePath(noteId: string): string {
 }
 
 export function zeroCounts(): CoverageCounts {
-  return { chars: 0, headings: 0, links: 0, images: 0, tables: 0, footnotes: 0 };
+  return {
+    chars: 0,
+    headings: 0,
+    links: 0,
+    images: 0,
+    tables: 0,
+    tableRows: 0,
+    tableCells: 0,
+    footnotes: 0,
+  };
 }
 
 export function addCounts(total: CoverageCounts, part: CoverageCounts): CoverageCounts {
@@ -65,6 +168,8 @@ export function addCounts(total: CoverageCounts, part: CoverageCounts): Coverage
     links: total.links + part.links,
     images: total.images + part.images,
     tables: total.tables + part.tables,
+    tableRows: total.tableRows + part.tableRows,
+    tableCells: total.tableCells + part.tableCells,
     footnotes: total.footnotes + part.footnotes,
   };
 }
@@ -81,30 +186,87 @@ export function buildRatios(source: CoverageCounts, output: CoverageCounts): Cov
     links: ratioOf(source.links, output.links),
     images: ratioOf(source.images, output.images),
     tables: ratioOf(source.tables, output.tables),
+    tableRows: ratioOf(source.tableRows, output.tableRows),
+    tableCells: ratioOf(source.tableCells, output.tableCells),
     footnotes: ratioOf(source.footnotes, output.footnotes),
   };
 }
 
+/** 报告是否对该指标登记了能力缺口；没有缺口说明就去确认等于"盲点放行"。 */
+function hasGap(input: CoverageJudgeInput, metric: CoverageMetric): boolean {
+  if (input.limitations.some((item) => item.metric === metric)) return true;
+  const label = METRIC_LABEL[metric];
+  return input.warnings.some(
+    (warning) =>
+      warning.includes(label) || (metric.startsWith('table') && warning.includes('表格')),
+  );
+}
+
+function acknowledged(input: CoverageJudgeInput, metric: CoverageMetric): boolean {
+  return input.acknowledged.some(
+    (item) => item.metric === metric && item.reason.trim() !== '' && item.confirmedAt.trim() !== '',
+  );
+}
+
 /**
- * 硬指标（字符/标题/链接/图片）不达标直接 fail，不允许手动放行。
- * `clean` 模式下表格与脚注可逐项确认；脚注低于 0.95 视为解析缺陷，也不可确认放行。
+ * 判定顺序：硬指标（字符/标题/脚注）与结构比例 < 0.5 直接 fail；
+ * 结构缺失必须有已登记的能力缺口，且逐指标确认后才抬到 pass；
+ * 未确认删除块、未测 `absent`/`unreachable` 只能停在 needs-confirmation。
  */
 export function judgeCoverage(
-  report: Pick<CoverageReport, 'ratios' | 'removedBlocks'>,
+  input: CoverageJudgeInput,
   mode: CoverageMode,
+  sourceKind: CoverageSourceKind = 'markdown',
 ): CoverageVerdict {
   const threshold = CLEANING_THRESHOLDS[mode];
-  if (HARD_METRICS.some((metric) => report.ratios[metric] < threshold[metric])) return 'fail';
-  if (mode === 'fidelity') {
-    return CONFIRMABLE_METRICS.some((metric) => report.ratios[metric] < threshold[metric])
-      ? 'fail'
-      : 'pass';
+  const charsMin =
+    mode === 'fidelity' && sourceKind === 'pdf' ? CLEANING_PDF_MIN_CHARS : threshold.chars;
+  if (input.ratios.chars < charsMin) return 'fail';
+  if (input.ratios.headings < 1) return 'fail';
+
+  // 测不到的指标按 `unmeasured` 单独判定，不能用 0 比例冒充"测得没丢"。
+  const absent = new Set(
+    input.unmeasured.filter((item) => item.reason === 'absent').map((item) => item.metric),
+  );
+  const unreachable = input.unmeasured.filter((item) => item.reason === 'unreachable');
+  const unmeasurable = new Set(unreachable.map((item) => item.metric));
+
+  if (!absent.has('footnotes') && !unmeasurable.has('footnotes')) {
+    if (input.ratios.footnotes < threshold.footnotes) return 'fail';
   }
-  if (report.ratios.footnotes < threshold.footnotes) return 'fail';
-  const lossy = CONFIRMABLE_METRICS.some((metric) => report.ratios[metric] < 1);
-  if (lossy && report.removedBlocks.length === 0) return 'fail';
-  if (report.removedBlocks.some((block) => !block.confirmed)) return 'needs-confirmation';
-  return 'pass';
+
+  let needsConfirmation = input.removedBlocks.some((block) => !block.confirmed);
+
+  for (const metric of STRUCTURE_METRICS) {
+    if (absent.has(metric) || unmeasurable.has(metric)) continue;
+    const ratio = input.ratios[metric];
+    if (ratio >= 1) continue;
+    if (ratio < STRUCTURE_CONFIRM_MIN_RATIO) return 'fail';
+    if (ratio < threshold[metric]) {
+      // 低于阈值仍可确认，但前提是报告写清了哪条转换能力没覆盖。
+      if (!hasGap(input, metric)) return 'fail';
+      if (!acknowledged(input, metric)) needsConfirmation = true;
+      continue;
+    }
+    // 比例已达标但未到 100%：结构目标仍是 100%，确认只做兜底。
+    if (!acknowledged(input, metric)) needsConfirmation = true;
+  }
+
+  if (unreachable.length > 0 && !unreachable.some((item) => acknowledged(input, item.metric))) {
+    needsConfirmation = true;
+  }
+  for (const item of input.unmeasured) {
+    if (item.reason !== 'absent') continue;
+    if (input.output[item.metric] > 0 && !acknowledged(input, item.metric)) {
+      needsConfirmation = true;
+    }
+  }
+
+  return needsConfirmation ? 'needs-confirmation' : 'pass';
+}
+
+function judgeOf(report: CoverageReport, sourceKind: CoverageSourceKind): CoverageVerdict {
+  return judgeCoverage(report, report.mode, sourceKind);
 }
 
 /**
@@ -135,22 +297,28 @@ function blockAt(report: CoverageReport, index: number): RemovedBlock {
   return block;
 }
 
-function withBlocks(report: CoverageReport, blocks: RemovedBlock[]): CoverageReport {
-  return {
-    ...report,
-    removedBlocks: blocks,
-    verdict: judgeCoverage({ ratios: report.ratios, removedBlocks: blocks }, report.mode),
-  };
+function withBlocks(
+  report: CoverageReport,
+  blocks: RemovedBlock[],
+  sourceKind: CoverageSourceKind,
+): CoverageReport {
+  const next: CoverageReport = { ...report, removedBlocks: blocks };
+  return { ...next, verdict: judgeOf(next, sourceKind) };
 }
 
 /** 用户确认"这次删除合理"；报告不可变，返回新对象并重算判定。 */
-export function confirmBlock(report: CoverageReport, index: number): CoverageReport {
+export function confirmBlock(
+  report: CoverageReport,
+  index: number,
+  sourceKind: CoverageSourceKind = 'markdown',
+): CoverageReport {
   blockAt(report, index);
   return withBlocks(
     report,
     report.removedBlocks.map((block, position) =>
       position === index ? { ...block, confirmed: true } : block,
     ),
+    sourceKind,
   );
 }
 
@@ -161,6 +329,7 @@ export function confirmBlock(report: CoverageReport, index: number): CoverageRep
 export function restoreBlock(
   report: CoverageReport,
   index: number,
+  sourceKind: CoverageSourceKind = 'markdown',
 ): { report: CoverageReport; block: RemovedBlock } {
   const block = blockAt(report, index);
   return {
@@ -168,25 +337,188 @@ export function restoreBlock(
     report: withBlocks(
       report,
       report.removedBlocks.filter((_, position) => position !== index),
+      sourceKind,
     ),
   };
 }
 
-/** 恢复区的固定形态：来源标记 + 原样文本，便于在正文里回溯到源偏移。 */
+/** 恢复区的固定形态：来源标记 + 原样文本，便于在正文里回溯到原件位置。 */
 export function appendRestoredBlock(body: string, block: RemovedBlock): string {
   const head = body.replace(/\s+$/, '');
-  const marker = `<!-- restored: ${block.kind} ${block.sourceOffset[0]}-${block.sourceOffset[1]} -->`;
-  return `${head}\n\n${marker}\n${block.text}\n`;
+  return `${head}\n\n<!-- restored: ${block.kind} ${anchorText(block)} -->\n${block.text}\n`;
 }
 
-/** 正文变了就重算输出计数与比例；删除清单与来源计数不动。 */
-export function remeasure(report: CoverageReport, markdown: string): CoverageReport {
+/** 标记里的位置文本：页号 + 坐标优先，没有坐标时退回字符偏移，两者都缺省不假装有位置。 */
+function anchorText(block: RemovedBlock): string {
+  if (block.page !== undefined) {
+    const bbox = block.bbox ? block.bbox.join(',') : '坐标未记录';
+    return `page ${block.page} bbox ${bbox}`;
+  }
+  if (block.sourceOffset) return `${block.sourceOffset[0]}-${block.sourceOffset[1]}`;
+  return '位置未记录';
+}
+
+/**
+ * 逐指标确认缺失：理由为空直接拒绝（不允许"点一下放行"）。
+ * 同一指标重复确认时覆盖旧理由，`confirmedAt` 记录确认时刻。
+ */
+export function acknowledgeMetric(
+  report: CoverageReport,
+  metric: CoverageMetric,
+  reason: string,
+  confirmedAt: string,
+  sourceKind: CoverageSourceKind = 'markdown',
+): CoverageReport {
+  const trimmed = reason.trim();
+  if (trimmed === '') {
+    throw new TouchstoneError('STATE_INVALID', `确认理由不能为空：${metric}`);
+  }
+  if (confirmedAt.trim() === '') {
+    throw new TouchstoneError('STATE_INVALID', `确认时间不能为空：${metric}`);
+  }
+  const next: CoverageReport = {
+    ...report,
+    acknowledged: [
+      ...report.acknowledged.filter((item) => item.metric !== metric),
+      { metric, reason: trimmed, confirmedAt },
+    ],
+  };
+  return { ...next, verdict: judgeOf(next, sourceKind) };
+}
+
+/** 正文变了就重算输出计数与比例；删除清单、来源计数与已确认项不动。 */
+export function remeasure(
+  report: CoverageReport,
+  markdown: string,
+  sourceKind: CoverageSourceKind = 'markdown',
+): CoverageReport {
   const output = countMarkdown(markdown);
-  const ratios = buildRatios(report.source, output);
-  return {
+  const next: CoverageReport = {
     ...report,
     output,
-    ratios,
-    verdict: judgeCoverage({ ratios, removedBlocks: report.removedBlocks }, report.mode),
+    ratios: buildRatios(report.source, output),
   };
+  return { ...next, verdict: judgeOf(next, sourceKind) };
+}
+
+const METRICS: readonly CoverageMetric[] = [
+  'chars',
+  'headings',
+  'links',
+  'images',
+  'tables',
+  'tableRows',
+  'tableCells',
+  'footnotes',
+];
+
+function isMetric(value: unknown): value is CoverageMetric {
+  return typeof value === 'string' && (METRICS as readonly string[]).includes(value);
+}
+
+/** 旧版报告缺字段时按 0 补齐；缺的计数不能凭空变成"没丢"。 */
+function normalizeCounts(value: unknown): CoverageCounts {
+  const counts = zeroCounts();
+  if (typeof value !== 'object' || value === null) return counts;
+  for (const metric of METRICS) {
+    const raw = (value as Record<string, unknown>)[metric];
+    if (typeof raw === 'number' && Number.isFinite(raw)) counts[metric] = raw;
+  }
+  return counts;
+}
+
+function normalizeEngine(value: unknown): CoverageEngine | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const engine = value as Partial<CoverageEngine>;
+  if (engine.id !== 'builtin' && engine.id !== 'mineru') return undefined;
+  if (typeof engine.version !== 'string' || engine.version === '') return undefined;
+  return typeof engine.mode === 'string' && engine.mode !== ''
+    ? { id: engine.id, version: engine.version, mode: engine.mode }
+    : { id: engine.id, version: engine.version };
+}
+
+function isBbox(value: unknown): value is [number, number, number, number] {
+  return Array.isArray(value) && value.length === 4 && value.every((item) => Number.isFinite(item));
+}
+
+/** 删除块的可识别性：字符偏移或页号 + 坐标至少要有一组，否则在界面上无法定位。 */
+function normalizeBlock(block: RemovedBlock): RemovedBlock | null {
+  if (typeof block?.kind !== 'string' || typeof block?.text !== 'string') return null;
+  if (typeof block?.reason !== 'string') return null;
+  const hasOffset = Array.isArray(block.sourceOffset) && block.sourceOffset.length === 2;
+  const hasAnchor = typeof block.page === 'number' && isBbox(block.bbox);
+  if (!hasOffset && !hasAnchor) return null;
+  return {
+    kind: block.kind,
+    text: block.text,
+    ...(hasOffset ? { sourceOffset: block.sourceOffset } : {}),
+    ...(hasAnchor ? { page: block.page, bbox: block.bbox } : {}),
+    reason: block.reason,
+    confirmed: block.confirmed === true,
+  };
+}
+
+/**
+ * 读回磁盘上的覆盖报告：CL-045 之前的报告没有 `unmeasured`/`acknowledged`/`limitations`
+ * 与表格两项，直接渲染会让界面在白屏上崩掉。这里按字段补齐并从 source/output 重算比例与判定，
+ * 旧数据因此仍可打开、仍按当前口径判定（不静默抬成 pass）。
+ */
+export function normalizeCoverage(
+  raw: unknown,
+  sourceKind: CoverageSourceKind = 'markdown',
+): CoverageReport | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const value = raw as Partial<CoverageReport>;
+  if (typeof value.noteId !== 'string' || value.noteId === '') return null;
+  if (value.mode !== 'fidelity' && value.mode !== 'clean') return null;
+
+  const source = normalizeCounts(value.source);
+  const output = normalizeCounts(value.output);
+  const unmeasured = Array.isArray(value.unmeasured)
+    ? value.unmeasured.filter(
+        (item): item is UnmeasuredMetric =>
+          isMetric(item?.metric) && (item?.reason === 'absent' || item?.reason === 'unreachable'),
+      )
+    : [];
+  const acknowledged = Array.isArray(value.acknowledged)
+    ? value.acknowledged.filter(
+        (item): item is CoverageAck =>
+          isMetric(item?.metric) &&
+          typeof item?.reason === 'string' &&
+          typeof item?.confirmedAt === 'string',
+      )
+    : [];
+  const limitations = Array.isArray(value.limitations)
+    ? value.limitations.filter(
+        (item): item is CoverageLimitation =>
+          isMetric(item?.metric) && typeof item?.detail === 'string',
+      )
+    : [];
+  const removedBlocks = Array.isArray(value.removedBlocks)
+    ? value.removedBlocks
+        .filter((block): block is RemovedBlock => typeof block === 'object' && block !== null)
+        .map((block) => normalizeBlock(block))
+        .filter((block): block is RemovedBlock => block !== null)
+    : [];
+  const warnings = Array.isArray(value.warnings)
+    ? value.warnings.filter((warning): warning is string => typeof warning === 'string')
+    : [];
+  const engine = normalizeEngine(value.engine);
+
+  const report: CoverageReport = {
+    noteId: value.noteId,
+    mode: value.mode,
+    origin: value.origin === 'manual' ? 'manual' : 'import',
+    ...(engine ? { engine } : {}),
+    source,
+    output,
+    ratios: buildRatios(source, output),
+    unmeasured,
+    acknowledged,
+    limitations,
+    removedBlocks,
+    warnings,
+    verdict: 'pass',
+  };
+  return { ...report, verdict: judgeOf(report, sourceKind) };
 }

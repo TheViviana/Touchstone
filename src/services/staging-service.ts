@@ -1,9 +1,11 @@
-import type { CoverageReport, Note } from '@kernel';
+import type { CoverageMetric, CoverageReport, Note } from '@kernel';
 import {
+  acknowledgeMetric,
   appendRestoredBlock,
   confirmBlock as confirmRemovedBlock,
   ensureReviewable,
-  remeasure,
+  normalizeCoverage,
+  remeasure as remeasureReport,
   restoreBlock as restoreRemovedBlock,
   TouchstoneError,
 } from '@kernel';
@@ -25,11 +27,21 @@ export interface StagingServiceDeps {
 
 export interface StagingService {
   import(paths: string[]): Promise<StagedReview[]>;
+  /** 重启后仍能列出 staging/ 下全部待审项（按 updatedAt 倒序）。 */
+  list(): Promise<StagedReview[]>;
   review(noteId: string): Promise<StagedReview>;
   /** 确认某处删除合理：写回报告并重算判定。 */
   confirmBlock(noteId: string, index: number): Promise<StagedReview>;
   /** 恢复某处删除：块文本插回正文，正文与报告一并落盘。 */
   restoreBlock(noteId: string, index: number): Promise<StagedReview>;
+  /** 逐指标确认缺失：理由为空抛 STATE_INVALID，确认只做兜底。 */
+  acknowledge(noteId: string, metric: CoverageMetric, reason: string): Promise<StagedReview>;
+  /** 就地改正文后重测：只重算比例与判定，不重新转换。 */
+  remeasure(noteId: string, body: string): Promise<StagedReview>;
+  /** 重转：复用原件与导入记录，重新执行一次转换并覆盖暂存稿。 */
+  retransform(noteId: string): Promise<StagedReview>;
+  /** 丢弃暂存稿：移入垃圾箱，原件与导入记录保留。 */
+  discard(noteId: string): Promise<string>;
   enterReview(noteId: string): Promise<Note>;
 }
 
@@ -44,8 +56,9 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
     if (!note) {
       throw new TouchstoneError('STATE_INVALID', `暂存笔记不存在：${noteId}`);
     }
-    const report = await deps.importStore.readCoverage(noteId);
-    return { note, report };
+    const raw = await deps.importStore.readCoverage(noteId);
+    // 旧版报告缺字段时补齐并从计数重算判定，避免界面因 undefined 崩溃。
+    return { note, report: raw ? normalizeCoverage(raw, note.source.kind) : null };
   }
 
   function requireReport(item: StagedReview, action: string): CoverageReport {
@@ -53,6 +66,18 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       throw new TouchstoneError('STATE_INVALID', `缺少覆盖报告，不能${action}：${item.note.id}`);
     }
     return item.report;
+  }
+
+  async function writeNote(note: Note, report: CoverageReport): Promise<StagedReview> {
+    const measured = remeasureReport(report, note.body, note.source.kind);
+    const next: Note = {
+      ...note,
+      updatedAt: deps.clock.now(),
+      cleaning: { ...note.cleaning, coverage: measured.ratios.chars },
+    };
+    await deps.importStore.writeStaging(next);
+    await deps.importStore.writeCoverage(measured);
+    return { note: next, report: measured };
   }
 
   return {
@@ -65,11 +90,25 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       return reviews;
     },
 
+    async list() {
+      const notes = await deps.importStore.listStaging();
+      const reviews: StagedReview[] = [];
+      for (const note of notes) {
+        const raw = await deps.importStore.readCoverage(note.id);
+        reviews.push({ note, report: raw ? normalizeCoverage(raw, note.source.kind) : null });
+      }
+      return reviews;
+    },
+
     review,
 
     async confirmBlock(noteId, index) {
       const item = await review(noteId);
-      const next = confirmRemovedBlock(requireReport(item, '确认删除块'), index);
+      const next = confirmRemovedBlock(
+        requireReport(item, '确认删除块'),
+        index,
+        item.note.source.kind,
+      );
       await deps.importStore.writeCoverage(next);
       return { note: item.note, report: next };
     },
@@ -77,18 +116,47 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
     async restoreBlock(noteId, index) {
       const item = await review(noteId);
       const report = requireReport(item, '恢复删除块');
-      const { report: withoutBlock, block } = restoreRemovedBlock(report, index);
+      const { report: withoutBlock, block } = restoreRemovedBlock(
+        report,
+        index,
+        item.note.source.kind,
+      );
       const body = appendRestoredBlock(item.note.body, block);
-      const remeasured = remeasure(withoutBlock, body);
-      const note: Note = {
-        ...item.note,
-        body,
-        updatedAt: deps.clock.now(),
-        cleaning: { ...item.note.cleaning, coverage: remeasured.ratios.chars },
-      };
-      await deps.importStore.writeStaging(note);
-      await deps.importStore.writeCoverage(remeasured);
-      return { note, report: remeasured };
+      return writeNote({ ...item.note, body }, withoutBlock);
+    },
+
+    async acknowledge(noteId, metric, reason) {
+      const item = await review(noteId);
+      const next = acknowledgeMetric(
+        requireReport(item, '确认覆盖指标'),
+        metric,
+        reason,
+        deps.clock.now(),
+        item.note.source.kind,
+      );
+      await deps.importStore.writeCoverage(next);
+      return { note: item.note, report: next };
+    },
+
+    async remeasure(noteId, body) {
+      const item = await review(noteId);
+      return writeNote({ ...item.note, body }, requireReport(item, '重测正文'));
+    },
+
+    async retransform(noteId) {
+      const record = await deps.importStore.findRecordByNoteId(noteId);
+      if (!record) {
+        throw new TouchstoneError('STATE_INVALID', `找不到导入记录，不能重转：${noteId}`);
+      }
+      const [outcome] = await deps.imports.start([record.originalPath], { force: true });
+      if (!outcome) {
+        throw new TouchstoneError('STATE_INVALID', `重转没有产出暂存稿：${noteId}`);
+      }
+      return review(outcome.noteId);
+    },
+
+    async discard(noteId) {
+      return deps.importStore.discardStaging(noteId);
     },
 
     async enterReview(noteId) {

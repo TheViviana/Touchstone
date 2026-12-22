@@ -102,6 +102,20 @@ test('期望哈希不匹配时拒绝覆盖', async () => {
   });
 });
 
+test('删除笔记走回收站，缺失笔记报 STATE_INVALID', async () => {
+  const repository = createTauriNoteRepository({
+    fs: fakeFs(),
+    clock: { now: () => '2026-12-20T02:00:00Z' },
+  });
+  await repository.write(note('A'));
+
+  const trash = await repository.remove('n1');
+
+  expect(trash).toBe('.touchstone/trash/library/n1.md');
+  await expect(repository.read('n1')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  await expect(repository.remove('n1')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+});
+
 test('读取与移动笔记', async () => {
   const repository = createTauriNoteRepository({
     fs: fakeFs(),

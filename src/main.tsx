@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  createBuiltinPdfEngine,
   createEpubImporter,
   createHtmlImporter,
   createImporterRegistry,
@@ -15,9 +16,12 @@ import {
   createTauriImportStore,
   createTauriJobQueue,
   createTauriNoteRepository,
+  createTauriPdfEngines,
   startWindowDrag,
 } from '@adapters';
 import {
+  createAssetResolver,
+  createAttachmentService,
   createCleanService,
   createImportService,
   createStagingService,
@@ -46,21 +50,31 @@ const watcher = fs ? createTauriFileWatcher({ fs }) : undefined;
 // 任务记录写 state.db 与 .touchstone/jobs/*.jsonl，界面只读最近若干条。
 const importStore = fs ? createTauriImportStore({ fs }) : createMemoryImportStore();
 const jobs = fs ? createTauriJobQueue() : createMemoryJobQueue({ clock, ids });
+const pdfImporter = createPdfImporter({ readBytes: (path) => importStore.readBytes(path) });
+const builtinPdfEngine = createBuiltinPdfEngine(pdfImporter);
+// 引擎档位来自配置（pdf_engine），启动时异步读入；读不到就保持 builtin。
+const pdfEngines = fs ? createTauriPdfEngines({ builtin: builtinPdfEngine, fs }) : null;
+void pdfEngines?.ready;
 const imports = createImportService({
   store: importStore,
   registry: createImporterRegistry([
     createMarkdownImporter({ readText: (path) => importStore.readText(path) }),
     createHtmlImporter({ readText: (path) => importStore.readText(path) }),
     createEpubImporter({ readBytes: (path) => importStore.readBytes(path) }),
-    createPdfImporter({ readBytes: (path) => importStore.readBytes(path) }),
+    pdfImporter,
   ]),
   clock,
   ids,
   jobs,
+  ...(pdfEngines ? { pdfEngines: pdfEngines.selection } : {}),
 });
 const staging = createStagingService({ imports, importStore, repository, clock });
 // 手写链路：新建时记录保真基线，进入审核前由用户核对。
 const cleaning = createCleanService({ importStore, repository, clock });
+
+// 阅读区图片与附件：图片走 object URL 缓存，粘贴图片落到 attachments/<sha256>。
+const assets = createAssetResolver({ readBytes: (path) => importStore.readBytes(path) });
+const attachments = createAttachmentService({ store: importStore });
 
 const workspace = createWorkspaceStore({ repository, clock, ids, watcher, baseline: cleaning });
 void workspace.load();
@@ -77,6 +91,14 @@ createRoot(root).render(
       cleaning={cleaning}
       jobs={jobs}
       fileDrop={fileDrop}
+      resolveAsset={(path) => assets.resolve(path)}
+      onAttachImage={async (file) =>
+        attachments.save({
+          name: file.name,
+          mediaType: file.type,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        })
+      }
     />
   </StrictMode>,
 );

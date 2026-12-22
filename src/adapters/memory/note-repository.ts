@@ -50,6 +50,12 @@ export function createMemoryNoteRepository(
       store.set(id, { ...note, status: to, updatedAt: clock.now() });
     },
 
+    async remove(id) {
+      if (!store.has(id)) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
+      store.delete(id);
+      return `.touchstone/trash/${clock.now().replace(/[:.]/g, '-')}/${id}.md`;
+    },
+
     async hash(id) {
       const note = store.get(id);
       if (!note) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);

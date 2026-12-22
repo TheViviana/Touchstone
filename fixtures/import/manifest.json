@@ -25,6 +25,46 @@
       "kind": "markdown",
       "sha256": "e5d48b98f071849d7d978e5b54ab3134bfb672448c52d1058a5e6eaf87615110",
       "bytes": 112
+    },
+    "pdf/two-column.pdf": {
+      "kind": "pdf",
+      "sha256": "ea01f2d87d7b124b92539ca4b9771e4fa6605047df8d43af72a6632b8587edb4",
+      "bytes": 1366
+    },
+    "html/no-thead-table.html": {
+      "kind": "html",
+      "sha256": "6fd30b6acb9c2f9743329ad6ba4ecddf69bf45edf14d04919a58d19ce53e8bec",
+      "bytes": 414
+    },
+    "html/nested-table.html": {
+      "kind": "html",
+      "sha256": "fee216c416d2625c8f98d477f20a436e84d7038089ccaadafdef90209ab81944",
+      "bytes": 496
+    },
+    "html/colspan-table.html": {
+      "kind": "html",
+      "sha256": "4e5c05979af5622f0f33bc6fadba31f224b206fa308c748eb7b1677f8ff26e11",
+      "bytes": 390
+    },
+    "html/lazy-image.html": {
+      "kind": "html",
+      "sha256": "cc06b7b6b68d38612bb7dcf8f52ab1f3407b8e4fb3ad856b253f019a9443c32f",
+      "bytes": 662
+    },
+    "html/underscore-text.html": {
+      "kind": "html",
+      "sha256": "09effacb434e0242882d2f32211118b041457f6d74ad65d8ac5def3f77a03050",
+      "bytes": 359
+    },
+    "html/empty-href.html": {
+      "kind": "html",
+      "sha256": "2aa0f823a9191891fd28001efdec623494d68e51fa2b01cade3075f3bfee6051",
+      "bytes": 304
+    },
+    "html/long-table.html": {
+      "kind": "html",
+      "sha256": "c60e54ccf727ed28d8261c105acda92a7c10248444acecfe86a27b067fbc4288",
+      "bytes": 1190
     }
   }
 }

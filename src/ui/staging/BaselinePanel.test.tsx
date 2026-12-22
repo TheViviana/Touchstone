@@ -32,14 +32,35 @@ function note(overrides: Partial<Note> = {}): Note {
 }
 
 function baselineReport(overrides: Partial<CoverageReport> = {}): CoverageReport {
-  const counts = { chars: 40, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 };
+  const counts = {
+    chars: 40,
+    headings: 1,
+    links: 0,
+    images: 0,
+    tables: 0,
+    tableRows: 0,
+    tableCells: 0,
+    footnotes: 0,
+  };
   return {
     noteId: 'note-1',
     mode: 'fidelity',
     origin: 'manual',
     source: counts,
     output: counts,
-    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    ratios: {
+      chars: 1,
+      headings: 1,
+      links: 1,
+      images: 1,
+      tables: 1,
+      tableRows: 1,
+      tableCells: 1,
+      footnotes: 1,
+    },
+    unmeasured: [],
+    acknowledged: [],
+    limitations: [],
     removedBlocks: [],
     warnings: [],
     verdict: 'pass',

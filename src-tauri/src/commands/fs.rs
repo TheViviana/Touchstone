@@ -55,6 +55,16 @@ pub async fn fs_list(path: String) -> Result<Vec<Entry>, AppError> {
 }
 
 #[tauri::command(async)]
+pub async fn fs_ensure_dir(path: String) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = workspace::workspace_root()?;
+        fs_ops::ensure_dir(&root, &path).map(|()| true)
+    })
+    .await
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
+
+#[tauri::command(async)]
 pub async fn fs_stat(path: String) -> Result<Value, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = workspace::workspace_root()?;

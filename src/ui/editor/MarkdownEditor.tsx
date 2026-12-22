@@ -3,22 +3,47 @@ import { markdown } from '@codemirror/lang-markdown';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
+import type { WikiNote } from './completion';
+import { editorExtensions } from './extensions';
 
 export interface MarkdownEditorProps {
   value: string;
   onChange: (value: string) => void;
   onSave: () => void;
+  /** 双链补全候选；传空数组时只保留手动输入。 */
+  notes?: WikiNote[];
+  /** 粘贴或拖入图片：写入附件并返回工作区相对路径；未注入时不接管粘贴。 */
+  onAttachImage?: (file: File) => Promise<string | null>;
+  /** 暴露 EditorView 给外层做滚动同步与选区定位。 */
+  onViewReady?: (view: EditorView | null) => void;
+  /** 编辑区滚动比例（0–1），用于分栏预览同步。 */
+  onScrollRatio?: (ratio: number) => void;
 }
 
-export function MarkdownEditor({ value, onChange, onSave }: MarkdownEditorProps) {
+export function MarkdownEditor({
+  value,
+  onChange,
+  onSave,
+  notes = [],
+  onAttachImage,
+  onViewReady,
+  onScrollRatio,
+}: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const handlers = useRef({ onChange, onSave });
-  handlers.current = { onChange, onSave };
+  const handlers = useRef({ onChange, onSave, onViewReady, onScrollRatio });
+  handlers.current = { onChange, onSave, onViewReady, onScrollRatio };
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const attachRef = useRef(onAttachImage);
+  attachRef.current = onAttachImage;
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const attach = onAttachImage
+      ? (file: File) => attachRef.current?.(file) ?? Promise.resolve(null)
+      : undefined;
     const state = EditorState.create({
       doc: value,
       extensions: [
@@ -37,6 +62,7 @@ export function MarkdownEditor({ value, onChange, onSave }: MarkdownEditorProps)
           ...historyKeymap,
           ...defaultKeymap,
         ]),
+        editorExtensions({ getNotes: () => notesRef.current, onAttachImage: attach }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
         }),
@@ -46,10 +72,23 @@ export function MarkdownEditor({ value, onChange, onSave }: MarkdownEditorProps)
     });
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    handlers.current.onViewReady?.(view);
+
+    const scroller = view.scrollDOM;
+    const onScroll = () => {
+      if (!scroller) return;
+      const range = scroller.scrollHeight - scroller.clientHeight;
+      handlers.current.onScrollRatio?.(range > 0 ? scroller.scrollTop / range : 0);
+    };
+    scroller?.addEventListener('scroll', onScroll, { passive: true });
+
     return () => {
+      scroller?.removeEventListener('scroll', onScroll);
+      handlers.current.onViewReady?.(null);
       view.destroy();
       viewRef.current = null;
     };
+    // 编辑器只创建一次；外部值与回调通过 ref 同步，避免重建丢光标与撤销栈。
   }, []);
 
   useEffect(() => {

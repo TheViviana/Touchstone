@@ -23,3 +23,6 @@ reports/
 
 # 测试
 coverage/
+
+# 本机基准样本（可能含敏感文档，不入库）
+.touchstone-bench/

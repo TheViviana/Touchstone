@@ -10,9 +10,20 @@ const FULL: CoverageCounts = {
   links: 2,
   images: 1,
   tables: 1,
+  tableRows: 2,
+  tableCells: 6,
   footnotes: 2,
 };
-const ONE: CoverageCounts = { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 };
+const ONE: CoverageCounts = {
+  chars: 1,
+  headings: 1,
+  links: 1,
+  images: 1,
+  tables: 1,
+  tableRows: 1,
+  tableCells: 1,
+  footnotes: 1,
+};
 
 function report(overrides: Partial<CoverageReport> = {}): CoverageReport {
   return {
@@ -22,6 +33,9 @@ function report(overrides: Partial<CoverageReport> = {}): CoverageReport {
     source: FULL,
     output: FULL,
     ratios: ONE,
+    unmeasured: [],
+    acknowledged: [],
+    limitations: [],
     removedBlocks: [],
     warnings: [],
     verdict: 'pass',
@@ -29,7 +43,7 @@ function report(overrides: Partial<CoverageReport> = {}): CoverageReport {
   };
 }
 
-test('达标报告显示六项比例，进入审核可点击', async () => {
+test('达标报告显示八项比例，进入审核可点击', async () => {
   const onEnterReview = vi.fn();
   render(<CoverageReportView report={report()} onEnterReview={onEnterReview} />);
 
@@ -38,6 +52,8 @@ test('达标报告显示六项比例，进入审核可点击', async () => {
   expect(screen.getByTestId('coverage-links')).toHaveTextContent('100.0%');
   expect(screen.getByTestId('coverage-images')).toHaveTextContent('100.0%');
   expect(screen.getByTestId('coverage-tables')).toHaveTextContent('100.0%');
+  expect(screen.getByTestId('coverage-tableRows')).toHaveTextContent('100.0%');
+  expect(screen.getByTestId('coverage-tableCells')).toHaveTextContent('100.0%');
   expect(screen.getByTestId('coverage-footnotes')).toHaveTextContent('100.0%');
   expect(screen.getByTestId('coverage-verdict')).toHaveTextContent('通过');
   expect(screen.queryByTestId('coverage-failures')).not.toBeInTheDocument();
@@ -125,6 +141,37 @@ test('没有回调时删除块只读展示，不渲染操作按钮', () => {
   expect(screen.getByTestId('removed-block')).toHaveTextContent('脚注无法定位');
   expect(screen.queryByRole('button', { name: '确认' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '恢复' })).not.toBeInTheDocument();
+});
+
+test('MinerU 报告显示引擎档位与删除块的页号坐标', () => {
+  render(
+    <CoverageReportView
+      report={report({
+        engine: { id: 'mineru', version: '2.1.0', mode: 'pipeline' },
+        removedBlocks: [
+          {
+            kind: 'header',
+            text: '页眉',
+            page: 2,
+            bbox: [10, 20, 300, 40],
+            reason: '页眉页脚不进入正文',
+            confirmed: false,
+          },
+        ],
+        verdict: 'needs-confirmation',
+      })}
+    />,
+  );
+
+  expect(screen.getByTestId('coverage-engine')).toHaveTextContent('MinerU 2.1.0 · pipeline');
+  expect(screen.getByTestId('removed-block')).toHaveTextContent('第 2 页');
+  expect(screen.getByTestId('removed-block')).toHaveTextContent('10,20,300,40');
+});
+
+test('旧报告没有引擎字段时如实标注"引擎未记录"', () => {
+  render(<CoverageReportView report={report()} />);
+
+  expect(screen.getByTestId('coverage-engine')).toHaveTextContent('引擎未记录');
 });
 
 test('手写笔记需勾选保真基线后才能进入审核', async () => {

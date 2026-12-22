@@ -4,6 +4,6 @@
 Full backup runs weekly; incremental runs daily.
 
 <!-- page: 2 -->
-# Restore Drill
+## Restore Drill
 
 Run a restore drill every quarter.

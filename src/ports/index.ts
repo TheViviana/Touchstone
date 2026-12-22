@@ -14,3 +14,12 @@ export type {
   RetainedOriginal,
   WrittenAttachment,
 } from './importer';
+export type {
+  PdfEngineAvailability,
+  PdfEngineBlock,
+  PdfEngineId,
+  PdfEngineMode,
+  PdfEngineResult,
+  PdfEngineSelection,
+  PdfParseEngine,
+} from './pdf-engine';

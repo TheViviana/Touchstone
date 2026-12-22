@@ -147,9 +147,39 @@ test('覆盖报告写到工作区 .touchstone/coverage', async () => {
     noteId: 'note-1',
     mode: 'fidelity',
     origin: 'import',
-    source: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    output: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    source: {
+      chars: 10,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    output: {
+      chars: 10,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    ratios: {
+      chars: 1,
+      headings: 1,
+      links: 1,
+      images: 1,
+      tables: 1,
+      tableRows: 1,
+      tableCells: 1,
+      footnotes: 1,
+    },
+    unmeasured: [],
+    acknowledged: [],
+    limitations: [],
     removedBlocks: [],
     warnings: [],
     verdict: 'pass',
@@ -164,6 +194,35 @@ test('覆盖报告写到工作区 .touchstone/coverage', async () => {
   });
 });
 
+test('listStaging 按 updatedAt 倒序，discardStaging 移入垃圾箱并保留导入记录', async () => {
+  const { fs } = fakeFs();
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+  await store.writeStaging({ ...sample(), id: 'note-1', updatedAt: '2026-12-20T10:00:00+08:00' });
+  await store.writeStaging({ ...sample(), id: 'note-2', updatedAt: '2026-12-21T10:00:00+08:00' });
+  await store.writeRecord({
+    id: 'import-1',
+    noteId: 'note-1',
+    title: '备份笔记',
+    sha256: 'x',
+    kind: 'markdown',
+    originalPath: 'inbox/originals/x.md',
+    sourcePath: '/tmp/x.md',
+    parser: { id: 'markdown', version: '1.0.0' },
+    createdAt: clock.now(),
+  });
+
+  expect((await store.listStaging()).map((note) => note.id)).toEqual(['note-2', 'note-1']);
+  expect(await store.findRecordByNoteId('note-1')).toMatchObject({ id: 'import-1' });
+  expect(await store.findRecordByNoteId('note-missing')).toBeNull();
+
+  const target = await store.discardStaging('note-1');
+
+  expect(target).toBe('staging/note-1.md');
+  expect(await store.readStaging('note-1')).toBeNull();
+  expect(await store.findRecordByNoteId('note-1')).toMatchObject({ id: 'import-1' });
+  await expect(store.discardStaging('note-1')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+});
+
 test('staging 笔记与覆盖报告可按 note-id 回读，缺失或损坏时返回 null', async () => {
   const { fs, files } = fakeFs();
   const store = createTauriImportStore({ fs, invoke: vi.fn() });
@@ -172,9 +231,39 @@ test('staging 笔记与覆盖报告可按 note-id 回读，缺失或损坏时返
     noteId: 'note-1',
     mode: 'fidelity',
     origin: 'import',
-    source: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    output: { chars: 10, headings: 1, links: 0, images: 0, tables: 0, footnotes: 0 },
-    ratios: { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 },
+    source: {
+      chars: 10,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    output: {
+      chars: 10,
+      headings: 1,
+      links: 0,
+      images: 0,
+      tables: 0,
+      tableRows: 0,
+      tableCells: 0,
+      footnotes: 0,
+    },
+    ratios: {
+      chars: 1,
+      headings: 1,
+      links: 1,
+      images: 1,
+      tables: 1,
+      tableRows: 1,
+      tableCells: 1,
+      footnotes: 1,
+    },
+    unmeasured: [],
+    acknowledged: [],
+    limitations: [],
     removedBlocks: [],
     warnings: [],
     verdict: 'pass',

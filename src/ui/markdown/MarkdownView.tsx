@@ -1,88 +1,79 @@
-import type { ReactNode } from 'react';
-import { parseMarkdown } from './parse';
+import { useMemo } from 'react';
+import { parseMarkdownDocument, type MarkdownDocument } from '@kernel';
+import {
+  collectDefinitions,
+  footnoteDefinitions,
+  renderChildren,
+  type RenderContext,
+} from './render';
 
-function renderInline(text: string): ReactNode[] {
-  const tokens = text
-    .split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g)
-    .filter((token) => token.length > 0);
-  return tokens.map((token, index) => {
-    if (token.startsWith('**') && token.endsWith('**')) {
-      return <strong key={index}>{token.slice(2, -2)}</strong>;
-    }
-    if (token.startsWith('`') && token.endsWith('`')) {
-      return <code key={index}>{token.slice(1, -1)}</code>;
-    }
-    const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
-    if (link) {
-      const label = link[1] ?? '';
-      const target = link[2] ?? '';
-      const href = /^(https?:|mailto:)/.test(target) ? target : undefined;
-      return href ? (
-        <a key={index} href={href} target="_blank" rel="noreferrer">
-          {label}
-        </a>
-      ) : (
-        <span key={index}>{label}</span>
-      );
-    }
-    return <span key={index}>{token}</span>;
-  });
+export interface MarkdownViewProps {
+  source?: string;
+  /** 已经解析过的文档；与 `source` 同时传入时优先使用，避免重复解析。 */
+  document?: MarkdownDocument;
+  onOpenWiki?: (target: string, heading: string | null) => void;
+  onOpenTag?: (tag: string) => void;
+  resolveAsset?: (path: string) => Promise<string | null>;
+  className?: string;
 }
 
-export function MarkdownView({ source }: { source: string }) {
-  const blocks = parseMarkdown(source);
+export function MarkdownView({
+  source = '',
+  document,
+  onOpenWiki,
+  onOpenTag,
+  resolveAsset,
+  className,
+}: MarkdownViewProps) {
+  const doc = useMemo(() => document ?? parseMarkdownDocument(source), [document, source]);
+
+  const analysis = useMemo(() => {
+    const footnotes = footnoteDefinitions(doc.root.children);
+    const numbers = new Map(footnotes.order.map((id, index) => [id, index + 1] as const));
+    return {
+      footnotes,
+      definitions: collectDefinitions(doc.root.children),
+      numbers,
+    };
+  }, [doc]);
+
+  const ctx = useMemo<RenderContext>(
+    () => ({
+      onOpenWiki,
+      onOpenTag,
+      resolveAsset,
+      definitions: analysis.definitions,
+      footnoteNumbers: analysis.numbers,
+    }),
+    [analysis, onOpenWiki, onOpenTag, resolveAsset],
+  );
+
+  const body = doc.root.children.filter((node) => node.type !== 'footnoteDefinition');
+
   return (
-    <article className="markdown-view">
-      {blocks.map((block, index) => {
-        if (block.type === 'heading') {
-          const Tag = `h${Math.min(block.level + 1, 6)}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
-          return <Tag key={index}>{renderInline(block.text)}</Tag>;
-        }
-        if (block.type === 'paragraph') {
-          return <p key={index}>{renderInline(block.text)}</p>;
-        }
-        if (block.type === 'code') {
-          return (
-            <pre key={index}>
-              <code>{block.text}</code>
-            </pre>
-          );
-        }
-        if (block.type === 'quote') {
-          return <blockquote key={index}>{renderInline(block.text)}</blockquote>;
-        }
-        if (block.type === 'hr') return <hr key={index} />;
-        if (block.type === 'list') {
-          const List = block.ordered ? 'ol' : 'ul';
-          return (
-            <List key={index}>
-              {block.items.map((item, itemIndex) => (
-                <li key={itemIndex}>{renderInline(item)}</li>
-              ))}
-            </List>
-          );
-        }
-        return (
-          <table key={index}>
-            <thead>
-              <tr>
-                {block.header.map((cell, cellIndex) => (
-                  <th key={cellIndex}>{renderInline(cell)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex}>{renderInline(cell)}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        );
-      })}
+    <article className={className ? `markdown-view ${className}` : 'markdown-view'}>
+      {renderChildren(body, ctx, 'md')}
+      {analysis.footnotes.order.length > 0 && (
+        <section className="md-footnotes" aria-label="脚注">
+          <ol>
+            {analysis.footnotes.order.map((id) => {
+              const definition = analysis.footnotes.definitions.get(id);
+              if (!definition) return null;
+              const encoded = encodeURIComponent(id);
+              return (
+                <li key={id} id={`fn-${encoded}`}>
+                  {renderChildren(definition.children, ctx, `fn-${id}`)}
+                  <a href={`#fnref-${encoded}`} className="md-fn-back" aria-label="返回正文">
+                    ↩
+                  </a>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
     </article>
   );
 }
+
+export default MarkdownView;

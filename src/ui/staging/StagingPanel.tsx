@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CoverageVerdict, Note } from '@kernel';
 import { toTouchstoneError } from '@kernel';
 import type { FileDropSubscribe } from '@services';
@@ -31,8 +31,25 @@ export function StagingPanel({ staging, onPromoted, onImported, subscribe }: Sta
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const selected = items.find((item) => item.note.id === selectedId) ?? items[0] ?? null;
+
+  // 待审核区是闸门而不是漏斗：重启后从 staging/ 读回，不依赖本次会话的内存状态。
+  useEffect(() => {
+    let cancelled = false;
+    void staging
+      .list()
+      .then((listed) => {
+        if (!cancelled) setItems(listed);
+      })
+      .catch(() => {
+        if (!cancelled) setItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [staging]);
 
   async function handleImport(paths: string[]) {
     setBusy(true);
@@ -85,6 +102,20 @@ export function StagingPanel({ staging, onPromoted, onImported, subscribe }: Sta
     }
   }
 
+  async function handleDiscard(noteId: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await staging.discard(noteId);
+      setItems((current) => current.filter((item) => item.note.id !== noteId));
+      setSelectedId(null);
+    } catch (failure) {
+      setError(toTouchstoneError(failure).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="staging" aria-label="导入待审核">
       <p className="column-title">导入 · 待审核</p>
@@ -123,6 +154,9 @@ export function StagingPanel({ staging, onPromoted, onImported, subscribe }: Sta
               <CoverageReportView
                 report={selected.report}
                 busy={busy}
+                onAcknowledge={(metric, reason) =>
+                  void handleBlock(() => staging.acknowledge(selected.note.id, metric, reason))
+                }
                 onConfirmBlock={(index) =>
                   void handleBlock(() => staging.confirmBlock(selected.note.id, index))
                 }
@@ -139,6 +173,46 @@ export function StagingPanel({ staging, onPromoted, onImported, subscribe }: Sta
           {selected && (
             <div className="staging-preview">
               <p className="column-title">Markdown 预览</p>
+              <div className="staging-actions">
+                <button
+                  className="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void handleBlock(() =>
+                      staging.remeasure(
+                        selected.note.id,
+                        drafts[selected.note.id] ?? selected.note.body,
+                      ),
+                    )
+                  }
+                >
+                  保存并重测
+                </button>
+                <button
+                  className="button"
+                  disabled={busy}
+                  onClick={() => void handleBlock(() => staging.retransform(selected.note.id))}
+                >
+                  重转
+                </button>
+                <button
+                  className="button"
+                  disabled={busy}
+                  onClick={() => void handleDiscard(selected.note.id)}
+                >
+                  丢弃
+                </button>
+              </div>
+              <textarea
+                className="input staging-editor"
+                aria-label="暂存正文"
+                value={drafts[selected.note.id] ?? selected.note.body}
+                disabled={busy}
+                rows={8}
+                onChange={(event) =>
+                  setDrafts((current) => ({ ...current, [selected.note.id]: event.target.value }))
+                }
+              />
               <MarkdownView source={selected.note.body} />
             </div>
           )}

@@ -86,6 +86,14 @@ export function createTauriNoteRepository(deps: { fs: FsPort; clock: Clock }): N
       await writeNote({ ...note, status: to }, { expectedHash });
     },
 
+    async remove(id) {
+      const path = notePath(id);
+      const stat = await fs.stat(path);
+      if (!stat.exists) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
+      // 删除只移动笔记文件；原件、导入记录与覆盖报告留在工作区，便于追查。
+      return fs.moveToTrash(path);
+    },
+
     async hash(id) {
       return fs.hashFile(notePath(id));
     },

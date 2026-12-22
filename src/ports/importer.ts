@@ -1,4 +1,11 @@
-import type { CoverageCounts, CoverageReport, Note, RemovedBlock } from '@kernel';
+import type {
+  CoverageCounts,
+  CoverageLimitation,
+  CoverageReport,
+  Note,
+  RemovedBlock,
+  UnmeasuredMetric,
+} from '@kernel';
 
 /**
  * 导入器产出的二进制资产（图片等）。
@@ -31,7 +38,12 @@ export interface ImportResult {
   warnings: string[];
   /** 转换过程中被删掉的块（带源偏移、文本、理由），供审核时逐块确认或恢复。 */
   removedBlocks?: RemovedBlock[];
-  parser: { id: string; version: string };
+  /** 该来源测不到的指标；不得用 0 冒充"测得没丢"。 */
+  unmeasured?: UnmeasuredMetric[];
+  /** 导入器自知的转换能力缺口；确认前必须先展示。 */
+  limitations?: CoverageLimitation[];
+  /** `mode` 记录外部引擎的解析档位（如 `pipeline`）；内置解析器不填。 */
+  parser: { id: string; version: string; mode?: string };
 }
 
 export interface Importer {
@@ -53,7 +65,7 @@ export interface ImportRecord {
   kind: Importer['kind'];
   originalPath: string;
   sourcePath: string;
-  parser: { id: string; version: string };
+  parser: { id: string; version: string; mode?: string };
   createdAt: string;
 }
 
@@ -77,6 +89,12 @@ export interface ImportStore {
   readStaging(noteId: string): Promise<Note | null>;
   /** 读回覆盖报告；尚未测量时返回 null。 */
   readCoverage(noteId: string): Promise<CoverageReport | null>;
+  /** 按 `updatedAt` 倒序列出 `staging/` 下全部待审项，重启后仍可见。 */
+  listStaging(): Promise<Note[]>;
+  /** 丢弃暂存稿：移入 `.touchstone/trash/<timestamp>/`，原件与导入记录保留。 */
+  discardStaging(noteId: string): Promise<string>;
+  /** 重转要用导入记录里的原件位置；没有记录时返回 null。 */
+  findRecordByNoteId(noteId: string): Promise<ImportRecord | null>;
 }
 
 export interface Cleaner {

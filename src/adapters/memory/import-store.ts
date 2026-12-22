@@ -8,10 +8,13 @@ export type MemoryFile = string | Uint8Array;
 
 export interface MemoryImportStoreOptions {
   sources?: Record<string, MemoryFile>;
+  /** 丢弃暂存稿时的落点时间戳；测试注入固定值，默认用当前时间。 */
+  now?: () => string;
 }
 
 export interface MemoryImportStore extends ImportStore {
   readonly originals: string[];
+  readonly trash: readonly { noteId: string; path: string }[];
   records(): ImportRecord[];
   staging(noteId: string): Note | undefined;
   staged(): Note[];
@@ -26,6 +29,7 @@ function encode(value: MemoryFile): Uint8Array {
 }
 
 export function createMemoryImportStore(options: MemoryImportStoreOptions = {}): MemoryImportStore {
+  const now = options.now ?? (() => new Date().toISOString());
   const files = new Map<string, Uint8Array>(
     Object.entries(options.sources ?? {}).map(([path, value]) => [path, encode(value)]),
   );
@@ -33,10 +37,15 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
   const records: ImportRecord[] = [];
   const staged = new Map<string, Note>();
   const reports = new Map<string, CoverageReport>();
+  const trashed: { noteId: string; path: string }[] = [];
 
   return {
     get originals() {
       return [...originalPaths];
+    },
+
+    get trash() {
+      return [...trashed];
     },
 
     records() {
@@ -123,6 +132,26 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
 
     async readCoverage(noteId) {
       return reports.get(noteId) ?? null;
+    },
+
+    async listStaging() {
+      return [...staged.values()].sort((left, right) =>
+        right.updatedAt.localeCompare(left.updatedAt),
+      );
+    },
+
+    async discardStaging(noteId) {
+      if (!staged.has(noteId)) {
+        throw new TouchstoneError('STATE_INVALID', `暂存笔记不存在：${noteId}`);
+      }
+      const path = `.touchstone/trash/${now()}/staging-${noteId}.md`;
+      trashed.push({ noteId, path });
+      staged.delete(noteId);
+      return path;
+    },
+
+    async findRecordByNoteId(noteId) {
+      return records.find((record) => record.noteId === noteId) ?? null;
     },
   };
 }

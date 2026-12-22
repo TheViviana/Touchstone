@@ -1,0 +1,255 @@
+import type { CoverageLimitation, UnmeasuredMetric } from '@kernel';
+import { TouchstoneError, auditBlocks } from '@kernel';
+import type { ImportAsset, PdfEngineResult, PdfParseEngine } from '@ports';
+import type { MineruProbeResult, MineruRunner } from './probe';
+import { probeMineru } from './probe';
+import { blocksFromMiddleJson, hasUnstructuredTable, imageBlockCount } from './middle-json';
+
+/** 子进程、解压与临时目录都由调用方注入：适配器本身不直接碰系统调用。 */
+export interface MineruIo {
+  ensureDir(path: string): Promise<void>;
+  removeDir(path: string): Promise<void>;
+  /** 递归列出目录下的文件路径；只用于找引擎产物。 */
+  listFiles(dir: string): Promise<string[]>;
+  readText(path: string): Promise<string>;
+  readBytes(path: string): Promise<Uint8Array>;
+  /** 解开 `--format zip` 产物；实现方必须固定 argv、不经 shell。 */
+  extractArchive(archive: string, dest: string): Promise<void>;
+}
+
+export interface MineruEngineDeps {
+  run: MineruRunner;
+  io: MineruIo;
+  env?: Record<string, string | undefined>;
+  /** 设置页记录的绝对路径；缺省走 `TOUCHSTONE_MINERU_BIN`/PATH。 */
+  configuredBin?: string;
+  /** 注入探针便于单测；缺省调用 `probeMineru`。 */
+  probe?: () => Promise<MineruProbeResult>;
+  /** 解析档位，只用于记录（pipeline/VLM/flash）。 */
+  mode?: string;
+  timeoutMs?: number;
+  now?: () => number;
+  /** 探针没给出引擎版本时的兜底记录值。 */
+  version?: string;
+}
+
+export const MINERU_TIMEOUT_MS = 600_000;
+export const MINERU_FALLBACK_VERSION = '2.0.0';
+export const MINERU_ORIGINALS_PREFIX = 'inbox/originals/';
+export const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
+export const MINERU_TELEMETRY_ENV = 'MINERU_TELEMETRY_DISABLED';
+
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp)$/i;
+const ARCHIVE_EXT = /\.zip$/i;
+const MIDDLE_JSON = /middle_?json\.json$/i;
+const MEDIA_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+};
+
+function basename(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+/**
+ * 固定 argv：`mineru-kit parse <原件> --output <临时目录> --format zip`。
+ * 用 zip 是因为 markdown 与 middle_json 两种格式各自只产一半产物，跑两次等于解析两遍。
+ */
+export function mineruParseArgs(input: string, outDir: string): string[] {
+  return ['parse', input, '--output', outDir, '--format', 'zip'];
+}
+
+/** 只允许读 `inbox/originals/` 下的原件：绝对路径、`..` 与反斜杠一律拒绝。 */
+export function assertOriginalsPath(path: string): void {
+  const escaped = path.startsWith('/') || path.includes('..') || path.includes('\\');
+  if (escaped || !path.startsWith(MINERU_ORIGINALS_PREFIX)) {
+    throw new TouchstoneError('FILE_ESCAPE', `外部引擎只允许读取原件：${path}`);
+  }
+}
+
+function mediaTypeOf(name: string): string | undefined {
+  const ext = name.split('.').pop()?.toLowerCase() ?? '';
+  return MEDIA_TYPES[ext];
+}
+
+function dedupe(items: readonly UnmeasuredMetric[]): UnmeasuredMetric[] {
+  const seen = new Set<string>();
+  const result: UnmeasuredMetric[] = [];
+  for (const item of items) {
+    const key = `${item.metric}:${item.reason}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+  }
+  return result;
+}
+
+/**
+ * MinerU 引擎适配：固定 argv、不经 shell、只读原件、只写临时目录，解析完立刻清理。
+ * 结果不采信引擎自报：源计数由 Middle JSON 的块统计得出，Markdown 再按我们的口径核对。
+ */
+export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
+  let probed: MineruProbeResult | null = null;
+
+  async function availability(): Promise<MineruProbeResult> {
+    if (probed) return probed;
+    const result = deps.probe
+      ? await deps.probe()
+      : await probeMineru({ configuredBin: deps.configuredBin, env: deps.env, run: deps.run });
+    probed = result;
+    return result;
+  }
+
+  async function readOutputs(dir: string): Promise<{
+    markdown: string;
+    blocks: PdfEngineResult['blocks'];
+    assets: ImportAsset[];
+    warnings: string[];
+  }> {
+    const outer = await deps.io.listFiles(dir);
+    const archive = outer.find((file) => ARCHIVE_EXT.test(file));
+    if (!archive) {
+      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU 没有产出 zip 包');
+    }
+    // 产物统一解到临时目录的子目录里，退出时随 job 目录一起清掉。
+    const dest = `${dir}/extracted`;
+    await deps.io.ensureDir(dest);
+    await deps.io.extractArchive(archive, dest);
+
+    const files = await deps.io.listFiles(dest);
+    const middle = files.find((file) => MIDDLE_JSON.test(file));
+    const markdownFile = files.find((file) => /\.md$/i.test(file));
+    if (!markdownFile) {
+      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU 没有产出 Markdown');
+    }
+    if (!middle) {
+      // 没有 Middle JSON 就没有结构真值，不能只信 Markdown 自报。
+      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU 没有产出 Middle JSON，结构无法核对');
+    }
+
+    const warnings: string[] = [];
+    let blocks: PdfEngineResult['blocks'] = [];
+    try {
+      blocks = blocksFromMiddleJson(JSON.parse(await deps.io.readText(middle)));
+    } catch {
+      warnings.push('MinerU 的 Middle JSON 无法解析，块级结构校验已跳过');
+    }
+
+    const assets: ImportAsset[] = [];
+    for (const file of files) {
+      if (!IMAGE_EXT.test(file)) continue;
+      assets.push({
+        name: basename(file),
+        bytes: await deps.io.readBytes(file),
+        mediaType: mediaTypeOf(file),
+      });
+    }
+    return { markdown: await deps.io.readText(markdownFile), blocks, assets, warnings };
+  }
+
+  function collectGaps(
+    blocks: PdfEngineResult['blocks'],
+    assets: readonly ImportAsset[],
+  ): {
+    unmeasured: UnmeasuredMetric[];
+    limitations: CoverageLimitation[];
+  } {
+    // 引擎不给链接目标，只能按"可能有但测不到"处理，不允许记 0。
+    const unmeasured: UnmeasuredMetric[] = [{ metric: 'links', reason: 'unreachable' }];
+    const limitations: CoverageLimitation[] = [];
+    if (hasUnstructuredTable(blocks)) {
+      for (const metric of ['tables', 'tableRows', 'tableCells'] as const) {
+        unmeasured.push({ metric, reason: 'unreachable' });
+      }
+      limitations.push({
+        metric: 'tables',
+        detail: '引擎没有给出表格结构，行数与单元格数不可测',
+      });
+    }
+    if (imageBlockCount(blocks) > 0 && assets.length === 0) {
+      unmeasured.push({ metric: 'images', reason: 'unreachable' });
+      limitations.push({
+        metric: 'images',
+        detail: '引擎识别出图片块，但没有落出图片资产',
+      });
+    }
+    return { unmeasured: dedupe(unmeasured), limitations };
+  }
+
+  return {
+    id: 'mineru',
+
+    async isAvailable() {
+      const result = await availability();
+      return {
+        available: result.available,
+        ...(result.version ? { version: result.version } : {}),
+        ...(result.reason ? { reason: result.reason } : {}),
+      };
+    },
+
+    async parse(input) {
+      assertOriginalsPath(input.path);
+      const probe = await availability();
+      if (!probe.available || !probe.bin) {
+        throw new TouchstoneError(
+          'IMPORT_PARSE_FAILED',
+          probe.reason ?? 'MinerU 不可用，无法按强制模式解析',
+        );
+      }
+
+      const jobId = `${input.sha256.slice(0, 16) || 'job'}-${(deps.now ?? Date.now)()}`;
+      const outDir = `${MINERU_TMP_ROOT}/${jobId}`;
+      await deps.io.ensureDir(outDir);
+
+      try {
+        let outcome;
+        try {
+          outcome = await deps.run({
+            bin: probe.bin,
+            args: mineruParseArgs(input.path, outDir),
+            cwd: outDir,
+            env: { [MINERU_TELEMETRY_ENV]: '1' },
+            timeoutMs: deps.timeoutMs ?? MINERU_TIMEOUT_MS,
+          });
+        } catch (error) {
+          throw new TouchstoneError(
+            'IMPORT_PARSE_FAILED',
+            `MinerU 执行失败：${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        if (outcome.code !== 0) {
+          // 只记退出码，不把 stdout/stderr 写进错误信息：里面可能带正文。
+          throw new TouchstoneError(
+            'IMPORT_PARSE_FAILED',
+            `MinerU 解析失败（退出码 ${outcome.code}），请查看任务日志`,
+          );
+        }
+
+        const output = await readOutputs(outDir);
+        const audit = auditBlocks(output.markdown, output.blocks);
+        const gaps = collectGaps(output.blocks, output.assets);
+        return {
+          markdown: output.markdown,
+          blocks: output.blocks,
+          assets: output.assets,
+          source: audit.source,
+          warnings: [...output.warnings, ...audit.warnings],
+          limitations: [...audit.limitations, ...gaps.limitations],
+          unmeasured: gaps.unmeasured,
+          engine: {
+            id: 'mineru',
+            version: probe.version ?? deps.version ?? MINERU_FALLBACK_VERSION,
+            mode: deps.mode ?? 'pipeline',
+          },
+        };
+      } finally {
+        await deps.io.removeDir(outDir);
+      }
+    },
+  };
+}

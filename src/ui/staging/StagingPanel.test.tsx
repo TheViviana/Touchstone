@@ -14,9 +14,20 @@ const FULL: CoverageCounts = {
   links: 0,
   images: 0,
   tables: 0,
+  tableRows: 0,
+  tableCells: 0,
   footnotes: 0,
 };
-const ONE: CoverageCounts = { chars: 1, headings: 1, links: 1, images: 1, tables: 1, footnotes: 1 };
+const ONE: CoverageCounts = {
+  chars: 1,
+  headings: 1,
+  links: 1,
+  images: 1,
+  tables: 1,
+  tableRows: 1,
+  tableCells: 1,
+  footnotes: 1,
+};
 
 function note(overrides: Partial<Note> = {}): Note {
   return {
@@ -54,6 +65,9 @@ function report(overrides: Partial<CoverageReport> = {}): CoverageReport {
     source: FULL,
     output: FULL,
     ratios: ONE,
+    unmeasured: [],
+    acknowledged: [],
+    limitations: [],
     removedBlocks: [],
     warnings: [],
     verdict: 'pass',
@@ -67,9 +81,16 @@ function fakeStaging(
 ): StagingService {
   return {
     import: vi.fn().mockResolvedValue(items),
+    list: vi.fn().mockResolvedValue([]),
     review: vi.fn().mockResolvedValue(items[0]!),
     confirmBlock: vi.fn().mockResolvedValue(items[0]!),
     restoreBlock: vi.fn().mockResolvedValue(items[0]!),
+    acknowledge: vi.fn().mockResolvedValue(items[0]!),
+    remeasure: vi.fn().mockResolvedValue(items[0]!),
+    retransform: vi.fn().mockResolvedValue(items[0]!),
+    discard: vi
+      .fn()
+      .mockResolvedValue('.touchstone/trash/2026-12-20T10:00:00+08:00/staging-note-1.md'),
     enterReview: vi.fn().mockResolvedValue(note({ status: 'reviewed' })),
     ...overrides,
   };
@@ -209,4 +230,77 @@ test('恢复删除块后块从报告里消失，并调用服务的恢复方法',
 
   await waitFor(() => expect(screen.queryByTestId('removed-block')).not.toBeInTheDocument());
   expect(staging.restoreBlock).toHaveBeenCalledWith('note-1', 0);
+});
+
+test('重启后从 staging 读回待审项，不只依赖本次会话', async () => {
+  const staging = fakeStaging([], {
+    list: vi.fn().mockResolvedValue([{ note: note(), report: report() }]),
+  });
+  render(<StagingPanel staging={staging} />);
+
+  expect(await screen.findByTestId('staging-item')).toHaveTextContent('备份笔记');
+  expect(staging.list).toHaveBeenCalled();
+});
+
+test('逐指标确认：先展示能力缺口，理由为空时确认按钮禁用', async () => {
+  const pending = report({
+    ratios: { ...ONE, tableCells: 0.8 },
+    limitations: [{ metric: 'tableCells', detail: 'PDF 合并单元格未还原' }],
+    verdict: 'needs-confirmation',
+  });
+  const acknowledge = vi.fn().mockResolvedValue({ note: note(), report: report() });
+  const staging = fakeStaging([{ note: note(), report: pending }], { acknowledge });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-item');
+
+  expect(screen.getByTestId('coverage-limitations')).toHaveTextContent('PDF 合并单元格未还原');
+  const confirm = screen.getByRole('button', { name: '确认该指标' });
+  expect(confirm).toBeDisabled();
+
+  await userEvent.type(
+    screen.getByLabelText('确认理由-表格单元格'),
+    'PDF 合并单元格未还原，跨列只写首列',
+  );
+  await userEvent.click(confirm);
+
+  expect(acknowledge).toHaveBeenCalledWith(
+    'note-1',
+    'tableCells',
+    'PDF 合并单元格未还原，跨列只写首列',
+  );
+  expect(screen.getByRole('button', { name: '进入审核' })).toBeEnabled();
+});
+
+test('就地编辑正文后保存并重测走服务 remeasure', async () => {
+  const remeasure = vi
+    .fn()
+    .mockResolvedValue({ note: note({ body: '# 改过\n' }), report: report() });
+  const staging = fakeStaging([{ note: note(), report: report() }], { remeasure });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-item');
+
+  const editor = screen.getByLabelText('暂存正文');
+  await userEvent.clear(editor);
+  await userEvent.type(editor, '# 改过');
+  await userEvent.click(screen.getByRole('button', { name: '保存并重测' }));
+
+  expect(remeasure).toHaveBeenCalledWith('note-1', '# 改过');
+});
+
+test('重转调用服务；丢弃后条目移出待审核区', async () => {
+  const retransform = vi.fn().mockResolvedValue({ note: note(), report: report() });
+  const discard = vi.fn().mockResolvedValue('.touchstone/trash/x/staging-note-1.md');
+  const staging = fakeStaging([{ note: note(), report: report() }], { retransform, discard });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-item');
+
+  await userEvent.click(screen.getByRole('button', { name: '重转' }));
+  expect(retransform).toHaveBeenCalledWith('note-1');
+
+  await userEvent.click(screen.getByRole('button', { name: '丢弃' }));
+  await waitFor(() => expect(screen.queryByTestId('staging-item')).not.toBeInTheDocument());
+  expect(discard).toHaveBeenCalledWith('note-1');
 });

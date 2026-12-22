@@ -54,6 +54,17 @@ test('扫描件返回 IMPORT_NO_TEXT，不产出正文', async () => {
   ).rejects.toMatchObject({ code: 'IMPORT_NO_TEXT', message: expect.stringContaining('OCR') });
 });
 
+test('两栏 PDF：无法判定表格结构时登记 unreachable，链接按 Link 注释计数', async () => {
+  const source = `${fixtures}/pdf/two-column.pdf`;
+  const result = await importer.import({ path: source, sha256: 'sha', originalPath: source });
+
+  expect(result.source.links).toBe(1);
+  expect(result.source.tables).toBe(0);
+  expect(result.unmeasured).toContainEqual({ metric: 'tables', reason: 'unreachable' });
+  expect(result.warnings.join('\n')).toContain('多列文本');
+  expect(result.markdown).toContain('[Left column first line about backup planning.]');
+});
+
 test('只认 PDF 扩展名', () => {
   expect(importer.supports('a.pdf')).toBe(true);
   expect(importer.supports('A.PDF')).toBe(true);

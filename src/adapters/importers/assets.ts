@@ -55,3 +55,41 @@ export function decodeDataUri(uri: string): { bytes: Uint8Array; mediaType?: str
 export function assetName(index: number, source: string, mediaType?: string): string {
   return `image-${index}.${attachmentExtension(source, mediaType)}`;
 }
+
+function firstCandidate(srcset: string | null): string {
+  const first = (srcset ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .find((part) => part !== '');
+  return first?.split(/\s+/)[0] ?? '';
+}
+
+function closestPicture(node: Element): Element | null {
+  let current: Element | null = node.parentElement;
+  while (current) {
+    if (current.tagName === 'PICTURE') return current;
+    current = current.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 图片真实地址：`src` → `data-src` → `data-original` → `srcset` 首项 → `<picture><source>`。
+ * 懒加载站点往往只在 `data-src`/`srcset` 里放地址，只认 `src` 会把图片数算成 0。
+ */
+export function resolveImageSource(image: Element): string {
+  for (const name of ['src', 'data-src', 'data-original']) {
+    const value = image.getAttribute(name)?.trim() ?? '';
+    if (value !== '') return value;
+  }
+  const ownSrcset = firstCandidate(image.getAttribute('srcset'));
+  if (ownSrcset !== '') return ownSrcset;
+  const dataSrcset = firstCandidate(image.getAttribute('data-srcset'));
+  if (dataSrcset !== '') return dataSrcset;
+  const picture = closestPicture(image);
+  for (const source of picture?.querySelectorAll('source') ?? []) {
+    const candidate = firstCandidate(source.getAttribute('srcset'));
+    if (candidate !== '') return candidate;
+  }
+  return '';
+}

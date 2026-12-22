@@ -14,9 +14,11 @@
   },
   "cleaning": {
     "fidelityMinChars": 0.999,
+    "fidelityMinCharsPdf": 0.995,
     "cleanMinChars": 0.98,
     "cleanMinLinks": 0.99,
-    "cleanMinFootnotes": 0.95
+    "cleanMinFootnotes": 0.95,
+    "structureConfirmMinRatio": 0.5
   },
   "rag": {
     "items": 31,

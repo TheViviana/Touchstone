@@ -49,3 +49,14 @@ test('移动状态写入仓储', async () => {
   await repository.move('n1', 'reviewed');
   expect((await repository.read('n1')).status).toBe('reviewed');
 });
+
+test('删除笔记返回回收站路径并从列表消失', async () => {
+  const repository = createMemoryNoteRepository([note('A')]);
+
+  const trash = await repository.remove('n1');
+
+  expect(trash).toContain('.touchstone/trash/');
+  expect(await repository.list()).toEqual([]);
+  await expect(repository.read('n1')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  await expect(repository.remove('n1')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+});

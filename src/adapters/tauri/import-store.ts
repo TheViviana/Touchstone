@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
-import { attachmentPath, coveragePath, toTouchstoneError } from '@kernel';
-import type { CoverageReport } from '@kernel';
+import { attachmentPath, coveragePath, toTouchstoneError, TouchstoneError } from '@kernel';
+import type { CoverageReport, Note } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
 import { sha256Hex } from '../sha256';
 import type { FsPort, InvokeFn } from './fs';
@@ -11,6 +11,29 @@ const RECORD_DIR = 'inbox/imports';
 export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }): ImportStore {
   const { fs } = deps;
   const invoke = deps.invoke ?? (tauriInvoke as unknown as InvokeFn);
+
+  async function readStaging(noteId: string): Promise<Note | null> {
+    try {
+      return parseNote(await fs.readText(`staging/${noteId}.md`));
+    } catch {
+      // 暂存文件缺失或 frontmatter 损坏都按"没有暂存"处理，进入审核会明确拒绝。
+      return null;
+    }
+  }
+
+  async function readRecords(): Promise<ImportRecord[]> {
+    const entries = await fs.list(RECORD_DIR);
+    const records: ImportRecord[] = [];
+    for (const entry of entries) {
+      if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
+      try {
+        records.push(JSON.parse(await fs.readText(entry.path)) as ImportRecord);
+      } catch {
+        // 损坏的导入记录不阻塞读取。
+      }
+    }
+    return records;
+  }
 
   return {
     async retain({ sourcePath, extension }) {
@@ -40,17 +63,7 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
     },
 
     async findRecordByHash(hash) {
-      const entries = await fs.list(RECORD_DIR);
-      for (const entry of entries) {
-        if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
-        try {
-          const record = JSON.parse(await fs.readText(entry.path)) as ImportRecord;
-          if (record.sha256 === hash) return record;
-        } catch {
-          // 损坏的导入记录不阻塞去重；重新导入会覆盖同名记录。
-        }
-      }
-      return null;
+      return (await readRecords()).find((record) => record.sha256 === hash) ?? null;
     },
 
     async writeRecord(record) {
@@ -71,12 +84,7 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
     },
 
     async readStaging(noteId) {
-      try {
-        return parseNote(await fs.readText(`staging/${noteId}.md`));
-      } catch {
-        // 暂存文件缺失或 frontmatter 损坏都按"没有暂存"处理，进入审核会明确拒绝。
-        return null;
-      }
+      return readStaging(noteId);
     },
 
     async readCoverage(noteId) {
@@ -85,6 +93,32 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
       } catch {
         return null;
       }
+    },
+
+    async listStaging() {
+      const entries = await fs.list('staging');
+      const notes: Note[] = [];
+      for (const entry of entries) {
+        if (entry.kind !== 'file' || !entry.name.endsWith('.md')) continue;
+        try {
+          notes.push(parseNote(await fs.readText(entry.path)));
+        } catch {
+          // 损坏的暂存稿不阻塞列表；打开它时会给出具体错误。
+        }
+      }
+      return notes.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    },
+
+    async discardStaging(noteId) {
+      const note = await readStaging(noteId);
+      if (!note) {
+        throw new TouchstoneError('STATE_INVALID', `暂存笔记不存在：${noteId}`);
+      }
+      return fs.moveToTrash(`staging/${noteId}.md`);
+    },
+
+    async findRecordByNoteId(noteId) {
+      return (await readRecords()).find((record) => record.noteId === noteId) ?? null;
     },
   };
 }

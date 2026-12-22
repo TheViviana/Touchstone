@@ -1,5 +1,6 @@
 import type { CoverageReport, Note } from '@kernel';
 import { buildRatios, countMarkdown, ensureReviewable, judgeCoverage } from '@kernel';
+import { normalizeCoverage } from '@kernel';
 import type { Clock, ImportStore, NoteRepository } from '@ports';
 
 /**
@@ -38,9 +39,24 @@ export function createCleanService(deps: CleanServiceDeps): CleanService {
         source: snapshot,
         output: snapshot,
         ratios,
+        unmeasured: [],
+        acknowledged: [],
+        limitations: [],
         removedBlocks: [],
         warnings: [],
-        verdict: judgeCoverage({ ratios, removedBlocks: [] }, 'fidelity'),
+        verdict: judgeCoverage(
+          {
+            output: snapshot,
+            ratios,
+            removedBlocks: [],
+            unmeasured: [],
+            acknowledged: [],
+            limitations: [],
+            warnings: [],
+          },
+          'fidelity',
+          'manual',
+        ),
       };
       const { path } = await deps.importStore.writeCoverage(report);
       return { path, coverage: report.ratios.chars };
@@ -48,12 +64,14 @@ export function createCleanService(deps: CleanServiceDeps): CleanService {
 
     async reviewBaseline(noteId) {
       const note = await deps.repository.read(noteId);
-      return { note, report: await deps.importStore.readCoverage(noteId) };
+      const raw = await deps.importStore.readCoverage(noteId);
+      return { note, report: raw ? normalizeCoverage(raw, 'manual') : null };
     },
 
     async enterReview(noteId) {
       const note = await deps.repository.read(noteId);
-      ensureReviewable(await deps.importStore.readCoverage(noteId), noteId);
+      const raw = await deps.importStore.readCoverage(noteId);
+      ensureReviewable(raw ? normalizeCoverage(raw, 'manual') : null, noteId);
       const promoted: Note = { ...note, status: 'reviewed', updatedAt: deps.clock.now() };
       await deps.repository.write(promoted);
       return promoted;

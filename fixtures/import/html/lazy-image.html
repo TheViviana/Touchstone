@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <title>懒加载图片</title>
+  </head>
+  <body>
+    <main>
+      <h1>懒加载图片</h1>
+      <p><img src="data:image/png;base64,AAECAw==" data-src="https://example.com/a.png" alt="内联" /></p>
+      <p><img data-src="https://example.com/b.png" alt="懒加载" /></p>
+      <p><img srcset="https://example.com/c.png 1x, https://example.com/c@2x.png 2x" alt="srcset" /></p>
+      <picture>
+        <source srcset="https://example.com/d.webp" />
+        <img alt="picture" />
+      </picture>
+      <p><a href="https://example.com/guide">指南</a></p>
+    </main>
+  </body>
+</html>

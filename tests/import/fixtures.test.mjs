@@ -59,10 +59,10 @@ test('四个导入器金样齐备且哈希与清单一致', async () => {
   }
 });
 
-test('PDF 金样保留页锚点与页标题', async () => {
+test('PDF 金样保留页锚点，标题按字号层级输出', async () => {
   const text = await readGolden('pdf.md');
   assert.match(text, /^<!-- page: 1 -->\n# Backup Strategy: Full and Incremental\n/);
-  assert.match(text, /<!-- page: 2 -->\n# Restore Drill\n/);
+  assert.match(text, /<!-- page: 2 -->\n## Restore Drill\n/);
 });
 
 test('HTML 金样不含脚本与导航，保留表格、代码块与绝对链接', async () => {

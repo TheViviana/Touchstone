@@ -69,3 +69,56 @@ test('分隔线与强调符号不占字符', () => {
 
   expect(counts.chars).toBe(countText('粗体') + countText('尾注'));
 });
+
+test('强调只在成对时拆：snake_case、MAX_SIZE 按字面计字符', () => {
+  const cases: [string, string][] = [
+    ['_强调_', '强调'],
+    ['**粗体**', '粗体'],
+    ['__粗体__', '粗体'],
+    ['~~删掉~~', '删掉'],
+    ['snake_case MAX_SIZE', 'snake_case MAX_SIZE'],
+    ['a_b_c', 'a_b_c'],
+    ['\\_转义\\_', '_转义_'],
+  ];
+
+  for (const [source, visible] of cases) {
+    const counts = countMarkdown(`${source}\n`);
+    expect(counts.chars, source).toBe(countText(visible));
+  }
+});
+
+test('表格按块计表格、数据行与单元格：表头不计行，单元格按管道切分', () => {
+  const counts = countMarkdown(
+    '| 类型 | 频率 |\n| --- | --- |\n| 全量 | 每周 |\n| 增量 | 每日 |\n',
+  );
+
+  expect(counts).toMatchObject({ tables: 1, tableRows: 2, tableCells: 6 });
+  expect(counts.chars).toBe(
+    ['类型', '频率', '全量', '每周', '增量', '每日'].reduce(
+      (total, cell) => total + countText(cell),
+      0,
+    ),
+  );
+});
+
+test('单元格里的转义管道不额外切格', () => {
+  const counts = countMarkdown('| 语法 | 说明 |\n| --- | --- |\n| a \\| b | 管道 |\n');
+
+  expect(counts).toMatchObject({ tables: 1, tableRows: 1, tableCells: 4 });
+});
+
+test('转换失败保留的 HTML 表格同样计入表格、行与单元格', () => {
+  const html =
+    '<table><tr><th colspan="2">类型</th></tr><tr><td>全量</td><td>每周</td></tr></table>\n';
+  const counts = countMarkdown(html);
+
+  expect(counts).toMatchObject({ tables: 1, tableRows: 1, tableCells: 4 });
+  expect(counts.chars).toBe(countText('类型全量每周'));
+});
+
+test('围栏里的 <table> 是代码，不计入结构', () => {
+  const counts = countMarkdown('```html\n<table><tr><td>x</td></tr></table>\n```\n');
+
+  expect(counts).toMatchObject({ tables: 0, tableRows: 0, tableCells: 0 });
+  expect(counts.chars).toBe(countText('<table><tr><td>x</td></tr></table>'));
+});

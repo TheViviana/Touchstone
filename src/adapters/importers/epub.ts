@@ -1,7 +1,14 @@
 import { TouchstoneError, addCounts, zeroCounts } from '@kernel';
 import type { ImportAsset, Importer } from '@ports';
-import { assetName, decodeDataUri, isAbsoluteUrl, mediaTypeOfPath } from './assets';
+import {
+  assetName,
+  decodeDataUri,
+  isAbsoluteUrl,
+  mediaTypeOfPath,
+  resolveImageSource,
+} from './assets';
 import { countDom } from './dom-count';
+import type { ConvertIssues } from './html-table';
 import { htmlToMarkdown } from './markdown-convert';
 
 export const EPUB_PARSER = { id: 'epub', version: '1.0.0' } as const;
@@ -90,11 +97,17 @@ async function extractImages(input: {
 }): Promise<void> {
   const { body, chapterUrl, book, assets, warnings } = input;
   for (const image of body.querySelectorAll('img')) {
-    const src = image.getAttribute('src')?.trim() ?? '';
-    if (!src) continue;
+    const resolvedSource = resolveImageSource(image);
+    if (!resolvedSource) {
+      warnings.push('图片缺少可用地址，已保留原引用');
+      continue;
+    }
+    if (image.getAttribute('src')?.trim() !== resolvedSource) {
+      image.setAttribute('src', resolvedSource);
+    }
 
-    if (src.startsWith('data:')) {
-      const decoded = decodeDataUri(src);
+    if (resolvedSource.startsWith('data:')) {
+      const decoded = decodeDataUri(resolvedSource);
       if (!decoded) {
         warnings.push('内联图片无法解码，已保留原引用');
         continue;
@@ -105,9 +118,9 @@ async function extractImages(input: {
       continue;
     }
 
-    if (isAbsoluteUrl(src)) continue;
+    if (isAbsoluteUrl(resolvedSource)) continue;
 
-    const resource = resolveResource(chapterUrl, src);
+    const resource = resolveResource(chapterUrl, resolvedSource);
     let bytes: Uint8Array | null = null;
     try {
       bytes = await book.readBinary(resource);
@@ -152,6 +165,7 @@ export function createEpubImporter(deps: {
       const blocks: string[] = [];
       const assets: ImportAsset[] = [];
       const warnings: string[] = [];
+      const issues: ConvertIssues = { warnings, limitations: [] };
       let firstHeading = '';
       let source = zeroCounts();
 
@@ -172,7 +186,7 @@ export function createEpubImporter(deps: {
         firstHeading ||= headingText(body);
         await extractImages({ body, chapterUrl: chapter.url, book, assets, warnings });
 
-        const markdown = htmlToMarkdown(body.innerHTML);
+        const markdown = htmlToMarkdown(body.innerHTML, issues);
         if (markdown) blocks.push(markdown);
         source = addCounts(source, countDom(body));
       }
@@ -187,6 +201,8 @@ export function createEpubImporter(deps: {
         source,
         assets,
         warnings,
+        unmeasured: [{ metric: 'footnotes', reason: 'absent' }],
+        limitations: issues.limitations,
         parser: { ...EPUB_PARSER },
       };
     },

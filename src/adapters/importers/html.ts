@@ -2,8 +2,9 @@ import { TouchstoneError } from '@kernel';
 import type { RemovedBlock } from '@kernel';
 import type { ImportAsset, Importer } from '@ports';
 import { parseHTML } from 'linkedom';
-import { assetName, decodeDataUri, isAbsoluteUrl } from './assets';
+import { assetName, decodeDataUri, isAbsoluteUrl, resolveImageSource } from './assets';
 import { countDom } from './dom-count';
+import type { ConvertIssues } from './html-table';
 import { htmlToMarkdown } from './markdown-convert';
 
 export const HTML_PARSER = { id: 'html', version: '1.0.0' } as const;
@@ -59,14 +60,20 @@ function absolutizeLinks(root: Element, base: string): void {
 }
 
 /**
- * 内联图片落为资产；工作区外无法读取的相对图片保留原引用并告警，
+ * 图片真实地址按 `src` → `data-src` → `data-original` → `srcset` → `<picture><source>` 解析；
+ * 内联图片落为资产，工作区外无法读取的相对图片保留原引用并告警，
  * 绝对 URL 图片保持原样（不下载）。
  */
 function extractImages(root: Element, assets: ImportAsset[], warnings: string[]): void {
   for (const image of root.querySelectorAll('img')) {
-    const src = image.getAttribute('src')?.trim() ?? '';
-    if (src.startsWith('data:')) {
-      const decoded = decodeDataUri(src);
+    const resolved = resolveImageSource(image);
+    if (resolved === '') {
+      warnings.push('图片缺少可用地址，已保留原引用');
+      continue;
+    }
+    if (image.getAttribute('src')?.trim() !== resolved) image.setAttribute('src', resolved);
+    if (resolved.startsWith('data:')) {
+      const decoded = decodeDataUri(resolved);
       if (!decoded) {
         warnings.push('内联图片无法解码，已保留原引用');
         continue;
@@ -76,8 +83,8 @@ function extractImages(root: Element, assets: ImportAsset[], warnings: string[])
       image.setAttribute('src', name);
       continue;
     }
-    if (!src || isAbsoluteUrl(src)) continue;
-    warnings.push(`相对路径图片无法读取，已保留引用：${src}`);
+    if (isAbsoluteUrl(resolved)) continue;
+    warnings.push(`相对路径图片无法读取，已保留引用：${resolved}`);
   }
 }
 
@@ -141,8 +148,9 @@ export function createHtmlImporter(deps: {
       const assets: ImportAsset[] = [];
       const warnings: string[] = [];
       extractImages(root, assets, warnings);
+      const issues: ConvertIssues = { warnings, limitations: [] };
 
-      const markdown = htmlToMarkdown(root.innerHTML);
+      const markdown = htmlToMarkdown(root.innerHTML, issues);
       if (!markdown) {
         throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 没有可提取的正文：${input.path}`);
       }
@@ -154,6 +162,8 @@ export function createHtmlImporter(deps: {
         assets,
         warnings,
         removedBlocks,
+        unmeasured: [{ metric: 'footnotes', reason: 'absent' }],
+        limitations: issues.limitations,
         parser: { ...HTML_PARSER },
       };
     },
