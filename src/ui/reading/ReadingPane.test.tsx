@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { parseMarkdownDocument } from '@kernel';
@@ -66,4 +66,51 @@ test('字号调整写入阅读区变量并持久化', async () => {
 test('没有打开笔记时给出空态', () => {
   render(<ReadingPane title="" doc={null} backlinks={[]} onOpenNote={() => {}} />);
   expect(screen.getByText('打开一篇笔记后在这里阅读渲染结果。')).toBeInTheDocument();
+});
+
+test('指定 focusHeading 时滚动到对应章节并同步大纲高亮', async () => {
+  render(
+    <ReadingPane
+      title="运维手册"
+      doc={doc}
+      backlinks={[]}
+      onOpenNote={() => {}}
+      focusHeading="备份"
+    />,
+  );
+
+  await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+  expect(screen.getByRole('button', { name: '备份' })).toHaveClass('outline__item--active');
+});
+
+test('衬线字体与阅读宽度开关都写到阅读区变量', async () => {
+  const { container } = render(
+    <ReadingPane title="运维手册" doc={doc} backlinks={[]} onOpenNote={() => {}} />,
+  );
+  const body = container.querySelector('.reading-body') as HTMLElement;
+  expect(body.style.getPropertyValue('--reading-max')).toBe('680px');
+
+  await userEvent.click(screen.getByRole('button', { name: '切换衬线字体' }));
+  expect(screen.getByRole('button', { name: '切换衬线字体' })).toHaveTextContent('衬线');
+  expect(body.style.fontFamily).toBe('var(--font-serif)');
+
+  await userEvent.click(screen.getByRole('button', { name: '切换阅读宽度' }));
+  expect(body.style.getPropertyValue('--reading-max')).toBe('960px');
+  expect(screen.getByRole('button', { name: '切换阅读宽度' })).toHaveTextContent('宽屏');
+
+  await userEvent.click(screen.getByRole('button', { name: '减小字号' }));
+  expect(body.style.getPropertyValue('--reading-size')).toBe('14px');
+});
+
+test('showOutline 为 false 时不渲染大纲导航', () => {
+  render(
+    <ReadingPane
+      title="运维手册"
+      doc={doc}
+      backlinks={[]}
+      onOpenNote={() => {}}
+      showOutline={false}
+    />,
+  );
+  expect(screen.queryByRole('navigation', { name: '文档大纲' })).toBeNull();
 });

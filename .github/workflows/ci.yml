@@ -44,6 +44,7 @@ jobs:
       - run: pnpm test:rag-regression
       - run: pnpm build
       - run: pnpm gate:bundle-size
+      - run: pnpm gate:baseline
 
   rag-regression-schema:
     name: rag-regression-schema

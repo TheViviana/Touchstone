@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  compareSpecWithBaseline,
+  compareSpecWithMeasured,
+  coverageGuard,
+  missingSpecFields,
+  readPromptBaselines,
+} from './baseline.mjs';
+
+const SPEC_TEXT = [
+  '| 单元测试 | 全绿 | `pnpm test:unit` | 10 文件 / 20 用例（声明 20，`each` 0） | 恢复被删用例 |',
+  '| 覆盖率 | 整体 ≥ 80% | `pnpm test:coverage` | 90.00% 行 / 88.00% 语句 / 87.00% 函数 / 76.00% 分支（全源码） | 补测试 |',
+  '| 覆盖率差量 | 行 0 容差 | `pnpm gate:coverage-delta` | 基线 90.00% 行 / 76.00% 分支 | 补测试 |',
+  '| Rust 行覆盖率差量 | 0 容差 | `pnpm gate:rust-coverage` | 基线 70.0000% 行 | 补测试 |',
+  '| 初始 JS 体积（gzip） | ≤ 1.5 MB | `pnpm gate:bundle-size` | 合计 1.0 kB（js gzip 1000 B，含 PDF worker） | 懒加载 |',
+  '| CSS 体积（gzip） | ≤ 60 KB | `pnpm gate:bundle-size` | 10.00 kB（index 5.00 + KaTeX 5.00） | 回退 |',
+].join('\n');
+
+const BASELINE_METRICS = { lines: 90, statements: 88, functions: 87, branches: 76 };
+
+test('规格基线行可解析成六个数集', () => {
+  assert.deepEqual(readPromptBaselines(SPEC_TEXT), {
+    testsFiles: 10,
+    testsCases: 20,
+    coverage: { lines: 90, statements: 88, functions: 87, branches: 76 },
+    coverageBaseline: { lines: 90, branches: 76 },
+    rustBaseline: 70,
+    jsGzipBytes: 1000,
+    cssKb: 10,
+  });
+  assert.deepEqual(missingSpecFields(readPromptBaselines('# 空规格')), [
+    '单元测试行（N 文件 / M 用例）',
+    '覆盖率行（行/语句/函数/分支）',
+    '覆盖率差量行（基线 行/分支）',
+    'Rust 行覆盖率差量行（基线 行）',
+    '初始 JS 体积行（js gzip N B）',
+    'CSS 体积行（N kB）',
+  ]);
+});
+
+test('规格基线行与基线文件不一致必须被拒绝', () => {
+  const spec = readPromptBaselines(SPEC_TEXT);
+  assert.deepEqual(compareSpecWithBaseline(spec, BASELINE_METRICS, { lines: 70 }), []);
+
+  const raised = { ...spec, coverage: { lines: 95, statements: 95, functions: 95, branches: 95 } };
+  const drift = compareSpecWithBaseline(
+    raised,
+    { lines: 91, statements: 95, functions: 95, branches: 77 },
+    { lines: 71 },
+  );
+  assert.deepEqual(
+    drift.map((item) => item.code),
+    ['COVERAGE_BASELINE', 'COVERAGE_BASELINE', 'RUST_BASELINE'],
+  );
+});
+
+test('规格覆盖率写低于基线视为规格过期', () => {
+  const spec = readPromptBaselines(SPEC_TEXT);
+  const stale = compareSpecWithBaseline(
+    spec,
+    { lines: 95, statements: 95, functions: 95, branches: 95 },
+    { lines: 70 },
+  );
+  assert.deepEqual(
+    stale.map((item) => item.code),
+    [
+      'COVERAGE_BASELINE',
+      'COVERAGE_BASELINE',
+      'COVERAGE_SPEC_STALE',
+      'COVERAGE_SPEC_STALE',
+      'COVERAGE_SPEC_STALE',
+      'COVERAGE_SPEC_STALE',
+    ],
+  );
+});
+
+test('规格与实测覆盖率、体积、用例数不一致必须被拒绝', () => {
+  const spec = readPromptBaselines(SPEC_TEXT);
+  assert.deepEqual(
+    compareSpecWithMeasured(spec, {
+      coverage: { lines: 90, statements: 88, functions: 87, branches: 76 },
+      bundle: { jsGzip: 1000, cssGzip: 10 * 1024 },
+      tests: { files: 10, cases: 20 },
+    }),
+    [],
+  );
+
+  const drift = compareSpecWithMeasured(spec, {
+    coverage: { lines: 80, statements: 88, functions: 87, branches: 76 },
+    bundle: { jsGzip: 20000, cssGzip: 20 * 1024 },
+    tests: { files: 9, cases: 18 },
+  });
+  assert.deepEqual(
+    drift.map((item) => item.code),
+    ['COVERAGE_MEASURED', 'BUNDLE_JS', 'BUNDLE_CSS', 'TEST_FILES', 'TEST_CASES'],
+  );
+});
+
+test('缺少实测产物时不报违规，由调用方显式 skip', () => {
+  const spec = readPromptBaselines(SPEC_TEXT);
+  assert.deepEqual(compareSpecWithMeasured(spec, { tests: { files: 10, cases: 20 } }), []);
+});
+
+test('release-check 覆盖率缺产物时日常告警、发布阻断', () => {
+  const daily = coverageGuard({ coverage: null, baseline: BASELINE_METRICS, final: false });
+  assert.deepEqual(daily.problems, []);
+  assert.equal(daily.warnings.length, 1);
+  assert.match(daily.warnings[0], /覆盖率未校验/);
+
+  const release = coverageGuard({ coverage: null, baseline: BASELINE_METRICS, final: true });
+  assert.equal(release.problems.length, 1);
+  assert.equal(release.warnings.length, 0);
+
+  const lowered = coverageGuard({
+    coverage: { total: { lines: { pct: 89 } } },
+    baseline: BASELINE_METRICS,
+    final: false,
+  });
+  assert.deepEqual(lowered.problems, ['覆盖率 lines 89% 低于基线 90%']);
+});

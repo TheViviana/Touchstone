@@ -47,3 +47,41 @@ impl From<toml::ser::Error> for AppError {
         Self::new("CONFIG_INVALID", error.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::AppError;
+
+    #[test]
+    fn display_prints_code_and_message() {
+        let error = AppError::new("FILE_ESCAPE", "路径为空");
+        assert_eq!(error.to_string(), "FILE_ESCAPE: 路径为空");
+    }
+
+    #[test]
+    fn io_errors_map_to_workspace_invalid() {
+        let error: AppError = std::io::Error::new(std::io::ErrorKind::NotFound, "文件缺失").into();
+        assert_eq!(error.code, "WORKSPACE_INVALID");
+        assert!(error.message.contains("文件缺失"));
+    }
+
+    #[test]
+    fn rusqlite_errors_map_to_db_migration_failed() {
+        let error: AppError = rusqlite::Error::InvalidQuery.into();
+        assert_eq!(error.code, "DB_MIGRATION_FAILED");
+    }
+
+    #[test]
+    fn toml_decode_errors_map_to_config_invalid() {
+        let error: toml::de::Error = "a = ".parse::<toml::Value>().unwrap_err();
+        let mapped: AppError = error.into();
+        assert_eq!(mapped.code, "CONFIG_INVALID");
+    }
+
+    #[test]
+    fn toml_encode_errors_map_to_config_invalid() {
+        let error = toml::to_string(&(1u8, 2u8)).unwrap_err();
+        let mapped: AppError = error.into();
+        assert_eq!(mapped.code, "CONFIG_INVALID");
+    }
+}

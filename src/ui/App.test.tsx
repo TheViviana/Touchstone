@@ -160,6 +160,53 @@ test('证伪台统计等于逐篇重算并随结论同步', async () => {
   expect(screen.getByTestId('stat-open')).toHaveTextContent('0');
 });
 
+test('标签筛选、视图切换与大纲开关都作用于界面', async () => {
+  const repository = createMemoryNoteRepository(
+    [
+      sample({ body: '# 备份\n\n| 项目 | 频率 |\n| --- | --- |\n| 全量 | 每周 |' }),
+      sample({ id: 'n2', title: '恢复演练', tags: ['恢复'] }),
+    ],
+    clock,
+  );
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  render(<App store={store} />);
+
+  expect(screen.getAllByTestId('note-row')).toHaveLength(2);
+  await userEvent.click(screen.getByRole('button', { name: /#备份/ }));
+  expect(screen.queryByRole('button', { name: /恢复演练/ })).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: '全部' }));
+  expect(screen.getAllByTestId('note-row')).toHaveLength(2);
+
+  await userEvent.click(screen.getByRole('button', { name: '阅读模式' }));
+  expect(screen.getByLabelText('阅读视图')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: '分栏模式' }));
+  expect(screen.getByLabelText('分栏预览')).toBeInTheDocument();
+
+  expect(screen.getByRole('navigation', { name: '文档大纲' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '切换大纲' }));
+  expect(screen.queryByRole('navigation', { name: '文档大纲' })).toBeNull();
+});
+
+test('顶栏可切换主题并落到根节点属性', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  render(<App store={store} />);
+
+  const toggle = screen.getByRole('button', { name: '切换主题' });
+  const before = document.documentElement.dataset.theme;
+  await userEvent.click(toggle);
+
+  expect(document.documentElement.dataset.theme).not.toBe(before);
+  expect(window.localStorage.getItem('touchstone.theme')).toBe(
+    document.documentElement.dataset.theme,
+  );
+});
+
 test('注入任务队列后，阅读列展示最近任务与失败原因', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });

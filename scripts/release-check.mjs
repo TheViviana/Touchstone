@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { releaseVerdict } from './gates/rag-history.mjs';
+import { coverageGuard } from './gates/baseline.mjs';
 
 const root = process.cwd();
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -42,20 +43,16 @@ if (tauriConf && tauriConf.version !== pkg.version) {
   );
 }
 
-// 覆盖率不得低于基线；无产物时只在发布模式下阻断。
-const coverage = readJson('coverage/coverage-summary.json');
-if (coverage) {
-  const baseline = readJson('docs/baselines/coverage.json')?.metrics ?? {};
-  for (const metric of ['lines', 'statements', 'functions', 'branches']) {
-    const next = coverage.total?.[metric]?.pct;
-    const prev = baseline[metric];
-    if (typeof next === 'number' && typeof prev === 'number' && next < prev) {
-      problems.push(`覆盖率 ${metric} ${next}% 低于基线 ${prev}%`);
-    }
-  }
-} else if (final) {
-  problems.push('缺少 coverage/coverage-summary.json，请先跑 pnpm test:coverage');
+// 覆盖率不得低于基线；无产物时日常口径显式告警，发布模式下阻断（不再静默跳过）。
+const guard = coverageGuard({
+  coverage: readJson('coverage/coverage-summary.json'),
+  baseline: readJson('docs/baselines/coverage.json')?.metrics ?? {},
+  final,
+});
+for (const warning of guard.warnings) {
+  process.stdout.write(`release-check: WARN ${warning}\n`);
 }
+problems.push(...guard.problems);
 
 // 两条独立断言：① 最近一次"通过"必须达标；② 最新一条必须 passed，否则要有三字段齐全的豁免。
 const history = readJsonl('docs/baselines/rag-regression-history.jsonl');
