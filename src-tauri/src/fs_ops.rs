@@ -200,7 +200,7 @@ pub fn hash_file(root: &Path, relative: &str) -> Result<String, AppError> {
         }
         hasher.update(&buffer[..read]);
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hex_lower(&hasher.finalize()))
 }
 
 fn valid_extension(extension: &str) -> bool {
@@ -256,7 +256,7 @@ pub fn store_original(
     output.sync_all()?;
     drop(output);
 
-    let sha256 = format!("{:x}", hasher.finalize());
+    let sha256 = hex_lower(&hasher.finalize());
     let relative = format!("inbox/originals/{sha256}.{extension}");
     let target = resolve_inside(root, &relative)?;
     if target.exists() {
@@ -296,7 +296,18 @@ fn trash_path(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
 fn sha256_bytes(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
-    format!("{:x}", hasher.finalize())
+    hex_lower(&hasher.finalize())
+}
+
+/// sha2 0.11 取消了摘要的 `LowerHex` 实现，改为显式编码；保持与本机记录一致的 64 位小写十六进制。
+fn hex_lower(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(DIGITS[(byte >> 4) as usize] as char);
+        out.push(DIGITS[(byte & 0x0f) as usize] as char);
+    }
+    out
 }
 
 fn io_error(relative: &str, error: std::io::Error) -> AppError {
