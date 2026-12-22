@@ -25,6 +25,7 @@
     "test:import": "node --test tests/import/*.test.mjs",
     "test:e2e": "playwright test",
     "test:rag-regression": "node scripts/rag-regression.mjs",
+    "test:smoke:isolated": "node scripts/test-smoke-isolated.mjs",
     "test:live": "node scripts/test-live.mjs",
     "gate:deps": "node scripts/gates/deps.mjs",
     "gate:versions": "node scripts/gates/versions.mjs",
