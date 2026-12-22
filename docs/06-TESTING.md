@@ -7,7 +7,7 @@
 | kernel 纯函数 | `src/kernel/*.test.ts`               | Vitest                    | 是                                                                                                                                                                              |
 | services 用例 | `src/services/*.test.ts`             | Vitest + 内存适配器       | 是                                                                                                                                                                              |
 | adapters      | `src/adapters/**/*.test.ts`          | Vitest + 临时目录/假 HTTP | 是                                                                                                                                                                              |
-| 门禁脚本      | `scripts/gates/gates.test.mjs`       | `node --test`             | 是                                                                                                                                                                              |
+| 门禁脚本      | `scripts/gates/*.test.mjs`           | `node --test`             | 是                                                                                                                                                                              |
 | 契约          | `tests/contract/*.test.mjs`          | `node --test`             | 是                                                                                                                                                                              |
 | 导入金样      | `fixtures/import/` + `tests/import/` | Node                      | 是（`pnpm test:import`：源夹具与 `expected/*.md` 的完整性、哈希锁定、口径断言；逐字对比由导入器测试调用 `tests/import/golden.mjs`；8 个复杂夹具在导入器测试内做结构不下降断言） |
 | UI            | `src/ui/**/*.test.tsx`               | Testing Library           | 是                                                                                                                                                                              |
@@ -31,7 +31,7 @@
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
-- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 238 用例 / 238 声明。
+- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 432 用例 / 432 声明（65 个文件）。
 
 ## 四、覆盖率
 
@@ -40,7 +40,7 @@
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率（独立门禁，2026-12-22 起与 JS 行指标同规则）：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 任何下降即失败（`coverage.rustMaxDropPoints=0`，ADR 0010 修订）；命令层胶水计入分母，不排除文件。
-- 当前覆盖率：JS 92.28% 行 / 89.70% 语句 / 77.07% 分支；门禁基线 92.28% 行 / 77.07% 分支（2026-12-21 M2 验收时抬升，`docs/baselines/coverage.json` 同步）；Rust 72.71% 行（基线 `docs/baselines/rust-coverage.json` 同步抬升）。行覆盖率单向棘轮、其余指标容差与基线抬升纪律以 ADR 0010 为准；任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
+- 当前覆盖率：JS 92.60% 行 / 89.72% 语句 / 90.54% 函数 / 78.13% 分支；门禁基线 92.60% 行 / 78.13% 分支（2026-12-22 M1.5 收口时抬升，`docs/baselines/coverage.json` 同步）；Rust 73.5294% 行（基线 `docs/baselines/rust-coverage.json` 同步抬升）。行覆盖率单向棘轮、其余指标容差与基线抬升纪律以 ADR 0010 为准；任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
 
 ## 五、运行时版本
 
@@ -65,7 +65,8 @@
 
 ## 六之二、`pnpm check` 的边界
 
-- `pnpm check` 覆盖 18 步（format / lint / typecheck / 5 个门禁 / 门禁用例 / 单测 / 用例数 / 导入 / 契约 / RAG 离线 / build / bundle / `release:check` / Rust），其中 `release:check` 按日常口径跑（版本同源、发布说明存在、覆盖率不低于基线、最近一次 RAG 与豁免判定），不再是"发布前另跑"。
+- `pnpm check` 覆盖 19 步（format / lint / typecheck / 6 个门禁 / 门禁用例 / 单测 / 用例数 / 导入 / 契约 / RAG 离线 / build / bundle / baseline / `release:check` / Rust），其中 `release:check` 按日常口径跑（版本同源、发布说明存在、覆盖率不低于基线、最近一次 RAG 与豁免判定），不再是"发布前另跑"；`gate:baseline` 在 build 之后跑，把 `Prompt.md` 第七节的数字与 `docs/baselines/*.json`、`dist/` 体积、源码用例声明数逐项比对，任一项不符输出 `BASELINE_DRIFT` 并退出 1。
+- `release:check` 的覆盖率断言不再静默：缺少 `coverage/coverage-summary.json` 时日常口径打印 `release-check: WARN`，`--release` 口径直接阻断。
 - **不包含**：`test:coverage`、`gate:coverage-delta`、`test:e2e`、`gate:rust-coverage`。这四条属发布级门禁，发布前必须按 `docs/07-RELEASE.md §二` 单独跑；CI 的 quality 与 rust job 会跑 coverage 三项，E2E 由独立 job 跑。
 - 不得用"`pnpm check` 全绿"宣称"可发布"：`release:check:final`（含 ChangeLog 版本串与更严口径）仍需单独跑。
 

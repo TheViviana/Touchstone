@@ -3,8 +3,8 @@
 > **用途**：把 `Prompt.md` 拆成一圈一圈能做完、能验证的里程碑，并为每个里程碑写好验收标准与验证命令。
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
-> **最后更新**：2026-12-21
-> **当前状态**：M0 地基与 M1 Markdown 核心已验收（2026-12-20）；M2 12 项验收全部达成并判验收（Task 8–11，CL-019～CL-025）；M3 发布与 RAG 闭环待开工。
+> **最后更新**：2026-12-22
+> **当前状态**：M0 地基、M1 Markdown 核心（2026-12-20）、M2 导入与清洗（Task 8–11，CL-019～CL-025）与 M1.5 Markdown 阅读与编辑内核（CL-052/CL-054）已验收；M3 发布与 RAG 闭环待开工。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -33,14 +33,15 @@
 
 ## 二、里程碑概览
 
-| ID  | 里程碑                          | 状态 | 依据                                   | 任务计划            |
-| --- | ------------------------------- | ---- | -------------------------------------- | ------------------- |
-| M0  | 地基与门禁                      | ✅   | `Prompt.md` 三·G8、七、8.1             | M0–M3 计划 Task 1–5 |
-| M1  | Markdown 核心                   | ✅   | `Prompt.md` 三·G1/G2、8.2              | Task 3、6、7        |
-| M2  | 导入与清洗                      | ✅   | `Prompt.md` 三·G3、五·5.2、六·6.3、8.3 | Task 8–11           |
-| M3  | 发布与 RAG 闭环（首个可用版本） | ⬜   | `Prompt.md` 三·G4/G5、九·9.2–9.6、8.4  | Task 12–14          |
-| M4  | 翻译与 AI 写作                  | ⬜   | `Prompt.md` 三·G6、8.5                 | M3 后另立           |
-| M5  | 全景、模块与诊断                | ⬜   | `Prompt.md` 三·G7、8.5                 | M3 后另立           |
+| ID   | 里程碑                          | 状态 | 依据                                   | 任务计划             |
+| ---- | ------------------------------- | ---- | -------------------------------------- | -------------------- |
+| M0   | 地基与门禁                      | ✅   | `Prompt.md` 三·G8、七、8.1             | M0–M3 计划 Task 1–5  |
+| M1   | Markdown 核心                   | ✅   | `Prompt.md` 三·G1/G2、8.2              | Task 3、6、7         |
+| M2   | 导入与清洗                      | ✅   | `Prompt.md` 三·G3、五·5.2、六·6.3、8.3 | Task 8–11            |
+| M1.5 | Markdown 阅读与编辑内核         | ✅   | `Prompt.md` 三·G1/G2、8.2.1            | ADR 0013、CL-052/054 |
+| M3   | 发布与 RAG 闭环（首个可用版本） | ⬜   | `Prompt.md` 三·G4/G5、九·9.2–9.6、8.4  | Task 12–14           |
+| M4   | 翻译与 AI 写作                  | ⬜   | `Prompt.md` 三·G6、8.5                 | M3 后另立            |
+| M5   | 全景、模块与诊断                | ⬜   | `Prompt.md` 三·G7、8.5                 | M3 后另立            |
 
 ---
 
@@ -209,6 +210,40 @@ E2E 出口口径（写入 M2 评估）：`e2e/*.spec.ts` 只跑 `vite preview` +
 | 2026-12-21 | 任务队列（`Prompt.md` 8.3 补齐）：`JobQueue` 契约为建记录即 `running`、单次收尾、`list` 倒序；记录双写 `state.db` 的 `jobs` 表与 `.touchstone/jobs/<job-id>.jsonl`；导入服务逐文件记 `succeeded`/`failed`（去重也记），Tauri 四个 job 命令 + 界面只读最近 10 条任务日志。`pnpm test:unit` 238 passed（38 文件）、`gate:test-count` ok（runtime 238 / source 238）、`pnpm test:import` 13 passed、Rust 33 passed、`pnpm check` 全绿；覆盖率 92.28% 行 / 89.70% 语句 / 77.07% 分支，`gate:coverage-delta` ok、`gate:rust-coverage` ok（72.71% 行）                                                                                | CL-027         |
 
 **M2 评估（12 项验收达成；8.3 交付清单除 `clean` 清洗器外达成）**：12 项验收由 CL-019～CL-025 逐项关闭，最后一项（删块记账与逐块恢复）已在真机点过；`Prompt.md` 8.3 交付清单里当时唯一缺口「任务队列」由 CL-027 补齐——`jobs` 表与 `.touchstone/jobs/<job-id>.jsonl` 双写、导入逐文件记 `running → succeeded/failed`（去重也记）、Tauri 四个 job 命令、界面只读最近 10 条。收口当日验证：`pnpm test:unit` 238 passed（38 文件）、`gate:test-count` ok（runtime 238 / source 238）、`pnpm test:import` 13 passed、`pnpm test:gates` 26 passed、Rust 33 passed、`pnpm check` 全绿；覆盖率 92.28% 行 / 89.70% 语句 / 77.07% 分支，`gate:coverage-delta` ok、`gate:rust-coverage` ok（72.71% 行）。E2E 出口口径不变：`e2e/*.spec.ts` 只跑 `vite preview` + 浏览器内存适配器（`main.tsx` 的 Tauri 分支不在覆盖内），Tauri IPC 出口（含新增 job 命令）豁免到 M3，由假宿主 E2E 或 IPC 桩补齐；CL-024 的三个缺陷正属于该盲区，不能用"E2E 通过"替代真机烟雾。遗留缺口：`clean` 清洗器与 `src/adapters/cleaners/` 未实现，导入链路仍只出 `fidelity` 报告——2026-12-21 裁决把该条从 `Prompt.md` 8.3 拆到 8.5（M4），CL-028 记录了这次口径修正；任务进度事件推送（设计 6 的 `job://progress`）随 M3 发布任务再接。
+
+---
+
+## M1.5 · Markdown 阅读与编辑内核 ✅
+
+**目标**：把阅读区从手写解析器换成 CommonMark + GFM + 项目方言，补齐大纲、双链、反链、标签、命令面板与图片/公式/高亮；编辑仍是源码 + 分栏，不改落盘契约。
+
+**范围**：`src/kernel/markdown/`、`src/kernel/knowledge.ts`、`src/ui/markdown/`、`src/ui/reading/`、`src/ui/notes/`、`src/ui/editor/`、`src/services/asset-service.ts`、`src/services/attachment-service.ts`、`docs/adr/0013-markdown-render-kernel.md`。
+**不做**：不做富文本所见即所得；不展开 `![[笔记#章节]]` 的章节嵌入；不接入 Mermaid（单块体积超门禁）。
+
+**验收标准**
+
+- [x] GFM、脚注、任务列表、数学、图片、双链与 callout 均有单元测试（`src/kernel/markdown/*.test.ts`、`src/ui/markdown/*.test.tsx`）
+- [x] 危险 HTML 只按白名单渲染，`javascript:` 链接降级为文本（`html.test.tsx`、`MarkdownView.test.tsx`）
+- [x] 图片缺失占位、外部图片延迟加载与灯箱开关有断言（`MarkdownImage.test.tsx`）
+- [x] 大纲跳转、滚动同步与反链回跳有断言（`ReadingPane.test.tsx`）
+- [x] 命令面板、格式快捷键、双链补全与图片粘贴落附件有断言（`CommandPalette.test.tsx`、`format.test.ts`、`completion.test.ts`、`extensions.test.ts`）
+- [x] `pnpm check` 全绿；覆盖率门禁不低于基线（CL-054 补测后 JS 92.60% 行、Rust 73.5294% 行）
+
+**验证命令**
+
+```bash
+pnpm check
+pnpm test:coverage
+pnpm gate:coverage-delta
+pnpm gate:rust-coverage
+```
+
+**完成记录栏**
+
+| 日期       | 验证输出摘要                                                                                                                                                                                 | ChangeLog 条目 |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-22 | M1.5 落地：`pnpm check` 全绿；单测 59 文件 / 399 passed、Rust 46 passed；js gzip 1233048 B。收口时两条覆盖率门禁因新增 UI/Rust 代码未覆盖而变红，由本栏下一行关闭                            | CL-052         |
+| 2026-12-22 | M1.5 收口：补测后单测 65 文件 / 432 passed、Rust 51 passed；覆盖率 92.60% 行 / 89.72% 语句 / 90.54% 函数 / 78.13% 分支，Rust 73.5294% 行；`gate:coverage-delta` 与 `gate:rust-coverage` 转绿 | CL-054         |
 
 ---
 

@@ -18,8 +18,8 @@ pnpm release:check          # 开发期检查：版本号、dist
 pnpm release:check:final    # 发布前检查：额外要求发布说明与 ChangeLog 版本条目
 ```
 
-- [ ] `pnpm check` 全绿
-- [ ] JS 覆盖率不低于基线；Rust 行覆盖率不低于 `docs/baselines/rust-coverage.json`
+- [ ] `pnpm check` 全绿（含 `gate:baseline` 对规格基线、体积与用例数的一致性比对）
+- [ ] JS 覆盖率不低于基线；Rust 行覆盖率不低于 `docs/baselines/rust-coverage.json`（`release:check` 缺覆盖率产物时会告警，`--release` 口径直接阻断）
 - [ ] 31 题回归结构通过；有真实服务时 `pnpm test:rag-regression --live` 达到阈值
 - [ ] `docs/ChangeLog.md` 有本版本条目
 - [ ] `docs/releases/<version>.md` 写好发布说明

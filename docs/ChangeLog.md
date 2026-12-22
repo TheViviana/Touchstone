@@ -26,6 +26,70 @@
 
 ## 三、记录（倒序）
 
+### CL-056 · 2026-12-22 · 工程门禁 · 阶段 2：新增 `gate:baseline` 并让 `release:check` 的覆盖率不再静默跳过
+
+- 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 2（AU-08、AU-09）；`docs/06-TESTING.md` 第四、六之二节；需求方 2026-12-22 指令"继续阶段 2"。
+- 改动文件：
+  - 新增 `scripts/gates/baseline.mjs`：解析 `Prompt.md` 第七节六类数字，做四组比对——① 覆盖率差量基线行 ↔ `docs/baselines/coverage.json`（行/分支）、Rust 基线行 ↔ `docs/baselines/rust-coverage.json`；② 规格覆盖率 ↔ 基线（行严格、其余 0.5pp 容差，防"规格数字过期"）；③ 规格覆盖率/体积 ↔ 实测（`coverage/coverage-summary.json`、`dist/assets`，js 容差 2048 B、CSS 容差 0.06 kB）；④ 规格用例数/文件数 ↔ 源码 `test(`/`it(` 声明数。违规统一输出 `BASELINE_DRIFT <CODE>` 并退出 1；缺产物时打印 `baseline: skip <原因>` 而不是静默通过。
+  - `scripts/release-check.mjs`：覆盖率断言抽到 `coverageGuard()`；缺 `coverage/coverage-summary.json` 时日常口径打印 `release-check: WARN 覆盖率未校验…`，`--release` 口径仍阻断。
+  - `scripts/check.mjs`、`package.json`、`.github/workflows/ci.yml`：接入 `gate:baseline`（`pnpm check` 由 18 步变 19 步，位置在 `gate:bundle-size` 之后；CI quality job 同步加一步）。
+  - 新增 `scripts/gates/baseline.test.mjs`（6 条反例：规格解析、基线不一致、规格过期、实测不一致、缺产物 skip、覆盖率缺产物的日常/发布两口径），`scripts/gates/gates.test.mjs` 相应移出该段以守住 600 行门。
+  - `docs/06-TESTING.md`：`pnpm check` 18 → 19 步并写明 `gate:baseline` 与 `release:check` 的告警口径；门禁脚本行的"71 用例"改为不带数字的路径，避免每加用例就要改文档。`docs/07-RELEASE.md`：发布检查项写明 `gate:baseline` 与覆盖率缺产物的告警/阻断口径。`docs/reviews/2026-12-22-audit.md`：处置进度表标记阶段 2 完成。
+- 验证命令与结果：
+  - `pnpm test:gates` → `tests 77 / pass 77`（原 71，+6）。
+  - `pnpm gate:baseline` → `baseline: ok (覆盖率基线 92.6%/78.13%、Rust 73.5294%、用例 432 个)`。
+  - 负向验证：把规格覆盖率临时改成 91.10% → `BASELINE_DRIFT COVERAGE_SPEC_STALE 覆盖率 lines：规格写的 91.1% 低于基线 92.6%，规格数字已过期` 与 `BASELINE_DRIFT COVERAGE_MEASURED 覆盖率 lines：规格 91.1% ≠ 实测 92.6%`，退出码 1；恢复后退出码 0。
+  - 负向验证：临时移走 `coverage/coverage-summary.json` → `release-check: WARN 覆盖率未校验：缺少 coverage/coverage-summary.json（日常口径不跑 pnpm test:coverage；发布前 --release 必须补齐）` 且 `baseline: skip coverage（缺少 …）`，两者都不再静默；恢复文件后 `release-check: ok (0.4.0)`。
+  - `pnpm gate:file-size` → `file-size: ok`（拆分后 `gates.test.mjs` 526 行、`baseline.test.mjs` 121 行）；`pnpm check` → `all steps passed`（19 步，含 `gate:baseline`；单测 432、Rust 51、js gzip 1233048 B、css gzip 13681 B）。
+- 结论：通过。AU-08、AU-09 关闭：规格与基线/实测之间的一致性由自动门禁守住，"只改文档不跑测试"和"声称校验实际跳过"两类漂移都会被拦住。
+- 遗留项：AU-10～AU-13（`bench:pdf` 与基准产物目录、E2E 扩容、手册编号与依赖治理）属阶段 3/4；AU-02 仍需推送后由远端 CI 复跑确认。
+
+### CL-055 · 2026-12-22 · 文档账本 · 阶段 1：校正规格基线、补 M1.5 里程碑与三处陈旧数字
+
+- 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 1（AU-04～AU-07）；`Prompt.md` 第十节"改完必须同步"；需求方 2026-12-22 指令"继续阶段 1"。
+- 改动文件：
+  - `Prompt.md` 第七节：单元测试 48 文件 / 340 用例 → 65 文件 / 432 用例；覆盖率 → 92.60% 行 / 89.72% 语句 / 90.54% 函数 / 78.13% 分支（并消掉与"Markdown 渲染回归 399 passed"的同表矛盾）；覆盖率差量基线 → 92.60% 行 / 78.13% 分支；Rust 基线 → 73.5294% 行；JS 体积 → 1204.2 kB（1233048 B）；CSS → 13.36 kB（index 5.44 + KaTeX 7.92）；导入器懒加载块 → pdf 151.27 kB、epub 75.44 kB；构建 → 4.35 s / 638 modules；Rust 测试 → 51 个；Markdown 渲染回归 → 432 passed。
+  - `Plan.md`：概览表补 M1.5 行；新增「M1.5 · Markdown 阅读与编辑内核 ✅」里程碑段（目标、范围、六条验收、验证命令、两行完成记录）；顶部最后更新与当前状态同步。
+  - `Implement.md`：最后更新与当前状态补 M1.5 及 CL-054 的覆盖率收口。
+  - `README.md`、`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`：状态行补 M1.5 阅读与编辑内核能力。
+  - `docs/06-TESTING.md`：用例数 238 → 432（65 文件）；当前覆盖率与门禁基线改实测值；门禁脚本文件名改为 `scripts/gates/*.test.mjs`（71 用例）。
+  - `docs/flaky.md`：最近一次全量改为 65 文件 / 432 用例。
+  - `docs/03-COMMITS.md`：评审记录清单补 `2026-12-22-audit.md`。
+  - `docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`：基线抬升到实测值（92.6/89.72/90.54/78.13、73.5294），备注改为 M1.5 收口口径。
+  - `docs/reviews/2026-12-22-audit.md`：新增「处置进度」表，标记阶段 0、阶段 1 完成，阶段 2–4 待做。
+- 验证命令与结果：`pnpm format:check` → All matched files use Prettier code style；`pnpm gate:docs` → docs: ok（8.1–8.4 缺失 0、8.4 待绑 8/8）；`pnpm gate:coverage-delta` → ok（lines 92.6%, baseline 92.6%）；`pnpm gate:rust-coverage` → ok（lines 73.5294%, baseline 73.5294%）；`pnpm release:check` → ok（0.4.0）；`pnpm check` → all steps passed（单测 65 文件 / 432 passed、`test-count` 432/432、Rust 51 passed、js gzip 1233048 B、css gzip 13681 B）。
+- 结论：通过。AU-04～AU-07 关闭：规格"当前基线"列、里程碑账本、评审留痕与测试文档四处不再与实测冲突；基线抬升依据 CL-054 的真实补测，不是"只改基线"。
+- 遗留项：AU-08/AU-09（`gate:baseline` 自动比对基线、`release:check` 缺 summary 时不再静默跳过）属阶段 2；AU-10～AU-13 属阶段 3/4；`docs/04-USER-GUIDE.md` 章节编号缺"二"与 dependabot/audit 一并留到阶段 4。
+
+### CL-054 · 2026-12-22 · 工程门禁 · 阶段 0 止血：补 M1.5 测试让两条覆盖率棘轮转绿
+
+- 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 0（AU-01、AU-03）；`docs/06-TESTING.md` 第四节覆盖率门与 ADR 0010 的单向棘轮；需求方 2026-12-22 指令"先执行阶段 0 的止血修复"。
+- 改动文件：
+  - 新增 `src/ui/markdown/highlight.test.ts`（别名归一化、已知语言高亮与转义、未登记语言返回 null、16 个内置语言包按需加载）。
+  - 新增 `src/ui/markdown/MathNode.test.tsx`（加载前 LaTeX 回退、加载后替换为 KaTeX、display 模式、缓存命中、非法公式不抛错）。
+  - 新增 `src/ui/markdown/CodeBlock.test.tsx`（无语言回落 text、高亮片段替换、复制成功与拒绝、卸载清理定时器）。
+  - 新增 `src/ui/markdown/MarkdownImage.test.tsx`（data URL 直连、加载占位、灯箱开合与 Escape、越界/绝对路径判缺失、解析器返回空值）。
+  - 新增 `src/ui/markdown/html.test.tsx`（details/summary、br 与自闭合白名单、未知标签与不配对结束标签按文本输出、空白输入）。
+  - 新增 `src/ui/editor/extensions.test.ts`（无附件服务时 4 项扩展、注入后 5 项、粘贴与拖入落附件、非图片不拦截、附件失败不插入）。
+  - `src/ui/reading/ReadingPane.test.tsx`：补 focusHeading 滚动与大纲高亮、衬线/宽度/字号开关、`showOutline=false`。
+  - `src/ui/App.test.tsx`：补标签筛选与"全部"复位、编辑/分栏/阅读三态、大纲开关、顶栏主题切换落 `data-theme` 与 `localStorage`。
+  - `src-tauri/src/error.rs`：补 5 条 `AppError` 用例（Display、io/rusqlite/toml 解码与编码映射）。
+- 验证命令与结果：
+  - `pnpm test:coverage` → 65 文件 / 432 passed；覆盖率 92.60% 行 / 89.72% 语句 / 90.54% 函数 / 78.13% 分支（修复前 89.72 / 86.80 / 85.92 / 75.22）。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 92.6%, baseline 92.28%)`，退出码 0（修复前退出码 1）。
+  - `pnpm gate:rust-coverage` → `rust-coverage: ok (lines 73.5294%, baseline 72.7126%)`，退出码 0（修复前 72.2719%，退出码 1）。
+  - `pnpm check` → `[check] all steps passed`；`pnpm test:unit` → 432 passed；`gate:test-count` → `runtime 432, source 432, each 0`；Rust → 51 passed（46 → +5）；`gate:bundle-size` → js gzip 1233048 B、css gzip 13681 B（体积未变）。
+- 结论：通过。AU-01、AU-02、AU-03 的本地根因已消除：两条发布级覆盖率门禁转绿，`pnpm check` 仍全绿，未调基线、未排除文件、未放宽阈值，也没有新增任何被禁的 `test.skip` 或 `eslint-disable`。
+- 遗留项：AU-04～AU-13 未处理（阶段 1 的文档校正、阶段 2 的 `gate:baseline` 机制、阶段 3 的 `bench:pdf` 与 E2E 扩容、阶段 4 的依赖治理）；远端 CI 需在本次推送后复跑才能确认 AU-02 真正关闭；覆盖率基线是否随之抬升到 92.60% 留待 M1.5 正式收口时按 ADR 0010 决定。
+
+### CL-053 · 2026-12-22 · 评审 · 全量只读审计记录与分级修复方案
+
+- 依据：`docs/03-COMMITS.md` 第四节的里程碑评审留痕要求；需求方 2026-12-22 指令"整理成 `docs/reviews/2026-12-22-audit.md` 然后给出修复方案"。
+- 改动文件：`docs/reviews/2026-12-22-audit.md`（新增，13 条发现与四阶段处置）、`docs/ChangeLog.md`（本条）。未修改任何源码、门禁脚本与既有文档。
+- 验证命令与结果：`pnpm check` → all steps passed；`pnpm test:unit` → 59 文件 / 399 passed；`pnpm test:import` → 13 passed；`pnpm test:contract` → 8 passed；`pnpm test:gates` → 71 passed；`pnpm check:rust` → 46 passed；`pnpm test:e2e` → 3 passed；`pnpm gate:bundle-size` → js gzip 1233048 B、css gzip 13681 B；`pnpm test:coverage` → 89.72% 行 / 86.80% 语句 / 85.92% 函数 / 75.22% 分支；`pnpm gate:coverage-delta` → `COVERAGE_DROP lines 92.28% -> 89.72%`，退出码 1；`pnpm gate:rust-coverage` → `RUST_COV lines 72.2719% 低于基线 72.7126%`，退出码 1；`gh run view 50964152697` → quality job failure（step 19）。
+- 结论：部分通过。审计结论成立：`pnpm check` 全绿但两条发布级覆盖率门禁为红、远端 CI 已红；文档账本与实测数字存在四处失真。修复方案见评审文件第三节，本轮未执行任何修复。
+- 遗留项：AU-01～AU-13 全部待处理；其中 AU-01/AU-02/AU-03 为阻断项，须先补测试让棘轮转绿。
+
 ### CL-052 · 2026-12-22 · Markdown 内核 · 以 micromark/mdast 重建解析、渲染、阅读与编辑体验
 
 - 依据：`Prompt.md` 4.1、6.1.1、8.2.1 与 ADR 0013：阅读区改为 CommonMark + GFM + 项目方言，保持源码编辑、不做富文本。
