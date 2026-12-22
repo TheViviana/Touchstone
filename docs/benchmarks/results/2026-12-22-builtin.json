@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T10:31:45.235Z",
+  "generatedAt": "2026-12-22T22:20:50.872Z",
   "set": "real",
   "engine": {
     "id": "builtin",
@@ -38,7 +38,8 @@
           "output": 0,
           "unmeasured": false
         },
-        "orderMatch": null
+        "orderMatch": null,
+        "paragraphOrder": null
       },
       "verdict": "reference",
       "warnings": [
@@ -170,7 +171,7 @@
           "detail": "PDF 内嵌图片本轮不抽取，仅计数"
         }
       ],
-      "durationMs": 1550,
+      "durationMs": 1559,
       "peakMemoryMb": null
     },
     {
@@ -204,7 +205,8 @@
           "output": 0,
           "unmeasured": true
         },
-        "orderMatch": null
+        "orderMatch": null,
+        "paragraphOrder": null
       },
       "verdict": "reference",
       "warnings": [
@@ -214,7 +216,7 @@
         "第 5 页存在多列文本，无法判定表格结构"
       ],
       "limitations": [],
-      "durationMs": 94,
+      "durationMs": 101,
       "peakMemoryMb": null
     }
   ],

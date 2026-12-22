@@ -134,6 +134,75 @@ function ratio(output, source) {
   return source === 0 ? 1 : Number((output / source).toFixed(4));
 }
 
+const ORDER_SHINGLE_CHARS = 24;
+const ORDER_SHINGLE_STEP = 8;
+const ORDER_MIN_COVERAGE = 0.95;
+const ORDER_MIN_IN_ORDER = 0.98;
+
+/** 最长不减子序列：重复内容会让"逐点比较位置"误判，用 LNDS 衡量还能保持先后关系的切片比例。 */
+function longestNonDecreasing(values) {
+  const tails = [];
+  for (const value of values) {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (tails[middle] <= value) low = middle + 1;
+      else high = middle;
+    }
+    if (low === tails.length) tails.push(value);
+    else tails[low] = value;
+  }
+  return tails.length;
+}
+
+/** 去掉空白与标点、做 NFKC（内置结果里会出现「⼈」这类兼容表意字），只留可比较的字面内容。 */
+function normalizeForOrder(markdown) {
+  return markdown.normalize('NFKC').replace(/[^\p{Script=Han}A-Za-z0-9]/gu, '');
+}
+
+/**
+ * §六第 4 条：两个引擎的分行宽度不同（内置按视觉行断段、MinerU 合并整块），逐段指纹无法对齐。
+ * 改为按固定长度切片（shingle）比较两件事：
+ *   coverage —— 基线切片有多少能在候选文本里找到（内容有没有丢）；
+ *   inOrder  —— 找到的切片按候选位置做 LNDS，衡量还有多少保持原有先后（顺序有没有乱）。
+ * 两项都要过线才算 orderMatch=true；找不到任何切片时记 null，不假装通过。
+ */
+function orderOf(baselineMarkdown, candidateMarkdown) {
+  const baseline = normalizeForOrder(baselineMarkdown);
+  const candidate = normalizeForOrder(candidateMarkdown);
+  const firstAt = new Map();
+  for (let offset = 0; offset + ORDER_SHINGLE_CHARS <= candidate.length; offset += 1) {
+    const key = candidate.slice(offset, offset + ORDER_SHINGLE_CHARS);
+    if (!firstAt.has(key)) firstAt.set(key, offset);
+  }
+
+  let total = 0;
+  const positions = [];
+  for (
+    let offset = 0;
+    offset + ORDER_SHINGLE_CHARS <= baseline.length;
+    offset += ORDER_SHINGLE_STEP
+  ) {
+    total += 1;
+    const position = firstAt.get(baseline.slice(offset, offset + ORDER_SHINGLE_CHARS));
+    if (position !== undefined) positions.push(position);
+  }
+
+  if (total === 0 || positions.length === 0) {
+    return { source: total, matched: 0, coverage: 0, inOrder: null, orderMatch: null };
+  }
+  const coverage = Number((positions.length / total).toFixed(4));
+  const inOrder = Number((longestNonDecreasing(positions) / positions.length).toFixed(4));
+  return {
+    source: total,
+    matched: positions.length,
+    coverage,
+    inOrder,
+    orderMatch: coverage >= ORDER_MIN_COVERAGE && inOrder >= ORDER_MIN_IN_ORDER,
+  };
+}
+
 function metricsOf(countMarkdown, result) {
   const output = countMarkdown(result.markdown);
   const source = result.source ?? {};
@@ -153,6 +222,7 @@ function metricsOf(countMarkdown, result) {
       unmeasured: (source.images ?? 0) === 0 && output.images === 0,
     },
     orderMatch: null,
+    paragraphOrder: null,
   };
 }
 
@@ -173,9 +243,15 @@ function judge(metrics, baseline, warnings) {
   if (metrics.chars.ratio < PDF_MIN_CHARS) {
     problems.push(`字符覆盖率 ${metrics.chars.ratio} < ${PDF_MIN_CHARS}`);
   }
+  if (metrics.orderMatch === false) {
+    const order = metrics.paragraphOrder;
+    problems.push(
+      `段落顺序/内容与内置不一致：覆盖 ${order.coverage}（需 ≥${ORDER_MIN_COVERAGE}）、有序 ${order.inOrder}（需 ≥${ORDER_MIN_IN_ORDER}）`,
+    );
+  }
   if (problems.length > 0) return 'fail';
   if (metrics.orderMatch === null) {
-    warnings.push('段落顺序未测：本轮只比计数，orderMatch 记为 null');
+    warnings.push('段落顺序未测：两引擎没有可对齐的共享段落，orderMatch 记为 null');
     return 'needs-confirmation';
   }
   return 'pass';
@@ -274,7 +350,10 @@ async function main() {
       for (const pdfPath of samples) {
         try {
           const measured = await measureBuiltin(modules, pdfPath);
-          reference.set(pdfPath, metricsOf(modules.counts.countMarkdown, measured.result));
+          reference.set(pdfPath, {
+            metrics: metricsOf(modules.counts.countMarkdown, measured.result),
+            markdown: measured.result.markdown,
+          });
         } catch (error) {
           process.stderr.write(`bench: builtin 基准失败 ${basename(pdfPath)}：${error.message}\n`);
         }
@@ -305,8 +384,14 @@ async function main() {
           const warnings = [...(measured.result.warnings ?? [])];
           const limitations = [...(measured.result.limitations ?? [])];
           const baseline = reference.get(pdfPath);
+          if (engineId === 'mineru' && baseline) {
+            metrics.paragraphOrder = orderOf(baseline.markdown, measured.result.markdown);
+            metrics.orderMatch = metrics.paragraphOrder.orderMatch;
+          }
           const verdict =
-            engineId === 'mineru' && baseline ? judge(metrics, baseline, warnings) : 'reference';
+            engineId === 'mineru' && baseline
+              ? judge(metrics, baseline.metrics, warnings)
+              : 'reference';
           if (measured.version) payload.engine.version = measured.version;
           payload.files.push({
             name,
