@@ -46,7 +46,7 @@
   - `docs/ChangeLog.md`：本条。
 - 验证命令与结果：分支 PR 的 ci 运行需在推送后确认（quality / e2e / rust / rag-schema）；本地 `pnpm exec prettier --check .github/workflows/ci.yml` 通过，pre-commit 的 format / lint / typecheck / gate:versions / gate:file-size 全过。
 - 结论：通过。PR #11 的 ci 全绿（quality / e2e / rust / rag-regression-schema 均 success），已 squash 合并；dependabot #2 已关闭。
-- 遗留项：dependabot #1（`actions/checkout 4 → 7`）重建后同样全绿（quality / rust / e2e / schema success），等待合并确认。
+- 遗留项：dependabot #1（`actions/checkout 4 → 7`）重建后同样全绿（quality / rust / e2e / schema success），已 squash 合并（`6a7e3f5`），5 处 `actions/checkout` 全部到 v7；仍只用默认参数，未引入 `fetch-depth`/`submodules`。
 
 ### CL-062 · 2026-12-23 · 依赖治理 · 收窄 tooling 升级组并排除 typescript/vite 大版本
 
