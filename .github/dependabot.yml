@@ -27,13 +27,19 @@ updates:
       tooling:
         patterns:
           - 'eslint*'
+          - '@eslint/js'
           - '@typescript-eslint/*'
           - 'prettier*'
           - 'vitest*'
           - '@vitest/*'
           - '@vitejs/*'
-          - 'vite'
-          - 'typescript'
+    ignore:
+      # typescript 7 与 vite 8 目前卡在生态适配（typescript-eslint 尚不支持 TS 7.0），
+      # 大版本交给人工评估，避免自动 PR 把 eslint / typescript / vite 三个大版本混在一次升级里。
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      - dependency-name: vite
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: cargo
     directory: '/src-tauri'

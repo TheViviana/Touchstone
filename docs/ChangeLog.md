@@ -26,6 +26,14 @@
 
 ## 三、记录（倒序）
 
+### CL-062 · 2026-12-23 · 依赖治理 · 收窄 tooling 升级组并排除 typescript/vite 大版本
+
+- 依据：dependabot #6（tooling 组）把 `eslint 10.17` + `typescript 7.1.2` + `vite 8.4.4` 混在一次升级里，`pnpm lint` 崩在 `typescript-eslint does not support TS 7.0`；#7（`@eslint/js 10.0.1`）单独升级同样让 lint 失败，因为它的 `peerDependencies` 要求 `eslint ^10`。
+- 改动文件：`.github/dependabot.yml`——`@eslint/js` 并入 tooling 组（与 eslint 同批升级），`typescript` 与 `vite` 移出组并对大版本加 `ignore`（注释写明原因）；`docs/ChangeLog.md`——本条。
+- 验证命令与结果：`pnpm exec prettier --check .github/dependabot.yml` 通过；pre-commit 的 format / lint / typecheck / gate:versions / gate:file-size 全过。分组变化要等默认分支更新后由 dependabot 重算，下一轮 PR 才会体现。
+- 结论：通过。#7 已关闭（单升 `@eslint/js` 不成立），#6 随之关闭（三个大版本混升，待生态支持后人工评估）；`#1`/`#2`/`#5` 继续按原 PR 推进。
+- 遗留项：eslint 10 + `@eslint/js` 10 需等 typescript-eslint 支持 TS 7 后再升；`rusqlite 0.44` 与两条 GitHub Actions 升级待 rebase 复跑。
+
 ### CL-061 · 2026-12-23 · 依赖升级 · sha2 0.10 → 0.11：摘要改为显式十六进制编码
 
 - 依据：dependabot PR #4（`chore(deps): bump sha2 from 0.10.9 to 0.11.3`）在 `cargo clippy --all-targets -- -D warnings` 上报 `error[E0277]: the trait bound Array<u8, U32>: LowerHex is not satisfied`——`sha2 0.11` 移除了摘要类型的 `LowerHex` 实现。
