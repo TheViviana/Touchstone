@@ -26,6 +26,17 @@
 
 ## 三、记录（倒序）
 
+### CL-061 · 2026-12-23 · 依赖升级 · sha2 0.10 → 0.11：摘要改为显式十六进制编码
+
+- 依据：dependabot PR #4（`chore(deps): bump sha2 from 0.10.9 to 0.11.3`）在 `cargo clippy --all-targets -- -D warnings` 上报 `error[E0277]: the trait bound Array<u8, U32>: LowerHex is not satisfied`——`sha2 0.11` 移除了摘要类型的 `LowerHex` 实现。
+- 改动文件：
+  - `src-tauri/src/fs_ops.rs`：新增 `hex_lower(&[u8]) -> String`（查表编码，避免 `format!` 循环触发 clippy），把三处 `format!("{:x}", hasher.finalize())`（`hash_file`、`import_original`、`sha256_bytes`）改为 `hex_lower(&hasher.finalize())`；输出仍是 64 位小写十六进制，工作区记录、`inbox/originals/<sha256>.<ext>` 命名与既有笔记的哈希不变。
+  - `src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`：`sha2 = "0.11"`，锁到 0.11.3（移除 `digest 0.10.7`、`generic-array 0.14.7`）。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：`pnpm check:rust` → `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 均通过（51 个测试全绿，含 sha256 相关的原件导入与哈希断言）；`pnpm gate:rust-coverage` → `rust-coverage: ok (lines 73.6380%, baseline 73.5294%)`，较基线还高 0.11pp。
+- 结论：通过。sha2 0.11 可在不改哈希语义的前提下升级；dependabot #4 由本提交取代。
+- 遗留项：npm 侧 tooling 组（eslint 10 / typescript 7.1 / vite 8.4）仍需拆分后再升，`@eslint/js 10` 必须与 eslint 10 同批；`rusqlite 0.44` 与两条 GitHub Actions 升级待 rebase 后复跑。
+
 ### CL-060 · 2026-12-22 · 评审 · 记录 AU-02 远端确认与 dependabot 首轮结果
 
 - 依据：推送后远端 ci run 51041359233（`main`，head `20b56cb`）结论为 success，quality / rust / e2e / rag-regression-schema 四个 job 全部通过；dependabot 首轮开出 7 条升级 PR，其运行全部为 failure。
