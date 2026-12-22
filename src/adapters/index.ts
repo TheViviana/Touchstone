@@ -32,3 +32,16 @@ export type {
 } from './rag/rag2';
 export { createOmlxAdapter } from './llm/omlx';
 export type { ChatMessage, ChatOptions, ChatResult, OmlxAdapter, OmlxOptions } from './llm/omlx';
+export {
+  PUBLISH_DESCRIPTION,
+  PUBLISH_DOC_AUTHOR,
+  PUBLISH_DOC_SOURCE,
+  createAnythingLlmPublisher,
+  publishDocument,
+} from './publishers/anythingllm';
+export type {
+  AnythingLlmDocument,
+  AnythingLlmOptions,
+  AnythingLlmPublisher,
+  PublishDocumentInput,
+} from './publishers/anythingllm';

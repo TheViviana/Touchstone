@@ -23,3 +23,11 @@ export type {
   PdfEngineSelection,
   PdfParseEngine,
 } from './pdf-engine';
+export type {
+  PublishInput,
+  PublishLog,
+  PublishRecord,
+  PublishStatus,
+  PublishStorage,
+  RagPublisher,
+} from './rag-publisher';

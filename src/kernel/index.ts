@@ -8,3 +8,4 @@ export * from './markdown';
 export * from './markdown-count';
 export * from './note';
 export * from './note-meta';
+export * from './publish';

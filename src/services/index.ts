@@ -29,3 +29,7 @@ export { createAssetResolver } from './asset-service';
 export type { AssetResolver, AssetResolverDeps } from './asset-service';
 export { createAttachmentService } from './attachment-service';
 export type { AttachmentInput, AttachmentService } from './attachment-service';
+export { createPublishService } from './publish-service';
+export type { PublishService, PublishServiceDeps } from './publish-service';
+// 界面只经服务层拿发布记录类型，不直接依赖 ports（与任务队列同一口径）。
+export type { PublishRecord, PublishStatus } from '@ports';
