@@ -64,6 +64,32 @@ test('ask 返回答案与引用', async () => {
   });
 });
 
+test('ask 保留可选字段，缺失时一律 undefined 且不抛错', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () =>
+      jsonResponse({
+        answer: '固定回答',
+        trace_id: 'trace-9',
+        citations: [
+          { doc: 'kb-demo', chunk_id: 'c1', section: '## 结论', rr_score: 0.7 },
+          { doc: 'kb-old' },
+        ],
+      }),
+  });
+
+  const answer = await rag.ask('问题');
+  expect(answer.trace_id).toBe('trace-9');
+  expect(answer.citations[0]).toMatchObject({
+    chunk_id: 'c1',
+    section: '## 结论',
+    rr_score: 0.7,
+  });
+  expect(answer.citations[1]?.chunk_id).toBeUndefined();
+  expect(answer.citations[1]?.section).toBeUndefined();
+  expect(answer.citations[1]?.rr_score).toBeUndefined();
+});
+
 test('reload 与 feedback 调用对应端点', async () => {
   const fetch = vi.fn(async (input: string) => {
     if (input.endsWith('/reload')) return jsonResponse({ ok: true });

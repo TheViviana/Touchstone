@@ -10,6 +10,7 @@ import {
   createMemoryJobQueue,
   createMemoryNoteRepository,
   createPdfImporter,
+  createRag2Adapter,
   createTauriFileDrop,
   createTauriFileWatcher,
   createTauriFs,
@@ -21,6 +22,7 @@ import {
 } from '@adapters';
 import {
   createAssetResolver,
+  createAskService,
   createAttachmentService,
   createCleanService,
   createImportService,
@@ -28,6 +30,7 @@ import {
   createWindowService,
   createWorkspaceStore,
 } from '@services';
+import { createPublishIdentity } from '@kernel';
 import { App } from '@ui';
 import './styles/tokens.css';
 import './styles/app.css';
@@ -79,6 +82,26 @@ const attachments = createAttachmentService({ store: importStore });
 const workspace = createWorkspaceStore({ repository, clock, ids, watcher, baseline: cleaning });
 void workspace.load();
 
+// 问答：RAG2 桥给答案与引用；引用 doc 是发布标题，按发布身份反查笔记，
+// 查不到就是历史文档（只标注，不伪造回跳）。8010 是生产端口，测试不得写入。
+const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:8010' });
+const ask = createAskService({
+  rag,
+  notes: repository,
+  locator: {
+    async locate(publishedTitle) {
+      for (const meta of await repository.list()) {
+        const note = await repository.read(meta.id);
+        if (createPublishIdentity(note).publishedTitle === publishedTitle) {
+          return { noteId: note.id, contentHash: note.rag.contentHash };
+        }
+      }
+      return null;
+    },
+  },
+  clock,
+});
+
 // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
 const fileDrop = fs ? createTauriFileDrop() : undefined;
 
@@ -91,6 +114,7 @@ createRoot(root).render(
       cleaning={cleaning}
       jobs={jobs}
       fileDrop={fileDrop}
+      ask={ask}
       resolveAsset={(path) => assets.resolve(path)}
       onAttachImage={async (file) =>
         attachments.save({

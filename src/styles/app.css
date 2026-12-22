@@ -805,6 +805,82 @@ textarea {
   border-bottom: 1px solid var(--line);
 }
 
+.ask-panel__form {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.ask-panel__form .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-panel__answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ask-panel__text {
+  margin: 0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.ask-panel__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.ask-panel__citations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ask-panel__feedback {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.citation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+
+.citation-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.citation-card__doc {
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.citation-card__meta,
+.citation-card__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.citation-card__snippet {
+  margin: 0;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--line);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .reading-pane {
   flex: 1;
   min-height: 0;

@@ -15,15 +15,23 @@ export interface RagHit {
   score?: number;
 }
 
+/**
+ * 一条引用：`rr_score` / `section` 是桥的可选字段，缺失时保持 `undefined`，
+ * 适配器不补默认值、不伪造数字（界面显示「—」）。
+ */
 export interface RagCitation {
   doc: string;
-  chunk_id: string;
+  chunk_id?: string;
   text?: string;
+  section?: string;
+  rr_score?: number;
 }
 
 export interface RagAnswer {
   answer: string;
   citations: RagCitation[];
+  /** 桥的追踪号；缺失时为 `undefined`，不能拿空串冒充。 */
+  trace_id?: string;
 }
 
 export interface Rag2Adapter {
@@ -116,7 +124,18 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
       if (typeof payload.answer !== 'string') {
         throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG answer 缺失');
       }
-      return { answer: payload.answer, citations: payload.citations ?? [] };
+      const citations = (payload.citations ?? []).map((item) => ({
+        doc: item.doc,
+        ...(typeof item.chunk_id === 'string' ? { chunk_id: item.chunk_id } : {}),
+        ...(typeof item.text === 'string' ? { text: item.text } : {}),
+        ...(typeof item.section === 'string' ? { section: item.section } : {}),
+        ...(typeof item.rr_score === 'number' ? { rr_score: item.rr_score } : {}),
+      }));
+      return {
+        answer: payload.answer,
+        citations,
+        ...(typeof payload.trace_id === 'string' ? { trace_id: payload.trace_id } : {}),
+      };
     },
 
     async verify(docId) {

@@ -48,3 +48,11 @@ export type {
 } from './publish-verifier';
 // 界面只经服务层拿发布记录类型，不直接依赖 ports（与任务队列同一口径）。
 export type { PublishRecord, PublishStatus } from '@ports';
+export { askWithCitations, createAskService, markHistoricalDocument } from './ask-service';
+export type {
+  AskCitation,
+  AskFeedback,
+  AskMessage,
+  AskService,
+  AskServiceDeps,
+} from './ask-service';

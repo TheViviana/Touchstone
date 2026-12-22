@@ -1,4 +1,5 @@
 export * from './attachment';
+export * from './citation';
 export * from './coverage';
 export * from './coverage-blocks';
 export * from './errors';

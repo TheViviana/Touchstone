@@ -33,6 +33,14 @@ export type {
   RagPublisher,
 } from './rag-publisher';
 export type {
+  CitationAnswer,
+  CitationDocument,
+  CitationLocator,
+  CitationSource,
+  CitationTarget,
+} from './citations';
+export type { CitationNoteReader } from './notes';
+export type {
   MaintenanceDoc,
   MaintenanceHealth,
   ProgramInput,

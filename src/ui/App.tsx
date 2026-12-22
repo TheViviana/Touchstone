@@ -18,12 +18,14 @@ import {
   resolveWikiNote,
 } from '@kernel';
 import type {
+  AskService,
   CleanService,
   FileDropSubscribe,
   JobQueue,
   StagingService,
   WorkspaceStore,
 } from '@services';
+import { AskPanel } from './ask/AskPanel';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
 import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
@@ -65,6 +67,8 @@ interface AppProps {
   resolveAsset?: (path: string) => Promise<string | null>;
   /** 粘贴/拖入图片写入附件；未注入时不接管粘贴。 */
   onAttachImage?: (file: File) => Promise<string | null>;
+  /** 组合根注入的问答服务；未注入时不渲染问答区（单元测试与纯阅读场景）。 */
+  ask?: AskService;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -90,6 +94,7 @@ export function App({
   fileDrop,
   resolveAsset,
   onAttachImage,
+  ask,
 }: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [jobTick, setJobTick] = useState(0);
@@ -471,6 +476,17 @@ export function App({
           {jobs && (
             <div className="rail__panel">
               <JobLogPanel jobs={jobs} refreshToken={jobTick} />
+            </div>
+          )}
+          {ask && (
+            <div className="rail__panel">
+              <AskPanel
+                ask={(question) => ask.ask(question)}
+                onOpenNote={(id) => {
+                  void store.open(id).then(() => setNotice('已打开引用笔记'));
+                }}
+                onFeedback={(input) => ask.feedback(input)}
+              />
             </div>
           )}
           <ReadingPane
