@@ -26,6 +26,21 @@
 
 ## 三、记录（倒序）
 
+### CL-058 · 2026-12-22 · 工程治理 · 阶段 4：手册章节补齐、依赖自动更新与 CI 依赖审计
+
+- 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 4（AU-13）；`docs/07-RELEASE.md` 发布检查清单；需求方 2026-12-22 指令"继续阶段 4"。
+- 改动文件：
+  - `docs/04-USER-GUIDE.md`：新增「二、阅读与链接（M1.5）」，把渲染、视图切换、排版、双链/反链/标签、图片、命令面板与快捷键从第三节拆出；第三节只保留新建/保存/搜索/冲突/结论，编号连续且"见第四节第 6 条"的交叉引用仍指向导入章节。
+  - 新增 `.github/dependabot.yml`：npm（pnpm lock）与 cargo 周更、github-actions 月更；按 react / codemirror / markdown 栈 / 工具链分组，提交前缀 `chore` 与 `ci`，符合 `docs/03-COMMITS.md` 的 type 白名单。
+  - `.github/workflows/ci.yml`：quality job 在 `pnpm install` 后新增 `pnpm audit --prod --audit-level high`。
+  - `docs/07-RELEASE.md`：发布检查清单增加"依赖审计无 high 及以上告警 + dependabot PR 已处理或标注延后原因"；`docs/06-TESTING.md` 第五节补依赖审计与自动更新的口径（只覆盖生产依赖，low/moderate 记录不阻断）；`docs/reviews/2026-12-22-audit.md` 处置进度标记阶段 4 完成。
+- 验证命令与结果：
+  - `pnpm audit --prod --audit-level high` → `1 vulnerabilities found`（severity low），退出码 0，不会阻断 CI。
+  - `pnpm gate:versions` → `versions: ok`（新增 workflow 步骤不影响 node 版本同源校验）。
+  - `pnpm format:check` → All matched files use Prettier code style；`pnpm check` → `all steps passed`（19 步）。
+- 结论：通过。AU-13 关闭：手册编号连续、依赖有自动更新通道与 CI 审计闸门，审计报告五阶段（阶段 0–4）全部处置完毕。
+- 遗留项：AU-02 仍需推送后由远端 CI 复跑确认；MinerU 侧 `orderMatch` 仍记 `null`，需要逐段指纹比对后再抬到 `pass`。
+
 ### CL-057 · 2026-12-22 · 工程能力 · 阶段 3：`bench:pdf` 落地、基准结果归档与 E2E 覆盖阅读面
 
 - 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 3（AU-10、AU-11、AU-12）；ADR 0012 与 `docs/benchmarks/pdf-engine-ab.md` §四、§五、§七；需求方 2026-12-22 指令"继续阶段 3"。

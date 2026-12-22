@@ -25,6 +25,7 @@ pnpm release:check:final    # 发布前检查：额外要求发布说明与 Chan
 - [ ] `docs/releases/<version>.md` 写好发布说明
 - [ ] 用户手册与 FAQ 与当前功能一致
 - [ ] 生产知识库零测试写入
+- [ ] 依赖审计无 high 及以上告警（`pnpm audit --prod --audit-level high`，CI quality job 已内置）；dependabot 的 npm/cargo/actions 周更 PR 已处理或标注延后原因
 
 ## 三、构建与分发
 
