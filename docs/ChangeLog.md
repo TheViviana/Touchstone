@@ -2,7 +2,7 @@
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
-> 更新：2026-12-22
+> 更新：2026-12-23
 
 ## 一、规则
 
@@ -25,6 +25,36 @@
 ```
 
 ## 三、记录（倒序）
+
+### CL-066 · 2026-12-23 · M3 · Task 12：发布身份、发布记录与 AnythingLLM 写入
+
+- 依据：`Prompt.md` 6.1（`docIdFor`/`publishedTitle`）、6.2（`RagPublisher`）、6.5（发布文档格式）、6.6（错误模型）、8.4 第 1/2 项；`Plan.md` M3 验收第 1、2、6 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 12；`docs/adr/0003-publish-file-contract.md`、`docs/adr/0010-coverage-ratchet.md`。
+- 改动文件：
+  - `src/kernel/publish.ts`：新增项目自有 UUIDv5 命名空间 `df442ae9-0c6e-5849-8780-743ef99e913f`（= `uuidv5(DNS, 'touchstone.local')`，发布后永不修改）、纯同步 SHA-1 + UUIDv5 派生、`docUuidFor`（UUIDv5 全值）与 `docIdFor`（`kb-` + 前 8 位）、`publishedTitle`（`金石/<首个标签或未分类>/<安全标题>.md`：剔控制字符、`\/:*?"<>|` 换 `-`、折叠空白、限 80 字、不重复 `.md`）、`createPublishIdentity`、`wordCount`（CJK 逐字 + 非 CJK 空白分词）、`tokenCountEstimate`（`ceil(words × 1.4)`，估算值）、`formatPublishedAt`（本地时区 `YYYY/MM/DD HH:mm:ss`）、`contentHashOf`（正文 SHA-256）。
+  - `src/ports/rag-publisher.ts`：新增 `PublishRecord`（camelCase 十字段）、`PublishInput`、`RagPublisher`、`PublishLog`（read/list）、`PublishStorage`（read/writeTemp/rename/remove/list），把原子写拆成临时文件与 rename 两步以便失败注入。
+  - `src/adapters/publishers/anythingllm.ts`：`publishDocument` 按 6.5 生成并原子写入 11 字段文档；`createAnythingLlmPublisher` 校验 `docId = docIdFor(note.id)`、写 `publish-log/<docId>.json`、记录 `previousPublishedTitles`/`previousDocPath`、撤回移入 `.touchstone/trash/<stamp>/` 并改状态 `withdrawn`；日志写失败回滚旧文档（回滚再失败报 `RAG_ROLLBACK_FAILED`）；`rollback` 显式拒绝（Task 13）。
+  - `src/services/publish-service.ts`：准入仅 `reviewed`/`published`（`draft`/`cleaned`/`withdrawn` 抛 `STATE_INVALID` 且零落盘）、`preflight` 注入位（Task 13 预检，先于任何写入）、`publish`/`withdraw`/`lookupByPublishedTitle`（旧标题仍映射回同一 `noteId`）。
+  - 索引导出：`src/kernel/index.ts`、`src/ports/index.ts`、`src/adapters/index.ts`、`src/services/index.ts`（服务层按任务队列同一口径再导出 `PublishRecord`/`PublishStatus`，界面不直接依赖 ports）。
+  - 测试：`src/kernel/publish.test.ts`（14）、`src/adapters/publishers/anythingllm.test.ts`（15）、`src/services/publish-service.test.ts`（9）。
+  - 自查修复（全量审查阶段）：`writeTextAtomic` 把 `writeTemp` 失败也映射为 `RAG_PUBLISH_FAILED`；撤回移动文档失败同样映射，不再漏出裸 I/O 错误；删掉 `publishedTitle` 与 `dropControls` 两处不可达的防御分支（`safeSegment` 已保证非空、`codePointAt` 对单字符必非空）。
+  - `Prompt.md`：§8.4 第 1、2 项改「已绑」并填路径；§7「单元测试」实测改为 68 文件 / 470 用例、「覆盖率」实测改为 92.99% 行 / 90.22% 语句 / 90.91% 函数 / 78.42% 分支（覆盖率差量棘轮基线 92.60%/78.13% 与 `docs/baselines/*.json` 未改）。
+  - `Plan.md`：M3 状态 ⬜ → 🔄，完成记录栏补本行（Task 12 完成，余 Task 13/14）。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：
+  - 红期：`pnpm vitest run src/kernel/publish.test.ts src/adapters/publishers/anythingllm.test.ts src/services/publish-service.test.ts` → 3 failed，报 `Failed to resolve import "./publish"` / `"./anythingllm"`、`Tests no tests`。
+  - 绿期：同一命令 → `3 passed`、`38 passed`。
+  - `pnpm typecheck` → 0 error；`pnpm lint` → 0 error；`pnpm format:check` → All matched files use Prettier code style。
+  - `pnpm test:unit` → `68 passed (68)`、`470 passed (470)`。
+  - `pnpm test:coverage` → 行 92.99% / 语句 90.22% / 函数 90.91% / 分支 78.42%；新代码 `src/kernel/publish.ts` 100% 行、`src/services/publish-service.ts` 100% 行、`src/adapters/publishers/anythingllm.ts` 97.43% 行。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 92.99%, baseline 92.6%)`，退出码 0。
+  - `pnpm gate:docs` → `8.4 tokens=3 missing=0 bound=2 pending=6/8`、`docs: ok`；`pnpm gate:baseline` → `baseline: ok (… 用例 470 个)`；`pnpm gate:deps`/`gate:file-size`/`gate:test-count` 均 ok（`runtime 470, source 470, each 0`）。
+  - `pnpm check` → `[check] all steps passed`（19 步，含 Rust 51 passed）。
+- 结论：通过。Task 12 交付身份派生、发布记录、6.5 文档写入与撤回的文件动作，并为 Task 13 留下 `PublishStorage` 与 `preflight` 两个注入边界；自动化测试全程只用内存存储，生产 `custom-documents` 与 8010 零读写。
+- 遗留项：
+  - `docs/adr/0003-publish-file-contract.md` 第 12 行「`status=published` 且 `content_hash` 匹配正文才允许发布」与 5.3/6.2 的实际准入（`reviewed`/`published` 可发，正文哈希只记录不校验）表述不一致，待后续修订 ADR；本轮按需求方裁定不改 ADR。
+  - §7「Markdown 渲染回归」行仍写 `432 passed`（该行不被 `gate:baseline` 校验），待下轮授权同步为 470。
+  - Task 13 范围：发布前 RAG 桥与 oMLX 预检实现、重建/重载/校验、回滚（`rollback` 当前显式拒绝）、跨进程发布锁（本轮只有进程内顺序执行）、发布/撤回后的笔记状态与 `rag.*` 字段写回。
+  - 真实 Tauri 侧 `PublishStorage` 适配器（外部 `custom-documents` 目录读写、`.touchstone/trash` 落点）未实现，本轮只交付端口契约与内存实现。
 
 ### CL-065 · 2026-12-23 · 工程能力 · PDF 引擎 A/B 补上 `paragraphOrder` 实测判定
 

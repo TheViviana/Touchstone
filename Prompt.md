@@ -640,8 +640,8 @@ export interface PdfParseEngine {
 | 类型检查             | 0 error                                                                                                                                                     | `pnpm typecheck`                                 | 0 error                                                                                                                                                                                         | 回到类型定义修；禁止 `any`/`@ts-ignore` |
 | Lint                 | 0 error、0 warning                                                                                                                                          | `pnpm lint`                                      | 0 error / 0 warning                                                                                                                                                                             | 修 import 方向；不得放宽 `ALLOWED` 表   |
 | 格式                 | 通过                                                                                                                                                        | `pnpm format:check`                              | 通过                                                                                                                                                                                            | `pnpm format` 后重跑                    |
-| 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释）                                                                                         | `pnpm test:unit`；`pnpm gate:test-count`         | 65 文件 / 432 用例（声明 432，`each` 0）                                                                                                                                                        | 恢复被删用例；不得改断言迁就实现        |
-| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                                                                                                        | `pnpm test:coverage`                             | 92.60% 行 / 89.72% 语句 / 90.54% 函数 / 78.13% 分支（全源码）                                                                                                                                   | 补测试；不得排除文件凑数                |
+| 单元测试             | 全绿，用例数不得减少（运行时 ≥ 源码声明，超出须由 `each` 展开解释）                                                                                         | `pnpm test:unit`；`pnpm gate:test-count`         | 68 文件 / 470 用例（声明 470，`each` 0）                                                                                                                                                        | 恢复被删用例；不得改断言迁就实现        |
+| 覆盖率               | kernel/services ≥ 90% 行；整体 ≥ 80%                                                                                                                        | `pnpm test:coverage`                             | 92.99% 行 / 90.22% 语句 / 90.91% 函数 / 78.42% 分支（全源码）                                                                                                                                   | 补测试；不得排除文件凑数                |
 | 覆盖率差量           | 行覆盖率不得低于基线（0）；语句/函数/分支下降 ≤ 0.5 个百分点（ADR 0010）                                                                                    | `pnpm gate:coverage-delta`                       | 基线 92.60% 行 / 78.13% 分支                                                                                                                                                                    | 补测试；不得只改基线                    |
 | Rust 行覆盖率差量    | 不得低于基线（0，ADR 0010 修订）                                                                                                                            | `pnpm gate:rust-coverage`                        | 基线 73.5294% 行                                                                                                                                                                                | 补 Rust 测试；不得只改基线              |
 | 依赖方向             | 0 违规                                                                                                                                                      | `pnpm gate:deps`                                 | 0 违规                                                                                                                                                                                          | 按六层矩阵改 import                     |
@@ -696,16 +696,16 @@ PDF/HTML/EPUB/Markdown 导入器（`src/adapters/importers/`）、HTML 表格转
 
 8 项交付项逐项登记。M3 每落地一项，把该行状态改为「已绑」并填可达路径；**已绑数 + 待绑数必须恒为 8**，由 `pnpm gate:docs` 校验，少一项即红。
 
-| #   | 交付项                 | 状态 | 绑定路径 | 必备导出                                     |
-| --- | ---------------------- | ---- | -------- | -------------------------------------------- |
-| 1   | 发布身份与记录         | 待绑 | —        | `createPublishIdentity`                      |
-| 2   | AnythingLLM 写入       | 待绑 | —        | `publishDocument`                            |
-| 3   | 索引重建 / 重载 / 校验 | 待绑 | —        | `rebuildIndex`、`reloadIndex`、`verifyIndex` |
-| 4   | 回滚                   | 待绑 | —        | `rollbackPublish`                            |
-| 5   | 问答与引用回跳         | 待绑 | —        | `askWithCitations`                           |
-| 6   | 历史文档标注           | 待绑 | —        | `markHistoricalDocument`                     |
-| 7   | 隔离烟雾脚本           | 待绑 | —        | —                                            |
-| 8   | Playwright 假宿主 E2E  | 待绑 | —        | —                                            |
+| #   | 交付项                 | 状态 | 绑定路径                                                   | 必备导出                                     |
+| --- | ---------------------- | ---- | ---------------------------------------------------------- | -------------------------------------------- |
+| 1   | 发布身份与记录         | 已绑 | `src/kernel/publish.ts`、`src/services/publish-service.ts` | `createPublishIdentity`                      |
+| 2   | AnythingLLM 写入       | 已绑 | `src/adapters/publishers/anythingllm.ts`                   | `publishDocument`                            |
+| 3   | 索引重建 / 重载 / 校验 | 待绑 | —                                                          | `rebuildIndex`、`reloadIndex`、`verifyIndex` |
+| 4   | 回滚                   | 待绑 | —                                                          | `rollbackPublish`                            |
+| 5   | 问答与引用回跳         | 待绑 | —                                                          | `askWithCitations`                           |
+| 6   | 历史文档标注           | 待绑 | —                                                          | `markHistoricalDocument`                     |
+| 7   | 隔离烟雾脚本           | 待绑 | —                                                          | —                                            |
+| 8   | Playwright 假宿主 E2E  | 待绑 | —                                                          | —                                            |
 
 绑定路径一律写反引号包裹的源码相对路径；`gate:docs` 对已绑路径做存在性 + 导出面 + 同名测试校验，与 8.1–8.3 同一套规则（待绑行填了路径同样会被拒）。绑到源码目录（src 或 src-tauri/src）的行必须导出「必备导出」里声明的符号；脚本/测试类交付（第 7、8 项）的必备导出写 `—`，且绑定路径不得落在源码目录下。第 8 项绑定的测试文件必须包含至少一条 `test(` 与 `expect(`。
 
