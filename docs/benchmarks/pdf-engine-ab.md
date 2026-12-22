@@ -99,6 +99,8 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 - 单文件耗时、峰值内存、模型档位（pipeline/VLM/flash）、OCR 页数。
 - 单文件超过 10 分钟或崩溃 → 视为该引擎不可用该样本，`auto` 回退内置并写 warning。
 
+`paragraphOrder` 的实现口径（`scripts/bench-pdf.mjs`，2026-12-23 起）：两个引擎的分行宽度不同（内置按视觉行断段、MinerU 合并整块），逐段指纹无法对齐，因此改为在 NFKC 归一化、去空白标点的全文上按 24 字切片（步长 8）计算两项——`coverage` 是基线切片在候选文本中的命中率（内容是否丢失），`inOrder` 是命中切片的候选位置做最长不减子序列后的有序率（顺序是否被打乱）；`coverage ≥ 0.95` 且 `inOrder ≥ 0.98` 才算 `orderMatch=true`，没有任何命中时记 `null` 判 `needs-confirmation`，不允许用少量样本点抬成 `pass`。
+
 ## 七、结果归档与反作弊
 
 - 结果写 `docs/benchmarks/results/<日期>-<引擎>.json`，并在 `docs/ChangeLog.md` 记一条（样本数、通过率、失败样本）。
@@ -110,15 +112,16 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 - 真实样本：2 份，只在本机 `.touchstone-bench/raw/`（`physics-philosophy.pdf` 6 页、`deepseek-harness.pdf` 120 页），未脱敏、不入库；可分发子集仍为 0 份。
 - 引擎：MinerU 4.4.6（`uv tool install --python 3.12 "mineru[core]"`，basic 档模型经 ModelScope 下载到本机 `~/.mineru/models`）。
 - 复现方式：`pnpm bench:pdf --engine both --set real`（`scripts/bench-pdf.mjs`）。脚本经 Vite SSR 复用适配层（`createPdfImporter` + `createBuiltinPdfEngine` + `createMineruPdfEngine`）与 `countMarkdown`，不在脚本里重写计数口径；MinerU 侧命令仍是 `mineru-kit parse <原件> --output <临时目录> --format zip`，要求本机 `mineru-kit`（`TOUCHSTONE_MINERU_BIN` 或 PATH），缺失时记入 `failures` 而不是静默跳过。
-- 归档：结果按第五节字段写 `docs/benchmarks/results/<日期>-<引擎>.json`。2026-12-22 复跑得 `2026-12-22-builtin.json`（内置 6 页 94ms、120 页 1550ms）与 `2026-12-22-mineru.json`（MinerU 6 页 7.2s、120 页 104.5s）；判定 `physics-philosophy` = `needs-confirmation`（字符 0.9977、标题 15 不低于内置 12，段落顺序未测）、`deepseek-harness` = `fail`（标题 168 < 内置 184），与 CL-051 手工记录一致。
+- 归档：结果按第五节字段写 `docs/benchmarks/results/<日期>-<引擎>.json`。2026-12-23 用 `--engine both` 复跑同一批本机样本（内置 6 页 101ms、120 页 1559ms；MinerU 6 页 7.6s、120 页 118.0s），`paragraphOrder` 已是可测值而非 `null`：`physics-philosophy` 覆盖 0.7802 / 有序 0.8318，`deepseek-harness` 覆盖 0.7773 / 有序 0.8812，均未达 §六 硬门槛，两份结果 `verdict=fail`。
+- 判定：MinerU 在两个真实样本上都存在内容丢失与阅读顺序错乱——6 页样本里「想象中的虚构故事」整句缺失、「共同的想象」被提前，标题块 15 高于内置 12 但位置错位；`deepseek-harness` 另有块统计与 Markdown 不一致（表格 34/31、行 252/253、单元格 857/850）且标题 168 < 内置 184。因此**默认继续走内置引擎**，`import.pdfEngine` 保持 `builtin`。
 - 外部进程桥：已接入（`mineru_probe`/`mineru_run`/`mineru_extract`/`mineru_cleanup` + 配置 `pdf_engine`/`mineru_bin`），`auto`/`mineru` 可在应用内使用。
 - 默认引擎：仍是 `builtin`，原因见下表判决。
 
-| 文件               | 引擎         | 耗时   | chars | headings | tables | rows | cells | images | 资产 | 说明                                                  |
-| ------------------ | ------------ | ------ | ----- | -------- | ------ | ---- | ----- | ------ | ---- | ----------------------------------------------------- |
-| physics-philosophy | MinerU 4.4.6 | 7.2s   | 6144  | 15       | 0      | 0    | 0     | 0      | 0    | 标题块 15＝正文 15；字符覆盖率 99.77%                 |
-| physics-philosophy | 内置         | —      | 6159  | 12       | 不可测 | —    | —     | 0      | 0    | 4 条"多列文本无法判定表格结构"                        |
-| deepseek-harness   | MinerU 4.4.6 | 104.5s | 89790 | 168      | 34     | 252  | 857   | 25     | 59   | 表格 34/31、行 252/253、格 857/850 与 Markdown 不一致 |
-| deepseek-harness   | 内置         | —      | 89084 | 184      | 不可测 | —    | —     | 24     | —    | 121 条 warning；链接 7 条可测                         |
+| 文件               | 引擎         | 耗时   | chars | headings | tables | rows | cells | images | 资产 | 说明                                         |
+| ------------------ | ------------ | ------ | ----- | -------- | ------ | ---- | ----- | ------ | ---- | -------------------------------------------- |
+| physics-philosophy | MinerU 4.4.6 | 7.6s   | 6144  | 15       | 0      | 0    | 0     | 0      | 0    | 覆盖 0.7802 / 有序 0.8318 → orderMatch=false |
+| physics-philosophy | 内置         | —      | 6159  | 12       | 不可测 | —    | —     | 0      | 0    | 4 条"多列文本无法判定表格结构"               |
+| deepseek-harness   | MinerU 4.4.6 | 118.0s | 89790 | 168      | 34     | 252  | 857   | 25     | 59   | 覆盖 0.7773 / 有序 0.8812 → orderMatch=false |
+| deepseek-harness   | 内置         | —      | 89084 | 184      | 不可测 | —    | —     | 24     | —    | 121 条 warning；链接 7 条可测                |
 
-判决：**不切换默认**。表格三项与图片资产从"不可测"变成可测、字符不低，但标题数 168 < 内置 184，且 MinerU 不提供链接目标（内置可测到 7 条），不满足硬门槛"结构三项与标题不下降"，因此 `builtin` 继续作为默认，`auto` 只在用户显式配置时启用。
+判决（2026-12-23 复跑，含 `paragraphOrder`）：**不切换默认**。结构三项与图片资产从"不可测"变成可测、字符不低，但两个样本的 `paragraphOrder` 均不达标（覆盖 0.78 < 0.95、有序 0.83/0.88 < 0.98），`deepseek-harness` 的标题 168 < 内置 184，且 MinerU 不提供链接目标（内置可测到 7 条）。因此 `builtin` 继续作为默认，`auto` 只在用户显式配置时启用。

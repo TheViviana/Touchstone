@@ -26,6 +26,22 @@
 
 ## 三、记录（倒序）
 
+### CL-065 · 2026-12-23 · 工程能力 · PDF 引擎 A/B 补上 `paragraphOrder` 实测判定
+
+- 依据：`docs/reviews/2026-12-22-audit.md` 阶段 3 遗留项"`orderMatch` 仍只记 `null`"；需求方 2026-12-23 要求"所有问题解决完才进入发布"。
+- 改动文件：
+  - `scripts/bench-pdf.mjs`：新增 `orderOf()` —— NFKC 归一化 + 去空白标点后，按 24 字切片（步长 8）算两项：`coverage`（基线切片在候选文本中的命中率）与 `inOrder`（命中切片候选位置的最长不减子序列有序率）；`coverage ≥ 0.95` 且 `inOrder ≥ 0.98` 才 `orderMatch=true`，无命中记 `null`。`judge()` 把顺序不达标并入硬门槛失败原因，`metrics.paragraphOrder` 随结果落盘。
+  - `docs/benchmarks/results/2026-12-22-{builtin,mineru}.json`：用 `pnpm bench:pdf --engine both --set real` 重跑覆盖，`paragraphOrder` 由 `null` 变为实测值。
+  - `docs/benchmarks/pdf-engine-ab.md`：§六补 `paragraphOrder` 实现口径（含阈值与"不得用少量样本抬成 pass"）；§八判决与表格按 2026-12-23 复跑更新。`Prompt.md` 第七节 PDF A/B 行同步。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：
+  - `pnpm bench:pdf --engine both --set real` → 内置 6 页 101ms / 120 页 1559ms，MinerU 6 页 7.6s / 120 页 118.0s，`failures` 均为 0。
+  - `physics-philosophy`：coverage 0.7802、inOrder 0.8318 → `orderMatch=false`，`verdict=fail`；`deepseek-harness`：coverage 0.7773、inOrder 0.8812 → `orderMatch=false`，`verdict=fail`（另有标题 168 < 内置 184）。
+  - 抽样复核：6 页样本里 MinerU 少了「想象中的虚构故事」整句，「共同的想象」被提前——说明低分是真实内容/顺序缺陷，不是度量噪声。
+  - `pnpm check` → `all steps passed`（19 步，`gate:baseline` ok、单测 432、Rust 51）。
+- 结论：通过。`orderMatch` 从"未测"变成可测且两样本均不达标，默认引擎维持 `builtin` 的结论有了实测依据，发布前最后一条工程遗留关闭。
+- 遗留项：eslint 10 + `@eslint/js` 10 仍等 `typescript-eslint` 支持 TS 7，属开发工具链升级、不阻塞运行时发布，已在 `dependabot.yml` 排除大版本自动升级。
+
 ### CL-064 · 2026-12-23 · 依赖安全 · 抬升 htmlparser2/domutils 清除 2 条 high 告警
 
 - 依据：CI 的 `pnpm audit --prod --audit-level high` 在新一轮 advisory 数据后转红——`domutils 3.2.2` 命中两条 high（深层嵌套/宽文档导致 `removeSubsets()`、`getFeed()` CPU 放大），修复版本 `>=4.1.0`；依赖链是 `linkedom@0.18.15 > htmlparser2@10 > domutils@3`，linkedom 最新版仍锁 `htmlparser2 ^10`，没有上游升级路径。
