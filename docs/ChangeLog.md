@@ -26,6 +26,17 @@
 
 ## 三、记录（倒序）
 
+### CL-059 · 2026-12-22 · 工程门禁 · 体积基线容差按 1%/2% 吸收跨平台构建差异
+
+- 依据：dependabot 首个 PR 运行（run 51040127601，`chore(deps): bump sha2`）上 `quality` job 的 `gate:baseline` 报 `BASELINE_DRIFT BUNDLE_JS 初始 JS 体积：规格 1233048 B ≠ 实测 1237874 B`——同一份源码在 Linux CI 与 macOS 本机的构建产物差 4826 B，原 2048 B 固定容差过紧，会把平台差异误判成"规格过期"。
+- 改动文件：
+  - `scripts/gates/baseline.mjs`：体积容差改为 `max(下限, 规格值 × 百分比)`（JS：上限 1%、下限 2048 B；CSS：2%、下限 0.06 kB），并注明这是为吸收依赖可选平台分支与压缩实现差异；几十 KB 级的整列过期仍会被拦。
+  - `scripts/gates/baseline.test.mjs`：新增 1 条用例，覆盖"小规格按固定下限放行"、"规格 1233048 B 差 4826 B 放行"以及"差 60000 B 必须拒绝"。
+  - `docs/06-TESTING.md`：第六之二节写明体积容差口径与它拦不住/拦得住的情形。
+- 验证命令与结果：`pnpm test:gates` → `tests 78 / pass 78`（原 77，+1）；`pnpm gate:baseline` → `baseline: ok (覆盖率基线 92.6%/78.13%、Rust 73.5294%、用例 432 个)`；`pnpm check` → `all steps passed`。
+- 结论：通过。门禁从"只在本机成立"变成"跨平台成立"，dependabot PR 上不会再因平台体积差误红；`sha2 0.11` 那条 PR 的 `cargo clippy` 失败是真实的 API 破坏，属于升级适配问题，不在本条范围。
+- 遗留项：dependabot 已开出 7 条升级 PR（eslint 10、tooling 组、rusqlite 0.44、sha2 0.11、toml 1.2、pnpm/action-setup 6、actions/checkout 7），需要逐条评估适配后再合并。
+
 ### CL-058 · 2026-12-22 · 工程治理 · 阶段 4：手册章节补齐、依赖自动更新与 CI 依赖审计
 
 - 依据：`docs/reviews/2026-12-22-audit.md` 第三节阶段 4（AU-13）；`docs/07-RELEASE.md` 发布检查清单；需求方 2026-12-22 指令"继续阶段 4"。

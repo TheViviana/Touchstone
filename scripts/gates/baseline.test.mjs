@@ -102,6 +102,29 @@ test('缺少实测产物时不报违规，由调用方显式 skip', () => {
   assert.deepEqual(compareSpecWithMeasured(spec, { tests: { files: 10, cases: 20 } }), []);
 });
 
+test('跨平台构建的体积波动在容差内放行，规格整列过期仍被拒绝', () => {
+  const spec = readPromptBaselines(SPEC_TEXT);
+  const withBundle = (jsGzip, cssGzip) => ({
+    coverage: { lines: 90, statements: 88, functions: 87, branches: 76 },
+    bundle: { jsGzip, cssGzip },
+    tests: { files: 10, cases: 20 },
+  });
+
+  // 规格 1000 B / 10.00 kB：Linux 与 macOS 的实际差值在 1 个数量级内必须放行。
+  assert.deepEqual(compareSpecWithMeasured(spec, withBundle(1000 + 4800, 10.05 * 1024)), [
+    { code: 'BUNDLE_JS', message: '初始 JS 体积：规格 1000 B ≠ 实测 5800 B' },
+  ]);
+  assert.deepEqual(compareSpecWithMeasured(spec, withBundle(1000 + 1500, 10.15 * 1024)), []);
+  assert.deepEqual(compareSpecWithMeasured(spec, withBundle(1000 + 200, 10.05 * 1024)), []);
+
+  // 大规格按 1% / 2% 放宽：1233048 B 的 1% 是 12330 B，差 4826 B 必须放行。
+  const large = readPromptBaselines(
+    SPEC_TEXT.replace('js gzip 1000 B', 'js gzip 1233048 B').replace('10.00 kB', '13.36 kB'),
+  );
+  assert.deepEqual(compareSpecWithMeasured(large, withBundle(1233048 + 4826, 13.36 * 1024)), []);
+  assert.equal(compareSpecWithMeasured(large, withBundle(1233048 + 60000, 13.36 * 1024)).length, 1);
+});
+
 test('release-check 覆盖率缺产物时日常告警、发布阻断', () => {
   const daily = coverageGuard({ coverage: null, baseline: BASELINE_METRICS, final: false });
   assert.deepEqual(daily.problems, []);

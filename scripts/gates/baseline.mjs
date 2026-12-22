@@ -14,8 +14,14 @@ const SPEC_FIELD = {
 };
 
 const COVERAGE_TOLERANCE = 0.02;
-const BUNDLE_JS_TOLERANCE = 2048;
-const BUNDLE_CSS_TOLERANCE = 0.06;
+const BUNDLE_JS_MIN_TOLERANCE = 2048;
+const BUNDLE_CSS_MIN_TOLERANCE = 0.06;
+
+/** 同一份源码在 macOS 与 Linux 上构建的体积会差几 KB（依赖可选平台分支与压缩实现），
+ *  容差按规格值的 1%（CSS 2%）吸收平台差异，同时仍能拦住"规格整列过期"这类几十 KB 起的漂移。 */
+function bundleTolerance(spec, minimum, percent) {
+  return Number(Math.max(minimum, spec * percent).toFixed(2));
+}
 
 function row(text, label) {
   const line = new RegExp(`^\\|\\s*${label}\\s*\\|.*$`, 'm').exec(text)?.[0] ?? '';
@@ -143,7 +149,8 @@ export function compareSpecWithMeasured(spec, measured) {
   if (measured.bundle) {
     if (
       spec.jsGzipBytes !== null &&
-      Math.abs(measured.bundle.jsGzip - spec.jsGzipBytes) > BUNDLE_JS_TOLERANCE
+      Math.abs(measured.bundle.jsGzip - spec.jsGzipBytes) >
+        bundleTolerance(spec.jsGzipBytes, BUNDLE_JS_MIN_TOLERANCE, 0.01)
     ) {
       violations.push(
         drift(
@@ -153,7 +160,10 @@ export function compareSpecWithMeasured(spec, measured) {
       );
     }
     const cssKb = measured.bundle.cssGzip / 1024;
-    if (spec.cssKb !== null && Math.abs(cssKb - spec.cssKb) > BUNDLE_CSS_TOLERANCE) {
+    if (
+      spec.cssKb !== null &&
+      Math.abs(cssKb - spec.cssKb) > bundleTolerance(spec.cssKb, BUNDLE_CSS_MIN_TOLERANCE, 0.02)
+    ) {
       violations.push(
         drift('BUNDLE_CSS', `初始 CSS 体积：规格 ${spec.cssKb} kB ≠ 实测 ${cssKb.toFixed(2)} kB`),
       );
