@@ -26,6 +26,49 @@
 
 ## 三、记录（倒序）
 
+### CL-069 · 2026-12-23 · M3 · Task 14：问答、引用回跳与端到端闭环
+
+- 依据：`Prompt.md` 6.2（问答端口）、6.6（错误模型）、8.4 第 5/6/8 项；`Plan.md` M3 验收第 7–9、12 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 14 Step 1–6；`docs/adr/0003-publish-file-contract.md`（修订 · 2026-12-23）；需求方本轮裁定 R9–R12。
+- 改动文件：
+  - `src/kernel/citation.ts`（新建，47 行）：`locateSnippet` 去空白、去 Markdown 标记后按前 80 字匹配，返回原文偏移；定位失败返回 `null`，由界面展示原始摘录，不静默吞掉。
+  - `src/kernel/citation.test.ts`（新建，28 行）：5 用例（强调标记、定位失败、空与纯空白片段、80 字截断、首次命中）。
+  - `src/ports/citations.ts`（新建，34 行）：`CitationDocument`/`CitationAnswer`/`CitationSource`/`CitationTarget`/`CitationLocator`——纯类型，缺失字段一律可选。
+  - `src/ports/notes.ts`（新建，9 行）：`CitationNoteReader` 只读面，`NoteRepository` 结构性满足，不额外索要写权限。
+  - `src/services/ask-service.ts`（新建，142 行）：`askWithCitations`（§8.4 第 5 项）、`markHistoricalDocument`（第 6 项）；`createAskService` 仅作内部工厂并可选导出，不替代必备导出。引用按 `doc`（发布标题）反查笔记；`noteId` 缺失或笔记读不到标 `historical=true` 且清空回跳目标；`contentHash` 与发布记录不同标 `stale=true`；桥没给的 `rr_score`/`section`/`chunk_id`/`trace_id` 保持 `undefined`。
+  - `src/services/ask-service.test.ts`（新建，237 行）：11 用例，含红绿反例 T1/T2/T3、字段透传与缺省、空问题拒绝、笔记读不到降级为历史文档、反馈转发、`markHistoricalDocument` 直接断言。
+  - `src/ui/ask/AskPanel.tsx`（新建，109 行）：提问表单、答案、追踪号与引用数、反馈按钮（无 `trace_id` 或无反馈通道时禁用）、失败时 `role="alert"` 提示。
+  - `src/ui/ask/CitationCard.tsx`（新建，38 行）：显示标题、章节、块 ID、相关度；缺失字段显示「—」；历史文档只显示「历史文档，无对应笔记」，不渲染「打开笔记」；`stale` 显示版本提示；定位失败显示「片段未在正文中定位，已展示原始摘录」。
+  - `src/ui/ask/ask.test.tsx`（新建，217 行）：10 用例，含 T1/T2/T3 的界面断言、反馈成功/失败、空问题不发请求、App 注入问答后点引用打开笔记。
+  - `src/ui/App.tsx`（修改，+16 行）：新增可选 `ask` 注入，右侧栏渲染问答区；点引用打开笔记并在状态栏提示「已打开引用笔记」。
+  - `src/main.tsx`（修改，+24 行）：组合根创建 RAG2 适配器（8010）与问答服务；`locator` 用 `createPublishIdentity` 反查笔记，返回发布时 `contentHash`。
+  - `src/adapters/rag/rag2.ts`（修改，+21 −2 行，仅 R10 允许范围）：`RagAnswer` 增加可选 `trace_id`；`RagCitation` 增加可选 `section`/`rr_score`，`chunk_id` 改可选；解析时缺字段一律不写入（保持 `undefined`），不抛错、不补数字。
+  - `src/adapters/rag/rag2.test.ts`（修改）：新增「可选字段保留、缺失为 undefined 且不抛错」用例。
+  - `src/ports/index.ts`、`src/services/index.ts`、`src/ui/index.ts`、`src/kernel/index.ts`：导出聚合。
+  - `src/styles/app.css`（修改，+76 行）：问答区与引用卡片样式。
+  - `e2e/workspace.spec.ts`（新建，79 行）：假宿主只拦 `/ask`，建笔记 → 提问 → 引用卡片显示章节/相关度 → 点「打开笔记」回到笔记 → 历史文档卡片无按钮且显示「—」。
+  - `Prompt.md`：§8.4 第 5/6/8 项改「已绑」并填路径与必备导出；§7「单元测试」改 73 文件 / 518 用例、「覆盖率」改 93.18% 行 / 90.45% 语句 / 91.12% 函数 / 78.94% 分支、「Markdown 渲染回归」同步 518 passed、「E2E」改 8 passed。
+  - `Plan.md`：M3 完成记录栏追加本行；顶部当前状态同步 Task 14 完成。
+  - `docs/ChangeLog.md`：本条。
+- 验证命令与结果：
+  - 红期：`pnpm vitest run src/kernel/citation.test.ts src/services/ask-service.test.ts src/ui/ask/ask.test.tsx` → `Test Files 3 failed (3)`、`Tests no tests`，`Failed to resolve import "./citation"` / `"./ask-service"` / `"./AskPanel"`。
+  - 绿期：`pnpm vitest run src/kernel/citation.test.ts src/services/ask-service.test.ts src/ui/ask/ask.test.tsx src/adapters/rag/rag2.test.ts` → `4 passed (4)`、`35 passed (35)`。
+  - `pnpm typecheck` → 0 error；`pnpm lint` → 0 error / 0 warning；`pnpm format:check` → `All matched files use Prettier code style!`。
+  - `pnpm test:unit` → `73 passed (73)`、`518 passed (518)`。
+  - `pnpm test:coverage` → 93.18% 行 / 90.45% 语句 / 91.12% 函数 / 78.94% 分支。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 93.18%, baseline 92.6%)`。
+  - `pnpm gate:docs` → `8.4 tokens=11 missing=0 bound=8 pending=0/8`、`docs: ok`。
+  - `pnpm gate:file-size` → `file-size: ok`；`pnpm gate:test-count` → `test-count: ok (runtime 518, source 518, each 0)`；`pnpm gate:baseline` → `baseline: ok (覆盖率基线 92.6%/78.13%、Rust 73.5294%、用例 518 个）`；`pnpm gate:deps` → `deps: ok`；`pnpm gate:bundle-size` → `bundle-size: ok (js gzip 1230473 B, css gzip 13818 B)`。
+  - `pnpm check` → `[check] all steps passed`（19 步，含 Rust 55 passed）。
+  - `pnpm test:smoke:isolated` → `smoke: mode=embed`、`smoke: drift=false`、`smoke: search_hits=2`、`smoke: withdraw_ok=true`、`smoke: ok`，退出码 0，8011 + 临时目录，生产 8010 零写入。
+  - `pnpm exec playwright test` → `8 passed (7.6s)`（新增 `e2e/workspace.spec.ts` 1 条通过）。
+- 结论：通过。§8.4 第 5/6/8 项收口，M3 交付项 `bound=8 pending=0/8`；问答 → 引用卡片 → 打开笔记 / 历史文档标注链路在单测与浏览器假宿主两层都有断言。
+- 遗留项：
+  - 需求方指定的 `src/ui/shell/AppShell.tsx` 不存在，实际壳根是 `src/ui/App.tsx`，问答接线落在 App.tsx（已在改动清单写明）。
+  - 发布前 RAG 桥与 oMLX 预检（`publish-service.ts` 的 `preflight` 注入位）仍无生产实现，发布编排也未接进界面；因此 `Plan.md` M3 验收第 3、12 条（真实发布链路与「导入 → 审核 → 发布 → 撤回」段 E2E）未关闭，M3 保持 🔄。
+  - 问答为一次性返回，未做流式展示（`/ask` 适配器当前只解析整体响应）。
+  - Task 13 遗留「撤回后的重建未编排进服务层」按 R12 不在本轮实现，仅记录。
+  - 引用定位只把片段偏移算进卡片提示，未让编辑器滚动到具体字符位置；滚动定位待做编辑器内高亮时再补。
+
 ### CL-068 · 2026-12-23 · M3 · Task 13：索引重建、重载校验、回滚与隔离烟雾
 
 - 依据：`Prompt.md` 6.2（`RagPublisher` 端口）、6.6（错误模型）、8.4 第 3/4/7 项；`Plan.md` M3 验收第 4、5、11 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 13 Step 1–5；`docs/adr/0003-publish-file-contract.md`（含「修订 · 2026-12-23」）；需求方本轮裁定 R6–R8。
