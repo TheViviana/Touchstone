@@ -1,2 +1,8 @@
 allowBuilds:
   esbuild: true
+
+# domutils 3.2.2 有 2 条 high 告警（深层嵌套文档 CPU 放大），修复版在 >=4.1.0；
+# linkedom 0.18 仍锁 htmlparser2 ^10，只能在这里把解析链抬到已修复的大版本。
+overrides:
+  htmlparser2: ^12.0.0
+  domutils: ^4.1.0
