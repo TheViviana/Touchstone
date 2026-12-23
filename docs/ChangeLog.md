@@ -26,6 +26,25 @@
 
 ## 三、记录（倒序）
 
+### CL-111 · 2026-12-24 · 合并 · 合并 origin/main 两个阅读修复（短文点阵高亮、SessionList 日期）并重测基线
+
+- 依据：上游 `1b538bc`（`ArticleOutline` 短文不可滚动时保留点击高亮）与 `3cf3f14`（补 2 条高亮单测 + `SessionList.test.tsx` 去掉写死的 `2026-12-23`，跨天后会误判为「昨天」；本地旧树在 2026-12-24 实测该用例已红）。
+- 冲突与处理（`git stash push -u` → `git merge --ff-only origin/main` → `git stash pop`）：
+  - `src/ui/reading/ArticleOutline.tsx` 自动合并：上游 `update()` 的不可滚动短路与我们的 `liveHeadings()` 直接子标题取法并存，语义互补。
+  - `src/ui/reading/ArticleOutline.test.tsx`：双方都在文件末尾追加测试，手工保留上游 2 条 + 我们的「点阵条目与顶层标题一一对应」1 条（共 8 条）。
+  - `Prompt.md` 第七节、`docs/baselines/coverage.json`：双方都改数字，合并后按实测重写（108 文件 / 766 用例；94.78% 行 / 92.15% 语句 / 93.57% 函数 / 81.12% 分支；JS gzip 1258171 B；渲染回归 766 passed）。
+  - `docs/08-RAG-REGRESSION.md` 补 REG-021（短文点击高亮，归 `ArticleOutline.test.tsx`）。
+- 改动文件：
+  - 来自上游：`src/ui/reading/ArticleOutline.tsx`、`src/ui/reading/ArticleOutline.test.tsx`、`src/ui/chat/SessionList.test.tsx`。
+  - 本次整合：`Prompt.md`、`docs/baselines/coverage.json`、`docs/08-RAG-REGRESSION.md`、本记录。
+- 验证命令与结果：
+  - 定向：`vitest run` `ArticleOutline.test.tsx` 8 passed、`SessionList.test.tsx` 4 passed（合并前旧树为 1 failed）。
+  - 全量：`pnpm test:coverage` 108 文件 / 766 用例全绿；覆盖率 94.78% / 92.15% / 93.57% / 81.12%。
+  - `pnpm gate:test-count` ok（runtime 766 / source 766 / each 0）；`pnpm build` 2.16 s；`gate:bundle-size` ok（js gzip 1258171 B，css 18250 B）。
+  - `pnpm test:e2e` 12 passed；`pnpm check` 19 步全绿。
+- 结论：通过。上游两个修复与本轮 CL-107～CL-110 改动并存，工作区尚未提交，待拆分提交。
+- 遗留项：无。
+
 ### CL-110 · 2026-12-23 · 质量 · 审查 P3 收口与流程补强（发布步骤隔离、/search 字段、ADR 索引、REG/触发矩阵、契约测试）
 
 - 依据：CL-106 审查报告 P3：`publish-pipeline` 共享可变 `steps` 在拿锁前重置；`/search` 请求字段 `top_k` 与 `Prompt.md` / 三个脚本的 `topn` 不一致；`docs/08-RAG-REGRESSION.md` 产品回归表止于 UI-E2E-03、触发矩阵缺新目录；无 ADR 索引；`WorkspaceView.tsx` 588/600 行。

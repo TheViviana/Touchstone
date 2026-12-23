@@ -62,6 +62,7 @@ pnpm test:rag-regression --live
 | REG-018   | 点阵大纲只收顶层标题，与 mdast 同口径 | `src/kernel/outline.test.ts`              |
 | REG-019   | 翻译段落分块、围栏不送模型、单块重试  | `src/kernel/translate.test.ts`            |
 | REG-020   | 发布阶段结果只属于持锁事务            | `src/services/publish-pipeline.test.ts`   |
+| REG-021   | 短文不可滚动保留点阵点击高亮          | `src/ui/reading/ArticleOutline.test.tsx`  |
 | UI-E2E-01 | 新建、编辑、保存、表格渲染            | `e2e/workbench.spec.ts`                   |
 | UI-E2E-02 | 自动保存与结论统计联动                | `e2e/workbench.spec.ts`                   |
 | UI-E2E-03 | 搜索过滤列表                          | `e2e/workbench.spec.ts`                   |
