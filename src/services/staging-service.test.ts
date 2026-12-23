@@ -6,7 +6,8 @@ import {
   createMemoryNoteRepository,
 } from '@adapters';
 import type { CoverageReport, Note } from '@kernel';
-import { countMarkdown } from '@kernel';
+import { countMarkdown, TouchstoneError } from '@kernel';
+import type { ImportStore } from '@ports';
 import { expect, test } from 'vitest';
 import { createImportService } from './import-service';
 import { createStagingService } from './staging-service';
@@ -15,8 +16,7 @@ const clock = { now: () => '2026-12-20T10:00:00+08:00' };
 const SOURCE = 'Backup Notes\n============\n\n* Full backup: weekly\n';
 const SOURCE_PATH = '/Users/reader/Downloads/note.md';
 
-function setup(sources: Record<string, string> = { [SOURCE_PATH]: SOURCE }) {
-  const store = createMemoryImportStore({ sources });
+function wire(store: ImportStore) {
   const repository = createMemoryNoteRepository([], clock);
   let seq = 0;
   const ids = { next: (prefix: string) => `${prefix}-${++seq}` };
@@ -30,7 +30,12 @@ function setup(sources: Record<string, string> = { [SOURCE_PATH]: SOURCE }) {
     jobs: createMemoryJobQueue({ clock, ids }),
   });
   const staging = createStagingService({ imports, importStore: store, repository, clock });
-  return { store, repository, staging };
+  return { repository, staging };
+}
+
+function setup(sources: Record<string, string> = { [SOURCE_PATH]: SOURCE }) {
+  const store = createMemoryImportStore({ sources });
+  return { store, ...wire(store) };
 }
 
 function failingReport(noteId: string): CoverageReport {
@@ -130,6 +135,57 @@ test('报告通过时进入审核把笔记提升进 library 并置为已审核',
   expect(promoted.updatedAt).toBe(clock.now());
   expect((await repository.read(item!.note.id)).status).toBe('reviewed');
   expect(await repository.list()).toHaveLength(1);
+});
+
+test('进入审核后暂存稿移入垃圾箱，重启 list 不再列出该笔记', async () => {
+  const { store, staging } = setup();
+  const [item] = await staging.import([SOURCE_PATH]);
+
+  await staging.enterReview(item!.note.id);
+
+  expect(store.staging(item!.note.id)).toBeUndefined();
+  expect(store.trash).toHaveLength(1);
+  expect(store.trash[0]?.noteId).toBe(item!.note.id);
+  expect(await staging.list()).toEqual([]);
+});
+
+test('进入审核后再 review 同一笔记报 STATE_INVALID，不留下双份', async () => {
+  const { repository, staging } = setup();
+  const [item] = await staging.import([SOURCE_PATH]);
+  await staging.enterReview(item!.note.id);
+
+  await expect(staging.review(item!.note.id)).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  await expect(staging.enterReview(item!.note.id)).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+  });
+  expect(await repository.list()).toHaveLength(1);
+});
+
+test('入库成功但暂存清理失败时报错说明已入库，重试可完成清理', async () => {
+  const base = createMemoryImportStore({ sources: { [SOURCE_PATH]: SOURCE } });
+  let failOnce = true;
+  const guarded: ImportStore = {
+    ...base,
+    async discardStaging(noteId) {
+      if (failOnce) {
+        failOnce = false;
+        throw new TouchstoneError('STATE_INVALID', '垃圾箱不可写');
+      }
+      return base.discardStaging(noteId);
+    },
+  };
+  const { repository, staging } = wire(guarded);
+  const [item] = await staging.import([SOURCE_PATH]);
+
+  await expect(staging.enterReview(item!.note.id)).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: expect.stringContaining('已进入知识库'),
+  });
+  expect(await base.readStaging(item!.note.id)).not.toBeNull();
+  expect((await repository.read(item!.note.id)).status).toBe('reviewed');
+
+  await expect(staging.enterReview(item!.note.id)).resolves.toMatchObject({ status: 'reviewed' });
+  expect(await base.readStaging(item!.note.id)).toBeNull();
 });
 
 test('报告不达标时拒绝进入审核且不写库', async () => {

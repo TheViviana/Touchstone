@@ -193,7 +193,18 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       const { note, report } = await review(noteId);
       ensureReviewable(report, noteId);
       const promoted: Note = { ...note, status: 'reviewed', updatedAt: deps.clock.now() };
+      // 先入库再清暂存：入库失败时暂存稿还在，用户可重试；入库成功但清理失败时
+      // 报错并保留暂存稿，再次「进入审核」会覆盖写同样的 library 文件并重试清理（可重入）。
       await deps.repository.write(promoted);
+      try {
+        await deps.importStore.discardStaging(noteId);
+      } catch (error) {
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          `笔记已进入知识库，但暂存稿未清理，请重试「进入审核」：${noteId}`,
+          { cause: error },
+        );
+      }
       return promoted;
     },
   };

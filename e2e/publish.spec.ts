@@ -87,6 +87,25 @@ async function importMarkdown(page: Page) {
   }, SOURCE_PATH);
 }
 
+test('进入审核后刷新页面，待审核区不再出现该条目', async ({ page }) => {
+  await stubPublishHost(page);
+  await page.goto('/');
+
+  await importMarkdown(page);
+  await expect(page.getByTestId('staging-title')).toContainText('备份手册', { timeout: 15_000 });
+  await page.getByRole('button', { name: '进入审核' }).click();
+  await expect(page.getByTestId('note-row').filter({ hasText: '备份手册' })).toBeVisible({
+    timeout: 10_000,
+  });
+
+  // 浏览器预览的 library / staging 都是内存仓库，刷新会重建：这里验证「进入审核后暂存区
+  // 不再出现该条目」的界面路径；暂存稿真正被移出由 staging-service 与 import-store 单测守住。
+  await page.reload();
+
+  await expect(page.getByTestId('staging-title')).toHaveCount(0);
+  await expect(page.getByText('选择或拖入文件后，转换结果与覆盖报告会出现在这里。')).toBeVisible();
+});
+
 test('导入 → 审核 → 发布 → 重建/重载/无漂移/文档命中 → 撤回后 /docs 消失且原文仍在', async ({
   page,
 }) => {
