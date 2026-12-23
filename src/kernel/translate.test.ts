@@ -9,6 +9,7 @@ import {
   planTranslateParagraphs,
   splitLongTranslateText,
   splitTranslateParagraphs,
+  translatableParagraphs,
 } from './translate';
 
 describe('翻译分段', () => {
@@ -20,18 +21,62 @@ describe('翻译分段', () => {
       '第三段；',
     ]);
     expect(planTranslateParagraphs(text)).toEqual([
-      { index: 0, startLine: 1, endLine: 2, text: '第一段第一行\n第一段第二行。' },
-      { index: 1, startLine: 4, endLine: 4, text: '第二段！' },
-      { index: 2, startLine: 8, endLine: 8, text: '第三段；' },
+      {
+        index: 0,
+        startLine: 1,
+        endLine: 2,
+        text: '第一段第一行\n第一段第二行。',
+        translatable: true,
+      },
+      { index: 1, startLine: 4, endLine: 4, text: '第二段！', translatable: true },
+      { index: 2, startLine: 8, endLine: 8, text: '第三段；', translatable: true },
     ]);
   });
 
-  test('代码围栏与公式围栏内部的空行不切断段落', () => {
+  test('代码围栏与公式围栏内部的空行不切断段落，围栏块标记为不翻译', () => {
     const code = '```py\ncode1\n\ncode2\n```\n\n围栏后段落。';
     expect(splitTranslateParagraphs(code)).toEqual(['```py\ncode1\n\ncode2\n```', '围栏后段落。']);
+    expect(planTranslateParagraphs(code)).toEqual([
+      {
+        index: 0,
+        startLine: 1,
+        endLine: 5,
+        text: '```py\ncode1\n\ncode2\n```',
+        translatable: false,
+      },
+      { index: 1, startLine: 7, endLine: 7, text: '围栏后段落。', translatable: true },
+    ]);
 
     const math = '$$\nG\n\nH\n$$\n\n公式后段落。';
     expect(splitTranslateParagraphs(math)).toEqual(['$$\nG\n\nH\n$$', '公式后段落。']);
+    expect(planTranslateParagraphs(math).map((paragraph) => paragraph.translatable)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  test('代码块夹在正文中间：前后段落序号保持连续，只送文本段', () => {
+    const text = '前文。\n\n```ts\nconst a = 1;\n```\n\n后文。\n\n~~~\n波浪围栏\n~~~\n\n末段。';
+    const paragraphs = planTranslateParagraphs(text);
+    expect(paragraphs.map((paragraph) => paragraph.index)).toEqual([0, 1, 2, 3, 4]);
+    expect(paragraphs.map((paragraph) => paragraph.translatable)).toEqual([
+      true,
+      false,
+      true,
+      false,
+      true,
+    ]);
+    expect(translatableParagraphs(text)).toEqual([
+      { index: 0, startLine: 1, endLine: 1, text: '前文。', translatable: true },
+      { index: 2, startLine: 7, endLine: 7, text: '后文。', translatable: true },
+      { index: 4, startLine: 13, endLine: 13, text: '末段。', translatable: true },
+    ]);
+  });
+
+  test('未闭合代码围栏到文末仍不翻译；四反引号围栏不会被三反引号提前闭合', () => {
+    expect(translatableParagraphs('前文。\n\n```js\nconst a = 1;')).toHaveLength(1);
+    const nested = '````md\n```js\ncode\n```\n\n仍在代码里\n````\n\n正文。';
+    expect(translatableParagraphs(nested).map((paragraph) => paragraph.text)).toEqual(['正文。']);
   });
 
   test('空白文本与坏输入返回空数组', () => {
@@ -74,12 +119,16 @@ describe('超长段落切块', () => {
     expect(chunks.join('')).toBe(text);
   });
 
-  test('planTranslateChunks 保留原段落序号', () => {
+  test('planTranslateChunks 按段落自带序号回填（跳过围栏后序号不重置为下标）', () => {
     const long = '甲'.repeat(MAX_AI_TRANSLATE_CHUNK_CHARS + 100);
-    const chunks = planTranslateChunks(['短段。', long], 1000);
+    const chunks = planTranslateChunks(
+      translatableParagraphs(`短段。\n\n\`\`\`js\ncode\n\`\`\`\n\n${long}`),
+      1000,
+    );
     expect(chunks[0]).toEqual({ index: 0, text: '短段。' });
-    expect(chunks[1]?.index).toBe(1);
-    expect(chunks[chunks.length - 1]?.index).toBe(1);
+    // 代码块占 index 1，长段落是 index 2。
+    expect(chunks[1]?.index).toBe(2);
+    expect(chunks[chunks.length - 1]?.index).toBe(2);
     expect(chunks.length).toBeGreaterThanOrEqual(4);
   });
 });

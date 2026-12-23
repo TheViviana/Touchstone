@@ -120,6 +120,50 @@ test('对照翻译把译文卡片挂在对应原文段落后，并保留原文�
   expect(cards[1]?.previousElementSibling).toHaveTextContent('第一段。');
 });
 
+test('围栏代码块与公式块不挂译文卡片，段落序号按原文位置对齐', () => {
+  const source = '# 总览\n\n```ts\nconst a = 1;\n```\n\n$$\nE=mc^2\n$$\n\n第一段。';
+  const { container } = render(
+    <MarkdownView
+      source={source}
+      translation={{
+        status: 'done',
+        segments: [
+          { index: 0, source: '# 总览', text: 'Overview' },
+          { index: 3, source: '第一段。', text: 'First paragraph.' },
+        ],
+      }}
+    />,
+  );
+  const cards = [...container.querySelectorAll('.md-translation')];
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toHaveTextContent('Overview');
+  expect(cards[1]).toHaveTextContent('First paragraph.');
+  expect(cards[1]?.previousElementSibling?.tagName).toBe('P');
+  expect(cards[1]?.previousElementSibling).toHaveTextContent('第一段。');
+  // 代码块仍是独立块，后面紧跟公式块与正文，没有被译文卡片打断。
+  expect(container.querySelector('pre')).not.toBeNull();
+});
+
+test('流式回填新增译文段时仍按原段落位置挂卡片', () => {
+  const source = '# 总览\n\n第一段。\n\n第二段。';
+  const base = { index: 0, source: '# 总览', text: 'Overview' };
+  const { container, rerender } = render(
+    <MarkdownView source={source} translation={{ status: 'streaming', segments: [base] }} />,
+  );
+  rerender(
+    <MarkdownView
+      source={source}
+      translation={{
+        status: 'streaming',
+        segments: [base, { index: 2, source: '第二段。', text: 'Second paragraph.' }],
+      }}
+    />,
+  );
+  const cards = [...container.querySelectorAll('.md-translation')];
+  expect(cards).toHaveLength(2);
+  expect(cards[1]?.previousElementSibling).toHaveTextContent('第二段。');
+});
+
 test('未闭合的 HTML 不会吞掉后续正文', async () => {
   const { container } = render(<MarkdownView source={'<div>未闭合\n\n后续段落'} />);
   await waitFor(() => expect(container.textContent).toContain('后续段落'));

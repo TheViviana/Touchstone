@@ -91,9 +91,12 @@ export function MarkdownView({
   );
 
   const body = doc.root.children.filter((node) => node.type !== 'footnoteDefinition');
+  // 分段只跟「是否开启翻译 + 源文本」有关：流式回填每段都会换 translation 对象，
+  // 不能把它放进依赖里，否则每来一段都要对整篇重跑一次分段与分组。
+  const translating = translation !== null;
   const spans = useMemo(
-    () => (translation === null ? [] : planTranslateParagraphs(source)),
-    [translation, source],
+    () => (translating ? planTranslateParagraphs(source) : []),
+    [translating, source],
   );
   const pairs = useMemo(() => {
     const map = new Map<number, MarkdownTranslationSegment[]>();
@@ -104,7 +107,7 @@ export function MarkdownView({
     }
     return map;
   }, [translation?.segments]);
-  const groups = translation !== null && spans.length > 0 ? groupBlocks(body, spans) : null;
+  const groups = translating && spans.length > 0 ? groupBlocks(body, spans) : null;
 
   return (
     <article className={className ? `markdown-view ${className}` : 'markdown-view'}>

@@ -16,7 +16,6 @@ import type { ArticleOutlineItem } from '@kernel';
 
 export type OutlineSurface = 'edit' | 'read';
 
-const HEADING_SELECTOR = '[data-heading-id]';
 const SCROLLER_SELECTOR = '.cm-scroller';
 /** 阅读线：标题顶部越过滚动容器顶部 32px 即视为当前章节。 */
 const READING_LINE_OFFSET = 32;
@@ -40,11 +39,17 @@ export interface ArticleOutlineProps {
   readonly getLineTop?: (line: number) => number | null;
 }
 
+/** 渲染后的顶层标题：`.markdown-view` 的直接子元素（测试宿主没有 article 时退回宿主自身）。
+ *  与 `parseArticleOutline` 的口径一致——列表项、引用、表格内部嵌套的标题不进大纲。 */
 function liveHeadings(host: HTMLElement): readonly HTMLElement[] {
-  return Array.from(host.querySelectorAll<HTMLElement>(HEADING_SELECTOR)).filter(
-    (heading) =>
-      (heading.textContent ?? '').trim() !== '' &&
-      heading.closest('blockquote, li, table') === null,
+  const root = host.classList.contains('markdown-view')
+    ? host
+    : (host.querySelector<HTMLElement>('.markdown-view') ?? host);
+  return Array.from(root.children).filter(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement &&
+      child.hasAttribute('data-heading-id') &&
+      (child.textContent ?? '').trim() !== '',
   );
 }
 

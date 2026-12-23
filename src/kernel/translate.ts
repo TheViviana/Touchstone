@@ -1,8 +1,10 @@
 /**
  * 翻译分段与提示词（纯函数，零依赖）。
  *
- * 分段口径与 Ember2 的 `splitTranslateParagraphs` 逐字节一致：以空行为界，
- * 围栏感知——``` / ~~~ 代码围栏与独占一行 `$$` 公式围栏内部的空行不切断段落。
+ * 分段口径与 Ember2 的 `splitTranslateParagraphs` 一致：以空行为界，围栏感知——
+ * ``` / ~~~ 代码围栏与独占一行 `$$` 公式围栏内部的空行不切断段落；围栏块单独成段
+ * 并标记 `translatable: false`：原文照样参与行号分组（译文卡片不会挂错位置），
+ * 但代码与公式不送模型/联网翻译。
  * AI 模式按段落规划，超长段落再切成不超过上限的块，仍按原段落序号回填译文。
  */
 
@@ -23,12 +25,17 @@ export const DEFAULT_TRANSLATE_LANGUAGE: TranslateLanguage = '中文';
 /** AI 翻译单请求的安全字符上限：长段落切块后再交给模型，避免上下文超限。 */
 export const MAX_AI_TRANSLATE_CHUNK_CHARS = 2000;
 
+const CODE_FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+const CODE_FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+
 /** 一个源段落：`startLine` / `endLine` 是 1 基行号，用于把译文挂到渲染后的块下方。 */
 export interface TranslateParagraph {
   readonly index: number;
   readonly startLine: number;
   readonly endLine: number;
   readonly text: string;
+  /** 代码块 / 公式块不送翻译；序号仍保留，供渲染分组按原文位置对齐。 */
+  readonly translatable: boolean;
 }
 
 /** 带原段落序号的翻译块：同一段可产生多个块（超长段落被切开）。 */
@@ -48,7 +55,8 @@ export function planTranslateParagraphs(text: string): readonly TranslateParagra
   const lines = normalized.split('\n');
   const paragraphs: TranslateParagraph[] = [];
   let buffer: Array<{ readonly line: string; readonly number: number }> = [];
-  let inCodeFence = false;
+  let bufferTranslatable = true;
+  let codeFence: { readonly marker: string; readonly length: number } | null = null;
   let inMathFence = false;
 
   const flush = (): void => {
@@ -63,33 +71,70 @@ export function planTranslateParagraphs(text: string): readonly TranslateParagra
           startLine: buffer[0]?.number ?? 1,
           endLine: buffer[buffer.length - 1]?.number ?? 1,
           text: body,
+          translatable: bufferTranslatable,
         });
       }
     }
     buffer = [];
+    bufferTranslatable = true;
   };
 
   lines.forEach((line, index) => {
+    const number = index + 1;
+    if (codeFence !== null) {
+      buffer.push({ line, number });
+      const close = CODE_FENCE_CLOSE.exec(line);
+      if (close !== null && close[1] !== undefined) {
+        const marker = close[1][0] ?? '`';
+        if (marker === codeFence.marker && close[1].length >= codeFence.length) {
+          codeFence = null;
+          flush();
+        }
+      }
+      return;
+    }
+    if (inMathFence) {
+      buffer.push({ line, number });
+      if (line.trim() === '$$') {
+        inMathFence = false;
+        flush();
+      }
+      return;
+    }
     const trimmed = line.trim();
-    if (!inMathFence && (trimmed.startsWith('```') || trimmed.startsWith('~~~'))) {
-      inCodeFence = !inCodeFence;
-    }
-    if (!inCodeFence && trimmed === '$$') {
-      inMathFence = !inMathFence;
-    }
-    if (!inCodeFence && !inMathFence && trimmed === '') {
+    const open = CODE_FENCE_OPEN.exec(line);
+    if (open !== null && open[1] !== undefined) {
       flush();
-    } else {
-      buffer.push({ line, number: index + 1 });
+      bufferTranslatable = false;
+      codeFence = { marker: open[1][0] ?? '`', length: open[1].length };
+      buffer.push({ line, number });
+      return;
     }
+    if (trimmed === '$$') {
+      flush();
+      bufferTranslatable = false;
+      inMathFence = true;
+      buffer.push({ line, number });
+      return;
+    }
+    if (trimmed === '') {
+      flush();
+      return;
+    }
+    buffer.push({ line, number });
   });
   flush();
   return paragraphs;
 }
 
-/** 只要段落文本（对照翻译与 Rust 侧同口径）。 */
+/** 全部段落文本（含代码/公式围栏块），保留围栏内的换行与空行。 */
 export function splitTranslateParagraphs(text: string): readonly string[] {
   return planTranslateParagraphs(text).map((paragraph) => paragraph.text);
+}
+
+/** 只取需要送翻译的段落（跳过代码围栏与 `$$` 公式块），保留原段落序号。 */
+export function translatableParagraphs(text: string): readonly TranslateParagraph[] {
+  return planTranslateParagraphs(text).filter((paragraph) => paragraph.translatable);
 }
 
 /** 在句号/分号/换行等软边界切分超长段落；无边界时按硬上限切。 */
@@ -125,17 +170,17 @@ export function splitLongTranslateText(
   return chunks;
 }
 
-/** 把段落列表展开为带原段落序号的翻译块。 */
+/** 把已过滤的段落展开为带原段落序号的翻译块（序号来自 `TranslateParagraph.index`，不是数组下标）。 */
 export function planTranslateChunks(
-  segments: readonly string[],
+  paragraphs: readonly TranslateParagraph[],
   maxChars: number = MAX_AI_TRANSLATE_CHUNK_CHARS,
 ): readonly TranslateChunk[] {
   const chunks: TranslateChunk[] = [];
-  segments.forEach((source, index) => {
-    for (const text of splitLongTranslateText(source, maxChars)) {
-      chunks.push({ index, text });
+  for (const paragraph of paragraphs) {
+    for (const text of splitLongTranslateText(paragraph.text, maxChars)) {
+      chunks.push({ index: paragraph.index, text });
     }
-  });
+  }
   return chunks;
 }
 

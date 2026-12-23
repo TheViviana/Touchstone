@@ -71,6 +71,40 @@ test('超长段落切块后仍共享原段落序号，段数再多也不拒绝',
   expect(planSegments(many)).toHaveLength(1100);
 });
 
+test('planSegments 跳过代码块与公式块，后续段落保留原段落序号', () => {
+  const text = '前文。\n\n```js\nconst a = 1;\n```\n\n$$\nE=mc^2\n$$\n\n后文。';
+  expect(planSegments(text)).toEqual([
+    { paragraphIndex: 0, source: '前文。' },
+    { paragraphIndex: 3, source: '后文。' },
+  ]);
+});
+
+test('联网翻译不把代码围栏发给外部服务', async () => {
+  const queries: string[] = [];
+  const fetch = vi.fn(async (input: string) => {
+    const query = new URL(input).searchParams.get('q') ?? '';
+    queries.push(query);
+    return json(googleBody(`译:${query}`));
+  });
+  const online = createOnlineTranslate({ fetch, retryDelayMs: 0 });
+  const segments: Array<{ index: number; text: string }> = [];
+  const output = await online.translate(
+    '前文。\n\n```js\nconst secret = 1;\n```\n\n后文。',
+    '中文',
+    {
+      onSegment: (segment) => segments.push({ index: segment.index, text: segment.text }),
+    },
+  );
+
+  expect(queries.every((query) => !query.includes('secret'))).toBe(true);
+  expect(segments).toEqual([
+    { index: 0, text: '译:前文。' },
+    { index: 2, text: '译:后文。' },
+  ]);
+  expect(output).toContain('前文');
+  expect(output).toContain('后文');
+});
+
 test('长文不设字数上限，按段拆成多次请求逐段跑完', async () => {
   const fetch = vi.fn(async (input: string) => {
     const query = new URL(input).searchParams.get('q') ?? '';

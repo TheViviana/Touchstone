@@ -119,10 +119,11 @@ export interface PlannedSegment {
   readonly source: string;
 }
 
-/** 整篇文本 → 对照翻译段；超长段落按句切分后仍共享原段落序号。 */
+/** 整篇文本 → 对照翻译段；代码/公式围栏不送联网翻译，超长段落切块后仍共享原段落序号。 */
 export function planSegments(text: string): readonly PlannedSegment[] {
   const planned: PlannedSegment[] = [];
   for (const paragraph of planTranslateParagraphs(text)) {
+    if (!paragraph.translatable) continue;
     if (Array.from(paragraph.text).length <= GOOGLE_CHUNK_CHARS) {
       planned.push({ paragraphIndex: paragraph.index, source: paragraph.text });
       continue;

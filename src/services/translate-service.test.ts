@@ -62,6 +62,32 @@ test('AI 模式逐段串行翻译，按原段落序号回填', async () => {
   expect(progress).toEqual([0, 1, 2]);
 });
 
+test('AI 模式不把代码块与公式块送模型，后续段落仍按原序号回填', async () => {
+  const calls: string[] = [];
+  const chat = chatPort(async (text) => {
+    calls.push(text);
+    return `译:${text}`;
+  });
+  const service = createTranslateService({ online: onlinePort(), chat });
+  const segments: Array<{ index: number; text: string }> = [];
+  const progress: Array<{ done: number; total: number }> = [];
+  await service.start({
+    text: '前文。\n\n```ts\nconst a = 1;\n```\n\n$$\nE=mc^2\n$$\n\n后文。',
+    mode: 'ai',
+    targetLang: '英文',
+    handlers: {
+      onSegment: (segment) => segments.push({ index: segment.index, text: segment.text }),
+      onProgress: (value) => progress.push(value),
+    },
+  });
+  expect(calls).toEqual(['前文。', '后文。']);
+  expect(segments).toEqual([
+    { index: 0, text: '译:前文。' },
+    { index: 3, text: '译:后文。' },
+  ]);
+  expect(progress.at(-1)).toEqual({ done: 2, total: 2 });
+});
+
 test('AI 模式单块失败自动重试一次，第二次成功仍按段回填', async () => {
   let attempts = 0;
   const chat = chatPort(async (text) => {

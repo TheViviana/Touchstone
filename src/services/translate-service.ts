@@ -6,7 +6,7 @@
  *
  * 取消用代次令牌 + AbortSignal 双保险：旧链条即使底层晚返回也不会再往界面推段。
  */
-import { TouchstoneError, planTranslateChunks, splitTranslateParagraphs } from '@kernel';
+import { TouchstoneError, planTranslateChunks, translatableParagraphs } from '@kernel';
 import type {
   OnlineTranslatePort,
   TranslateChatPort,
@@ -65,7 +65,8 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
     if (!deps.chat) {
       throw new TouchstoneError('STATE_INVALID', 'AI 翻译未接入，请先在设置中配置 AI 端点');
     }
-    const paragraphs = splitTranslateParagraphs(text);
+    // 代码块与 `$$` 公式块不送模型；保留原段落序号，后续段落的译文仍挂回原位。
+    const paragraphs = translatableParagraphs(text);
     if (paragraphs.length === 0) {
       throw new TouchstoneError('STATE_INVALID', '没有可翻译的内容');
     }

@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { parseArticleOutline } from '@kernel';
+import { parseArticleOutline, parseMarkdownDocument } from '@kernel';
+import { MarkdownView } from '../markdown/MarkdownView';
 import { ArticleOutline } from './ArticleOutline';
 
 beforeEach(() => {
@@ -172,5 +173,32 @@ test('阅读态可滚动时按阅读线把当前章节标为高亮', async () =>
   );
 
   raf.mockRestore();
+  host.remove();
+});
+
+test('点阵条目与阅读态顶层标题一一对应：列表分隔线、项内标题不再造成错位', async () => {
+  const source = '- 第一项\n---\n\n# 真标题\n\n- 项\n  # 项内标题\n\n## 结尾';
+  const scrolled: Element[] = [];
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+    scrolled.push(this);
+  });
+  const host = document.createElement('div');
+  document.body.append(host);
+  render(<MarkdownView source={source} document={parseMarkdownDocument(source)} />, {
+    container: host,
+  });
+  const hostRef = createRef<HTMLElement>();
+  hostRef.current = host;
+  const items = parseArticleOutline(source);
+  render(<ArticleOutline items={items} mode="read" hostRef={hostRef} />);
+
+  const headings = [...host.querySelectorAll<HTMLElement>('.markdown-view > [data-heading-id]')];
+  expect(headings.map((heading) => heading.textContent)).toEqual(['真标题', '结尾']);
+  expect(items.map((item) => item.text)).toEqual(['真标题', '结尾']);
+  const nav = screen.getByRole('navigation', { name: '文章大纲' });
+  expect(nav.querySelectorAll('button')).toHaveLength(headings.length);
+
+  await userEvent.click(screen.getByRole('button', { name: '二级标题：结尾' }));
+  expect(scrolled.at(-1)).toBe(headings[1]);
   host.remove();
 });

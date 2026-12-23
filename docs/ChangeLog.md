@@ -26,6 +26,28 @@
 
 ## 三、记录（倒序）
 
+### CL-108 · 2026-12-23 · 修复 · 点阵大纲跳错标题、翻译送代码围栏、流式重复分段（审查 P2 汇总）
+
+- 依据：CL-106 写入的全量审查报告 P2-1 / P2-2 / P2-3（代码块部分）：`parseArticleOutline` 与 `liveHeadings` 口径不一致导致点阵按错下标滚动；`MarkdownView` 的 `spans` 依赖 `translation` 对象导致流式每段重算整篇分段；代码/公式围栏被 `planTranslateParagraphs` 当段落送进 AI 与联网翻译，违背 `Plan.md` M4「代码块不送模型」。
+- 改动文件：
+  - `src/kernel/outline.ts`（修改）：解析器改为带围栏/列表/段落状态机的顶层标题扫描——列表项内（含缩进续行、项内标题、懒续行）、引用、表格、分隔线、缩进代码里的 `#` / `---` 不再算标题；多行 setext 段落合并为一条并取首行行号；与 mdast 对 14 个边界用例结果一致。
+  - `src/ui/reading/ArticleOutline.tsx`（修改）：阅读态标题改取 `.markdown-view` 的直接子元素标题（无 `.markdown-view` 时退回宿主直接子元素），不再用 `querySelectorAll` 扫全树再按位置过滤。
+  - `src/kernel/translate.ts`（修改）：`TranslateParagraph` 增 `translatable`；代码围栏（``` / ~~~，0~3 空格，闭合同字符且不短于开启，未闭合到 EOF）与独占行 `$$` 公式块单独成段且 `translatable: false`，并打断普通段落；新增 `translatableParagraphs` / `splitTranslateParagraphs` 仍返回全部段落文本；`planTranslateChunks` 改收 `TranslateParagraph[]` 并按 `paragraph.index` 回填序号。
+  - `src/services/translate-service.ts`（修改）：AI 翻译只对 `translatableParagraphs` 分块。
+  - `src/adapters/translate/online.ts`（修改）：`planSegments` 跳过 `!translatable` 段。
+  - `src/ui/markdown/MarkdownView.tsx`（修改）：`spans` 依赖改为 `[translating, source]`，流式回填不再重算分段；`groups` 同口径。
+  - 测试：`src/kernel/outline.test.ts`（7 → 11 用例，新增列表后分隔线、项内标题、多行 setext、引用/表格/缩进代码边界）、`src/kernel/translate.test.ts`（围栏不翻译、未闭合/四反引号、夹中段落序号、分块序号跳过围栏）、`src/adapters/translate/online.test.ts`（`planSegments` 跳过围栏且请求体不含代码块）、`src/services/translate-service.test.ts`（AI 不送代码/公式）、`src/ui/markdown/MarkdownView.test.tsx`（围栏不挂卡片、流式 rerender 稳定）、`src/ui/reading/ArticleOutline.test.tsx`（真实 `MarkdownView` + `ArticleOutline` 集成：点阵下标与 `scrollIntoView` 目标一致）。
+  - `docs/adr/0023-translation-and-article-outline.md`（修改）：追加 CL-108 修订节；`Prompt.md` 第七节同步数字与「CSP 外网源契约」说明；`docs/baselines/coverage.json` 抬升到实测值。
+- 验证命令与结果：
+  - 定向：`vitest run` 8 个相关文件 77 passed。
+  - 全量：`pnpm test:coverage` 106 文件 / 756 用例全通过；覆盖率 94.78% 行 / 92.14% 语句 / 93.56% 函数 / 81.14% 分支。
+  - `pnpm test:gates` → runtime 756 / source 756 / each 0；`pnpm test:import` 13；`pnpm test:contract` 8。
+  - `pnpm build` → JS gzip 合计 1258111 B（1228.6 kB），CSS gzip 17.82 kB，`gate:bundle-size` 通过。
+  - `pnpm test:e2e` → 12 passed（含点阵大纲跳转、联网翻译卡片回归）。
+  - `pnpm check` → 19 步全绿（Rust 75 passed）。
+- 结论：通过。点阵下标与 DOM 标题一一对应；代码与公式围栏不再进入任何翻译请求；流式翻译不再整篇重算。`Plan.md` M4 仍未勾选——同条款里的「URL 不送模型」、`translations/` 落盘、缓存与 Keychain 仍待第三批处理。
+- 遗留项：`Plan.md` M4 状态与 README/FAQ/用户指南的翻译口径仍写「未开放」，留待里程碑裁决条目统一同步。
+
 ### CL-107 · 2026-12-23 · 修复 · 桌面端联网翻译被 CSP 拦截（审查 P1）
 
 - 依据：CL-106 审查报告 P1：`src-tauri/tauri.conf.json` 的 CSP `connect-src` 未包含 `src/adapters/translate/online.ts` 写死的两个翻译端点，桌面端联网翻译会被 WebView 拦下；E2E 跑在无 CSP 的 `vite preview` 上并用 `page.route` 截请求，未暴露。

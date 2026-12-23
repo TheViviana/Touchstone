@@ -3,8 +3,9 @@
  *
  * 直接从原始 Markdown 提取，而不是读渲染后的 DOM：编辑模式（CodeMirror）没有
  * 渲染标题节点，源文本是唯一共同真相；阅读模式的 DOM 标题顺序与源文本一致，
- * 组件按序映射即可。只识别 ATX / setext 标题，并跳过 frontmatter 与代码围栏，
- * 避免把 YAML 注释或代码里的 `#` 误当成标题。
+ * 组件按序映射即可。只识别顶层 ATX / setext 标题：跳过 frontmatter、代码围栏，
+ * 以及列表项/引用/表格内部的标题（阅读态只收集 `.markdown-view` 的直接子标题，
+ * 两侧口径必须一致，否则点阵下标与渲染标题错位）。
  */
 
 export interface ArticleOutlineItem {
@@ -19,9 +20,14 @@ export interface ArticleOutlineItem {
 }
 
 const ATX_HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
-const FENCE = /^(`{3,}|~{3,})/;
+/** CommonMark：围栏可缩进 0~3 空格，闭合围栏必须同字符且不短于开启围栏。 */
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 /** setext 下划线：`===` 为一级、`---` 为二级（CommonMark 允许 0~3 空格缩进）。 */
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+const LIST_MARKER = /^( {0,3})([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+const THEMATIC_BREAK = /^ {0,3}(?:(\*[ \t]*){3,}|(-[ \t]*){3,}|(_[ \t]*){3,})$/;
+const BLOCK_START = /^ {0,3}(?:>|\||<|\$\$)/;
 
 function stripClosingHashes(text: string): string {
   return text.replace(/[ \t]+#+[ \t]*$/, '').trim();
@@ -58,6 +64,13 @@ function frontmatterEnd(lines: readonly string[]): number {
   return 0;
 }
 
+/** 能作为 setext 标题文本的普通段落行：不是列表项、引用、表格、HTML、分隔线或缩进代码。 */
+function isParagraphLine(line: string, indent: number): boolean {
+  if (indent > 3) return false;
+  if (THEMATIC_BREAK.test(line) || BLOCK_START.test(line)) return false;
+  return true;
+}
+
 /** 从 Markdown 源文本提取大纲条目；空文本、只有 frontmatter 的文本返回空数组。 */
 export function parseArticleOutline(text: string): readonly ArticleOutlineItem[] {
   if (typeof text !== 'string' || text === '') return [];
@@ -65,56 +78,106 @@ export function parseArticleOutline(text: string): readonly ArticleOutlineItem[]
   const lines = normalized.split('\n');
   const items: ArticleOutlineItem[] = [];
   let fence: { readonly marker: string; readonly length: number } | null = null;
+  /** 当前顶层列表的标记缩进；非 null 时缩进更深的行属于列表项内部。 */
+  let listIndent: number | null = null;
+  /** 列表项内是否刚出现过空行：空行后的顶格正文会结束列表，不再是懒续行。 */
+  let listBlank = false;
+  /** 当前顶层连续段落块的首行下标（setext 标题可能跨多行）。 */
+  let paragraphStart: number | null = null;
+
+  const pushItem = (lineIndex: number, depth: number, raw: string): boolean => {
+    const display = plainHeadingText(raw);
+    if (display === '') return false;
+    items.push({
+      id: `line-${lineIndex + 1}`,
+      line: lineIndex + 1,
+      depth,
+      text: display,
+    });
+    return true;
+  };
 
   for (let index = frontmatterEnd(lines); index < lines.length; index += 1) {
     const line = lines[index] ?? '';
-    const trimmedStart = line.trimStart();
 
     if (fence !== null) {
-      const close = FENCE.exec(trimmedStart);
+      const close = FENCE_CLOSE.exec(line);
       if (close !== null && close[1] !== undefined) {
-        const marker = close[1][0];
+        const marker = close[1][0] ?? '`';
         if (marker === fence.marker && close[1].length >= fence.length) fence = null;
       }
       continue;
     }
 
-    const open = FENCE.exec(trimmedStart);
+    if (line.trim() === '') {
+      paragraphStart = null;
+      if (listIndent !== null) listBlank = true;
+      continue;
+    }
+
+    const open = FENCE_OPEN.exec(line);
     if (open !== null && open[1] !== undefined) {
       fence = { marker: open[1][0] ?? '`', length: open[1].length };
+      listIndent = null;
+      listBlank = false;
+      paragraphStart = null;
       continue;
     }
 
+    const indent = line.length - line.trimStart().length;
+    const listMatch = LIST_MARKER.exec(line);
     const match = ATX_HEADING.exec(line);
-    if (match !== null) {
-      const marks = match[1] ?? '';
-      const display = plainHeadingText(stripClosingHashes(match[2] ?? ''));
-      if (display === '') continue;
-      items.push({
-        id: `line-${index + 1}`,
-        line: index + 1,
-        depth: marks.length,
-        text: display,
-      });
+    if (listIndent !== null) {
+      // 列表项内部（续行、嵌套列表、项内标题）：渲染后挂在 li 下，不进大纲。
+      if (indent > listIndent) {
+        listBlank = false;
+        continue;
+      }
+      if (listMatch !== null) {
+        listIndent = indent;
+        listBlank = false;
+        paragraphStart = null;
+        continue;
+      }
+      // 懒续行：列表项段落里没缩进的普通正文，仍属列表项；标题、引用、分隔线会打断列表。
+      if (!listBlank && match === null && isParagraphLine(line, indent)) continue;
+      listIndent = null;
+      listBlank = false;
+    }
+    if (listMatch !== null) {
+      listIndent = indent;
+      listBlank = false;
+      paragraphStart = null;
       continue;
     }
 
-    // setext 标题：下一行是 `===` / `---` 时，当前行就是标题文本。
-    // 只认顶格的普通段落行，避免把列表/引用/缩进代码误判。
-    const underline = SETEXT_UNDERLINE.exec(lines[index + 1] ?? '');
-    if (underline !== null && line.trim() !== '' && line === line.trimStart()) {
-      const mark = underline[1]?.[0] ?? '';
-      const display = plainHeadingText(line.trim());
-      if (display !== '') {
-        items.push({
-          id: `line-${index + 1}`,
-          line: index + 1,
-          depth: mark === '=' ? 1 : 2,
-          text: display,
-        });
-        index += 1;
-      }
+    if (match !== null) {
+      pushItem(index, (match[1] ?? '').length, stripClosingHashes(match[2] ?? ''));
+      paragraphStart = null;
+      continue;
     }
+
+    // setext 标题：下一行是 `===` / `---` 时，前面的普通段落就是标题文本。
+    // 列表项 `- 项` 后紧跟的 `---` 是分隔线不是下划线；引用/表格/缩进代码同理排除。
+    if (isParagraphLine(line, indent)) {
+      const underline = SETEXT_UNDERLINE.exec(lines[index + 1] ?? '');
+      if (underline !== null) {
+        const start = paragraphStart ?? index;
+        const raw = lines
+          .slice(start, index + 1)
+          .map((item) => item.trim())
+          .join(' ');
+        const mark = underline[1]?.[0] ?? '';
+        if (pushItem(start, mark === '=' ? 1 : 2, raw)) {
+          index += 1;
+          paragraphStart = null;
+          continue;
+        }
+      }
+      if (paragraphStart === null) paragraphStart = index;
+      continue;
+    }
+    paragraphStart = null;
   }
   return items;
 }
