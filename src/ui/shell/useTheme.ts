@@ -8,10 +8,10 @@ function initialTheme(): Theme {
   try {
     const stored = window.localStorage.getItem(KEY);
     if (stored === 'light' || stored === 'dark') return stored;
-    const attribute = document.documentElement.dataset.theme;
-    return attribute === 'light' ? 'light' : 'dark';
+    // 默认浅色（ADR 0019）：无存储偏好时回退 light，深色只由用户显式选择。
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 

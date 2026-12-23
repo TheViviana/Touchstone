@@ -5,13 +5,62 @@ import { CLEANING_THRESHOLDS, STRUCTURE_CONFIRM_MIN_RATIO } from '@kernel';
 export interface CoverageReportProps {
   report: CoverageReport;
   busy?: boolean;
-  /** 外部原因（如未保存修改）也参与禁用，与报告自身的失败原因一起展示。 */
-  blockedHint?: string;
   onConfirmBlock?(index: number): void;
   onRestoreBlock?(index: number): void;
   /** 逐指标确认缺失；理由为空时按钮禁用，不允许"点一下放行"。 */
   onAcknowledge?(metric: CoverageMetric, reason: string): void;
-  onEnterReview?(): void;
+  /** 手写笔记的保真基线勾选：状态上提到面板，与「进入审核」按钮同行。 */
+  baselineConfirmed?: boolean;
+  onBaselineToggle?(next: boolean): void;
+}
+
+/** 进入审核的阻断原因；面板与报告共用同一套判定，避免两处口径漂移。 */
+export function enterReviewBlocked(
+  report: CoverageReport,
+  options: { baselineConfirmed?: boolean; blockedHint?: string } = {},
+): string {
+  const threshold = CLEANING_THRESHOLDS[report.mode] ?? CLEANING_THRESHOLDS.fidelity;
+  const gaps = report.limitations ?? [];
+  const removedBlocks = report.removedBlocks ?? [];
+  const acknowledged = new Set((report.acknowledged ?? []).map((item) => item.metric));
+  const gapMetrics = new Set(gaps.map((item) => item.metric));
+  const hasGap = (metric: CoverageMetric) =>
+    gapMetrics.has(metric) ||
+    (report.warnings ?? []).some((warning) => warning.includes(METRIC_LABEL[metric]));
+  const unmeasuredPending = (report.unmeasured ?? []).filter((item) => {
+    if (acknowledged.has(item.metric)) return false;
+    return item.reason === 'unreachable' || report.output[item.metric] > 0;
+  });
+  const pendingMetrics = METRICS.filter((metric) => {
+    if (acknowledged.has(metric)) return false;
+    if (unmeasuredPending.some((item) => item.metric === metric)) return true;
+    if (!STRUCTURE_METRICS.includes(metric)) return false;
+    const ratio = report.ratios[metric];
+    return ratio >= STRUCTURE_CONFIRM_MIN_RATIO && ratio < 1 && hasGap(metric);
+  });
+  const failures = METRICS.filter((metric) => (report.ratios[metric] ?? 0) < threshold[metric]);
+  const reasons: string[] = [];
+  if (report.verdict === 'fail') {
+    const detail = failures.length
+      ? `失败项：${failures.map((metric) => METRIC_LABEL[metric]).join('、')}`
+      : '报告未给出失败项';
+    reasons.push(`覆盖报告未通过（${detail}），不能进入审核`);
+  }
+  if (report.verdict === 'needs-confirmation') {
+    const unconfirmed = removedBlocks.filter((block) => !block.confirmed).length;
+    if (unconfirmed > 0) reasons.push(`还有 ${unconfirmed} 个删除块未确认，不能进入审核`);
+    if (pendingMetrics.length > 0) {
+      reasons.push(`还有 ${pendingMetrics.length} 个覆盖指标未确认，不能进入审核`);
+    }
+    if (unconfirmed === 0 && pendingMetrics.length === 0) {
+      reasons.push('报告待确认，不能进入审核');
+    }
+  }
+  if (report.origin === 'manual' && !options.baselineConfirmed) {
+    reasons.push('手写笔记需先勾选"我已核对保真基线"，才能进入审核');
+  }
+  if (options.blockedHint) reasons.push(options.blockedHint);
+  return reasons.join('；');
 }
 
 const METRICS: readonly CoverageMetric[] = [
@@ -86,13 +135,12 @@ function blockPosition(block: RemovedBlock): string {
 export function CoverageReportView({
   report,
   busy = false,
-  blockedHint,
   onConfirmBlock,
   onRestoreBlock,
   onAcknowledge,
-  onEnterReview,
+  baselineConfirmed = false,
+  onBaselineToggle,
 }: CoverageReportProps) {
-  const [baselineConfirmed, setBaselineConfirmed] = useState(false);
   const [ackReasons, setAckReasons] = useState<Partial<Record<CoverageMetric, string>>>({});
   const threshold = CLEANING_THRESHOLDS[report.mode] ?? CLEANING_THRESHOLDS.fidelity;
   const removedBlocks = report.removedBlocks ?? [];
@@ -101,8 +149,6 @@ export function CoverageReportView({
   const gaps = report.limitations ?? [];
   const warnings = report.warnings ?? [];
   const failures = METRICS.filter((metric) => (report.ratios[metric] ?? 0) < threshold[metric]);
-  const unconfirmed = removedBlocks.filter((block) => !block.confirmed).length;
-  const manualBlocked = report.origin === 'manual' && !baselineConfirmed;
 
   const acknowledged = new Set(ackList.map((item) => item.metric));
   const gapMetrics = new Set(gaps.map((item) => item.metric));
@@ -121,43 +167,15 @@ export function CoverageReportView({
     return ratio >= STRUCTURE_CONFIRM_MIN_RATIO && ratio < 1 && hasGap(metric);
   });
 
-  function blockedReasons(): string[] {
-    const reasons: string[] = [];
-    if (report.verdict === 'fail') {
-      const detail = failures.length
-        ? `失败项：${failures.map((metric) => METRIC_LABEL[metric]).join('、')}`
-        : '报告未给出失败项';
-      reasons.push(`覆盖报告未通过（${detail}），不能进入审核`);
-    }
-    if (report.verdict === 'needs-confirmation') {
-      if (unconfirmed > 0) reasons.push(`还有 ${unconfirmed} 个删除块未确认，不能进入审核`);
-      if (pendingMetrics.length > 0) {
-        reasons.push(`还有 ${pendingMetrics.length} 个覆盖指标未确认，不能进入审核`);
-      }
-      if (unconfirmed === 0 && pendingMetrics.length === 0) {
-        reasons.push('报告待确认，不能进入审核');
-      }
-    }
-    if (manualBlocked) reasons.push('手写笔记需先勾选"我已核对保真基线"，才能进入审核');
-    if (blockedHint) reasons.push(blockedHint);
-    return reasons;
-  }
-
-  const reasons = blockedReasons();
-  const blocked = reasons.join('；');
-
   return (
     <section className="coverage-report" aria-label="覆盖报告">
-      <header className="coverage-report__head">
-        <h3 className="coverage-report__title">覆盖报告</h3>
+      <p className="coverage-report__meta">
         <span
           className={`coverage-report__verdict coverage-report__verdict--${report.verdict}`}
           data-testid="coverage-verdict"
         >
           {VERDICT_LABEL[report.verdict]}
         </span>
-      </header>
-      <p className="coverage-report__meta">
         <span data-testid="coverage-origin">{report.origin === 'manual' ? '手写' : '导入'}</span>
         <span>{report.mode === 'fidelity' ? '保真模式' : '清洗模式'}</span>
         <span data-testid="coverage-engine">{engineLabel(report.engine)}</span>
@@ -296,25 +314,11 @@ export function CoverageReportView({
           <input
             type="checkbox"
             checked={baselineConfirmed}
-            onChange={(event) => setBaselineConfirmed(event.target.checked)}
+            onChange={(event) => onBaselineToggle?.(event.target.checked)}
           />
           我已核对保真基线
         </label>
       )}
-      <div className="coverage-actions">
-        <button
-          className="button button--accent"
-          disabled={blocked !== '' || busy}
-          onClick={onEnterReview}
-        >
-          进入审核
-        </button>
-        {blocked !== '' && (
-          <p className="coverage-blocked" data-testid="enter-review-blocked" role="status">
-            {blocked}
-          </p>
-        )}
-      </div>
     </section>
   );
 }

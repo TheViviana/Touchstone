@@ -16,7 +16,7 @@ import {
 } from './ask-service';
 
 const clock = { now: () => '2026-12-23T08:00:00.000Z' };
-const TITLE = '金石/备份/备份策略.md';
+const TITLE = '砚/备份/备份策略.md';
 
 function note(overrides: Partial<Note> = {}): Note {
   return {
@@ -290,13 +290,13 @@ test('生产定位器按当前标题回跳，并用发布记录里的哈希判�
 test('改名重发后，旧标题仍经 previousPublishedTitles 回跳到同一笔记（M3 验收第 6 条）', async () => {
   const locator = createNoteCitationLocator({
     notes: repositoryOf([
-      note({ rag: { ...note().rag, publishedTitle: '金石/备份/备份策略-v2.md' } }),
+      note({ rag: { ...note().rag, publishedTitle: '砚/备份/备份策略-v2.md' } }),
     ]),
     log: {
       read: async () => null,
       list: async () => [
         recordOf({
-          publishedTitle: '金石/备份/备份策略-v2.md',
+          publishedTitle: '砚/备份/备份策略-v2.md',
           previousPublishedTitles: [TITLE],
         }),
       ],

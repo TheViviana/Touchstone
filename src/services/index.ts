@@ -1,7 +1,7 @@
 export { createWindowService } from './window-service';
 export type { WindowDrag, WindowService } from './window-service';
 // 原生拖放订阅由适配器实现，界面只经服务层拿契约类型。
-export type { FileDropHandlers, FileDropSubscribe } from '@ports';
+export type { FileDropHandlers, FileDropSubscribe, FilePicker } from '@ports';
 // 任务队列契约同理：界面只读 list，不直接依赖 ports 模块。
 export type { JobKind, JobQueue, JobRecord, JobStatus } from '@ports';
 export { createWorkspaceStore } from './workspace-store';
@@ -17,7 +17,12 @@ export {
 } from './pdf-engine-import';
 export type { ParsePdfInput } from './pdf-engine-import';
 export { createStagingService } from './staging-service';
-export type { StagedReview, StagingService, StagingServiceDeps } from './staging-service';
+export type {
+  StagedReview,
+  StagingOriginal,
+  StagingService,
+  StagingServiceDeps,
+} from './staging-service';
 export { createCleanService } from './clean-service';
 export type {
   BaselineReview,

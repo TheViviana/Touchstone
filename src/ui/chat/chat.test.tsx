@@ -24,7 +24,7 @@ const ids = { next: (prefix: string) => `${prefix}-${(idSeq += 1)}` };
 
 function citation(overrides: Partial<AskCitation> = {}): AskCitation {
   return {
-    doc: '金石/备份/备份策略.md',
+    doc: '砚/备份/备份策略.md',
     chunkId: 'c1',
     text: '每周全量备份',
     section: '## 频率',
@@ -60,7 +60,7 @@ function note(overrides: Partial<Note> = {}): Note {
     cleaning: { mode: 'fidelity', report: null, coverage: null },
     rag: {
       docId: 'kb-abc',
-      publishedTitle: '金石/备份/备份策略.md',
+      publishedTitle: '砚/备份/备份策略.md',
       publishedAt: clock.now(),
       contentHash: null,
       workspace: 'rag2',
@@ -122,7 +122,7 @@ test('对话逐段渲染后给出完整答案，引用进检查器并可回跳',
 
   await userEvent.click(screen.getAllByTestId('citation-chip')[0]!);
   const inspector = screen.getByTestId('citation-inspector');
-  expect(inspector).toHaveTextContent('金石/备份/备份策略.md');
+  expect(inspector).toHaveTextContent('砚/备份/备份策略.md');
   expect(inspector).toHaveTextContent('## 频率');
   expect(inspector).toHaveTextContent('c1');
 
@@ -319,4 +319,75 @@ test('App 路由：对话视图提问后点引用回到工作台并打开笔记'
 
   await waitFor(() => expect(window.location.hash).toBe('#/workspace'));
   await waitFor(() => expect(screen.getByLabelText('笔记标题')).toHaveValue('备份策略'));
+});
+
+test('顶栏收起左侧栏后对话历史整列隐藏，两翼都收起时消息区独占', () => {
+  const sessions = createChatSessionStore({ clock, ids });
+  const { rerender } = render(
+    <ChatView
+      ask={askService(async () => message())}
+      sessions={sessions}
+      onOpenNote={vi.fn()}
+      sidebar={{ collapsed: true, toggle: () => undefined }}
+    />,
+  );
+
+  const chat = screen.getByTestId('chat-view');
+  expect(chat.className).toContain('chat--sidebar-hidden');
+  expect(screen.getByLabelText('对话历史')).not.toBeVisible();
+
+  rerender(
+    <ChatView
+      ask={askService(async () => message())}
+      sessions={sessions}
+      onOpenNote={vi.fn()}
+      sidebar={{ collapsed: true, toggle: () => undefined }}
+      rail={{ collapsed: true, toggle: () => undefined }}
+    />,
+  );
+  expect(screen.getByTestId('chat-view').className).toContain('chat--rail-hidden');
+});
+
+test('顶栏收起右栏后消息区让位，引用检查器隐藏', () => {
+  const sessions = createChatSessionStore({ clock, ids });
+  render(
+    <ChatView
+      ask={askService(async () => message())}
+      sessions={sessions}
+      onOpenNote={vi.fn()}
+      rail={{ collapsed: true, toggle: () => undefined }}
+    />,
+  );
+
+  const chat = screen.getByTestId('chat-view');
+  expect(chat.className).toContain('chat--rail-hidden');
+  expect(screen.getByTestId('citation-inspector')).not.toBeVisible();
+});
+
+test('答案完成后可复制到剪贴板', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  setup(async (_question, handlers) => {
+    handlers?.onDelta?.('每周全量备份。');
+    return message();
+  });
+
+  await ask();
+  await screen.findByTestId('chat-answer');
+  await userEvent.click(screen.getByRole('button', { name: '复制' }));
+
+  expect(writeText).toHaveBeenCalledWith('每周做一次全量备份。');
+});
+
+test('回答失败后可点重新生成，重新发起同一条提问', async () => {
+  const stream = vi.fn(async () => {
+    throw new Error('桥不可用');
+  });
+  setup(stream);
+
+  await ask();
+  await screen.findByText('桥不可用');
+  await userEvent.click(screen.getByRole('button', { name: '重新生成' }));
+
+  await waitFor(() => expect(stream).toHaveBeenCalledTimes(2));
 });

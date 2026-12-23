@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon, type IconName } from '../shell/Icon';
 
 export interface PaletteAction {
   id: string;
   title: string;
   hint?: string;
+  /** 条目左侧 24×24 图标块；缺省用命令图标。 */
+  icon?: IconName;
   run: () => void;
 }
 
@@ -100,7 +103,10 @@ export function CommandPalette({ actions, onClose }: CommandPaletteProps) {
                 onMouseEnter={() => setActive(index)}
                 onClick={() => run(action)}
               >
-                <span>{action.title}</span>
+                <span className="palette__icon" aria-hidden="true">
+                  <Icon name={action.icon ?? 'command'} />
+                </span>
+                <span className="palette__title">{action.title}</span>
                 {action.hint && <span className="palette__hint">{action.hint}</span>}
               </button>
             </li>

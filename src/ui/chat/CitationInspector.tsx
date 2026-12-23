@@ -3,6 +3,8 @@ import type { AskCitation } from '@services';
 export interface CitationInspectorProps {
   citation: AskCitation | null;
   onOpenNote(noteId: string): void;
+  /** 顶栏右栏按钮折叠时整卡隐藏，不参与栅格。 */
+  hidden?: boolean;
 }
 
 function field(label: string, value: string | number | null | undefined) {
@@ -15,10 +17,15 @@ function field(label: string, value: string | number | null | undefined) {
 }
 
 /** 引用检查器：只展示事实，历史文档与未定位片段都显式标注。 */
-export function CitationInspector({ citation, onOpenNote }: CitationInspectorProps) {
+export function CitationInspector({ citation, onOpenNote, hidden }: CitationInspectorProps) {
   return (
-    <aside className="citation-inspector" aria-label="引用详情" data-testid="citation-inspector">
-      <h2 className="column-title">引用</h2>
+    <aside
+      className="citation-inspector"
+      hidden={hidden}
+      aria-label="引用详情"
+      data-testid="citation-inspector"
+    >
+      <h2 className="card-title">引用</h2>
       {!citation ? (
         <p className="empty-hint">点选答案里的引用编号，这里显示标题、章节、块 ID 与原文。</p>
       ) : (
@@ -34,7 +41,7 @@ export function CitationInspector({ citation, onOpenNote }: CitationInspectorPro
           ) : (
             <button
               type="button"
-              className="button button--accent"
+              className="button"
               data-testid="citation-open"
               onClick={() => onOpenNote(citation.noteId!)}
             >

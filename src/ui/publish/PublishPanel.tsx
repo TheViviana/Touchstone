@@ -125,7 +125,7 @@ export function PublishPanel({ pipeline, note, onChanged }: PublishPanelProps) {
         </span>
         <button
           type="button"
-          className="button button--accent"
+          className="button"
           data-testid="publish-action"
           disabled={busy !== null || !publishable}
           onClick={() => void run('publish')}

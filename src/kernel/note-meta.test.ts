@@ -17,7 +17,7 @@ const VALID: NoteMeta = {
   cleaning: { mode: 'fidelity', report: '.touchstone/coverage/note-01J8.json', coverage: 0.999 },
   rag: {
     docId: 'kb-3f2a-9c1b',
-    publishedTitle: '金石/方法/备份策略.md',
+    publishedTitle: '砚/方法/备份策略.md',
     publishedAt: '2026-12-20T10:05:00+08:00',
     contentHash: '9c1b',
     workspace: 'rag2',

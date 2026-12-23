@@ -127,7 +127,7 @@ test('publishDocument 按 Prompt.md 6.5 写全十一项字段', async () => {
   ]);
   expect(document.id).toBe('d4d77680-21cd-532b-8c16-2a542fd884a0');
   expect(document.url).toBe('touchstone://note/note-01J8');
-  expect(document.title).toBe('金石/方法/备份策略.md');
+  expect(document.title).toBe('砚/方法/备份策略.md');
   expect(document.docAuthor).toBe(PUBLISH_DOC_AUTHOR);
   expect(document.description).toBe(PUBLISH_DESCRIPTION);
   expect(document.docSource).toBe('touchstone:v1');
@@ -195,7 +195,7 @@ test('publish-log 用 camelCase 落下 R3 要求的全部字段', async () => {
   expect(record.docId).toBe('kb-d4d77680');
   expect(record.docUuid).toBe('d4d77680-21cd-532b-8c16-2a542fd884a0');
   expect(record.docPath).toBe('custom-documents/kb-d4d77680.json');
-  expect(record.publishedTitle).toBe('金石/方法/备份策略.md');
+  expect(record.publishedTitle).toBe('砚/方法/备份策略.md');
   expect(record.previousPublishedTitles).toEqual([]);
   expect(record.contentHash).toBe('h1');
   expect(record.publishedAt).toBe('2026/12/20 10:05:00');
@@ -330,7 +330,7 @@ test('publish 拒绝与笔记 ID 不符的 docId，不落任何文件', async ()
     publisher.publish({
       note: note(),
       docId: 'kb-deadbeef',
-      title: '金石/方法/x.md',
+      title: '砚/方法/x.md',
       contentHash: 'h1',
     }),
   ).rejects.toMatchObject({ code: 'STATE_INVALID' });

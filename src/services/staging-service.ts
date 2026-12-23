@@ -18,6 +18,13 @@ export interface StagedReview {
   report: CoverageReport | null;
 }
 
+/** 原件文本：只有可读为文本的格式才参与逐行对比，二进制原件给出原因。 */
+export interface StagingOriginal {
+  kind: Note['source']['kind'];
+  text: string | null;
+  reason: string | null;
+}
+
 export interface StagingServiceDeps {
   imports: ImportService;
   importStore: ImportStore;
@@ -40,6 +47,8 @@ export interface StagingService {
   remeasure(noteId: string, body: string): Promise<StagedReview>;
   /** 重转：复用原件与导入记录，重新执行一次转换并覆盖暂存稿。 */
   retransform(noteId: string): Promise<StagedReview>;
+  /** 读回原件文本用于差异预览；没有导入记录时返回 null，二进制原件 text 为 null。 */
+  originalText(noteId: string): Promise<StagingOriginal | null>;
   /** 丢弃暂存稿：移入垃圾箱，原件与导入记录保留。 */
   discard(noteId: string): Promise<string>;
   enterReview(noteId: string): Promise<Note>;
@@ -153,6 +162,27 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
         throw new TouchstoneError('STATE_INVALID', `重转没有产出暂存稿：${noteId}`);
       }
       return review(outcome.noteId);
+    },
+
+    async originalText(noteId) {
+      const record = await deps.importStore.findRecordByNoteId(noteId);
+      if (!record) return null;
+      if (record.kind !== 'markdown' && record.kind !== 'html') {
+        return {
+          kind: record.kind,
+          text: null,
+          reason: `${record.kind.toUpperCase()} 原件不是可读文本，无法逐行对比`,
+        };
+      }
+      try {
+        return {
+          kind: record.kind,
+          text: await deps.importStore.readText(record.originalPath),
+          reason: null,
+        };
+      } catch {
+        return { kind: record.kind, text: null, reason: '原件读取失败，无法逐行对比' };
+      }
     },
 
     async discard(noteId) {

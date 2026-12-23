@@ -59,9 +59,7 @@ export function MessageList({
             {message.status === 'streaming' ? (
               <p className="chat-message__text" data-testid="chat-streaming" aria-live="polite">
                 {message.text || '检索中…'}
-                <span className="chat-message__cursor" aria-hidden="true">
-                  ▍
-                </span>
+                <span className="chat-message__cursor" aria-hidden="true" />
               </p>
             ) : message.status === 'error' ? (
               <p className="error-banner" role="alert">

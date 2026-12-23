@@ -1,10 +1,16 @@
 import { createMemoryJobQueue, createMemoryNoteRepository } from '@adapters';
 import type { Note } from '@kernel';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { createWorkspaceStore } from '@services';
-import type { CleanService, PublishPipeline } from '@services';
+import type {
+  CleanService,
+  FileDropHandlers,
+  FileDropSubscribe,
+  PublishPipeline,
+  StagingService,
+} from '@services';
 import { App } from './App';
 
 vi.mock('./editor/MarkdownEditor', () => ({
@@ -19,6 +25,39 @@ vi.mock('./editor/MarkdownEditor', () => ({
 
 const clock = { now: () => '2026-12-20T00:00:00.000Z' };
 const ids = { next: (prefix: string) => `${prefix}-1` };
+
+function stagingStub(overrides: Partial<StagingService> = {}): StagingService {
+  return {
+    import: async () => [],
+    list: async () => [],
+    review: async () => {
+      throw new Error('未使用');
+    },
+    confirmBlock: async () => {
+      throw new Error('未使用');
+    },
+    restoreBlock: async () => {
+      throw new Error('未使用');
+    },
+    acknowledge: async () => {
+      throw new Error('未使用');
+    },
+    remeasure: async () => {
+      throw new Error('未使用');
+    },
+    retransform: async () => {
+      throw new Error('未使用');
+    },
+    originalText: async () => null,
+    discard: async () => {
+      throw new Error('未使用');
+    },
+    enterReview: async () => {
+      throw new Error('未使用');
+    },
+    ...overrides,
+  };
+}
 
 function sample(overrides: Partial<Note> = {}): Note {
   return {
@@ -90,17 +129,17 @@ test('搜索过滤笔记列表', async () => {
   expect(screen.queryByRole('button', { name: /备份策略/ })).not.toBeInTheDocument();
 });
 
-test('列表摘录在命中点开窗并使用默认 96 窗口', async () => {
-  const body = `${'前置内容'.repeat(30)}备份策略${'后续内容'.repeat(30)}`;
-  const repository = createMemoryNoteRepository([sample({ body })], clock);
+test('列表只保留标题与审核状态两行，不再展示正文摘录', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
   render(<App store={store} />);
 
-  await userEvent.type(screen.getByLabelText('搜索笔记'), '备份策略');
-  const excerptNode = screen.getByTestId('note-excerpt');
-  expect(excerptNode.textContent).toContain('备份策略');
-  expect(excerptNode.textContent?.length ?? 0).toBeGreaterThanOrEqual(90);
+  const row = screen.getByTestId('note-row');
+  expect(row).toHaveTextContent('备份策略');
+  expect(row).toHaveTextContent('草稿 · 待验证');
+  expect(screen.queryByTestId('note-excerpt')).not.toBeInTheDocument();
+  expect(row).not.toHaveTextContent('全量');
 });
 
 test('冲突时可放弃本地并恢复磁盘版本', async () => {
@@ -207,7 +246,7 @@ test('顶栏可切换主题并落到根节点属性', async () => {
   );
 });
 
-test('注入任务队列后，阅读列展示最近任务与失败原因', async () => {
+test('任务队列收进标题栏浮层，点开后展示最近任务与失败原因', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
@@ -217,9 +256,117 @@ test('注入任务队列后，阅读列展示最近任务与失败原因', async
 
   render(<App store={store} jobs={jobs} />);
 
+  expect(screen.queryByTestId('job-row')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+
   const row = await screen.findByTestId('job-row');
   expect(row).toHaveTextContent('import');
   expect(row).toHaveTextContent('不支持的文件类型：a.docx');
+});
+
+test('左右侧栏可折叠并在再次点击后恢复', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  render(<App store={store} />);
+
+  await userEvent.click(screen.getByTestId('nav-chat'));
+  await userEvent.click(screen.getByTestId('nav-workspace'));
+
+  await userEvent.click(screen.getByRole('button', { name: '收起知识库' }));
+  expect(screen.getByLabelText('搜索笔记')).not.toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '展开知识库' }));
+  expect(screen.getByLabelText('搜索笔记')).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: '收起阅读与审核' }));
+  expect(screen.getByLabelText('阅读区')).not.toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '展开阅读与审核' }));
+  expect(screen.getByLabelText('阅读区')).toBeVisible();
+});
+
+test('未打开笔记时右栏只有待审核，打开笔记后出现阅读预览并可切换', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  const staging = stagingStub();
+
+  render(<App store={store} staging={staging} />);
+
+  expect(screen.getByRole('button', { name: '待审核' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByRole('button', { name: '阅读预览' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('import-dropzone')).toBeVisible();
+
+  await userEvent.click(screen.getByTestId('note-row'));
+
+  expect(screen.getByRole('button', { name: '阅读预览' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('阅读区')).toBeVisible();
+  expect(screen.getByTestId('import-dropzone')).not.toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: '待审核' }));
+  expect(screen.getByTestId('import-dropzone')).toBeVisible();
+  expect(screen.getByLabelText('阅读区')).not.toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: '阅读预览' }));
+  expect(screen.getByLabelText('阅读区')).toBeVisible();
+});
+
+test('待审核计数以红色数字出现在审核台头部，点数字可看待审标题', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  const staging = stagingStub({
+    list: async () => [{ note: sample(), report: null }],
+  });
+
+  render(<App store={store} staging={staging} />);
+
+  const count = await screen.findByRole('button', { name: '待审核 1 篇，查看标题' });
+  expect(count).toHaveTextContent('1');
+
+  // 数字可点：弹出待审核标题列表，点标题回到待审核列表并聚焦该条。
+  await userEvent.click(count);
+  const popover = await screen.findByRole('dialog', { name: '待审核标题' });
+  expect(popover).toHaveTextContent('备份策略');
+
+  await userEvent.click(within(popover).getByRole('button', { name: '备份策略' }));
+  expect(screen.queryByRole('dialog', { name: '待审核标题' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('import-dropzone')).toBeVisible();
+});
+
+test('导入完成后右栏切回待审核并提示处理完成', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  let handlers: FileDropHandlers | undefined;
+  const fileDrop: FileDropSubscribe = async (next) => {
+    handlers = next;
+    return () => undefined;
+  };
+
+  render(
+    <App
+      store={store}
+      staging={stagingStub({ import: async () => [], list: async () => [] })}
+      fileDrop={fileDrop}
+    />,
+  );
+
+  expect(await screen.findByRole('button', { name: '阅读预览' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await waitFor(() => expect(handlers).toBeDefined());
+  await act(async () => {
+    handlers?.onDrop(['/tmp/demo.md']);
+  });
+
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /待审核/ })).toHaveAttribute('aria-pressed', 'true'),
+  );
+  expect(await screen.findByText('导入处理完成，结果见下方待审核区')).toBeInTheDocument();
 });
 
 test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸门', async () => {
@@ -227,34 +374,7 @@ test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸�
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
   await store.open('n1');
-  const staging = {
-    import: async () => [],
-    list: async () => [],
-    review: async () => {
-      throw new Error('未使用');
-    },
-    confirmBlock: async () => {
-      throw new Error('未使用');
-    },
-    restoreBlock: async () => {
-      throw new Error('未使用');
-    },
-    acknowledge: async () => {
-      throw new Error('未使用');
-    },
-    remeasure: async () => {
-      throw new Error('未使用');
-    },
-    retransform: async () => {
-      throw new Error('未使用');
-    },
-    discard: async () => {
-      throw new Error('未使用');
-    },
-    enterReview: async () => {
-      throw new Error('未使用');
-    },
-  };
+  const staging = stagingStub();
 
   const { unmount } = render(<App store={store} staging={staging} />);
 
@@ -338,10 +458,28 @@ test('手写笔记显示保真基线，确认后刷新为已审核', async () =>
 });
 
 test('注入发布管线后，详情出现发布/撤回入口，列表显示 publish-log 状态', async () => {
-  const repository = createMemoryNoteRepository([sample({ status: 'reviewed' })], clock);
+  const repository = createMemoryNoteRepository(
+    [
+      sample({ status: 'reviewed' }),
+      sample({ id: 'n2', title: '恢复演练', status: 'reviewed' }),
+      sample({ id: 'n3', title: '', status: 'reviewed' }),
+    ],
+    clock,
+  );
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
   await store.open('n1');
+  const record = (noteId: string, status: 'published' | 'withdrawn' | 'failed') => ({
+    noteId,
+    docId: `kb-${noteId}`,
+    docUuid: '5ad626d5-3f70-5f68-abea-795c98c51751',
+    docPath: `custom-documents/kb-${noteId}.json`,
+    publishedTitle: '砚/备份/备份策略.md',
+    previousPublishedTitles: [],
+    contentHash: 'h',
+    publishedAt: '2026/12/23 09:00:00',
+    status,
+  });
   const pipeline: PublishPipeline = {
     publish: async () => {
       throw new Error('未使用');
@@ -350,24 +488,21 @@ test('注入发布管线后，详情出现发布/撤回入口，列表显示 pub
       throw new Error('未使用');
     },
     records: async () => [
-      {
-        noteId: 'n1',
-        docId: 'kb-abc',
-        docUuid: '5ad626d5-3f70-5f68-abea-795c98c51751',
-        docPath: 'custom-documents/kb-abc.json',
-        publishedTitle: '金石/备份/备份策略.md',
-        previousPublishedTitles: [],
-        contentHash: 'h',
-        publishedAt: '2026/12/23 09:00:00',
-        status: 'published',
-      },
+      record('n1', 'published'),
+      record('n2', 'withdrawn'),
+      record('n3', 'failed'),
     ],
   };
 
   render(<App store={store} publish={pipeline} />);
 
   expect(screen.getByTestId('publish-panel')).toBeInTheDocument();
-  expect(await screen.findByTestId('note-publish')).toHaveTextContent('RAG 已发布');
+  const dots = await screen.findAllByTestId('note-publish');
+  expect(dots).toHaveLength(3);
+  const dotOf = (text: string) => dots.find((dot) => dot.textContent?.includes(text));
+  expect(dotOf('RAG 已发布')).toHaveClass('note-item__publish--published');
+  expect(dotOf('RAG 已撤回')).toHaveClass('note-item__publish--withdrawn');
+  expect(dotOf('RAG 不一致')).not.toHaveClass('note-item__publish--published');
   expect(screen.getByTestId('publish-status')).toHaveTextContent('已发布');
   expect(screen.getByTestId('withdraw-action')).toBeEnabled();
 });

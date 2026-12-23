@@ -19,7 +19,7 @@ import type {
 
 /** 6.5 的固定常量：`docAuthor` 不提供覆盖入口，`chunkSource` 恒为空串。 */
 export const PUBLISH_DOC_AUTHOR = 'Touchstone';
-export const PUBLISH_DESCRIPTION = '由金石发布的已审核笔记';
+export const PUBLISH_DESCRIPTION = '由砚发布的已审核笔记';
 export const PUBLISH_DOC_SOURCE = 'touchstone:v1';
 
 const DEFAULT_DOCS_DIR = 'custom-documents';

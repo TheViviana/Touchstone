@@ -1,4 +1,5 @@
 import type { AskCitation, AskService, ChatMessage, ChatSessionStore } from '@services';
+import type { CollapsiblePanel } from '../shell/useCollapsible';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CitationInspector } from './CitationInspector';
 import { Composer } from './Composer';
@@ -11,6 +12,9 @@ export interface ChatViewProps {
   /** 引用回跳：切回工作台并打开笔记，由组合根注入。 */
   onOpenNote(noteId: string): void;
   onNotice?(message: string): void;
+  /** 右栏（引用检查器）折叠状态由顶栏按钮持有。 */
+  rail?: CollapsiblePanel;
+  sidebar?: CollapsiblePanel;
 }
 
 const messageId = () => `msg-${crypto.randomUUID()}`;
@@ -25,7 +29,7 @@ function textOf(sessions: ChatSessionStore, sessionId: string, messageIdValue: s
  * 对话视图（P1）：会话列表 / 消息流 / 引用检查器三栏。
  * 会话状态由 services 的纯 store 持有，视图只负责编排流式生命周期与回跳。
  */
-export function ChatView({ ask, sessions, onOpenNote, onNotice }: ChatViewProps) {
+export function ChatView({ ask, sessions, onOpenNote, onNotice, rail, sidebar }: ChatViewProps) {
   const snapshot = useSyncExternalStore(
     sessions.subscribe,
     sessions.getSnapshot,
@@ -126,10 +130,18 @@ export function ChatView({ ask, sessions, onOpenNote, onNotice }: ChatViewProps)
   }
 
   const messages = active?.messages ?? [];
+  const chatClass = [
+    'chat',
+    rail?.collapsed ? 'chat--rail-hidden' : '',
+    sidebar?.collapsed ? 'chat--sidebar-hidden' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <div className="chat" data-testid="chat-view">
+    <div className={chatClass} data-testid="chat-view">
       <SessionList
+        hidden={sidebar?.collapsed}
         sessions={snapshot.sessions}
         activeId={snapshot.activeId}
         onCreate={() => {
@@ -146,6 +158,9 @@ export function ChatView({ ask, sessions, onOpenNote, onNotice }: ChatViewProps)
         }}
       />
       <div className="chat-main">
+        <header className="chat-head">
+          <h2 className="card-title">{active?.title || '新对话'}</h2>
+        </header>
         <MessageList
           messages={messages}
           streamingId={streamingId}
@@ -157,7 +172,7 @@ export function ChatView({ ask, sessions, onOpenNote, onNotice }: ChatViewProps)
         />
         <Composer disabled={streamingId !== null} onSend={send} />
       </div>
-      <CitationInspector citation={selected} onOpenNote={onOpenNote} />
+      <CitationInspector citation={selected} onOpenNote={onOpenNote} hidden={rail?.collapsed} />
     </div>
   );
 }

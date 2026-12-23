@@ -23,7 +23,7 @@ const REBUILD: RebuildInput = {
   timeoutMs: 180000,
 };
 
-const TITLE = '金石/方法/备份策略.md';
+const TITLE = '砚/方法/备份策略.md';
 
 function note(overrides: Partial<Note> = {}): Note {
   return {

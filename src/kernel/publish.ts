@@ -16,7 +16,7 @@ export interface PublishIdentity {
   publishedTitle: string;
 }
 
-const TAG_ROOT = '金石';
+const TAG_ROOT = '砚';
 const UNTAGGED = '未分类';
 const UNTITLED = '未命名';
 const MAX_SEGMENT = 80;
@@ -161,7 +161,7 @@ function safeSegment(raw: string, fallback: string): string {
   return trimmed || fallback;
 }
 
-/** 发布标题：`金石/<首个标签或未分类>/<安全标题>.md`，发布时冻结，改名走撤回重发。 */
+/** 发布标题：`砚/<首个标签或未分类>/<安全标题>.md`，发布时冻结，改名走撤回重发。 */
 export function publishedTitle(note: Note): string {
   const tag = safeSegment(note.tags[0] ?? '', UNTAGGED);
   // safeSegment 保证非空，且首尾点号已被剥掉，因此这里只需去掉可能残留的 `.md`。

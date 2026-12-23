@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 const ANSWER = '每周做一次全量备份，增量每日。';
 /** 与 `publishedTitle()` 同格式：笔记无标签时落在「未分类」。 */
-const LIVE_DOC = '金石/未分类/备份策略.md';
+const LIVE_DOC = '砚/未分类/备份策略.md';
 const OLD_DOC = '历史文档/旧笔记.md';
 
 /**

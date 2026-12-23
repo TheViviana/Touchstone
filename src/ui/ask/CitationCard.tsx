@@ -29,7 +29,7 @@ export function CitationCard({ citation, onOpen }: CitationCardProps) {
       <p className="citation-card__hint">{hintOf(citation)}</p>
       {citation.text && <blockquote className="citation-card__snippet">{citation.text}</blockquote>}
       {noteId !== null && (
-        <button type="button" className="button button--chip" onClick={() => onOpen(noteId)}>
+        <button type="button" className="button" onClick={() => onOpen(noteId)}>
           打开笔记
         </button>
       )}

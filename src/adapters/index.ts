@@ -8,6 +8,7 @@ export { createTauriProgramRunner } from './tauri/program-runner';
 export { createTauriPublishLock, PUBLISH_LOCK_STALE_MS } from './tauri/publish-lock';
 export { createTauriPublishStorage } from './tauri/publish-storage';
 export { startWindowDrag } from './tauri/window';
+export { createTauriFilePicker } from './tauri/file-picker';
 export { createTauriPdfEngines, normalizePdfEngineMode } from './tauri/pdf-engines';
 export type { PdfEngineBootstrap, PdfEngineStatus } from './tauri/pdf-engines';
 export { createTauriFileDrop } from './tauri/file-drop';

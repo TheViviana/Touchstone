@@ -1,0 +1,66 @@
+import { createMemoryJobQueue } from '@adapters';
+import type { JobQueue } from '@services';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { TaskMenu } from './TaskMenu';
+
+const clock = { now: () => '2026-12-20T00:00:00.000Z' };
+const ids = (() => {
+  let seq = 0;
+  return { next: (prefix: string) => `${prefix}-${++seq}` };
+})();
+
+test('任务图标打开最近任务浮层，点击外部后收起', async () => {
+  const jobs = createMemoryJobQueue({ clock, ids });
+  const job = await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
+  await jobs.finish({ id: job.id, status: 'failed', error: '不支持的文件类型' });
+
+  render(<TaskMenu jobs={jobs} />);
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+
+  expect(await screen.findByTestId('job-row')).toHaveTextContent('不支持的文件类型');
+
+  fireEvent.pointerDown(document.body);
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: '最近任务' })).not.toBeInTheDocument(),
+  );
+});
+
+test('浮层按 Esc 关闭', async () => {
+  const jobs = createMemoryJobQueue({ clock, ids });
+  render(<TaskMenu jobs={jobs} />);
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+  expect(screen.getByRole('dialog', { name: '最近任务' })).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: '最近任务' })).not.toBeInTheDocument(),
+  );
+});
+
+test('角标显示任务数量，并在 refreshToken 变化后重新回读', async () => {
+  const jobs = createMemoryJobQueue({ clock, ids });
+  await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
+  const { container, rerender } = render(<TaskMenu jobs={jobs} />);
+
+  await waitFor(() => expect(container.querySelector('.task-badge')).toHaveTextContent('1'));
+
+  await jobs.enqueue({ kind: 'import', input: { sourcePath: 'b.docx' } });
+  rerender(<TaskMenu jobs={jobs} jobsRefresh={1} />);
+  await waitFor(() => expect(container.querySelector('.task-badge')).toHaveTextContent('2'));
+});
+
+test('任务队列读取失败时角标为 0，入口仍可打开', async () => {
+  const jobs = {
+    list: vi.fn().mockRejectedValue(new Error('db locked')),
+  } as unknown as JobQueue;
+  const { container } = render(<TaskMenu jobs={jobs} />);
+
+  await waitFor(() => expect(jobs.list).toHaveBeenCalled());
+  expect(container.querySelector('.task-badge')).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+  expect(screen.getByRole('dialog', { name: '最近任务' })).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('db locked');
+});

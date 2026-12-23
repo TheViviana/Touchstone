@@ -1,42 +1,91 @@
 import type { PointerEvent } from 'react';
+import type { JobQueue } from '@services';
+import { Icon } from './Icon';
+import { TaskMenu } from './TaskMenu';
 import type { Theme } from './useTheme';
 
-interface TitleBarProps {
-  status: string;
-  onDragStart?: () => Promise<void>;
-  theme?: Theme;
-  onToggleTheme?: () => void;
+export interface PanelToggle {
+  collapsed: boolean;
+  toggle(): void;
 }
 
-export function TitleBar({ status, onDragStart, theme, onToggleTheme }: TitleBarProps) {
-  const handlePointerDown = async (event: PointerEvent<HTMLDivElement>) => {
+export interface TitleBarProps {
+  theme: Theme;
+  onToggleTheme: () => void;
+  /** 组合根注入的任务队列；注入后右侧出现最近任务图标按钮。 */
+  jobs?: JobQueue;
+  /** 导入结束等事件递增该值，浮层重新拉取任务。 */
+  jobsRefresh?: number;
+  /** 拖拽区按下时调用 Tauri 原生 startDragging；浏览器预览留空。 */
+  onDragStart?: () => Promise<void>;
+  /** 工作台路由下才有左右侧栏；其它路由不渲染这两枚按钮。 */
+  sidebar?: PanelToggle;
+  rail?: PanelToggle;
+}
+
+/**
+ * 36px 顶栏卡：窗口走 Overlay 标题栏（交通灯由系统画在 18/18 → 本行中线 21px），
+ * 左侧让位区与右侧按钮区之间整段为拖拽区。拖拽走 data-drag-region + startDragging，
+ * 禁止 -webkit-app-region；不在网页里画假交通灯，也不显示应用名。
+ */
+export function TitleBar({
+  theme,
+  onToggleTheme,
+  jobs,
+  jobsRefresh,
+  onDragStart,
+  sidebar,
+  rail,
+}: TitleBarProps) {
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !onDragStart) return;
-    await onDragStart();
+    void onDragStart();
   };
 
   return (
     <header className="app-titlebar" data-testid="titlebar">
       <div
-        className="app-titlebar-drag"
+        className="app-titlebar__drag"
         data-testid="titlebar-drag"
         data-drag-region="true"
+        aria-hidden="true"
         onPointerDown={handlePointerDown}
-      >
-        <span className="app-brand">金石 Touchstone</span>
-      </div>
-      <div className="app-titlebar-actions">
-        {onToggleTheme && (
+      />
+      <div className="app-titlebar__actions">
+        {sidebar && (
           <button
             type="button"
-            className="button button--chip"
-            aria-label="切换主题"
-            title={theme === 'light' ? '切换到深色' : '切换到浅色'}
-            onClick={onToggleTheme}
+            className="button button--ghost button--icon"
+            aria-label={sidebar.collapsed ? '展开知识库' : '收起知识库'}
+            aria-pressed={!sidebar.collapsed}
+            title={sidebar.collapsed ? '展开知识库' : '收起知识库'}
+            onClick={sidebar.toggle}
           >
-            {theme === 'light' ? '深色' : '浅色'}
+            <Icon name={sidebar.collapsed ? 'panel-left' : 'panel-left-open'} />
           </button>
         )}
-        <span className="app-status">{status}</span>
+        {rail && (
+          <button
+            type="button"
+            className="button button--ghost button--icon"
+            aria-label={rail.collapsed ? '展开阅读与审核' : '收起阅读与审核'}
+            aria-pressed={!rail.collapsed}
+            title={rail.collapsed ? '展开阅读与审核' : '收起阅读与审核'}
+            onClick={rail.toggle}
+          >
+            <Icon name={rail.collapsed ? 'panel-right' : 'panel-right-open'} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="button button--ghost button--icon"
+          aria-label="切换主题"
+          title={theme === 'light' ? '切换到深色' : '切换到浅色'}
+          onClick={onToggleTheme}
+        >
+          <Icon name={theme === 'light' ? 'sun' : 'moon'} />
+        </button>
+        {jobs && <TaskMenu jobs={jobs} jobsRefresh={jobsRefresh} />}
       </div>
     </header>
   );

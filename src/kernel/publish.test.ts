@@ -59,26 +59,26 @@ test('正文、标题、标签都变化时 docId 不变（正文哈希不参与�
   expect(new Set(variants.map((item) => docIdFor(item.id))).size).toBe(1);
 });
 
-test('publishedTitle 用首个标签与安全标题拼出 金石/<标签>/<标题>.md', () => {
-  expect(publishedTitle(note())).toBe('金石/方法/备份策略.md');
+test('publishedTitle 用首个标签与安全标题拼出 砚/<标签>/<标题>.md', () => {
+  expect(publishedTitle(note())).toBe('砚/方法/备份策略.md');
 });
 
 test('没有标签回退未分类，标题的路径分隔与保留字符被替换、扩展名不重复', () => {
   expect(publishedTitle(note({ tags: [], title: '  备份/策略: v2.md  ' }))).toBe(
-    '金石/未分类/备份-策略- v2.md',
+    '砚/未分类/备份-策略- v2.md',
   );
 });
 
 test('标题里的 .. 与分隔符不能逃出发布目录', () => {
-  expect(publishedTitle(note({ title: '../../etc/passwd' }))).toBe('金石/方法/etc-passwd.md');
+  expect(publishedTitle(note({ title: '../../etc/passwd' }))).toBe('砚/方法/etc-passwd.md');
 });
 
 test('空标题回退未命名，空标签同样回退未分类', () => {
-  expect(publishedTitle(note({ title: '   ', tags: ['   '] }))).toBe('金石/未分类/未命名.md');
+  expect(publishedTitle(note({ title: '   ', tags: ['   '] }))).toBe('砚/未分类/未命名.md');
 });
 
 test('标签里的分隔符按同一规则安全化', () => {
-  expect(publishedTitle(note({ tags: ['a/b'], title: 'x' }))).toBe('金石/a-b/x.md');
+  expect(publishedTitle(note({ tags: ['a/b'], title: 'x' }))).toBe('砚/a-b/x.md');
 });
 
 test('createPublishIdentity 汇总 noteId、docId、docUuid 与冻结标题', () => {
@@ -86,7 +86,7 @@ test('createPublishIdentity 汇总 noteId、docId、docUuid 与冻结标题', ()
     noteId: 'note-01J8',
     docId: 'kb-d4d77680',
     docUuid: 'd4d77680-21cd-532b-8c16-2a542fd884a0',
-    publishedTitle: '金石/方法/备份策略.md',
+    publishedTitle: '砚/方法/备份策略.md',
   });
 });
 

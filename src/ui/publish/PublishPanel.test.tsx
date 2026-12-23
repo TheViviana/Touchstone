@@ -12,7 +12,7 @@ import type { PublishPipeline } from '../../services/publish-pipeline';
 import { PublishPanel } from './PublishPanel';
 
 const clock = { now: () => '2026-12-23T09:00:00' };
-const TITLE = '金石/方法/备份策略.md';
+const TITLE = '砚/方法/备份策略.md';
 
 function note(overrides: Partial<Note> = {}): Note {
   return {

@@ -1,6 +1,7 @@
 import type { AskCitation, ChatMessage } from '@services';
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
+import { Icon } from '../shell/Icon';
 
 export interface ComposerProps {
   disabled: boolean;
@@ -49,11 +50,13 @@ export function Composer({ disabled, onSend }: ComposerProps) {
         </span>
         <button
           type="submit"
-          className="button button--accent"
+          className="button button--accent button--icon"
           data-testid="chat-send"
+          aria-label="发送"
+          title="发送"
           disabled={disabled || value.trim().length === 0}
         >
-          发送
+          <Icon name="send" />
         </button>
       </div>
     </form>
@@ -82,7 +85,7 @@ export function MessageActions({
       {streaming && (
         <button
           type="button"
-          className="button button--chip"
+          className="button button--ghost"
           data-testid="chat-stop"
           onClick={onStop}
         >
@@ -92,7 +95,7 @@ export function MessageActions({
       {message.status !== 'streaming' && message.question && (
         <button
           type="button"
-          className="button button--chip"
+          className="button button--ghost"
           data-testid="chat-regenerate"
           onClick={() => onRegenerate(message)}
         >
@@ -102,7 +105,7 @@ export function MessageActions({
       {message.status === 'done' && (
         <button
           type="button"
-          className="button button--chip"
+          className="button button--ghost"
           onClick={() => onCopy(message.answer?.answer ?? message.text)}
         >
           复制
@@ -127,7 +130,8 @@ export function CitationChips({ citations, selected, onSelect }: CitationChipsPr
         <button
           key={`${citation.doc}-${citation.chunkId ?? ''}-${index}`}
           type="button"
-          className={`button button--chip${selected === citation ? ' button--chip-active' : ''}`}
+          className="chip chip--index"
+          aria-pressed={selected === citation}
           data-testid="citation-chip"
           onClick={() => onSelect(citation)}
         >

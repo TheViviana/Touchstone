@@ -6,7 +6,7 @@ import { CitationCard } from './CitationCard';
 
 function citation(overrides: Partial<AskCitation> = {}): AskCitation {
   return {
-    doc: '金石/备份/备份策略.md',
+    doc: '砚/备份/备份策略.md',
     chunkId: 'c1',
     text: '每周全量备份',
     section: '## 频率',

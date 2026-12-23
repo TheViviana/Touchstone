@@ -49,7 +49,7 @@ test('已发布笔记不能直接删除，给出可操作原因', async () => {
   const published = sample({
     rag: {
       docId: 'kb-1',
-      publishedTitle: '金石/备份.md',
+      publishedTitle: '砚/备份.md',
       publishedAt: clock.now(),
       contentHash: 'hash',
       workspace: 'rag2',

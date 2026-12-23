@@ -63,9 +63,10 @@ test('字号调整写入阅读区变量并持久化', async () => {
   expect(window.localStorage.getItem('touchstone.reading')).toContain('"fontSize":16');
 });
 
-test('没有打开笔记时给出空态', () => {
+test('没有打开笔记时整块阅读区不渲染', () => {
   render(<ReadingPane title="" doc={null} backlinks={[]} onOpenNote={() => {}} />);
-  expect(screen.getByText('打开一篇笔记后在这里阅读渲染结果。')).toBeInTheDocument();
+  expect(screen.queryByLabelText('阅读区')).toBeNull();
+  expect(screen.queryByText('打开一篇笔记后在这里阅读渲染结果。')).toBeNull();
 });
 
 test('指定 focusHeading 时滚动到对应章节并同步大纲高亮', async () => {

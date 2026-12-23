@@ -23,7 +23,7 @@ const HEALTH: MaintenanceHealth = {
   loadedFp: 'fp-1',
 };
 
-const DOCS: MaintenanceDoc[] = [{ title: '金石/方法/备份策略.md', chunks: 3 }];
+const DOCS: MaintenanceDoc[] = [{ title: '砚/方法/备份策略.md', chunks: 3 }];
 
 function runnerOf(result: ProgramOutput) {
   const calls: ProgramInput[] = [];

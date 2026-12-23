@@ -62,3 +62,27 @@ test('二进制写入同样拒绝工作区外路径', async () => {
   ).rejects.toMatchObject({ code: 'FILE_ESCAPE' });
   expect(invoke).not.toHaveBeenCalled();
 });
+
+test('读写列统一转发到对应 IPC 命令并带回结果', async () => {
+  const invoke = vi.fn(async (command: string) => {
+    if (command === 'fs_read_bytes') return [1, 2, 3];
+    if (command === 'fs_list')
+      return [{ name: 'a.md', path: 'library/a.md', kind: 'file', size: 3 }];
+    if (command === 'fs_stat')
+      return { exists: true, isFile: true, isDir: false, size: 3, path: 'library/a.md' };
+    if (command === 'fs_move_to_trash') return '.touchstone/trash/a.md';
+    if (command === 'hash_file') return 'abc';
+    return { hash: 'h', bytes: 3 };
+  });
+  const fs = createTauriFs(invoke);
+
+  expect(await fs.readBytes('library/a.md')).toEqual(Uint8Array.from([1, 2, 3]));
+  expect(await fs.writeBytes('library/a.md', Uint8Array.from([1]))).toEqual({
+    hash: 'h',
+    bytes: 3,
+  });
+  expect((await fs.list('library')).length).toBe(1);
+  expect((await fs.stat('library/a.md')).isFile).toBe(true);
+  expect(await fs.moveToTrash('library/a.md')).toBe('.touchstone/trash/a.md');
+  expect(await fs.hashFile('library/a.md')).toBe('abc');
+});

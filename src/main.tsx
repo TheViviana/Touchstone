@@ -18,6 +18,7 @@ import {
   createRag2Adapter,
   createRagMaintenance,
   createTauriFileDrop,
+  createTauriFilePicker,
   createTauriFileWatcher,
   createTauriFs,
   createTauriImportStore,
@@ -38,7 +39,6 @@ import {
   createNoteCitationLocator,
   createPublishPipeline,
   createStagingService,
-  createWindowService,
   createWorkspaceStore,
 } from '@services';
 import { App } from '@ui';
@@ -48,10 +48,26 @@ import './styles/app.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('缺少 #root 容器');
 
-const windowService = createWindowService({ startDragging: startWindowDrag });
+// 滚动条默认透明，滚动时短暂浮现：卡片内滚动区各自滚动，不常驻轨道。
+let scrollTimer: number | undefined;
+document.addEventListener(
+  'scroll',
+  () => {
+    document.documentElement.dataset.scrolling = 'true';
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => {
+      delete document.documentElement.dataset.scrolling;
+    }, 700);
+  },
+  true,
+);
+
 const clock = { now: () => new Date().toISOString() };
 const ids = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+// 平台标记：macOS 的交通灯画在 Overlay 标题栏上，顶栏卡需要让出 72px。只做标记，不做能力判断。
+document.documentElement.dataset.os = navigator.userAgent.includes('Mac') ? 'mac' : 'other';
 
 const fs = isTauri ? createTauriFs() : null;
 const repository = fs
@@ -176,18 +192,22 @@ const ask = createAskService({
 
 // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
 const fileDrop = fs ? createTauriFileDrop() : undefined;
+const picker = fs ? createTauriFilePicker() : undefined;
+
+// 系统标题栏隐藏后，顶栏拖拽区按下时调原生 startDragging；浏览器预览没有窗口可拖。
 
 createRoot(root).render(
   <StrictMode>
     <App
       store={workspace}
-      onDragStart={windowService.startDragging}
       staging={staging}
       cleaning={cleaning}
       jobs={jobs}
       fileDrop={fileDrop}
+      picker={picker}
       ask={ask}
       publish={publish}
+      onDragStart={isTauri ? startWindowDrag : undefined}
       resolveAsset={(path) => assets.resolve(path)}
       onAttachImage={async (file) =>
         attachments.save({

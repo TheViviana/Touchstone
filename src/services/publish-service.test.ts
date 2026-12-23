@@ -110,13 +110,13 @@ test('改名重发保留旧标题映射，lookupByPublishedTitle 仍解析到同
   );
 
   const record = await publisher.read(identity.docId);
-  expect(record?.previousPublishedTitles).toEqual(['金石/未分类/旧标题.md']);
-  expect(record?.publishedTitle).toBe('金石/未分类/新标题.md');
+  expect(record?.previousPublishedTitles).toEqual(['砚/未分类/旧标题.md']);
+  expect(record?.publishedTitle).toBe('砚/未分类/新标题.md');
   expect(republished.status).toBe('published');
-  expect(await service.lookupByPublishedTitle('金石/未分类/旧标题.md')).toMatchObject({
+  expect(await service.lookupByPublishedTitle('砚/未分类/旧标题.md')).toMatchObject({
     noteId: note().id,
   });
-  expect(await service.lookupByPublishedTitle('金石/未分类/新标题.md')).toMatchObject({
+  expect(await service.lookupByPublishedTitle('砚/未分类/新标题.md')).toMatchObject({
     noteId: note().id,
   });
 });
@@ -128,7 +128,7 @@ test('published 笔记正文已改（rag.contentHash 过期）仍可重发，准
     body: '# 新正文',
     rag: {
       docId: 'kb-d4d77680',
-      publishedTitle: '金石/方法/备份策略.md',
+      publishedTitle: '砚/方法/备份策略.md',
       publishedAt: '2026/12/20 10:05:00',
       contentHash: 'old-hash',
       workspace: 'rag2',
@@ -210,7 +210,7 @@ test('撤回后发布记录状态为 withdrawn，旧标题不再解析到笔记'
 
   expect(record.status).toBe('withdrawn');
   expect((await publisher.read(record.docId))?.status).toBe('withdrawn');
-  expect(await service.lookupByPublishedTitle('金石/未分类/旧标题.md')).toBeNull();
+  expect(await service.lookupByPublishedTitle('砚/未分类/旧标题.md')).toBeNull();
 });
 
 test('没有发布记录时撤回抛 STATE_INVALID', async () => {

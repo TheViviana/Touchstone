@@ -88,6 +88,7 @@ function fakeStaging(
     acknowledge: vi.fn().mockResolvedValue(items[0]!),
     remeasure: vi.fn().mockResolvedValue(items[0]!),
     retransform: vi.fn().mockResolvedValue(items[0]!),
+    originalText: vi.fn().mockResolvedValue(null),
     discard: vi
       .fn()
       .mockResolvedValue('.touchstone/trash/2026-12-20T10:00:00+08:00/staging-note-1.md'),
@@ -108,10 +109,15 @@ test('拖入文件后列出待审核条目并显示覆盖报告与正文', async
 
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
 
-  expect(await screen.findByTestId('staging-item')).toHaveTextContent('备份笔记');
+  expect(await screen.findByTestId('staging-title')).toHaveTextContent('备份笔记');
   expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md']);
   expect(screen.getByTestId('coverage-chars')).toHaveTextContent('100.0%');
-  expect(screen.getByText('每周全量备份。')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('open-draft-editor'));
+  expect((screen.getByLabelText('暂存正文') as HTMLTextAreaElement).value).toContain(
+    '每周全量备份。',
+  );
+  await userEvent.click(screen.getByTestId('close-draft-editor'));
+  expect(screen.queryByLabelText('暂存正文')).not.toBeInTheDocument();
 });
 
 test('进入审核成功后条目移出待审核区并回调提升后的笔记', async () => {
@@ -119,7 +125,7 @@ test('进入审核成功后条目移出待审核区并回调提升后的笔记',
   const staging = fakeStaging([{ note: note(), report: report() }]);
   render(<StagingPanel staging={staging} onPromoted={onPromoted} />);
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
-  await screen.findByTestId('staging-item');
+  await screen.findByTestId('staging-title');
 
   await userEvent.click(screen.getByRole('button', { name: '进入审核' }));
 
@@ -127,7 +133,7 @@ test('进入审核成功后条目移出待审核区并回调提升后的笔记',
     expect(onPromoted).toHaveBeenCalledWith(expect.objectContaining({ id: 'note-1' })),
   );
   expect(staging.enterReview).toHaveBeenCalledWith('note-1');
-  expect(screen.queryByTestId('staging-item')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument();
 });
 
 test('报告不达标时进入审核按钮禁用并写明失败项', async () => {
@@ -143,10 +149,12 @@ test('报告不达标时进入审核按钮禁用并写明失败项', async () =>
   ]);
   render(<StagingPanel staging={staging} />);
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
-  await screen.findByTestId('staging-item');
+  await screen.findByTestId('staging-title');
 
   expect(screen.getByRole('button', { name: '进入审核' })).toBeDisabled();
   expect(screen.getByTestId('coverage-failures')).toHaveTextContent('字符');
+  expect(screen.getByTestId('staging-diff-summary')).toHaveTextContent('字符');
+  expect(screen.getByTestId('staging-diff-summary')).toHaveTextContent('40 → 39');
 });
 
 test('进入审核被服务拒绝时显示错误且保留条目', async () => {
@@ -157,12 +165,12 @@ test('进入审核被服务拒绝时显示错误且保留条目', async () => {
   });
   render(<StagingPanel staging={staging} />);
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
-  await screen.findByTestId('staging-item');
+  await screen.findByTestId('staging-title');
 
   await userEvent.click(screen.getByRole('button', { name: '进入审核' }));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('覆盖报告未通过');
-  expect(screen.getByTestId('staging-item')).toBeInTheDocument();
+  expect(screen.getByTestId('staging-title')).toBeInTheDocument();
 });
 
 test('导入失败时在面板内显示原因，不留下空条目', async () => {
@@ -176,7 +184,7 @@ test('导入失败时在面板内显示原因，不留下空条目', async () =>
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.docx']));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('不支持的文件类型');
-  expect(screen.queryByTestId('staging-item')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument();
 });
 
 test('原生窗口拖放订阅接入后走同一条导入流程', async () => {
@@ -191,7 +199,7 @@ test('原生窗口拖放订阅接入后走同一条导入流程', async () => {
 
   act(() => handlers?.onDrop(['/tmp/a.md']));
 
-  expect(await screen.findByTestId('staging-item')).toHaveTextContent('备份笔记');
+  expect(await screen.findByTestId('staging-title')).toHaveTextContent('备份笔记');
   expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md']);
 });
 
@@ -238,8 +246,18 @@ test('重启后从 staging 读回待审项，不只依赖本次会话', async ()
   });
   render(<StagingPanel staging={staging} />);
 
-  expect(await screen.findByTestId('staging-item')).toHaveTextContent('备份笔记');
+  expect(await screen.findByTestId('staging-title')).toHaveTextContent('备份笔记');
   expect(staging.list).toHaveBeenCalled();
+});
+
+test('待审核数量变化时回调计数，供右栏分段显示', async () => {
+  const onCountChange = vi.fn();
+  const staging = fakeStaging([], {
+    list: vi.fn().mockResolvedValue([{ note: note(), report: report() }]),
+  });
+  render(<StagingPanel staging={staging} onCountChange={onCountChange} />);
+
+  await waitFor(() => expect(onCountChange).toHaveBeenLastCalledWith(1));
 });
 
 test('逐指标确认：先展示能力缺口，理由为空时确认按钮禁用', async () => {
@@ -252,7 +270,7 @@ test('逐指标确认：先展示能力缺口，理由为空时确认按钮禁�
   const staging = fakeStaging([{ note: note(), report: pending }], { acknowledge });
   render(<StagingPanel staging={staging} />);
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
-  await screen.findByTestId('staging-item');
+  await screen.findByTestId('staging-title');
 
   expect(screen.getByTestId('coverage-limitations')).toHaveTextContent('PDF 合并单元格未还原');
   const confirm = screen.getByRole('button', { name: '确认该指标' });
@@ -279,8 +297,9 @@ test('就地编辑正文后保存并重测走服务 remeasure', async () => {
   const staging = fakeStaging([{ note: note(), report: report() }], { remeasure });
   render(<StagingPanel staging={staging} />);
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
-  await screen.findByTestId('staging-item');
+  await screen.findByTestId('staging-title');
 
+  await userEvent.click(screen.getByTestId('open-draft-editor'));
   const editor = screen.getByLabelText('暂存正文');
   await userEvent.clear(editor);
   await userEvent.type(editor, '# 改过');
@@ -295,12 +314,152 @@ test('重转调用服务；丢弃后条目移出待审核区', async () => {
   const staging = fakeStaging([{ note: note(), report: report() }], { retransform, discard });
   render(<StagingPanel staging={staging} />);
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
-  await screen.findByTestId('staging-item');
+  await screen.findByTestId('staging-title');
 
   await userEvent.click(screen.getByRole('button', { name: '重转' }));
   expect(retransform).toHaveBeenCalledWith('note-1');
 
   await userEvent.click(screen.getByRole('button', { name: '丢弃' }));
-  await waitFor(() => expect(screen.queryByTestId('staging-item')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument());
   expect(discard).toHaveBeenCalledWith('note-1');
+});
+
+test('原件可读时差异区只展示增删行与上下文', async () => {
+  const staging = fakeStaging(
+    [{ note: note({ body: '# 备份笔记\n\n每周增量备份。\n' }), report: report() }],
+    {
+      originalText: vi.fn().mockResolvedValue({
+        kind: 'markdown',
+        text: '# 备份笔记\n\n每周全量备份。\n',
+        reason: null,
+      }),
+    },
+  );
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  const diff = await screen.findByTestId('staging-diff');
+  expect(screen.getByTestId('staging-diff-stats')).toHaveTextContent('+1 −1');
+  expect(diff.querySelector('[data-kind="remove"]')).toHaveTextContent('每周全量备份。');
+  expect(diff.querySelector('[data-kind="add"]')).toHaveTextContent('每周增量备份。');
+});
+
+test('原件与产出文字一致时给出无差异提示', async () => {
+  const body = '# 备份笔记\n\n每周全量备份。\n';
+  const staging = fakeStaging([{ note: note({ body }), report: report() }], {
+    originalText: vi.fn().mockResolvedValue({ kind: 'markdown', text: body, reason: null }),
+  });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  expect(await screen.findByTestId('staging-diff-empty')).toHaveTextContent('未发现文字差异');
+  expect(screen.queryByTestId('staging-diff')).not.toBeInTheDocument();
+});
+
+test('二进制原件退化为差异说明，提示查看覆盖报告', async () => {
+  const staging = fakeStaging([{ note: note(), report: report() }], {
+    originalText: vi.fn().mockResolvedValue({
+      kind: 'pdf',
+      text: null,
+      reason: 'PDF 原件不是可读文本，无法逐行对比',
+    }),
+  });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.pdf']));
+  await screen.findByTestId('staging-title');
+
+  expect(await screen.findByTestId('staging-diff-unavailable')).toHaveTextContent(
+    'PDF 原件不是可读文本',
+  );
+});
+
+test('没有导入记录时差异区说明无法对比', async () => {
+  const staging = fakeStaging([{ note: note(), report: report() }]);
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  expect(await screen.findByTestId('staging-diff-unavailable')).toHaveTextContent(
+    '没有可读的原件记录',
+  );
+});
+
+test('导入失败时在待审核区显示错误横幅且不留下条目', async () => {
+  const staging = fakeStaging([], {
+    import: vi.fn().mockRejectedValue(new TouchstoneError('IMPORT_PARSE_FAILED', '无法读取原件')),
+  });
+  render(<StagingPanel staging={staging} />);
+
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/broken.md']));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('无法读取原件');
+  expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument();
+});
+
+test('丢弃成功后条目消失并回到空态', async () => {
+  const staging = fakeStaging([{ note: note(), report: report() }]);
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  await userEvent.click(screen.getByRole('button', { name: '丢弃' }));
+
+  await waitFor(() => expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument());
+  expect(staging.discard).toHaveBeenCalledWith('note-1');
+  expect(screen.getByText(/选择或拖入文件后/)).toBeInTheDocument();
+});
+
+test('保存并重测与重转把请求交给服务并刷新条目', async () => {
+  const staging = fakeStaging([{ note: note(), report: report() }]);
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  await userEvent.click(screen.getByRole('button', { name: '重转' }));
+  expect(staging.retransform).toHaveBeenCalledWith('note-1');
+
+  await userEvent.click(screen.getByRole('button', { name: '保存并重测' }));
+  expect(staging.remeasure).toHaveBeenCalledWith('note-1', expect.stringContaining('备份笔记'));
+});
+
+test('无标题条目显示占位标题，丢弃失败时保留条目并报错', async () => {
+  const staging = fakeStaging([{ note: note({ title: '' }), report: report() }], {
+    discard: vi.fn().mockRejectedValue(new TouchstoneError('FILE_ESCAPE', '路径越界')),
+  });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+
+  expect(await screen.findByTestId('staging-title')).toHaveTextContent('未命名导入');
+
+  await userEvent.click(screen.getByRole('button', { name: '丢弃' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('路径越界');
+  expect(screen.getByTestId('staging-title')).toBeInTheDocument();
+});
+
+test('重复导入同一篇时按 id 覆盖而不是重复列出', async () => {
+  const staging = fakeStaging([{ note: note(), report: report() }]);
+  render(<StagingPanel staging={staging} />);
+
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+
+  await waitFor(() => expect(screen.getAllByTestId('staging-title')).toHaveLength(1));
+});
+
+test('多个待审核条目时才出现选择列表，单条不占空间', async () => {
+  const staging = fakeStaging([
+    { note: note(), report: report() },
+    { note: note({ id: 'note-2', title: '第二篇' }), report: report() },
+  ]);
+  render(<StagingPanel staging={staging} />);
+
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md', '/tmp/b.md']));
+
+  const items = await screen.findAllByTestId('staging-item');
+  expect(items).toHaveLength(2);
+  await userEvent.click(items[1] as HTMLElement);
+  expect(screen.getByTestId('staging-title')).toHaveTextContent('第二篇');
 });

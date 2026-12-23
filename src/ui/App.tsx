@@ -1,40 +1,59 @@
-import { useState } from 'react';
-import type { AskService } from '@services';
+import { useState, useSyncExternalStore } from 'react';
+import type { AskService, JobQueue } from '@services';
 import { createChatSessionStore } from '@services';
 import { ChatView } from './chat/ChatView';
 import { navigate, useAppRoute } from './router';
 import { LeftNav } from './shell/LeftNav';
 import { TitleBar } from './shell/TitleBar';
+import { useCollapsible } from './shell/useCollapsible';
 import { useTheme } from './shell/useTheme';
 import { WorkspaceView, type WorkspaceViewProps } from './WorkspaceView';
 
-export interface AppProps extends WorkspaceViewProps {
-  /** 标题栏拖拽：Tauri 走原生 startDragging，浏览器留空。 */
-  onDragStart?: () => Promise<void>;
+export interface AppProps extends Omit<WorkspaceViewProps, 'sidebar' | 'rail'> {
   /** 组合根注入的问答服务；未注入时对话视图显示未接入提示。 */
   ask?: AskService;
+  /** 组合根注入的任务队列；注入后在顶栏右侧提供最近任务浮层。 */
+  jobs?: JobQueue;
+  /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
+  onDragStart?: () => Promise<void>;
 }
 
 const chatClock = { now: () => new Date().toISOString() };
 const chatIds = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 
+const ROUTE_LABEL = {
+  workspace: '工作台',
+  chat: '对话',
+  knowledge: '知识库',
+} as const;
+
 /**
- * 应用壳（P0）：标题栏 + 左侧导航 + 路由视图；不引入路由依赖，刷新由 hash 保持。
- * 本轮开放工作台与对话，知识库给占位说明（P3 接入）。
+ * 应用壳（P0）：36px 顶栏卡 + 「左导航卡 + 路由视图」+ 共用 28px 状态栏卡。
+ * 系统标题栏隐藏后由顶栏卡承担窗口拖动（data-drag-region）；主题切换与最近任务收进顶栏右侧。
  */
-export function App({ store, ask, onDragStart, ...workspaceProps }: AppProps) {
+export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppProps) {
   const route = useAppRoute();
   const [theme, toggleTheme] = useTheme();
   const [notice, setNotice] = useState('');
+  const [jobsRefresh, setJobsRefresh] = useState(0);
   const [sessions] = useState(() => createChatSessionStore({ clock: chatClock, ids: chatIds }));
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  // 两翼折叠状态放在壳层：顶栏按钮与工作台共享同一份，避免两处各存一套。
+  const sidebar = useCollapsible('touchstone.sidebar.list');
+  const rail = useCollapsible('touchstone.sidebar.rail');
+
+  const statusMessage = route === 'chat' ? notice || '答案与引用来自 RAG 桥' : '自动保存已开启';
 
   return (
     <div className="app-shell">
       <TitleBar
-        status="M3 · 发布与流式问答"
-        onDragStart={onDragStart}
         theme={theme}
         onToggleTheme={toggleTheme}
+        jobs={jobs}
+        jobsRefresh={jobsRefresh}
+        onDragStart={onDragStart}
+        sidebar={route === 'workspace' || route === 'chat' ? sidebar : undefined}
+        rail={route === 'workspace' || route === 'chat' ? rail : undefined}
       />
       <div className="app-body">
         <LeftNav route={route} />
@@ -42,6 +61,8 @@ export function App({ store, ask, onDragStart, ...workspaceProps }: AppProps) {
           <ChatView
             ask={ask}
             sessions={sessions}
+            rail={rail}
+            sidebar={sidebar}
             onNotice={setNotice}
             onOpenNote={(id) => {
               void store.open(id).then(() => {
@@ -61,15 +82,25 @@ export function App({ store, ask, onDragStart, ...workspaceProps }: AppProps) {
             </p>
           </section>
         ) : (
-          <WorkspaceView {...workspaceProps} store={store} />
+          <WorkspaceView
+            {...workspaceProps}
+            store={store}
+            sidebar={sidebar}
+            rail={rail}
+            onJobsChanged={() => setJobsRefresh((value) => value + 1)}
+          />
         )}
       </div>
-      {route === 'chat' && (
-        <footer className="app-statusbar">
-          <span>对话 · 已发布知识库</span>
-          <span>{notice || '答案与引用来自 RAG 桥'}</span>
-        </footer>
-      )}
+      <footer className="app-statusbar" aria-label="状态栏">
+        <span
+          className={`status-dot${snapshot.dirty ? ' status-dot--dirty' : ''}`}
+          aria-hidden="true"
+        />
+        <span className="statusbar__item">{snapshot.notes.length} 篇笔记</span>
+        <span className="statusbar__item">{snapshot.dirty ? '有未保存修改' : '已同步到磁盘'}</span>
+        <span className="statusbar__item">{statusMessage}</span>
+        <span className="statusbar__meta">本地 Markdown · {ROUTE_LABEL[route]}</span>
+      </footer>
     </div>
   );
 }

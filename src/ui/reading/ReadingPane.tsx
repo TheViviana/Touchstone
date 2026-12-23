@@ -38,9 +38,9 @@ export function ReadingPane({
   readyRef.current = onReady;
 
   useEffect(() => {
-    readyRef.current?.(scrollRef.current);
+    readyRef.current?.(doc ? scrollRef.current : null);
     return () => readyRef.current?.(null);
-  }, []);
+  }, [doc]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -90,65 +90,62 @@ export function ReadingPane({
 
   const stats = doc ? textStats(doc.root) : null;
 
+  // 没有打开笔记时整块阅读区不渲染：空态占位会白占右栏高度（ADR 0016）。
+  if (!doc || !stats) return null;
+
   return (
     <section className="preview" aria-label="阅读区" ref={scrollRef}>
-      {doc && stats ? (
-        <>
-          <h2 className="preview-title">{title || '未命名笔记'}</h2>
-          <div className="reading-meta">
-            <span>{stats.chars} 字</span>
-            <span>约 {stats.minutes} 分钟</span>
-            <span>{doc.wikiLinks.length} 双链</span>
-            <span>{doc.outline.length} 标题</span>
-          </div>
-          <div className="reading-tools" aria-label="阅读设置">
-            <button
-              type="button"
-              className="button button--chip"
-              aria-label="减小字号"
-              onClick={() => updatePrefs({ fontSize: prefs.fontSize - 1 })}
-            >
-              A−
-            </button>
-            <button
-              type="button"
-              className="button button--chip"
-              aria-label="增大字号"
-              onClick={() => updatePrefs({ fontSize: prefs.fontSize + 1 })}
-            >
-              A+
-            </button>
-            <button
-              type="button"
-              className="button button--chip"
-              aria-label="切换衬线字体"
-              onClick={() => updatePrefs({ serif: !prefs.serif })}
-            >
-              {prefs.serif ? '衬线' : '黑体'}
-            </button>
-            <button
-              type="button"
-              className="button button--chip"
-              aria-label="切换阅读宽度"
-              onClick={() => updatePrefs({ wide: !prefs.wide })}
-            >
-              {prefs.wide ? '宽屏' : '标准'}
-            </button>
-          </div>
-          {showOutline && <Outline items={doc.outline} activeId={activeId} onJump={jump} />}
-          <div className="reading-body" style={style}>
-            <MarkdownView
-              document={doc}
-              resolveAsset={resolveAsset}
-              onOpenWiki={onOpenWiki}
-              onOpenTag={onOpenTag}
-            />
-          </div>
-          <Backlinks items={backlinks} onOpen={onOpenNote} />
-        </>
-      ) : (
-        <p className="empty-hint">打开一篇笔记后在这里阅读渲染结果。</p>
-      )}
+      <h2 className="preview-title">{title || '未命名笔记'}</h2>
+      <div className="reading-meta">
+        <span>{stats.chars} 字</span>
+        <span>约 {stats.minutes} 分钟</span>
+        <span>{doc.wikiLinks.length} 双链</span>
+        <span>{doc.outline.length} 标题</span>
+      </div>
+      <div className="reading-tools" aria-label="阅读设置">
+        <button
+          type="button"
+          className="button button--ghost"
+          aria-label="减小字号"
+          onClick={() => updatePrefs({ fontSize: prefs.fontSize - 1 })}
+        >
+          A−
+        </button>
+        <button
+          type="button"
+          className="button button--ghost"
+          aria-label="增大字号"
+          onClick={() => updatePrefs({ fontSize: prefs.fontSize + 1 })}
+        >
+          A+
+        </button>
+        <button
+          type="button"
+          className="button button--ghost"
+          aria-label="切换衬线字体"
+          onClick={() => updatePrefs({ serif: !prefs.serif })}
+        >
+          {prefs.serif ? '衬线' : '黑体'}
+        </button>
+        <button
+          type="button"
+          className="button button--ghost"
+          aria-label="切换阅读宽度"
+          onClick={() => updatePrefs({ wide: !prefs.wide })}
+        >
+          {prefs.wide ? '宽屏' : '标准'}
+        </button>
+      </div>
+      {showOutline && <Outline items={doc.outline} activeId={activeId} onJump={jump} />}
+      <div className="reading-body" style={style}>
+        <MarkdownView
+          document={doc}
+          resolveAsset={resolveAsset}
+          onOpenWiki={onOpenWiki}
+          onOpenTag={onOpenTag}
+        />
+      </div>
+      <Backlinks items={backlinks} onOpen={onOpenNote} />
     </section>
   );
 }

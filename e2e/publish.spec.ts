@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 const SOURCE_PATH = '/tmp/touchstone-e2e/备份手册.md';
 const SOURCE_BODY = '# 备份手册\n\n每周做一次全量备份，增量每日一次。\n';
 /** 与 `publishedTitle()` 同格式：无标签导入落在「未分类」。 */
-const DOC_TITLE = '金石/未分类/备份手册.md';
+const DOC_TITLE = '砚/未分类/备份手册.md';
 
 /**
  * 假宿主（R16）：只拦截发布链路用到的桥与 oMLX 端点，其余请求放行。
@@ -94,9 +94,8 @@ test('导入 → 审核 → 发布 → 重建/重载/无漂移/文档命中 → 
   await page.goto('/');
 
   await importMarkdown(page);
-  const staged = page.getByTestId('staging-item');
-  await expect(staged).toContainText('备份手册', { timeout: 15_000 });
-  await staged.click();
+  // 单条待审核时不再渲染选择列表，标题并入「覆盖报告」标题行。
+  await expect(page.getByTestId('staging-title')).toContainText('备份手册', { timeout: 15_000 });
   await expect(page.getByTestId('coverage-verdict')).toContainText('通过');
   await page.getByRole('button', { name: '进入审核' }).click();
 

@@ -365,3 +365,52 @@ test('没有导入记录时不能重转；丢弃把暂存稿移入垃圾箱并�
   expect(store.originals).toHaveLength(1);
   expect(store.trash).toHaveLength(1);
 });
+
+test('原件可读时 originalText 返回原始文本，没有记录返回 null', async () => {
+  const { staging } = setup();
+  const [item] = await staging.import([SOURCE_PATH]);
+
+  expect(await staging.originalText(item!.note.id)).toEqual({
+    kind: 'markdown',
+    text: SOURCE,
+    reason: null,
+  });
+  expect(await staging.originalText('note-missing')).toBeNull();
+});
+
+test('二进制原件返回不可对比原因，原件读取失败也给原因', async () => {
+  const { store, staging } = setup();
+  await store.writeRecord({
+    id: 'import-pdf',
+    noteId: 'note-pdf',
+    title: 'PDF',
+    sha256: 'x',
+    kind: 'pdf',
+    originalPath: 'inbox/originals/x.pdf',
+    sourcePath: '/tmp/x.pdf',
+    parser: { id: 'builtin', version: '1' },
+    createdAt: clock.now(),
+  });
+  await store.writeRecord({
+    id: 'import-lost',
+    noteId: 'note-lost',
+    title: '丢失原件',
+    sha256: 'y',
+    kind: 'markdown',
+    originalPath: 'inbox/originals/lost.md',
+    sourcePath: '/tmp/lost.md',
+    parser: { id: 'markdown', version: '1' },
+    createdAt: clock.now(),
+  });
+
+  expect(await staging.originalText('note-pdf')).toMatchObject({
+    kind: 'pdf',
+    text: null,
+    reason: 'PDF 原件不是可读文本，无法逐行对比',
+  });
+  expect(await staging.originalText('note-lost')).toMatchObject({
+    kind: 'markdown',
+    text: null,
+    reason: '原件读取失败，无法逐行对比',
+  });
+});

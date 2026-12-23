@@ -20,7 +20,7 @@ import {
 import type {
   CleanService,
   FileDropSubscribe,
-  JobQueue,
+  FilePicker,
   PublishPipeline,
   PublishStatus,
   StagingService,
@@ -31,11 +31,11 @@ import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
 import { NoteList } from './notes/NoteList';
 import { PublishPanel } from './publish/PublishPanel';
-import { ReadingPane } from './reading/ReadingPane';
+import { ReviewRail } from './rail/ReviewRail';
+import type { CollapsiblePanel } from './shell/useCollapsible';
+import { Icon } from './shell/Icon';
 import { useTheme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
-import { JobLogPanel } from './staging/JobLogPanel';
-import { StagingPanel } from './staging/StagingPanel';
 
 const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'));
 
@@ -58,16 +58,21 @@ export interface WorkspaceViewProps {
   staging?: StagingService;
   /** 组合根注入的手写基线闸门；未注入时不渲染保真基线段。 */
   cleaning?: CleanService;
-  /** 组合根注入的任务队列；未注入时不渲染任务日志。 */
-  jobs?: JobQueue;
+  /** 一次导入结束后通知应用壳刷新右上角任务浮层。 */
+  onJobsChanged?: () => void;
   /** 组合根注入的原生拖放订阅；Tauri 窗口必须注入，浏览器预览留空。 */
   fileDrop?: FileDropSubscribe;
+  /** 桌面端系统文件选择；浏览器预览不传。 */
+  picker?: FilePicker;
   /** 图片地址解析；未注入时图片显示为缺失占位。 */
   resolveAsset?: (path: string) => Promise<string | null>;
   /** 粘贴/拖入图片写入附件；未注入时不接管粘贴。 */
   onAttachImage?: (file: File) => Promise<string | null>;
   /** 组合根注入的发布管线；未注入时不渲染发布/撤回入口（纯阅读场景）。 */
   publish?: PublishPipeline;
+  /** 左右两翼折叠状态由应用壳（顶栏按钮）持有，工作台只消费。 */
+  sidebar: CollapsiblePanel;
+  rail: CollapsiblePanel;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -88,14 +93,16 @@ export function WorkspaceView({
   store,
   staging,
   cleaning,
-  jobs,
+  onJobsChanged,
   fileDrop,
   resolveAsset,
   onAttachImage,
   publish,
+  picker,
+  sidebar,
+  rail,
 }: WorkspaceViewProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const [jobTick, setJobTick] = useState(0);
   const [publishTick, setPublishTick] = useState(0);
   const [publishStatus, setPublishStatus] = useState<Record<string, PublishStatus>>({});
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -243,25 +250,45 @@ export function WorkspaceView({
 
   const actions = useMemo<PaletteAction[]>(() => {
     const list: PaletteAction[] = [
-      { id: 'new', title: '新建笔记', hint: 'Mod-N', run: () => void store.create() },
-      { id: 'save', title: '保存当前笔记', hint: 'Mod-S', run: () => void store.save() },
-      { id: 'theme', title: '切换主题', run: toggleTheme },
+      {
+        id: 'new',
+        title: '新建笔记',
+        hint: 'Mod-N',
+        icon: 'file-plus',
+        run: () => void store.create(),
+      },
+      {
+        id: 'save',
+        title: '保存当前笔记',
+        hint: 'Mod-S',
+        icon: 'check',
+        run: () => void store.save(),
+      },
+      { id: 'theme', title: '切换主题', icon: 'sun', run: toggleTheme },
       {
         id: 'view',
         title: '切换分栏预览',
+        icon: 'columns',
         run: () => setViewMode((value) => (value === 'split' ? 'edit' : 'split')),
       },
       {
         id: 'outline',
         title: '显示/隐藏大纲',
+        icon: 'outline',
         run: () => setShowOutline((value) => !value),
       },
-      { id: 'copy-link', title: '复制当前笔记双链', run: () => void copyWikiLink() },
+      {
+        id: 'copy-link',
+        title: '复制当前笔记双链',
+        icon: 'command',
+        run: () => void copyWikiLink(),
+      },
     ];
     for (const note of snapshot.notes.slice(0, 30)) {
       list.push({
         id: `open-${note.id}`,
         title: `打开：${note.title || '未命名笔记'}`,
+        icon: 'pencil',
         run: () => void store.open(note.id),
       });
     }
@@ -269,7 +296,10 @@ export function WorkspaceView({
   }, [copyWikiLink, snapshot.notes, store, toggleTheme]);
 
   return (
-    <div className="workspace" data-testid="workspace-view">
+    <div
+      className={`workspace${sidebar.collapsed ? ' workspace--list-hidden' : ''}${rail.collapsed ? ' workspace--rail-hidden' : ''}`}
+      data-testid="workspace-view"
+    >
       <NoteList
         notes={notes}
         activeId={active?.id ?? null}
@@ -280,6 +310,7 @@ export function WorkspaceView({
         status={snapshot.status}
         stats={stats}
         publishStatus={publish ? publishStatus : undefined}
+        hidden={sidebar.collapsed}
         onOpen={(id) => void store.open(id)}
         onCreate={() => void store.create()}
         onQuery={(query) => store.setQuery(query)}
@@ -295,17 +326,6 @@ export function WorkspaceView({
         )}
         {active ? (
           <>
-            {cleaning &&
-              active.source.kind === 'manual' &&
-              active.cleaning.report &&
-              (active.status === 'draft' || active.status === 'cleaned') && (
-                <BaselinePanel
-                  cleaning={cleaning}
-                  noteId={active.id}
-                  dirty={snapshot.dirty}
-                  onPromoted={() => void store.reloadActive()}
-                />
-              )}
             <div className="editor-toolbar">
               <input
                 className="input input--title"
@@ -328,12 +348,12 @@ export function WorkspaceView({
                   {STATUS_LABEL[active.status] ?? active.status}
                 </span>
               )}
-              <div className="view-switch" role="group" aria-label="视图模式">
+              <div className="seg" role="group" aria-label="视图模式">
                 {(['edit', 'split', 'read'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
-                    className={`button button--chip${viewMode === mode ? ' button--chip-active' : ''}`}
+                    className="seg__btn"
                     aria-label={`${mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}模式`}
                     aria-pressed={viewMode === mode}
                     onClick={() => setViewMode(mode)}
@@ -344,21 +364,24 @@ export function WorkspaceView({
               </div>
               <button
                 type="button"
-                className="button button--chip"
+                className="button button--ghost button--icon"
                 aria-label="命令面板"
+                title="命令面板"
                 onClick={() => setPaletteOpen(true)}
               >
-                命令
+                <Icon name="command" />
               </button>
               <button
                 type="button"
-                className="button button--chip"
+                className="button button--ghost button--icon"
                 aria-label="切换大纲"
                 aria-pressed={showOutline}
+                title="切换大纲"
                 onClick={() => setShowOutline((value) => !value)}
               >
-                大纲
+                <Icon name="outline" />
               </button>
+              <span className="toolbar__sep" aria-hidden="true" />
               <button
                 className="button button--accent"
                 disabled={!snapshot.dirty}
@@ -367,10 +390,11 @@ export function WorkspaceView({
                 保存
               </button>
               <button
-                className="button"
+                className="button button--ghost button--danger-hover"
                 data-testid="delete-note"
                 onClick={() => setPendingDelete(true)}
               >
+                <Icon name="trash" />
                 删除
               </button>
             </div>
@@ -382,25 +406,41 @@ export function WorkspaceView({
               />
             )}
             <div className="verdict-row" aria-label="结论检验">
-              {(['supported', 'refuted', 'open'] as const).map((verdict) => (
-                <button
-                  key={verdict}
-                  className={`button button--chip${active.verdict === verdict ? ' button--chip-active' : ''}`}
-                  onClick={() => store.setVerdict(verdict)}
-                >
-                  {VERDICT_LABEL[verdict]}
-                </button>
-              ))}
+              <div className="seg seg--verdict" role="group" aria-label="结论检验">
+                {(['supported', 'refuted', 'open'] as const).map((verdict) => (
+                  <button
+                    key={verdict}
+                    className="seg__btn"
+                    data-verdict={verdict}
+                    aria-pressed={active.verdict === verdict}
+                    onClick={() => store.setVerdict(verdict)}
+                  >
+                    {VERDICT_LABEL[verdict]}
+                  </button>
+                ))}
+              </div>
               <span className="editor-meta">
-                {autosave.status === 'saving'
-                  ? '自动保存中…'
-                  : autosave.status === 'error'
-                    ? '自动保存失败'
-                    : snapshot.dirty
-                      ? '未保存 · 将自动保存'
-                      : snapshot.message || '已保存'}
+                {notice ||
+                  (autosave.status === 'saving'
+                    ? '自动保存中…'
+                    : autosave.status === 'error'
+                      ? '自动保存失败'
+                      : snapshot.dirty
+                        ? '未保存 · 将自动保存'
+                        : snapshot.message || '已保存')}
               </span>
             </div>
+            {cleaning &&
+              active.source.kind === 'manual' &&
+              active.cleaning.report &&
+              (active.status === 'draft' || active.status === 'cleaned') && (
+                <BaselinePanel
+                  cleaning={cleaning}
+                  noteId={active.id}
+                  dirty={snapshot.dirty}
+                  onPromoted={() => void store.reloadActive()}
+                />
+              )}
             {snapshot.conflict && (
               <div className="conflict-banner" role="alert">
                 <span>磁盘文件已被外部修改，当前编辑未覆盖。</span>
@@ -472,6 +512,9 @@ export function WorkspaceView({
           </>
         ) : (
           <div className="empty-state">
+            <span className="empty-state__icon" aria-hidden="true">
+              <Icon name="pencil" />
+            </span>
             <h2>从左侧开始</h2>
             <p>新建一篇 Markdown 笔记，或打开已有笔记。所有内容只保存在本地工作区。</p>
             <button className="button button--accent" onClick={() => void store.create()}>
@@ -481,40 +524,27 @@ export function WorkspaceView({
         )}
       </main>
 
-      <aside className="rail" aria-label="阅读与审核">
-        {staging && (
-          <div className="rail__panel">
-            <StagingPanel
-              staging={staging}
-              onPromoted={() => void store.load()}
-              onImported={() => setJobTick((value) => value + 1)}
-              subscribe={fileDrop}
-            />
-          </div>
-        )}
-        {jobs && (
-          <div className="rail__panel">
-            <JobLogPanel jobs={jobs} refreshToken={jobTick} />
-          </div>
-        )}
-        <ReadingPane
-          title={active?.title ?? ''}
-          doc={doc}
-          backlinks={backlinks}
-          resolveAsset={resolveAsset}
-          onOpenWiki={openWiki}
-          onOpenTag={(tag) => setTagFilter(tag)}
-          onOpenNote={(id) => void store.open(id)}
-          onReady={onPreviewReady}
-          focusHeading={focusHeading}
-          showOutline={showOutline}
-        />
-      </aside>
-      <footer className="app-statusbar">
-        <span>{snapshot.notes.length} 篇笔记</span>
-        <span>{snapshot.dirty ? '有未保存修改' : '已同步到磁盘'}</span>
-        <span>{notice || '本地 Markdown'}</span>
-      </footer>
+      <ReviewRail
+        panel={rail}
+        activeNoteId={activeId}
+        reading={{
+          title: active?.title ?? '',
+          doc,
+          backlinks,
+          resolveAsset,
+          onOpenWiki: openWiki,
+          onOpenTag: (tag) => setTagFilter(tag),
+          onOpenNote: (id) => void store.open(id),
+          onReady: onPreviewReady,
+          focusHeading,
+          showOutline,
+        }}
+        staging={staging}
+        onPromoted={() => void store.load()}
+        onImported={() => onJobsChanged?.()}
+        subscribe={fileDrop}
+        picker={picker}
+      />
       {paletteOpen && <CommandPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
     </div>
   );
