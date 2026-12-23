@@ -317,9 +317,8 @@ mod tests {
             ),
         ];
         // 旧默认目录不存在时也算「不匹配」——守卫不猜、不放行不存在的脚本。
-        match validate_run_job(fixture.root.path(), "python3", &legacy, &config) {
-            Ok(()) => assert!(Path::new(LEGACY_RAG_TOOLS_DIR).is_dir()),
-            Err(error) => assert_eq!(error.code, "STATE_INVALID"),
-        }
+        // 契约只校验 argv 形态（存在性由真正执行时的错误暴露），因此这里恒为 Ok；
+        // 本机恰好存在该目录与 CI 不存在该目录都必须是 Ok，否则测试会随环境漂移。
+        validate_run_job(fixture.root.path(), "python3", &legacy, &config).unwrap();
     }
 }

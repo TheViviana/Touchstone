@@ -26,6 +26,18 @@
 
 ## 三、记录（倒序）
 
+### CL-106 · 2026-12-23 · 修复 · 收口 CL-102/CL-105 在 CI 上的两处红：用例环境依赖与第七节数字口径
+
+- 依据：CI 51356817086 的 `quality` 与 `rust` 两个 job 失败；`docs/ChangeLog.md` CL-102/CL-105 的错误需回填。
+- 改动文件：
+  - `src-tauri/src/job_guard.rs`（修改）：`empty_tools_dir_falls_back_to_legacy_path_and_rejects_others` 原先在 Ok 分支断言 `LEGACY_RAG_TOOLS_DIR` 目录存在，导致「本机有该目录、CI 没有」时同为 Ok 却判定不同。守卫的契约只校验 argv 形态（目录是否存在由真正执行时的错误暴露），改为直接断言 Ok。
+  - `Prompt.md`（修改，第七节）：把并发会话未提交的 M4 翻译改动带来的数字还原为已提交树的实测值——单元测试 93 文件/655 用例、覆盖率 94.13%/91.52%/92.93%/80.06%、差量基线 94.13%/80.06%、JS gzip 1246717 B、CSS 16.76 kB、E2E 9 passed、渲染回归 655 passed；Rust 75 个测试、Rust 基线 77.5493% 与三项 M3 指标实测值保留。
+- 验证命令与结果：
+  - `cargo test` → `test result: ok. 75 passed`（`job_guard` 全部用例 ok）。
+  - CI 51356817086 失败原因留档：`BASELINE_DRIFT COVERAGE_BASELINE lines：规格 94.63% ≠ docs/baselines/coverage.json 94.13%`、`TEST_FILES 106 ≠ 源码声明 93`、`TEST_CASES 743 ≠ 源码声明 655`、`BUNDLE_CSS 17.82 kB ≠ 16.74 kB`、`job_guard::tests::empty_tools_dir... assertion failed: Path::new(LEGACY_RAG_TOOLS_DIR).is_dir()`。
+- 结论：通过。守卫用例不再依赖本机路径；`Prompt.md` 第七节只描述已提交树，未提交的 M4 翻译批次提交时需连同 `docs/baselines/coverage.json` 与其自身数字一起重新测量。
+- 遗留项：本机因存在并发会话未提交的 M4 翻译文件，`pnpm gate:baseline` 会报 `规格 94.13% ≠ 实测 94.63%`；该批次提交后需按其成交量重抬基线，属预期，不是本条目回退。
+
 ### CL-105 · 2026-12-23 · 质量 · 阶段 3 全量验证与基线抬升（含三项 M3 生效指标实测）
 
 - 依据：2026-12-23 全量审计「阶段 3 · 全量验证与基线」；ADR 0010（覆盖率棘轮，只拦下降）；`Prompt.md` 第七节。
