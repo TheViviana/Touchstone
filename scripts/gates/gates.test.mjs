@@ -8,7 +8,7 @@ import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
 import { compareTestCounts, staticTestCount } from './test-count.mjs';
-import { checkVersionSources } from './versions.mjs';
+import { checkVersionSources, readCargoPackageVersion } from './versions.mjs';
 import {
   historyEntry,
   latestPassed,
@@ -151,6 +151,54 @@ test('tauri.conf 与 package.json 版本不一致必须被拒绝', () => {
     violations.map((item) => item.rule),
     ['TAURI_VERSION_MISMATCH'],
   );
+});
+
+test('Cargo.toml 与 package.json 版本不一致必须被拒绝', () => {
+  const drifted = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [],
+    nodeVersion: '26.14.0',
+    appVersion: '0.4.0',
+    tauriVersion: '0.4.0',
+    cargoVersion: '0.3.0',
+    releaseNotes: ['0.4.0'],
+  });
+  assert.deepEqual(
+    drifted.map((item) => item.rule),
+    ['CARGO_VERSION_MISMATCH'],
+  );
+
+  const aligned = checkVersionSources({
+    nvmrc: '26.14.0',
+    engineRange: '>=26.14.0 <27',
+    workflows: [],
+    nodeVersion: '26.14.0',
+    appVersion: '0.4.0',
+    tauriVersion: '0.4.0',
+    cargoVersion: '0.4.0',
+    releaseNotes: ['0.4.0'],
+  });
+  assert.deepEqual(aligned, []);
+});
+
+test('Cargo.toml 只读取 [package] 段的 version，不误读依赖段', () => {
+  const text = [
+    '[package]',
+    'name = "touchstone"',
+    'version = "0.4.0"',
+    '',
+    '[dependencies.serde]',
+    'version = "1"',
+    '',
+    '[workspace.package]',
+    'version = "9.9.9"',
+    '',
+  ].join('\n');
+
+  assert.equal(readCargoPackageVersion(text), '0.4.0');
+  assert.equal(readCargoPackageVersion('[dependencies]\nversion = "1.0.0"\n'), undefined);
+  assert.equal(readCargoPackageVersion(''), undefined);
 });
 
 test('缺少对应版本的发布说明必须被拒绝', () => {

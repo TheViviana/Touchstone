@@ -77,7 +77,8 @@ export function checkVersionSources(input) {
     }
   }
 
-  // 应用版本同源：package.json ↔ src-tauri/tauri.conf.json ↔ docs/releases/<version>.md。
+  // 应用版本同源：package.json ↔ src-tauri/tauri.conf.json ↔ src-tauri/Cargo.toml ↔ docs/releases/<version>.md。
+  // Cargo.toml 的 [package].version 决定 `CARGO_PKG_VERSION`，也就是 app_info 与 DB seed 对外报的版本。
   if (input.appVersion !== undefined) {
     if (!parseVersion(input.appVersion)) {
       violations.push({ rule: 'APP_VERSION_INVALID', detail: String(input.appVersion) });
@@ -89,6 +90,15 @@ export function checkVersionSources(input) {
         violations.push({
           rule: 'TAURI_VERSION_MISMATCH',
           detail: `tauri.conf ${input.tauriVersion} ≠ package.json ${input.appVersion}`,
+        });
+      }
+      if (
+        input.cargoVersion !== undefined &&
+        String(input.cargoVersion) !== String(input.appVersion)
+      ) {
+        violations.push({
+          rule: 'CARGO_VERSION_MISMATCH',
+          detail: `Cargo.toml ${input.cargoVersion} ≠ package.json ${input.appVersion}`,
         });
       }
       if (Array.isArray(input.releaseNotes) && !input.releaseNotes.includes(input.appVersion)) {
@@ -124,6 +134,7 @@ export function readVersionSources(root, nodeVersion = process.versions.node) {
     nodeVersion,
     appVersion: pkg.version,
     tauriVersion: readTauriVersion(root),
+    cargoVersion: readCargoVersion(root),
     releaseNotes: readReleaseNotes(root),
   };
 }
@@ -132,6 +143,31 @@ function readTauriVersion(root) {
   try {
     const conf = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
     return conf.version;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 只取 `[package]` 段里的 `version`，避免误读 `[dependencies.*]` 或 `[workspace.package]`。 */
+export function readCargoPackageVersion(text) {
+  const lines = String(text).split(/\r?\n/);
+  let inPackage = false;
+  for (const line of lines) {
+    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+    if (header) {
+      inPackage = header[1].trim() === 'package';
+      continue;
+    }
+    if (!inPackage) continue;
+    const match = /^\s*version\s*=\s*"([^"]+)"\s*$/.exec(line);
+    if (match) return match[1];
+  }
+  return undefined;
+}
+
+function readCargoVersion(root) {
+  try {
+    return readCargoPackageVersion(readFileSync(join(root, 'src-tauri/Cargo.toml'), 'utf8'));
   } catch {
     return undefined;
   }
