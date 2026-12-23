@@ -517,7 +517,7 @@ export function App({
           {ask && (
             <div className="rail__panel">
               <AskPanel
-                ask={(question) => ask.ask(question)}
+                ask={(question, onDelta) => ask.stream(question, onDelta ? { onDelta } : undefined)}
                 onOpenNote={(id) => {
                   void store.open(id).then(() => setNotice('已打开引用笔记'));
                 }}

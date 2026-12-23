@@ -1,4 +1,5 @@
 import { TouchstoneError } from '@kernel';
+import type { CitationStreamHandlers } from '@ports';
 
 export interface RagHealth {
   chunks: number;
@@ -39,6 +40,8 @@ export interface Rag2Adapter {
   docs(): Promise<string[]>;
   search(query: string, options?: { topK?: number }): Promise<RagHit[]>;
   ask(question: string): Promise<RagAnswer>;
+  /** `/ask` 的 SSE 版本：桥逐块吐 `delta`，收尾用 `done` 补齐引用与追踪号。 */
+  streamAsk(question: string, handlers: CitationStreamHandlers): Promise<RagAnswer>;
   verify(docId: string): Promise<boolean>;
   reload(): Promise<{ ok: boolean }>;
   feedback(payload: Record<string, unknown>): Promise<void>;
@@ -50,12 +53,15 @@ export interface Rag2Options {
   baseUrl: string;
   fetch?: FetchLike;
   timeoutMs?: number;
+  /** 流式回答的整体超时：生成可能远长于普通请求，默认 120s。 */
+  streamTimeoutMs?: number;
 }
 
 export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
   const fetcher = options.fetch ?? (globalThis.fetch as FetchLike);
   const baseUrl = options.baseUrl.replace(/\/$/, '');
   const timeoutMs = options.timeoutMs ?? 5000;
+  const streamTimeoutMs = options.streamTimeoutMs ?? 120_000;
 
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const controller = new AbortController();
@@ -91,6 +97,117 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
       .filter((value): value is string => typeof value === 'string');
   }
 
+  /** 桥的 `citations` 是「已引用」子集（无 text）；`sources` 是全量命中。两者字段同口径。 */
+  function mapCitations(payload: {
+    citations?: RagCitation[];
+    sources?: RagCitation[];
+  }): RagCitation[] {
+    const raw =
+      (payload.citations && payload.citations.length > 0 ? payload.citations : payload.sources) ??
+      [];
+    return raw
+      .filter((item) => typeof item?.doc === 'string')
+      .map((item) => ({
+        doc: item.doc,
+        ...(typeof item.chunk_id === 'string' ? { chunk_id: item.chunk_id } : {}),
+        ...(typeof item.text === 'string' ? { text: item.text } : {}),
+        ...(typeof item.section === 'string' ? { section: item.section } : {}),
+        ...(typeof item.rr_score === 'number' ? { rr_score: item.rr_score } : {}),
+      }));
+  }
+
+  function mapAnswer(payload: Partial<RagAnswer>): RagAnswer {
+    if (typeof payload.answer !== 'string') {
+      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG answer 缺失');
+    }
+    return {
+      answer: payload.answer,
+      citations: mapCitations(payload),
+      ...(typeof payload.trace_id === 'string' ? { trace_id: payload.trace_id } : {}),
+    };
+  }
+
+  /** 按 SSE 帧读取 `data:` 行；兼容 `\r\n` 与任意网络分片边界。 */
+  async function* readFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let boundary = buffer.indexOf('\n\n');
+      while (boundary >= 0) {
+        const frame = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const data = frame
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trim())
+          .join('\n');
+        if (data.length > 0) yield data;
+        boundary = buffer.indexOf('\n\n');
+      }
+    }
+  }
+
+  interface StreamEvent {
+    type?: string;
+    text?: string;
+    answer?: string;
+    citations?: RagCitation[];
+    sources?: RagCitation[];
+    trace_id?: string;
+    error?: string;
+  }
+
+  async function readStream(
+    body: ReadableStream<Uint8Array>,
+    handlers: CitationStreamHandlers,
+  ): Promise<RagAnswer> {
+    let partial = '';
+    let done: StreamEvent | null = null;
+    let sources: RagCitation[] = [];
+    let traceId: string | undefined;
+
+    for await (const data of readFrames(body)) {
+      let event: StreamEvent;
+      try {
+        event = JSON.parse(data) as StreamEvent;
+      } catch {
+        continue;
+      }
+      if (event.type === 'delta' && typeof event.text === 'string') {
+        partial += event.text;
+        handlers.onDelta?.(event.text);
+        continue;
+      }
+      if (event.type === 'sources') {
+        sources = event.sources ?? [];
+        if (typeof event.trace_id === 'string') traceId = event.trace_id;
+        continue;
+      }
+      if (event.type === 'error') {
+        throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 生成失败：${event.error ?? '未知错误'}`);
+      }
+      if (event.type === 'done') {
+        done = event;
+        if (typeof event.trace_id === 'string') traceId = event.trace_id;
+      }
+    }
+
+    const answer = done?.answer && done.answer.length > 0 ? done.answer : partial;
+    if (answer.length === 0) {
+      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG 流式回答为空');
+    }
+    const citations = done?.citations && done.citations.length > 0 ? done.citations : sources;
+    return {
+      answer,
+      citations: mapCitations({ citations }),
+      ...(traceId ? { trace_id: traceId } : {}),
+    };
+  }
+
   return {
     health: async () => {
       const payload = await request<Partial<RagHealth>>('/health');
@@ -117,25 +234,46 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     },
 
     async ask(question) {
+      // 桥的 `/ask` 默认流式（`stream` 缺省为 true），一次性问答必须显式关闭。
       const payload = await request<Partial<RagAnswer>>('/ask', {
         method: 'POST',
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ query: question, stream: false }),
       });
-      if (typeof payload.answer !== 'string') {
-        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG answer 缺失');
+      return mapAnswer(payload);
+    },
+
+    async streamAsk(question, handlers) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), streamTimeoutMs);
+      let response: Response;
+      try {
+        response = await fetcher(`${baseUrl}/ask`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+          body: JSON.stringify({ query: question, stream: true }),
+          signal: controller.signal,
+        });
+      } catch {
+        clearTimeout(timer);
+        throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接 RAG：${baseUrl}`);
       }
-      const citations = (payload.citations ?? []).map((item) => ({
-        doc: item.doc,
-        ...(typeof item.chunk_id === 'string' ? { chunk_id: item.chunk_id } : {}),
-        ...(typeof item.text === 'string' ? { text: item.text } : {}),
-        ...(typeof item.section === 'string' ? { section: item.section } : {}),
-        ...(typeof item.rr_score === 'number' ? { rr_score: item.rr_score } : {}),
-      }));
-      return {
-        answer: payload.answer,
-        citations,
-        ...(typeof payload.trace_id === 'string' ? { trace_id: payload.trace_id } : {}),
-      };
+
+      try {
+        if (!response.ok) {
+          throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 返回 ${response.status}`);
+        }
+        const contentType = response.headers.get('content-type') ?? '';
+        // 旧桥/假宿主忽略 stream 参数时回退到一次性 JSON，不把兼容问题抛给用户。
+        if (!contentType.includes('event-stream') || !response.body) {
+          return mapAnswer((await response.json()) as Partial<RagAnswer>);
+        }
+        return await readStream(response.body, handlers);
+      } catch (error) {
+        if (error instanceof TouchstoneError) throw error;
+        throw new TouchstoneError('RAG_UNAVAILABLE', 'RAG 流式连接中断');
+      } finally {
+        clearTimeout(timer);
+      }
     },
 
     async verify(docId) {

@@ -58,7 +58,13 @@ export type {
 } from './publish-pipeline';
 export { checkPublishReady, createPublishPreflight, withPublishLock } from './publish-preflight';
 export type { LlmProbe, PublishPreflightDeps } from './publish-preflight';
-export { askWithCitations, createAskService, markHistoricalDocument } from './ask-service';
+export {
+  askWithCitations,
+  createAskService,
+  createNoteCitationLocator,
+  markHistoricalDocument,
+} from './ask-service';
+export type { NoteCitationLocatorDeps } from './ask-service';
 export type {
   AskCitation,
   AskFeedback,

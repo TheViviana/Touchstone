@@ -13,12 +13,19 @@ export interface CitationAnswer {
   trace_id?: string;
 }
 
+/** 流式回答的增量回调：桥每吐出一段文本就调用一次，界面据此逐字渲染。 */
+export interface CitationStreamHandlers {
+  onDelta?(text: string): void;
+}
+
 /**
  * 问答只需要两个端点：提问与反馈。适配器结构匹配即可注入，
  * 服务层不反向依赖适配器（依赖方向 services → ports）。
+ * `streamAsk` 可选：桥支持 SSE 时逐块回调；不提供或桥返回 JSON 时退回一次性 `ask`。
  */
 export interface CitationSource {
   ask(question: string): Promise<CitationAnswer>;
+  streamAsk?(question: string, handlers: CitationStreamHandlers): Promise<CitationAnswer>;
   feedback(payload: Record<string, unknown>): Promise<void>;
 }
 

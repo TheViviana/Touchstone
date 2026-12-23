@@ -4,7 +4,8 @@ import type { AskFeedback, AskMessage } from '@services';
 import { CitationCard } from './CitationCard';
 
 export interface AskPanelProps {
-  ask: (question: string) => Promise<AskMessage>;
+  /** 提问：第二个参数是流式增量回调；不传时按一次性回答处理。 */
+  ask: (question: string, onDelta?: (text: string) => void) => Promise<AskMessage>;
   onOpenNote: (noteId: string) => void;
   /** 反馈链路；未注入时不渲染可点的反馈（没有 trace_id 也不可点）。 */
   onFeedback?: (input: AskFeedback) => Promise<void>;
@@ -13,6 +14,7 @@ export interface AskPanelProps {
 export function AskPanel({ ask, onOpenNote, onFeedback }: AskPanelProps) {
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState(false);
+  const [partial, setPartial] = useState('');
   const [message, setMessage] = useState<AskMessage | null>(null);
   const [error, setError] = useState('');
   const [vote, setVote] = useState<'up' | 'down' | null>(null);
@@ -22,14 +24,18 @@ export function AskPanel({ ask, onOpenNote, onFeedback }: AskPanelProps) {
     const trimmed = question.trim();
     if (trimmed.length === 0 || pending) return;
     setPending(true);
+    setPartial('');
     setError('');
     setVote(null);
+    setMessage(null);
     try {
-      setMessage(await ask(trimmed));
+      // 先逐段渲染增量，收尾再换成 `done` 的完整答案与引用，避免闪烁两份内容。
+      setMessage(await ask(trimmed, (text) => setPartial((previous) => previous + text)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '提问失败，请稍后重试');
     } finally {
       setPending(false);
+      setPartial('');
     }
   }
 
@@ -66,6 +72,12 @@ export function AskPanel({ ask, onOpenNote, onFeedback }: AskPanelProps) {
         <p className="error-banner" role="alert">
           {error}
         </p>
+      )}
+      {pending && (
+        <div className="ask-panel__answer" data-testid="ask-streaming" aria-live="polite">
+          <p className="ask-panel__text">{partial || '检索中…'}</p>
+          <p className="ask-panel__meta">生成中…（逐段返回，完成后给出引用）</p>
+        </div>
       )}
       {message && (
         <div className="ask-panel__answer" data-testid="ask-answer">

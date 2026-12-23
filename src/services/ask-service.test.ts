@@ -1,8 +1,19 @@
 import type { Note } from '@kernel';
 import { contentHashOf } from '@kernel';
-import type { CitationDocument, CitationLocator, CitationNoteReader, CitationSource } from '@ports';
+import type {
+  CitationDocument,
+  CitationLocator,
+  CitationNoteReader,
+  CitationSource,
+  PublishRecord,
+} from '@ports';
 import { expect, test, vi } from 'vitest';
-import { askWithCitations, createAskService, markHistoricalDocument } from './ask-service';
+import {
+  askWithCitations,
+  createAskService,
+  createNoteCitationLocator,
+  markHistoricalDocument,
+} from './ask-service';
 
 const clock = { now: () => '2026-12-23T08:00:00.000Z' };
 const TITLE = '金石/备份/备份策略.md';
@@ -234,4 +245,146 @@ test('markHistoricalDocument 清掉回跳目标并保留片段原文', () => {
     snippet: null,
     text: '旧片段',
   });
+});
+
+/** 只实现问答用得到的 `list`/`read`，读不到抛错模拟笔记被删。 */
+function repositoryOf(values: Note[]) {
+  return {
+    list: async () => values.map((item) => ({ id: item.id })),
+    read: async (id: string) => {
+      const found = values.find((item) => item.id === id);
+      if (!found) throw new Error(`笔记不存在：${id}`);
+      return found;
+    },
+  };
+}
+
+function recordOf(overrides: Partial<PublishRecord> = {}): PublishRecord {
+  return {
+    noteId: 'note-a',
+    docId: 'kb-abc',
+    docUuid: '5ad626d5-3f70-5f68-abea-795c98c51751',
+    docPath: 'custom-documents/kb-abc.json',
+    publishedTitle: TITLE,
+    previousPublishedTitles: [],
+    contentHash: 'hash-at-publish',
+    publishedAt: '2026/12/23 09:00:00',
+    status: 'published',
+    previousDocPath: null,
+    ...overrides,
+  };
+}
+
+test('生产定位器按当前标题回跳，并用发布记录里的哈希判过期', async () => {
+  const locator = createNoteCitationLocator({
+    notes: repositoryOf([note()]),
+    log: { read: async () => null, list: async () => [recordOf()] },
+  });
+
+  await expect(locator.locate(TITLE)).resolves.toEqual({
+    noteId: 'note-a',
+    contentHash: 'hash-at-publish',
+  });
+});
+
+test('改名重发后，旧标题仍经 previousPublishedTitles 回跳到同一笔记（M3 验收第 6 条）', async () => {
+  const locator = createNoteCitationLocator({
+    notes: repositoryOf([
+      note({ rag: { ...note().rag, publishedTitle: '金石/备份/备份策略-v2.md' } }),
+    ]),
+    log: {
+      read: async () => null,
+      list: async () => [
+        recordOf({
+          publishedTitle: '金石/备份/备份策略-v2.md',
+          previousPublishedTitles: [TITLE],
+        }),
+      ],
+    },
+  });
+
+  await expect(locator.locate(TITLE)).resolves.toEqual({
+    noteId: 'note-a',
+    contentHash: 'hash-at-publish',
+  });
+});
+
+test('定位器对未知标题返回 null；记录在但笔记已删也返回 null，不伪造回跳', async () => {
+  const unknown = createNoteCitationLocator({
+    notes: repositoryOf([note({ rag: { ...note().rag, publishedTitle: '其他标题' } })]),
+    log: { read: async () => null, list: async () => [recordOf()] },
+  });
+  await expect(unknown.locate('不存在的标题')).resolves.toBeNull();
+
+  const removed = createNoteCitationLocator({
+    notes: repositoryOf([]),
+    log: { read: async () => null, list: async () => [recordOf()] },
+  });
+  await expect(removed.locate(TITLE)).resolves.toBeNull();
+});
+
+test('没有发布记录时退回笔记当前发布身份', async () => {
+  const locator = createNoteCitationLocator({
+    notes: repositoryOf([note()]),
+    log: { read: async () => null, list: async () => [] },
+  });
+
+  await expect(locator.locate(TITLE)).resolves.toEqual({
+    noteId: 'note-a',
+    contentHash: null,
+  });
+});
+
+test('stream 逐段回调增量，收尾返回完整消息与引用', async () => {
+  const deltas: string[] = [];
+  const source: CitationSource = {
+    ask: async () => ({ answer: '未使用', citations: [] }),
+    streamAsk: async (_question, handlers) => {
+      handlers.onDelta?.('每周');
+      handlers.onDelta?.('全量备份。');
+      return { answer: '每周全量备份。', citations: [{ doc: TITLE, text: '这是原始正文。' }] };
+    },
+    feedback: async () => {},
+  };
+  const ask = createAskService({
+    rag: source,
+    locator: locatorOf({ noteId: 'note-a', contentHash: await contentHashOf('这是原始正文。') }),
+    notes: notesOf(note()),
+    clock,
+  });
+
+  const message = await ask.stream('备份怎么做', { onDelta: (text) => deltas.push(text) });
+
+  expect(deltas).toEqual(['每周', '全量备份。']);
+  expect(message.answer).toBe('每周全量备份。');
+  expect(message.citations[0]).toMatchObject({ noteId: 'note-a', snippet: { start: 0, end: 7 } });
+});
+
+test('桥没有流式能力时退回一次性回答，并补发整段增量', async () => {
+  const deltas: string[] = [];
+  const ask = createAskService({
+    rag: rag([]),
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+  });
+
+  const message = await ask.stream('备份怎么做', { onDelta: (text) => deltas.push(text) });
+
+  expect(deltas).toEqual(['每周做一次全量备份。']);
+  expect(message.answer).toBe('每周做一次全量备份。');
+});
+
+test('stream 拒绝空问题，不触碰桥', async () => {
+  const source = rag([]);
+  const streamAsk = vi.fn();
+  const ask = createAskService({
+    rag: { ...source, streamAsk },
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+  });
+
+  await expect(ask.stream('   ')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  expect(streamAsk).not.toHaveBeenCalled();
 });

@@ -30,6 +30,30 @@ async function stubPublishHost(page: Page) {
         if (url.endsWith('/v1/chat/completions')) {
           return json({ model: 'e2e', choices: [{ message: { content: 'pong' } }] });
         }
+        if (url.endsWith('/ask')) {
+          // 与真实桥同口径：`/ask` 走 SSE，先 sources 再 delta，最后 done 带引用与追踪号。
+          const frames = [
+            {
+              type: 'sources',
+              sources: [{ doc: docTitle, chunk_id: 'c1', section: '## 频率', rr_score: 0.9 }],
+              trace_id: 'trace-e2e',
+            },
+            { type: 'delta', text: '每周' },
+            { type: 'delta', text: '做一次全量备份。' },
+            {
+              type: 'done',
+              answer: '每周做一次全量备份。',
+              trace_id: 'trace-e2e',
+              citations: [{ doc: docTitle, chunk_id: 'c1', section: '## 频率', rr_score: 0.9 }],
+            },
+          ]
+            .map((frame) => `data: ${JSON.stringify(frame)}\n\n`)
+            .join('');
+          return new Response(frames, {
+            status: 200,
+            headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+          });
+        }
         if (url.endsWith('/health')) {
           return json({ chunks: 1, drift: false, chunks_file_fp: 'fp-e2e', loaded_fp: 'fp-e2e' });
         }
@@ -90,6 +114,15 @@ test('导入 → 审核 → 发布 → 重建/重载/无漂移/文档命中 → 
   await expect(published).toContainText('文档命中 /docs');
   await expect(page.getByTestId('publish-status')).toContainText(`已发布（${DOC_TITLE}）`);
   await expect(page.getByTestId('note-publish').filter({ hasText: 'RAG 已发布' })).toBeVisible();
+
+  // 提问：流式答案收尾后给出引用卡片，点「打开笔记」回到同一篇笔记。
+  await page.getByLabel('向知识库提问').fill('备份怎么做？');
+  await page.getByRole('button', { name: '提问' }).click();
+  const answer = page.getByTestId('ask-answer');
+  await expect(answer).toContainText('每周做一次全量备份。', { timeout: 15_000 });
+  await expect(answer).toContainText(DOC_TITLE);
+  await page.getByRole('button', { name: '打开笔记' }).click();
+  await expect(page.getByLabel('笔记标题')).toHaveValue('备份手册');
 
   // 撤回：/docs 消失，发布状态变为已撤回，library 原文仍在编辑器里。
   await page.getByTestId('withdraw-action').click();

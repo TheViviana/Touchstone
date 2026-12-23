@@ -131,7 +131,7 @@ test('提问后展示答案与引用，点击引用打开笔记', async () => {
   await userEvent.click(screen.getByRole('button', { name: '提问' }));
 
   expect(await screen.findByText('每周做一次全量备份。')).toBeInTheDocument();
-  expect(ask).toHaveBeenCalledWith('备份怎么做');
+  expect(ask).toHaveBeenCalledWith('备份怎么做', expect.any(Function));
 
   await userEvent.click(screen.getByRole('button', { name: '打开笔记' }));
   expect(onOpenNote).toHaveBeenCalledWith('note-a');
@@ -198,13 +198,48 @@ test('反馈提交失败时给出提示', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('反馈未能送达');
 });
 
+test('问答逐段展示：生成中显示增量文本，完成后换成完整答案与引用', async () => {
+  let release: (value: AskMessage) => void = () => {};
+  const ask = vi.fn((_question: string, onDelta?: (text: string) => void) => {
+    onDelta?.('每周');
+    onDelta?.('全量备份。');
+    return new Promise<AskMessage>((resolve) => {
+      release = resolve;
+    });
+  });
+  render(<AskPanel ask={ask} onOpenNote={() => {}} />);
+
+  await userEvent.type(screen.getByLabelText('向知识库提问'), '备份怎么做');
+  await userEvent.click(screen.getByRole('button', { name: '提问' }));
+
+  await waitFor(() =>
+    expect(screen.getByTestId('ask-streaming')).toHaveTextContent('每周全量备份。'),
+  );
+
+  release(message());
+  expect(await screen.findByText('每周做一次全量备份。')).toBeInTheDocument();
+  expect(screen.queryByTestId('ask-streaming')).toBeNull();
+});
+
 test('App 注入问答服务后点引用能打开笔记', async () => {
   const repository = createMemoryNoteRepository([note()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
   const ask = vi.fn(async () => message());
 
-  render(<App store={store} ask={{ ask, feedback: async () => {} }} />);
+  render(
+    <App
+      store={store}
+      ask={{
+        ask,
+        stream: async (_question, handlers) => {
+          handlers?.onDelta?.(message().answer);
+          return message();
+        },
+        feedback: async () => {},
+      }}
+    />,
+  );
 
   await userEvent.type(screen.getByLabelText('向知识库提问'), '备份怎么做');
   await userEvent.click(screen.getByRole('button', { name: '提问' }));

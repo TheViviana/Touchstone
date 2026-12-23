@@ -38,6 +38,7 @@ export type {
   CitationDocument,
   CitationLocator,
   CitationSource,
+  CitationStreamHandlers,
   CitationTarget,
 } from './citations';
 export type { CitationNoteReader } from './notes';

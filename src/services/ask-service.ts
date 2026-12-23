@@ -1,5 +1,5 @@
 import type { Note } from '@kernel';
-import { TouchstoneError, contentHashOf, locateSnippet } from '@kernel';
+import { TouchstoneError, contentHashOf, createPublishIdentity, locateSnippet } from '@kernel';
 import type {
   Clock,
   CitationAnswer,
@@ -7,6 +7,9 @@ import type {
   CitationLocator,
   CitationNoteReader,
   CitationSource,
+  CitationStreamHandlers,
+  CitationTarget,
+  PublishLog,
 } from '@ports';
 
 /**
@@ -49,6 +52,8 @@ export interface AskFeedback {
 
 export interface AskService {
   ask(question: string): Promise<AskMessage>;
+  /** 流式提问：桥每吐一段就回调 `onDelta`，收尾返回完整消息（引用映射与一次性一致）。 */
+  stream(question: string, handlers?: CitationStreamHandlers): Promise<AskMessage>;
   feedback(input: AskFeedback): Promise<void>;
 }
 
@@ -109,24 +114,90 @@ function createAskService(deps: AskServiceDeps): AskService {
     return Promise.all(answer.citations.map((item) => resolveCitation(deps, fromDocument(item))));
   }
 
+  async function finish(question: string, answer: CitationAnswer): Promise<AskMessage> {
+    return {
+      question,
+      answer: answer.answer,
+      traceId: answer.trace_id,
+      askedAt: clock.now(),
+      citations: await collect(answer),
+    };
+  }
+
+  function requireQuestion(question: string): string {
+    const trimmed = question.trim();
+    if (trimmed.length === 0) {
+      throw new TouchstoneError('STATE_INVALID', '问题不能为空');
+    }
+    return trimmed;
+  }
+
   return {
     async ask(question) {
-      const trimmed = question.trim();
-      if (trimmed.length === 0) {
-        throw new TouchstoneError('STATE_INVALID', '问题不能为空');
-      }
-      const answer = await deps.rag.ask(trimmed);
-      return {
-        question: trimmed,
-        answer: answer.answer,
-        traceId: answer.trace_id,
-        askedAt: clock.now(),
-        citations: await collect(answer),
+      const trimmed = requireQuestion(question);
+      return finish(trimmed, await deps.rag.ask(trimmed));
+    },
+
+    async stream(question, handlers = {}) {
+      const trimmed = requireQuestion(question);
+      let emitted = false;
+      const onDelta = (text: string) => {
+        emitted = true;
+        handlers.onDelta?.(text);
       };
+      // 桥没有流式能力时退回一次性问答；此时用整段答案补一次回调，界面行为保持一致。
+      const answer = deps.rag.streamAsk
+        ? await deps.rag.streamAsk(trimmed, { onDelta })
+        : await deps.rag.ask(trimmed);
+      if (!emitted && answer.answer.length > 0) handlers.onDelta?.(answer.answer);
+      return finish(trimmed, answer);
     },
 
     async feedback(input) {
       await deps.rag.feedback({ trace_id: input.traceId, vote: input.vote });
+    },
+  };
+}
+
+export interface NoteCitationLocatorDeps {
+  notes: CitationNoteReader & { list(): Promise<Array<{ id: string }>> };
+  /** `publish-log`：改名重发后旧标题仍靠 `previousPublishedTitles` 回跳（M3 验收第 6 条）。 */
+  log: PublishLog;
+}
+
+/**
+ * 生产用引用定位器：先按 publish-log 的当前/历史标题匹配，再按笔记当前发布身份兜底。
+ * `contentHash` 取发布记录里的哈希（发布时冻结），因此正文改动后能稳定判出「基于旧版本」。
+ */
+export function createNoteCitationLocator(deps: NoteCitationLocatorDeps): CitationLocator {
+  return {
+    async locate(publishedTitle): Promise<CitationTarget | null> {
+      const record = (await deps.log.list()).find(
+        (item) =>
+          item.publishedTitle === publishedTitle ||
+          item.previousPublishedTitles.includes(publishedTitle),
+      );
+      if (record) {
+        try {
+          await deps.notes.read(record.noteId);
+          return { noteId: record.noteId, contentHash: record.contentHash };
+        } catch {
+          return null;
+        }
+      }
+
+      for (const meta of await deps.notes.list()) {
+        let note: Note;
+        try {
+          note = await deps.notes.read(meta.id);
+        } catch {
+          continue;
+        }
+        if (createPublishIdentity(note).publishedTitle === publishedTitle) {
+          return { noteId: note.id, contentHash: note.rag.contentHash };
+        }
+      }
+      return null;
     },
   };
 }

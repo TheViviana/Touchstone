@@ -134,3 +134,122 @@ test('桥超时映射为 RAG_UNAVAILABLE', async () => {
   });
   await expect(rag.health()).rejects.toMatchObject({ code: 'RAG_UNAVAILABLE' });
 });
+
+/** 按 `chunkSize` 字节切分 SSE，模拟真实网络分片（帧边界会落在任意位置）。 */
+function sseResponse(frames: unknown[], chunkSize = 7): Response {
+  const text = frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('');
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let index = 0; index < text.length; index += chunkSize) {
+        controller.enqueue(encoder.encode(text.slice(index, index + chunkSize)));
+      }
+      controller.close();
+    },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+  });
+}
+
+test('ask 显式关闭流式，避免桥默认返回 SSE', async () => {
+  const fetch = vi.fn(async (_input: string, init?: RequestInit) => {
+    void init;
+    return jsonResponse({ answer: '固定回答', citations: [] });
+  });
+  const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:1', fetch });
+  await rag.ask('问题');
+
+  const body = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string);
+  expect(body).toEqual({ query: '问题', stream: false });
+});
+
+test('streamAsk 逐段回调 delta，并用 done 补齐答案、追踪号与引用', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () =>
+      sseResponse([
+        { type: 'sources', sources: [{ doc: 'kb-demo', chunk_id: 'c1' }], trace_id: 'trace-1' },
+        { type: 'delta', text: '每周' },
+        { type: 'delta', text: '全量备份。' },
+        {
+          type: 'done',
+          answer: '每周全量备份。',
+          trace_id: 'trace-1',
+          citations: [{ doc: 'kb-demo', chunk_id: 'c1', section: '## 频率', rr_score: 0.8 }],
+        },
+      ]),
+  });
+
+  const deltas: string[] = [];
+  const answer = await rag.streamAsk('备份怎么做', { onDelta: (text) => deltas.push(text) });
+
+  expect(deltas).toEqual(['每周', '全量备份。']);
+  expect(answer).toMatchObject({
+    answer: '每周全量备份。',
+    trace_id: 'trace-1',
+    citations: [{ doc: 'kb-demo', chunk_id: 'c1', section: '## 频率', rr_score: 0.8 }],
+  });
+});
+
+test('done 没给引用时回退到 sources 事件', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () =>
+      sseResponse([
+        { type: 'sources', sources: [{ doc: 'kb-demo', chunk_id: 'c2' }], trace_id: 'trace-2' },
+        { type: 'delta', text: '回答' },
+        { type: 'done', answer: '回答', citations: [] },
+      ]),
+  });
+
+  const answer = await rag.streamAsk('问题', {});
+  expect(answer.trace_id).toBe('trace-2');
+  expect(answer.citations).toEqual([{ doc: 'kb-demo', chunk_id: 'c2' }]);
+});
+
+test('流式 error 事件映射为 RAG_UNAVAILABLE', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => sseResponse([{ type: 'error', error: 'upstream 502' }]),
+  });
+  await expect(rag.streamAsk('问题', {})).rejects.toMatchObject({ code: 'RAG_UNAVAILABLE' });
+});
+
+test('流式空回答映射为 RAG_VERIFY_FAILED', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => sseResponse([{ type: 'sources', sources: [] }]),
+  });
+  await expect(rag.streamAsk('问题', {})).rejects.toMatchObject({ code: 'RAG_VERIFY_FAILED' });
+});
+
+test('桥忽略 stream 参数返回 JSON 时回退一次性解析', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () =>
+      jsonResponse({ answer: '旧桥回答', citations: [{ doc: 'kb-demo' }], trace_id: 't' }),
+  });
+
+  const deltas: string[] = [];
+  const answer = await rag.streamAsk('问题', { onDelta: (text) => deltas.push(text) });
+  expect(deltas).toEqual([]);
+  expect(answer).toMatchObject({ answer: '旧桥回答', trace_id: 't' });
+});
+
+test('流式请求失败与网络中断都映射为 RAG_UNAVAILABLE', async () => {
+  const failing = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => jsonResponse({ detail: 'boom' }, 503),
+  });
+  await expect(failing.streamAsk('问题', {})).rejects.toMatchObject({ code: 'RAG_UNAVAILABLE' });
+
+  const offline = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => {
+      throw new TypeError('fetch failed');
+    },
+  });
+  await expect(offline.streamAsk('问题', {})).rejects.toMatchObject({ code: 'RAG_UNAVAILABLE' });
+});
