@@ -42,3 +42,11 @@ RAG2 的 `index_build.py` 直接读取 AnythingLLM 的 `custom-documents`，重�
   - `Prompt.md` 5.2 的铁律「只有 `published` 且 `rag.content_hash === hash(body)` 的文档被视为『进入知识库』」保留原意：它定义"何时算已进入知识库、何时提示『已发布，内容已过期』"，不是发布准入。
   - 重发不要求标题或哈希变化：`doc_id` 只由笔记 ID 派生，重复发布覆盖同一文件（`Plan.md` M3 验收第 1 条）；改标题时新标题冻结进 `publish-log`，旧标题进 `previousPublishedTitles` 供回跳。
 - 影响：本次只修正措辞与补齐回归用例；实现与既有测试本来按此口径执行，无运行时行为变化。
+
+## 修订 · 2026-12-23 · 撤回与发布对称：失败同样回滚并复检
+
+- 问题：正文第 16 行「任一步失败：恢复旧文档或删除新文档，重建、重载、复检」原文只被发布路径实现；撤回路径在重建/重载/校验失败时直接抛错，文档已移出 `custom-documents`、`publish-log` 已是 `withdrawn`，索引却没跟上，形成「原文没有、索引还有」的不一致。
+- 决策：撤回复用发布的事务语义（`src/services/publish-verifier.ts` 的 `withdraw`）：
+  - 撤回前记录旧 `publish-log` 与旧文档字节；撤回后重建失败只做文件级恢复、不 reload（R7）；重载或校验失败走完整回滚（恢复 → 重建 → 重载 → 按旧标题校验仍在 `/docs`）。
+  - 恢复阶段失败调用 `publisher.rollback(record)` 把记录标 `failed` 并抛 `RAG_ROLLBACK_FAILED`，阻断后续发布，等待人工处置。
+- 影响：撤回失败不再留下半撤回状态；新增 W1–W3 三条回归用例（`src/services/publish-verifier.test.ts`）。正文第 16 行的「任一步」现在同时覆盖发布与撤回。

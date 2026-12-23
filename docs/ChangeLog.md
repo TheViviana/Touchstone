@@ -26,7 +26,140 @@
 
 ## 三、记录（倒序）
 
-### CL-087 · 2026-12-23 · 工程 · 阶段 0：未提交界面批次复验后按意图拆成四个提交
+### CL-088 · 2026-12-23 · 界面 · 命令面板入口移到顶栏右上角
+
+- 依据：需求方要求命令面板按钮也放到右上角。
+- 改动文件：
+  - `src/ui/shell/TitleBar.tsx`（修改）：右上角新增命令面板按钮（`command` 图标，`aria-label="命令面板"`，`title` 带 ⌘K），排在最近任务之后最右；未传 `onOpenPalette` 时不渲染。
+  - `src/ui/App.tsx`（修改）：命令面板开关上提到壳层，顶栏按钮与工作台 ⌘K 共用一份状态；仅工作台路由出现按钮。
+  - `src/ui/WorkspaceView.tsx`（修改）：删除编辑卡工具栏两端中的命令面板按钮，改用壳层下发的 `palette`（`open/toggle/close`）。
+  - 测试：`TitleBar.test.tsx` 新增按钮出现与回调断言；`App.test.tsx` 新增「点右上角打开、Esc 关闭」「对话视图不出现该按钮」两例；`e2e/reading.spec.ts` 命令面板用例改为先点右上角按钮。
+  - 文档：`docs/09-UI-STYLE-PROMPT.md` 顶栏按钮组、`Prompt.md` 第七节基线、`docs/baselines/coverage.json`、本记录。
+- 验证命令与结果：
+  - `pnpm exec vitest run` → 93 文件 / 655 用例全绿；覆盖率 94.13% 行 / 80.06% 分支。
+  - `pnpm test:e2e` → 10 passed（含右上角按钮打开面板）。
+  - `pnpm build` + `pnpm gate:bundle-size` → `js gzip 1246717 B, css gzip 17166 B`。
+- 结论：通过。命令面板入口与 ⌘K 行为一致，工作台工具栏不再重复放按钮。
+
+### CL-087 · 2026-12-23 · 品牌 · 应用图标「砚字印」
+
+- 依据：需求方要求为「砚 Touchstone」设计软件图标；两版候选对比后选定字标版。
+- 改动文件：
+  - `docs/brand/app-icon-master.svg`（新增）：图标母版，1024 画布、824 图形区、金边砚台 + 宋体「砚」。
+  - `docs/brand/app-icon-1024.png`（新增）：透明底 1024 导出，供 `tauri icon` 使用。
+  - `docs/brand/icon-a-inkstone.svg|png`、`icon-c-seal.svg|png`、`sheet.html`、`icon-candidates.png`（新增）：候选与对照图留档。
+  - `src-tauri/icons/*`（重新生成）：`icon.icns`、`icon.ico`、`32x32/64x64/128x128/128x128@2x/icon.png` 及 Windows Store 系列；删除自动生成的 `android/`、`ios/`。
+  - `src-tauri/tauri.conf.json`（修改）：`bundle.icon` 登记六项桌面图标。
+  - `tests/config/tauri-config.test.ts`（修改）：新增图标列表与文件存在的断言。
+  - `docs/adr/0022-app-icon-inkstone-seal.md`（新增）、本记录。
+- 验证命令与结果：
+  - `pnpm tauri icon docs/brand/app-icon-1024.png` → 生成 6 类桌面图标；`icon.icns` 377466 B、`icon.ico` 42047 B、`icon.png` 512×512。
+  - `pnpm exec vitest run tests/config/tauri-config.test.ts` → 4 passed。
+- 结论：通过。图标与界面金色强调一致，小尺寸仍可辨认中文名。
+
+### CL-096 · 2026-12-23 · 质量 · 覆盖率基线按实测抬升（JS 94.13% 行 / Rust 74.8764% 行）
+
+- 依据：ADR 0010 覆盖率棘轮（只升不降）；`docs/baselines/*.json` 与 `Prompt.md` 第七节必须与实测一致。
+- 改动文件：
+  - `docs/baselines/coverage.json`（修改）：实测 94.13% 行 / 91.52% 语句 / 92.93% 函数 / 80.06% 分支（本轮新增 staging / publish-verifier / app-config / rag2 / db 用例后）。
+  - `docs/baselines/rust-coverage.json`（修改）：73.8928% → 74.8764% 行（新增 config 往返、Cargo 版本与 DB 元数据 upsert 用例后）。
+  - `Prompt.md` 第七节（修改）：Rust 行覆盖率基线与 Rust 测试数（59 → 63）、单元测试数（655）与覆盖率行同步。
+- 验证命令与结果：
+  - `pnpm test:coverage` → `93 文件 / 655 用例`；`All files 91.52% 语句 / 80.06% 分支 / 92.93% 函数 / 94.13% 行`。
+  - `pnpm gate:coverage-delta` → `ok (lines 94.13%, baseline 94.13%)`。
+  - `pnpm gate:rust-coverage` → `ok (lines 74.8764%, baseline 73.8928%)`。
+  - `pnpm gate:baseline` → `ok（覆盖率基线 94.13%/80.06%、Rust 74.8764%、用例 655 个）`。
+- 结论：通过。基线只升不降，规格数字与实测一致。
+- 遗留项：无。
+
+### CL-095 · 2026-12-23 · 工程 · 收尾加固：生产 sourcemap 关闭、元数据版本跟随、SSE CRLF 分片修复
+
+- 依据：2026-12-23 全量只读审计 F8；`Prompt.md` 七（构建体积与首屏约束）。
+- 改动文件：
+  - `vite.config.ts`（修改）：`build.sourcemap: false`，dist 不再携带 4.4MB 源码映射。
+  - `src-tauri/src/db.rs`（修改）：`schema_version` 与 `app_version` 改 `ON CONFLICT(key) DO UPDATE` 跟随当前构建；`workspace_initialized_at` 仍只在首次写入；新增升级改写用例。
+  - `src/adapters/rag/rag2.ts`（修改）：`readFrames` 改为「累积后统一归一化」，`\r` 与 `\n` 被拆到两个网络分片也能合成帧边界；流结束时把没有结尾空行的最后一帧交出，不再漏帧。
+  - `src/adapters/rag/rag2.test.ts`（修改）：新增「`\r\n\r\n` 在 1–9 字节任意位置分片」用例。
+- 验证命令与结果：
+  - `pnpm vitest run src/adapters/rag/rag2.test.ts` → `17 passed`。
+  - `cargo test db::` → `5 passed`（含 `upgrade_rewrites_schema_and_app_version_but_keeps_initialized_at`）。
+  - `pnpm build` → 成功；`pnpm gate:bundle-size` → `js gzip 1246717 B, css gzip 17166 B`。
+  - `pnpm gate:baseline` → `ok（覆盖率基线 94.13%/80.06%、Rust 73.8928%、用例 655 个）`。
+- 结论：通过。生产包不再带 sourcemap，元数据版本随 Cargo 版本改写，CRLF 流式不再延迟/漏帧。
+- 遗留项：无。
+
+### CL-094 · 2026-12-23 · 发布 · 开启 bundle 产出可分发桌面安装包（F6）
+
+- 依据：审计 F6；`docs/07-RELEASE.md` 三。
+- 改动文件：
+  - `src-tauri/tauri.conf.json`（修改）：`bundle.active` false → true，保留 `targets: "all"` 与 CL-087 登记的六项桌面图标；不开启签名与公证（规格明确永久不做）。
+  - `docs/07-RELEASE.md`（修改）：三·构建与分发写明 `bundle.active=true`、`Touchstone.app` 与 `.dmg` 的产出方式与图标来源。
+- 验证命令与结果：
+  - `pnpm tauri build --debug` → 退出码 0，`Bundling Touchstone.app`、`Bundling Touchstone_0.4.0_aarch64.dmg`；`Finished 2 bundles at: .../bundle/macos/Touchstone.app (40.03 MiB)`、`.../bundle/dmg/Touchstone_0.4.0_aarch64.dmg (11.19 MiB)`；Rust 侧 `Finished dev profile ... in 12.64s`，包名版本为 `touchstone v0.4.0`。
+  - `pnpm check` → `[check] all steps passed`。
+- 结论：通过。本机已能真实产出 `.app` 与 `.dmg`；文档原先声称的产物现在成立。
+- 遗留项：签名/公证按规格永久不做；发布说明与版本映射的口径校正留待阶段 2。
+
+### CL-093 · 2026-12-23 · 发布 · 撤回失败时回滚文档与发布记录，回滚失败标不一致（F5）
+
+- 依据：审计 F5；`Prompt.md` 6.6 与 `docs/adr/0003-publish-file-contract.md`（失败必须回滚）。
+- 改动文件：
+  - `src/services/publish-verifier.ts`（修改）：`withdraw` 与 `publish` 对称——撤回前记录 `previousLog` 与旧文档字节；重建失败只做文件级恢复不 reload，重载/校验失败走 `rollbackPublish`（恢复 → 重建 → 重载 → 按旧标题校验）；恢复失败调用 `publisher.rollback` 标 `failed` 并抛 `RAG_ROLLBACK_FAILED`。
+  - `src/services/publish-verifier.test.ts`（修改）：新增 W1（重建失败→恢复为 published）、W2（重载失败→完整回滚）、W3（回滚失败→failed + RAG_ROLLBACK_FAILED），并给假维护加 `reloadFailsOnce`。
+- 验证命令与结果：
+  - `pnpm vitest run src/services/publish-verifier.test.ts` → `18 passed`。
+  - `pnpm check` → `[check] all steps passed`。
+- 结论：通过。撤回与发布共用同一套事务回滚语义，不再出现「文档已移出、索引还在」。
+- 遗留项：无。
+
+### CL-092 · 2026-12-23 · 工程 · 应用版本同源扩展到 `src-tauri/Cargo.toml`（F3）
+
+- 依据：审计 F3；`docs/06-TESTING.md` 五、`docs/07-RELEASE.md` 一。
+- 改动文件：
+  - `src-tauri/Cargo.toml`（修改）：`version` 0.3.0 → 0.4.0，与 `package.json`、`tauri.conf.json` 对齐；`Cargo.lock` 随之更新。
+  - `scripts/gates/versions.mjs`（修改）：新增 `readCargoPackageVersion`（只读 `[package]` 段）与 `CARGO_VERSION_MISMATCH`，`readVersionSources` 接入 `cargoVersion`。
+  - `scripts/gates/gates.test.mjs`（修改）：新增 Cargo 版本不一致反例、一致正例与「只读 `[package]` 段」用例。
+- 验证命令与结果：
+  - `pnpm gate:versions` → `versions: ok`，退出码 0。
+  - `pnpm test:gates` → `pass 80`。
+  - `grep 'name = "touchstone"' -A2 src-tauri/Cargo.lock` → `version = "0.4.0"`（`app_info` 与 DB seed 同源）。
+- 结论：通过。版本现在三处同源（`package.json`、`tauri.conf.json`、`Cargo.toml`），漏改任一处即被门禁拦住。
+- 遗留项：版本策略（是否升 0.5.0）待需求方裁决，本轮不擅自升版。
+
+### CL-091 · 2026-12-23 · 配置 · 服务地址与索引重建参数由配置驱动（F2）
+
+- 依据：审计 F2；`Prompt.md` 三·G8 配置外置、M0 验收「四个环境变量可覆盖」。
+- 改动文件：
+  - `src-tauri/src/config.rs`（修改）：`AppConfig` 增 `rag_tools_dir`（默认空串）与 `rag_python`（默认 `python3`，`#[serde(default)]`）；支持 `TOUCHSTONE_RAG_TOOLS`、`TOUCHSTONE_PYTHON` 覆盖；默认配置文件补注释；补配置往返、环境变量覆盖与旧配置缺键用例（10 passed）。
+  - `src/adapters/tauri/app-config.ts`（新增）：`resolveServiceEndpoints(config, viteEnv)`，优先级 config > `VITE_TOUCHSTONE_*` > 审计前旧默认值（`LEGACY_ENDPOINTS`）。
+  - `src/adapters/tauri/app-config.test.ts`（新增）：5 条优先级/回落/空白串用例。
+  - `src/adapters/tauri/pdf-engines.ts`（修改）：复用组合根读到的 `config`，不再二次 `invoke('config_load')`。
+  - `src/adapters/index.ts`（修改）：导出 resolver 与类型。
+  - `src/main.tsx`（修改）：Tauri 分支启动时 `invoke('config_load')` 一次，`createRag2Adapter`、`createOmlxAdapter` 与索引重建 build 命令改用解析结果；浏览器预览保持旧默认；`anythingllm_url` 无消费方，注释说明。
+- 验证命令与结果：
+  - `grep -n "127.0.0.1:8010\|127.0.0.1:8000\|/Users/zero" src/main.tsx` → 无匹配（退出码 1）。
+  - `pnpm vitest run src/adapters/tauri/app-config.test.ts` → `5 passed`。
+  - `cargo test config::` → `10 passed`。
+  - `pnpm typecheck`、`pnpm check` → 通过。
+- 结论：通过。前端组合根不再硬编码生产地址与工具目录，config.toml 与环境变量真正生效。
+- 遗留项：`anythingllm_url` 仍无消费方（本项目不接 AnythingLLM API），保留配置项不硬造用途。
+
+### CL-090 · 2026-12-23 · 导入 · 进入审核后把暂存稿移入垃圾箱（F1）
+
+- 依据：审计 F1；`Prompt.md` 6.3 导入闸门、`docs/02-MODULES.md` staging 职责。
+- 改动文件：
+  - `src/services/staging-service.ts`（修改）：`enterReview` 在 `repository.write(promoted)` 成功后调用 `importStore.discardStaging(noteId)`；清理失败抛 `STATE_INVALID` 并说明「已进入知识库、暂存未清理，请重试」，暂存稿保留因此可重入（再次调用会覆盖写同一 `library` 文件并重试清理）。顺序选择「先入库再清暂存」：反过来一旦入库失败会丢正文。
+  - `src/services/staging-service.test.ts`（修改）：新增「提升后 `list()` 不再包含该笔记」「提升后再次 review 报 STATE_INVALID」「清理失败时报错且重试可完成」三条用例。
+  - `e2e/publish.spec.ts`（修改）：新增「进入审核后刷新页面，待审核区不再出现该条目」。
+  - `src/services/clean-service.ts` 未改（手写笔记无暂存稿）。
+- 验证命令与结果：
+  - `pnpm vitest run src/services/staging-service.test.ts` → `19 passed`。
+  - `pnpm test:e2e` → `10 passed (7.8s)`。
+  - `pnpm check` → `[check] all steps passed`。
+- 结论：通过。已入库笔记不会再出现在待审核区，双份状态被堵住。
+- 遗留项：浏览器预览的 library/staging 是内存仓库，刷新即重建，E2E 只覆盖界面路径；「暂存稿真的被移出」由 `staging-service` 与 `import-store` 单测（两个适配器）守住。
+
+### CL-089 · 2026-12-23 · 工程 · 阶段 0：未提交界面批次复验后按意图拆成四个提交
 
 - 依据：2026-12-23 全量只读审计阶段 0；`docs/03-COMMITS.md` 第二节「一次提交一个意图」。
 - 现状：工作树含 CL-076～CL-086 共 11 条界面改动，`main` 领先 `origin/main` 2 个提交，CI 从未验证过这批改动。

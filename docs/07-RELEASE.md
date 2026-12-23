@@ -4,7 +4,7 @@
 
 - 语义化版本：`MAJOR.MINOR.PATCH`。
 - 里程碑对应：`0.3.x`（M0–M1）、`0.4.x`（M2）、`0.5.x`（M3 首个可用闭环）、`1.0.0`（M5 完成）。
-- 版本号只写在 `package.json` 与 `src-tauri/tauri.conf.json`；发布前必须一致，且 `docs/releases/<version>.md` 必须存在。`pnpm gate:versions` 校验这三处同源，`pnpm release:check:final` 再复核一次。
+- 版本号写在四处：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 的 `[package].version`，以及 `docs/releases/<version>.md`（发布说明按版本号存在）。发布前必须一致，`pnpm gate:versions` 校验同源（不一致报 `TAURI_VERSION_MISMATCH` / `CARGO_VERSION_MISMATCH` / `RELEASE_NOTES_MISSING`），`pnpm release:check:final` 再复核一次。`Cargo.toml` 的版本决定 `CARGO_PKG_VERSION`，也就是 `app_info` 与数据库 `settings.app_version` 对外报的值。
 
 ## 二、发布前检查
 
@@ -30,7 +30,7 @@ pnpm release:check:final    # 发布前检查：额外要求发布说明与 Chan
 ## 三、构建与分发
 
 - 前端：`pnpm build` 产出 `dist/`。
-- 桌面：`pnpm tauri build` 产出 `.app`（M0 已具备构建条件；发布链路在 M3 启用）。
+- 桌面：`pnpm tauri build`（或 `pnpm tauri build --debug`）产出 `Touchstone.app` 与 `.dmg`；`bundle.active=true`，图标集在 `src-tauri/icons/`（由 `pnpm tauri icon docs/brand/app-icon-1024.png` 生成，来源见 ADR 0022）。
 - 本机自用分发：直接运行构建产物，不经过应用商店。
 - **签名与公证永久不做**：不申请 Apple Developer ID，不做 notarization，不分发到其他机器。若将来改变，另立 ADR 并重写本节。
 

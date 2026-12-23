@@ -45,7 +45,7 @@
 ## 五、运行时版本
 
 - Node 版本唯一来源 `.nvmrc`（26.14.0）；`package.json` 的 `engines` 与 CI 的 `node-version-file` 均跟随，禁止在 CI 硬编码其他版本。
-- `pnpm gate:versions` 自动校验：`engines` 必须包含 `.nvmrc` 的版本、每个用了 `setup-node` 的工作流必须写 `node-version-file: .nvmrc` 且不得出现 `node-version:` 硬编码、当前 Node 必须与 `.nvmrc` 同主版本且不低于它；同时校验应用版本三处同源（`package.json` ↔ `src-tauri/tauri.conf.json` ↔ `docs/releases/<version>.md`）；不一致分别输出 `VERSION_DRIFT` 的 `NVMRC_*`/`ENGINES_*`/`CI_*`/`TAURI_VERSION_MISMATCH`/`RELEASE_NOTES_MISSING` 并退出 1。`pnpm bootstrap` 用同一模块做前置校验，版本不对直接停。
+- `pnpm gate:versions` 自动校验：`engines` 必须包含 `.nvmrc` 的版本、每个用了 `setup-node` 的工作流必须写 `node-version-file: .nvmrc` 且不得出现 `node-version:` 硬编码、当前 Node 必须与 `.nvmrc` 同主版本且不低于它；同时校验应用版本四处一致（`package.json` ↔ `src-tauri/tauri.conf.json` ↔ `src-tauri/Cargo.toml` 的 `[package].version` ↔ `docs/releases/<version>.md`）；不一致分别输出 `VERSION_DRIFT` 的 `NVMRC_*`/`ENGINES_*`/`CI_*`/`TAURI_VERSION_MISMATCH`/`CARGO_VERSION_MISMATCH`/`RELEASE_NOTES_MISSING` 并退出 1。`Cargo.toml` 的版本决定 `CARGO_PKG_VERSION`，也就是 `app_info` 与数据库 `settings.app_version` 对外报的值。`pnpm bootstrap` 用同一模块做前置校验，版本不对直接停。
 - Rust 使用 `rust-toolchain.toml` 的 stable；`check:rust` 与 CI 均执行 `cargo clippy --all-targets -- -D warnings`，保证测试目标也被 lint。
 - 依赖审计：CI quality job 在安装后跑 `pnpm audit --prod --audit-level high`，high 及以上告警直接红；依赖与 Actions 版本由 `.github/dependabot.yml` 按周（actions 按月）提 PR，升级 PR 同样要过 `pnpm check`。审计只覆盖生产依赖，low/moderate 记录在 PR 描述里而不阻断。
 - pnpm 版本唯一来源是 `package.json` 的 `packageManager` 字段；CI 的 `pnpm/action-setup@v6` 不写 `version` 输入，与 Node 版本同规矩，避免两处手抄漂移。
