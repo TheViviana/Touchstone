@@ -1,10 +1,10 @@
 {
-  "note": "CL-085（2026-12-23，顶栏按钮收口 / 待审核红色数字 / 导入系统文件框 / 覆盖报告折叠 / 卡片缝 3px）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
+  "note": "CL-101（2026-12-23，对照译文卡片只留外框）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
   "scope": "src/**/*.{ts,tsx}, excluding src/**/*.test.*, src/test/**, src/main.tsx",
   "metrics": {
-    "lines": 94.13,
-    "statements": 91.45,
-    "functions": 92.93,
-    "branches": 80.06
+    "lines": 94.63,
+    "statements": 91.99,
+    "functions": 93.54,
+    "branches": 80.91
   }
 }
