@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -27,4 +27,14 @@ test('顶栏拖拽显式申请 startDragging 权限', () => {
 test('没有使用 -webkit-app-region 拖拽', () => {
   const css = readFileSync(join(root, 'src/styles/app.css'), 'utf8');
   expect(css).not.toContain('-webkit-app-region');
+});
+
+test('打包登记四套图标，且磁盘上都有对应文件', () => {
+  const icons: string[] = config.bundle.icon;
+  expect(icons).toContain('icons/icon.icns');
+  expect(icons).toContain('icons/icon.ico');
+  expect(icons).toContain('icons/128x128@2x.png');
+  for (const icon of icons) {
+    expect(existsSync(join(root, 'src-tauri', icon))).toBe(true);
+  }
 });

@@ -29,7 +29,7 @@
       <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#000" flood-opacity="0.45"/>
     </filter>
     <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="14"/>
+      <feGaussianBlur stdDeviation="9"/>
     </filter>
   </defs>
 
@@ -48,7 +48,7 @@
   <path d="M286 470 a238 132 0 0 0 452 -20" fill="none" stroke="url(#gold)" stroke-opacity="0.55" stroke-width="5"/>
 
   <!-- 试金的金色划痕：一笔斜过砚池 -->
-  <g filter="url(#glow)" opacity="0.5">
+  <g filter="url(#glow)" opacity="0.28">
     <path d="M300 604 C 404 476 560 402 726 372" stroke="url(#gold)" stroke-width="26" stroke-linecap="round" fill="none"/>
   </g>
   <path d="M300 604 C 404 476 560 402 726 372" stroke="url(#gold)" stroke-width="22" stroke-linecap="round" fill="none"/>

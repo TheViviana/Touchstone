@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        padding: 40px 44px 44px;
+        background: #16191d;
+        color: #e9edf2;
+        font:
+          14px/1.6 -apple-system,
+          'PingFang SC',
+          'Helvetica Neue',
+          sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+      p.sub {
+        margin: 0 0 28px;
+        color: #98a2ae;
+        font-size: 13px;
+      }
+      .row {
+        display: flex;
+        gap: 32px;
+      }
+      .card {
+        flex: 1;
+        min-width: 0;
+        padding: 20px;
+        border: 1px solid rgb(255 255 255 / 10%);
+        border-radius: 16px;
+        background: #1e2227;
+      }
+      .card img.big {
+        width: 100%;
+        border-radius: 22.3%;
+        display: block;
+      }
+      .card h2 {
+        margin: 16px 0 2px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .card h2 span {
+        color: #98a2ae;
+        font-weight: 400;
+        font-size: 12px;
+        margin-left: 6px;
+      }
+      .card p {
+        margin: 0;
+        color: #98a2ae;
+        font-size: 12.5px;
+      }
+      .sizes {
+        display: flex;
+        align-items: flex-end;
+        gap: 14px;
+        margin-top: 16px;
+      }
+      .sizes img {
+        border-radius: 22.3%;
+        display: block;
+      }
+      .sizes figure {
+        margin: 0;
+        text-align: center;
+      }
+      .sizes figcaption {
+        margin-top: 6px;
+        color: #78828e;
+        font-size: 11px;
+      }
+      .wall {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: 18px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: linear-gradient(140deg, #3b6ea8, #7aa7d8 55%, #2f5c90);
+      }
+      .wall img {
+        width: 56px;
+        border-radius: 22.3%;
+        display: block;
+      }
+      .wall div {
+        color: #fff;
+        font-size: 13px;
+      }
+      .wall b {
+        display: block;
+        font-size: 14px;
+      }
+      .wall small {
+        color: rgb(255 255 255 / 72%);
+      }
+      .dark {
+        background: #202429;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>金石 Touchstone · 图标方向</h1>
+    <p class="sub">两版候选：左为「砚池一划」，右为「砚字印」。下方附小尺寸与 macOS 桌面观感。</p>
+    <div class="row">
+      <div class="card">
+        <img class="big" src="icon-a-inkstone.svg" alt="砚池一划" />
+        <h2>砚池一划 <span>A · 物象</span></h2>
+        <p>砚台石面 + 砚池 + 一道试金划痕；不看字也知道是「砚」，小尺寸仍能读出轮廓。</p>
+        <div class="sizes">
+          <figure>
+            <img src="icon-a-inkstone.svg" width="128" height="128" alt="" />
+            <figcaption>128</figcaption>
+          </figure>
+          <figure>
+            <img src="icon-a-inkstone.svg" width="64" height="64" alt="" />
+            <figcaption>64</figcaption>
+          </figure>
+          <figure>
+            <img src="icon-a-inkstone.svg" width="32" height="32" alt="" />
+            <figcaption>32</figcaption>
+          </figure>
+          <figure>
+            <img src="icon-a-inkstone.svg" width="16" height="16" alt="" />
+            <figcaption>16</figcaption>
+          </figure>
+        </div>
+        <div class="wall">
+          <img src="icon-a-inkstone.svg" alt="" />
+          <div><b>金石 Touchstone</b><small>丢进来，磨出真话</small></div>
+        </div>
+      </div>
+      <div class="card">
+        <img class="big" src="icon-c-seal.svg" alt="砚字印" />
+        <h2>砚字印 <span>C · 字标</span></h2>
+        <p>宋体「砚」压在砚形方台上，金边像砚沿；中文名直接成为图形，识别最快。</p>
+        <div class="sizes">
+          <figure>
+            <img src="icon-c-seal.svg" width="128" height="128" alt="" />
+            <figcaption>128</figcaption>
+          </figure>
+          <figure>
+            <img src="icon-c-seal.svg" width="64" height="64" alt="" />
+            <figcaption>64</figcaption>
+          </figure>
+          <figure>
+            <img src="icon-c-seal.svg" width="32" height="32" alt="" />
+            <figcaption>32</figcaption>
+          </figure>
+          <figure>
+            <img src="icon-c-seal.svg" width="16" height="16" alt="" />
+            <figcaption>16</figcaption>
+          </figure>
+        </div>
+        <div class="wall">
+          <img src="icon-c-seal.svg" alt="" />
+          <div><b>金石 Touchstone</b><small>丢进来，磨出真话</small></div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
