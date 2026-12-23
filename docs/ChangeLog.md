@@ -26,6 +26,20 @@
 
 ## 三、记录（倒序）
 
+### CL-107 · 2026-12-23 · 修复 · 桌面端联网翻译被 CSP 拦截（审查 P1）
+
+- 依据：CL-106 审查报告 P1：`src-tauri/tauri.conf.json` 的 CSP `connect-src` 未包含 `src/adapters/translate/online.ts` 写死的两个翻译端点，桌面端联网翻译会被 WebView 拦下；E2E 跑在无 CSP 的 `vite preview` 上并用 `page.route` 截请求，未暴露。
+- 改动文件：
+  - `src-tauri/tauri.conf.json`（修改）：`connect-src` 追加 `https://translate.googleapis.com https://api.mymemory.translated.net`（只到 origin，不放开 `https:` 通配）。
+  - `tests/config/tauri-config.test.ts`（修改）：新增「CSP `connect-src` 覆盖 src 中全部外网字面量」契约——递归扫描 `src/**` 非测试 `.ts/.tsx` 的 `http(s)://` 字面量（跳过注释行与 RFC 2606 `.invalid` 占位域），解析 origin 并要求均在 `connect-src`；另单独断言两个翻译端点在列。
+  - `docs/adr/0026-run-job-whitelist-and-csp.md`（修改）：更新 CSP 示例与 `connect-src` 条目说明，追加 CL-107 修订节。
+- 验证命令与结果：
+  - `pnpm exec vitest run tests/config/tauri-config.test.ts` → 5 passed。
+  - `pnpm test:gates` → runtime 756 / source 756 / each 0（扫描辅助函数未造成 `test(` 静态误计）。
+  - `pnpm check` → 19 步全绿。
+- 结论：通过。以后 `src` 里新增任何外网地址若未登记进 CSP，单测直接红；真机 `pnpm tauri dev` 下联网翻译的最终复测需在有界面环境手点一次（E2E 仍跑无 CSP 预览）。
+- 遗留项：无。
+
 ### CL-106 · 2026-12-23 · 修复 · 收口 CL-102/CL-105 在 CI 上的两处红：用例环境依赖与第七节数字口径
 
 - 依据：CI 51356817086 的 `quality` 与 `rust` 两个 job 失败；`docs/ChangeLog.md` CL-102/CL-105 的错误需回填。

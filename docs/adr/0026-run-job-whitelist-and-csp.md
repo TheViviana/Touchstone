@@ -45,13 +45,13 @@ default-src 'self'; script-src 'self';
 style-src 'self' 'unsafe-inline';
 img-src 'self' asset: http://asset.localhost blob: data: https: http:;
 font-src 'self' data:;
-connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:8010 http://127.0.0.1:8000;
+connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:8010 http://127.0.0.1:8000 https://translate.googleapis.com https://api.mymemory.translated.net;
 object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 ```
 
 - `style-src 'unsafe-inline'`：KaTeX 与代码高亮输出内联 `style`，React 亦用 style 属性；去掉会直接打散公式。
 - `img-src` 放开 `https:` / `http:`：笔记正文允许引用网络图片，这是产品行为而非漏洞；`asset:` 与 `http://asset.localhost` 是 Tauri 资源协议的 macOS / Windows 两种形态，`blob:` 给阅读区图片缓存，`data:` 给内联小图。
-- `connect-src` 只开 `ipc:` 与 `http://ipc.localhost`（Tauri 2 IPC 的两种形态）加两个本机服务端口；不开 `*`、不开 `ws:`。
+- `connect-src` 只开 `ipc:` 与 `http://ipc.localhost`（Tauri 2 IPC 的两种形态）、两个本机服务端口，以及联网翻译的两个公开端点（`translate.googleapis.com`、`api.mymemory.translated.net`，见文末修订）；不开 `*`、不开 `ws:`。
 - `script-src 'self'`：不引入 `unsafe-eval`/`unsafe-inline`。
 
 ## 关键约束：地址可配置时 CSP 必须同步
@@ -103,3 +103,10 @@ object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 | 问答（`/ask`）                                     | 未完成：oMLX 8000 要求 API Key（`LLM_AUTH_FAILED`），Keychain 属 M4；手工步骤：在 Keychain 配好 oMLX Key 后重跑发布与问答                                                                                                                                                                                                                                      |
 
 另：第一轮发布用默认 `llm_url` 时在预检就被 `LLM_AUTH_FAILED` 拦下，未写入任何文件——这次也顺带验证了「预检失败不落盘」。
+
+## 修订 · 2026-12-23 · 联网翻译的两个外部端点补进 `connect-src`（CL-107）
+
+- 背景：CL-098 的联网翻译在 `src/adapters/translate/online.ts` 里写死 `https://translate.googleapis.com` 与 `https://api.mymemory.translated.net`，CSP 生效后桌面端两次 `fetch` 都被 WebView 拦截；E2E 跑在无 CSP 的 `vite preview` 上、并用 `page.route` 截请求，所以没有暴露。
+- 决定：`connect-src` 增加上述两个 origin（只到 origin，不放开 `https:` 通配）；不改「静态 CSP」这一前提，也不加 `unsafe-eval`。
+- 防再犯：`tests/config/tauri-config.test.ts` 新增契约测试——扫描 `src/**` 非测试文件里的 `http(s)://` 字面量（跳过注释行与 RFC 2606 `.invalid` 占位域），要求每个 origin 都出现在 `connect-src`；联网翻译两个端点单独断言在列。
+- 影响：以后新增任何外网地址（新的翻译源、更新检查等）若没登记进 CSP，`pnpm test:unit` 直接红；`rag_url` / `llm_url` 改端口的约束不变。
