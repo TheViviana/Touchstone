@@ -4,7 +4,7 @@
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
 > **最后更新**：2026-12-23
-> **当前状态**：M0 地基、M1 Markdown 核心（2026-12-20）、M2 导入与清洗（Task 8–11，CL-019～CL-025）与 M1.5 Markdown 阅读与编辑内核（CL-052/CL-054）已验收；M3 发布与 RAG 闭环进行中（Task 12/13/14/15 已完成、§8.4 全绑，发布预检与发布编排已接界面、E2E 已覆盖导入→发布→撤回，余问答流式）。
+> **当前状态**：M0 地基、M1 Markdown 核心（2026-12-20）、M2 导入与清洗（Task 8–11，CL-019～CL-025）、M1.5 Markdown 阅读与编辑内核（CL-052/CL-054）与 M3 发布与 RAG 闭环（Task 12–16，CL-066～CL-073）已验收；发布/撤回、问答流式与导入→发布→提问→撤回 E2E 全绿，§8.4 全绑。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -247,7 +247,7 @@ pnpm gate:rust-coverage
 
 ---
 
-## M3 · 发布与 RAG 闭环（首个可用版本）🔄
+## M3 · 发布与 RAG 闭环（首个可用版本）✅
 
 **目标**：完成"审核 → 发布 → 重建 → 重载 → 校验 → 问答 → 引用回跳 → 撤回"的真实闭环，并保证失败可回滚、生产库零写入。
 
@@ -256,19 +256,19 @@ pnpm gate:rust-coverage
 
 **验收标准**
 
-- [ ] `docIdFor(noteId)` 只由笔记 ID 决定；正文变化不换 `doc_id`，重复发布覆盖同一文件
-- [ ] 发布写入格式符合 `Prompt.md` 6.5；`publish-log` 保存 `published_title`、`content_hash`、`previous_doc_path`
-- [ ] 发布前检查 RAG 桥与 oMLX；任一不可用返回 `RAG_PUBLISH_FAILED` 且 `detail.cause=LLM_UNAVAILABLE`，不写半成品、不 reload
-- [ ] 重建成功但 `/health.drift=true` 或 `/docs` 无该文档 → `RAG_VERIFY_FAILED` 并回滚
-- [ ] 回滚恢复旧文档、重建、重载、`/health` 无漂移；回滚失败抛 `RAG_ROLLBACK_FAILED` 并阻断后续发布
-- [ ] 改名/改标签重发：旧 `published_title` 仍映射到笔记，历史答案可回跳并显示版本提示
-- [ ] 问答流式展示；引用卡片显示标题、章节、块 ID、`rr_score`；点击定位正文片段
-- [ ] 笔记已修改时引用显示"基于旧版本"；定位失败展示片段，不跳到错误位置
-- [ ] 历史文档显示「历史文档，无对应笔记」，不显示"打开笔记"
-- [ ] 撤回后 `/docs` 文档消失，`library/` 原文仍在，状态 `withdrawn`
-- [ ] `pnpm test:smoke:isolated` 在 8011 + 临时目录通过，生产 8010 与 `custom-documents` 零写入
-- [ ] Playwright 假宿主 E2E 覆盖导入 → 审核 → 发布 → 提问 → 引用 → 撤回
-- [ ] `pnpm check`、`pnpm test:coverage`、`pnpm test:contract` 全绿
+- [x] `docIdFor(noteId)` 只由笔记 ID 决定；正文变化不换 `doc_id`，重复发布覆盖同一文件
+- [x] 发布写入格式符合 `Prompt.md` 6.5；`publish-log` 保存 `published_title`、`content_hash`、`previous_doc_path`
+- [x] 发布前检查 RAG 桥与 oMLX；任一不可用返回 `RAG_PUBLISH_FAILED` 且 `detail.cause=LLM_UNAVAILABLE`，不写半成品、不 reload
+- [x] 重建成功但 `/health.drift=true` 或 `/docs` 无该文档 → `RAG_VERIFY_FAILED` 并回滚
+- [x] 回滚恢复旧文档、重建、重载、`/health` 无漂移；回滚失败抛 `RAG_ROLLBACK_FAILED` 并阻断后续发布
+- [x] 改名/改标签重发：旧 `published_title` 仍映射到笔记，历史答案可回跳并显示版本提示
+- [x] 问答流式展示；引用卡片显示标题、章节、块 ID、`rr_score`；点击定位正文片段
+- [x] 笔记已修改时引用显示"基于旧版本"；定位失败展示片段，不跳到错误位置
+- [x] 历史文档显示「历史文档，无对应笔记」，不显示"打开笔记"
+- [x] 撤回后 `/docs` 文档消失，`library/` 原文仍在，状态 `withdrawn`
+- [x] `pnpm test:smoke:isolated` 在 8011 + 临时目录通过，生产 8010 与 `custom-documents` 零写入
+- [x] Playwright 假宿主 E2E 覆盖导入 → 审核 → 发布 → 提问 → 引用 → 撤回
+- [x] `pnpm check`、`pnpm test:coverage`、`pnpm test:contract` 全绿
 
 **验证命令**
 
@@ -293,12 +293,13 @@ pnpm test:smoke:isolated
 
 **完成记录栏**
 
-| 日期       | 验证输出摘要                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | ChangeLog 条目 |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 2026-12-23 | Task 12 完成，余 Task 13/14。目标测试 39 passed（3 文件）；`pnpm test:unit` 471 passed（68 文件）；覆盖率 92.99% 行 / 90.22% 语句 / 90.91% 函数 / 78.42% 分支；`gate:coverage-delta` ok；`gate:docs` §8.4 bound=2 pending=6                                                                                                                                                                                                                                                                                      | CL-066、CL-067 |
-| 2026-12-23 | Task 13 完成，余 Task 14。目标测试 19 passed（2 文件）；`pnpm test:unit` 491 passed（70 文件）；覆盖率 93.08% 行 / 90.33% 语句 / 91.07% 函数 / 78.56% 分支；`gate:docs` §8.4 bound=5 pending=3；`test:smoke:isolated` mode=embed、drift=false、search_hits=2、withdraw_ok=true                                                                                                                                                                                                                                   | CL-068         |
-| 2026-12-23 | Task 14 完成，§8.4 交付项全绑（bound=8 pending=0）。目标测试 35 passed（4 文件）；`pnpm test:unit` 518 passed（73 文件）；覆盖率 93.18% 行 / 90.45% 语句 / 91.12% 函数 / 78.94% 分支；`pnpm check` 19 步全绿（Rust 55 passed）；`playwright test` 8 passed（含新增问答/引用回跳）；`test:smoke:isolated` drift=false、search_hits=2、withdraw_ok=true。余缺口：发布预检与发布编排未接界面、E2E 未覆盖导入→审核→发布→撤回段、问答未流式，M3 保持 🔄                                                               | CL-069         |
-| 2026-12-23 | Task 15 完成（R13–R16），发布预检/发布锁/编排接入界面，E2E 覆盖导入→发布→撤回。目标测试 37 passed（8 文件）；`pnpm test:unit` 551 passed（80 文件）；覆盖率 93.27% 行 / 90.56% 语句 / 91.25% 函数 / 78.92% 分支；`pnpm check` 19 步全绿（Rust 59 passed，Rust 行覆盖率 73.8928%）；`playwright test` 9 passed（新增导入→审核→发布→重建/重载/无漂移/文档命中→撤回）；`test:smoke:isolated` drift=false、search_hits=2、withdraw_ok=true；生产 8010 与 `custom-documents` 零写入。余缺口：问答仍非流式，M3 保持 🔄 | CL-070、CL-071 |
+| 日期       | 验证输出摘要                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | ChangeLog 条目 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-23 | Task 12 完成，余 Task 13/14。目标测试 39 passed（3 文件）；`pnpm test:unit` 471 passed（68 文件）；覆盖率 92.99% 行 / 90.22% 语句 / 90.91% 函数 / 78.42% 分支；`gate:coverage-delta` ok；`gate:docs` §8.4 bound=2 pending=6                                                                                                                                                                                                                                                                                                                    | CL-066、CL-067 |
+| 2026-12-23 | Task 13 完成，余 Task 14。目标测试 19 passed（2 文件）；`pnpm test:unit` 491 passed（70 文件）；覆盖率 93.08% 行 / 90.33% 语句 / 91.07% 函数 / 78.56% 分支；`gate:docs` §8.4 bound=5 pending=3；`test:smoke:isolated` mode=embed、drift=false、search_hits=2、withdraw_ok=true                                                                                                                                                                                                                                                                 | CL-068         |
+| 2026-12-23 | Task 14 完成，§8.4 交付项全绑（bound=8 pending=0）。目标测试 35 passed（4 文件）；`pnpm test:unit` 518 passed（73 文件）；覆盖率 93.18% 行 / 90.45% 语句 / 91.12% 函数 / 78.94% 分支；`pnpm check` 19 步全绿（Rust 55 passed）；`playwright test` 8 passed（含新增问答/引用回跳）；`test:smoke:isolated` drift=false、search_hits=2、withdraw_ok=true。余缺口：发布预检与发布编排未接界面、E2E 未覆盖导入→审核→发布→撤回段、问答未流式，M3 保持 🔄                                                                                             | CL-069         |
+| 2026-12-23 | Task 15 完成（R13–R16），发布预检/发布锁/编排接入界面，E2E 覆盖导入→发布→撤回。目标测试 37 passed（8 文件）；`pnpm test:unit` 551 passed（80 文件）；覆盖率 93.27% 行 / 90.56% 语句 / 91.25% 函数 / 78.92% 分支；`pnpm check` 19 步全绿（Rust 59 passed，Rust 行覆盖率 73.8928%）；`playwright test` 9 passed（新增导入→审核→发布→重建/重载/无漂移/文档命中→撤回）；`test:smoke:isolated` drift=false、search_hits=2、withdraw_ok=true；生产 8010 与 `custom-documents` 零写入。余缺口：问答仍非流式，M3 保持 🔄                               | CL-070、CL-071 |
+| 2026-12-23 | Task 16（M3 验收收口），问答改为桥的 SSE 流式（ADR 0014），`/ask` 改发 `query` 并显式 `stream`，旧桥回退 JSON；引用定位器改用 publish-log 的当前/历史标题。M3 验收 13 条全部勾选。`pnpm test:unit` 566 passed（80 文件）；覆盖率 93.35% 行 / 90.68% 语句 / 91.30% 函数 / 79.15% 分支；`pnpm check` 19 步全绿（Rust 59 passed，Rust 行覆盖率 73.8928%）；`playwright test` 9 passed（同一 E2E 含导入→审核→发布→提问→引用回跳→撤回）；`test:smoke:isolated` drift=false、search_hits=2、withdraw_ok=true；生产 8010 与 `custom-documents` 零写入 | CL-072、CL-073 |
 
 ---
 

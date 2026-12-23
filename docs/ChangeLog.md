@@ -26,6 +26,49 @@
 
 ## 三、记录（倒序）
 
+### CL-072 · 2026-12-23 · M3 · Task 16：问答改为桥的 SSE 流式，引用定位改用 publish-log
+
+- 依据：`Prompt.md` 6.4（RAG2 HTTP 契约）、8.4 第 5/6 项、9.5；`Plan.md` M3 验收第 6/7/8/12 条；`docs/adr/0014-ask-streaming.md`（本次新增）；需求方"把问答改成流式输出，完成 M3 验收"。
+- 背景缺陷：真实桥 `POST /ask` 的 `stream` 缺省为 `true` 并返回 `text/event-stream`，且只读请求体 `query`；此前适配器发 `question` 且按一次性 JSON 解析，对真实桥既取不到答案也拿不到引用。
+- 改动文件：
+  - `src/ports/citations.ts`（修改，+11 行）：新增 `CitationStreamHandlers` 与可选 `streamAsk`；不提供流式能力的桥仍可注入。`src/ports/index.ts` 导出。
+  - `src/adapters/rag/rag2.ts`（修改，+152 −19 行）：`ask` 改发 `{query, stream:false}`；新增 `streamAsk`（`accept: text/event-stream`，独立 120s 超时）；SSE 解析容忍任意分片与 `\r\n`，处理 `sources`/`delta`/`done`/`error`；`done.answer` 优先、`done.citations` 为空回退 `sources`；非 `event-stream` 响应回退一次性 JSON；超时/断流映射 `RAG_UNAVAILABLE`。
+  - `src/adapters/rag/rag2.test.ts`（修改，+8 用例）：`ask` 请求体、逐段 delta、sources 回退、error、空回答、JSON 回退、503 与网络中断。
+  - `src/services/ask-service.ts`（修改，+74 −8 行）：`AskService.stream`（桥无 `streamAsk` 时退回 `ask` 并补发整段增量，保证界面一致）；新增 `createNoteCitationLocator`（先按 publish-log 的 `publishedTitle`/`previousPublishedTitles` 匹配，`contentHash` 用发布时冻结值，最后兜底笔记当前发布身份）。
+  - `src/services/ask-service.test.ts`（修改，+9 用例）：旧标题回跳、记录在但笔记已删返回 null、无记录兜底、流式增量与回退、空问题不触桥。
+  - `src/ui/ask/AskPanel.tsx`（修改，+24 −6 行）：生成中渲染 `ask-streaming` 增量区，收尾用完整答案与引用替换；提交前清空上一轮答案；`ask` 回调改为可接收 `onDelta`。
+  - `src/ui/ask/ask.test.tsx`（修改，+1 用例）：增量先出现、完成后切换为完整答案。
+  - `src/ui/App.tsx`、`src/main.tsx`（修改）：问答入口改走 `ask.stream`；组合根使用 `createNoteCitationLocator({ notes, log: publisher })`，删除内联标题反查。
+  - `e2e/publish.spec.ts`（修改，+38 行）：假宿主 `/ask` 改回 SSE（sources → delta ×2 → done），E2E 在发布后提问、断言答案与引用卡片、点「打开笔记」回跳，再撤回；原 8 条 E2E 不动。
+  - `docs/adr/0014-ask-streaming.md`（新建）：SSE 事件口径、JSON 回退、定位器规则与否决方案。
+- 验证命令与结果：
+  - 红期：用 HEAD 版 `rag2.ts` 跑新用例 → `Failed Tests 7`（`ask` 请求体、`streamAsk`、sources 回退、error、空回答等），其余 9 条旧用例仍绿。
+  - 绿期：恢复实现后 `pnpm vitest run src/adapters/rag/rag2.test.ts` → `16 passed (16)`；与 `ask-service.test.ts`、`ask.test.tsx` 一起跑 → `45 passed (45)`。
+  - `pnpm check` → 19 步全绿（`[check] all steps passed`，Rust `59 passed`）。
+  - `pnpm test:coverage` → `80 passed (80)`、`566 passed (566)`；93.35% 行 / 90.68% 语句 / 91.30% 函数 / 79.15% 分支。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 93.35%, baseline 93.35%)`。
+  - `pnpm test:contract` → `pass 8 / fail 0`；`pnpm test:import` → `pass 13 / fail 0`。
+  - `pnpm exec playwright test` → `9 passed`（发布 E2E 现在同时覆盖发布→提问→引用回跳→撤回）。
+  - `pnpm test:smoke:isolated` → `drift=false`、`search_hits=2`、`withdraw_ok=true`、`smoke: ok`。
+- 结论：通过。问答首段延迟不再被整段生成阻塞，旧桥/假宿主自动回退；改名重发后的旧引用可回到同一笔记。
+- 遗留项：无。
+
+### CL-073 · 2026-12-23 · 文档 · M3 验收收口：基线、验收清单与手册同步
+
+- 依据：`Prompt.md` 第七节与 9.5 的基线纪律；`Plan.md` M3 验收标准；CL-072 的真实测量值；ADR 0014。
+- 改动文件：
+  - `Prompt.md`：§6.4 增补 `/ask` 请求与 SSE 事件口径（`query`、`stream`、`sources`/`delta`/`done`/`error`、JSON 回退）；§7「单元测试」改 80 文件 / 566 用例、「覆盖率」改 93.35% 行 / 90.68% 语句 / 91.30% 函数 / 79.15% 分支、「覆盖率差量」基线同步、「Markdown 渲染回归」改 566 passed、JS 体积改 1237781 B（1208.8 kB）、CSS 改 13.58 kB。
+  - `docs/baselines/coverage.json`：基线抬升到 93.35% 行 / 79.15% 分支（只升不降）。
+  - `Plan.md`：M3 标题改 ✅、验收清单 13 条全部勾选、顶部当前状态改「M3 已验收」、完成记录栏追加 Task 16 行。
+  - `docs/04-USER-GUIDE.md`：第六节改为可用的流式问答与引用流程（增量渲染、JSON 回退、旧标题回跳），顶部状态同步 M3 已验收。
+  - `docs/ChangeLog.md`：CL-072、CL-073。
+- 验证命令与结果：
+  - `pnpm gate:docs` → `docs: ok`（bound=8 pending=0/8，§8.4 绑定未改）。
+  - `pnpm gate:baseline` → `baseline: ok (覆盖率基线 93.35%/79.15%、Rust 73.8928%、用例 566 个)`。
+  - `pnpm release:check`（`pnpm check` 内）→ 通过；`pnpm format:check` → `All matched files use Prettier code style!`。
+- 结论：通过。M3 验收标准 13 条全部满足，文档、基线与实测一致。
+- 遗留项：无。
+
 ### CL-070 · 2026-12-23 · M3 · Task 15：发布预检、发布锁、编排接入界面与导入→发布 E2E
 
 - 依据：`Prompt.md` 6.2（发布端口）、6.6（错误模型与固定顺序）、8.4 第 3/4/7 项、9.2/9.4/9.5；`Plan.md` M3 验收第 4/5/6/10/11 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 12 Step 1–5 与 Task 14 Step 6；`src/services/publish-service.ts` 的 preflight 注释；需求方本轮裁定 R13–R16。
