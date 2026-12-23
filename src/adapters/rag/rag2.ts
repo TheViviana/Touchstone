@@ -127,7 +127,20 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     };
   }
 
-  /** 按 SSE 帧读取 `data:` 行；兼容 `\r\n` 与任意网络分片边界。 */
+  /** 一帧内所有 `data:` 行拼成载荷；没有 data 行返回空串。 */
+  function frameData(frame: string): string {
+    return frame
+      .split('\n')
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trim())
+      .join('\n');
+  }
+
+  /**
+   * 按 SSE 帧读取 `data:` 行；兼容 `\r\n` 与任意网络分片边界。
+   * 归一化在「累积之后」做：`\r` 与 `\n` 被拆到两个分片时也能合成一个帧边界，
+   * 不会把最后一帧拖到下一次读取或直接漏掉。
+   */
   async function* readFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
     const reader = body.getReader();
     const decoder = new TextDecoder();
@@ -135,20 +148,19 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      buffer = `${buffer}${decoder.decode(value, { stream: true })}`.replace(/\r\n/g, '\n');
       let boundary = buffer.indexOf('\n\n');
       while (boundary >= 0) {
         const frame = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
-        const data = frame
-          .split('\n')
-          .filter((line) => line.startsWith('data:'))
-          .map((line) => line.slice(5).trim())
-          .join('\n');
+        const data = frameData(frame);
         if (data.length > 0) yield data;
         boundary = buffer.indexOf('\n\n');
       }
     }
+    // 流结束时没有结尾空行：最后一帧仍要交出去，不能静默丢弃。
+    const tail = frameData(buffer);
+    if (tail.length > 0) yield tail;
   }
 
   interface StreamEvent {

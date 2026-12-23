@@ -16,7 +16,8 @@ export default defineConfig({
   resolve: { alias },
   build: {
     target: 'es2022',
-    sourcemap: true,
+    // 生产包不携带源码映射：dist 里 4.4MB 的 .map 只对本地调试有用。
+    sourcemap: false,
   },
   server: {
     port: 1420,

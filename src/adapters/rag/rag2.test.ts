@@ -153,6 +153,45 @@ function sseResponse(frames: unknown[], chunkSize = 7): Response {
   });
 }
 
+/** CRLF 换行 + 按字节切分：`\r` 与 `\n` 会被拆到不同分片，覆盖真实桥的换行风格。 */
+function sseResponseCrlf(frames: unknown[], chunkSize: number): Response {
+  const text = frames.map((frame) => `data: ${JSON.stringify(frame)}\r\n\r\n`).join('');
+  const bytes = new TextEncoder().encode(text);
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let index = 0; index < bytes.length; index += chunkSize) {
+        controller.enqueue(bytes.slice(index, index + chunkSize));
+      }
+      controller.close();
+    },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+  });
+}
+
+test('CRLF 帧在任意字节位置被拆开时仍逐帧解析，不延迟也不漏帧', async () => {
+  const frames = [
+    { type: 'delta', text: '甲' },
+    { type: 'delta', text: '乙' },
+    { type: 'done', answer: '甲乙', trace_id: 'trace-crlf', citations: [] },
+  ];
+
+  for (let chunkSize = 1; chunkSize <= 9; chunkSize += 1) {
+    const rag = createRag2Adapter({
+      baseUrl: 'http://127.0.0.1:1',
+      fetch: async () => sseResponseCrlf(frames, chunkSize),
+    });
+    const deltas: string[] = [];
+    const answer = await rag.streamAsk('问题', { onDelta: (text) => deltas.push(text) });
+
+    expect(deltas).toEqual(['甲', '乙']);
+    expect(answer.answer).toBe('甲乙');
+    expect(answer.trace_id).toBe('trace-crlf');
+  }
+});
+
 test('ask 显式关闭流式，避免桥默认返回 SSE', async () => {
   const fetch = vi.fn(async (_input: string, init?: RequestInit) => {
     void init;
