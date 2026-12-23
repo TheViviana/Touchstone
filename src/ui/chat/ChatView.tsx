@@ -1,0 +1,163 @@
+import type { AskCitation, AskService, ChatMessage, ChatSessionStore } from '@services';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { CitationInspector } from './CitationInspector';
+import { Composer } from './Composer';
+import { MessageList } from './MessageList';
+import { SessionList } from './SessionList';
+
+export interface ChatViewProps {
+  ask: AskService;
+  sessions: ChatSessionStore;
+  /** 引用回跳：切回工作台并打开笔记，由组合根注入。 */
+  onOpenNote(noteId: string): void;
+  onNotice?(message: string): void;
+}
+
+const messageId = () => `msg-${crypto.randomUUID()}`;
+
+/** 从会话快照里读当前流式文本，追加时不需要把全文放在 React 状态里。 */
+function textOf(sessions: ChatSessionStore, sessionId: string, messageIdValue: string): string {
+  const session = sessions.getSnapshot().sessions.find((item) => item.id === sessionId);
+  return session?.messages.find((item) => item.id === messageIdValue)?.text ?? '';
+}
+
+/**
+ * 对话视图（P1）：会话列表 / 消息流 / 引用检查器三栏。
+ * 会话状态由 services 的纯 store 持有，视图只负责编排流式生命周期与回跳。
+ */
+export function ChatView({ ask, sessions, onOpenNote, onNotice }: ChatViewProps) {
+  const snapshot = useSyncExternalStore(
+    sessions.subscribe,
+    sessions.getSnapshot,
+    sessions.getSnapshot,
+  );
+  const active = useMemo(
+    () => snapshot.sessions.find((session) => session.id === snapshot.activeId) ?? null,
+    [snapshot],
+  );
+  const [streamingId, setStreamingId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<AskCitation | null>(null);
+  const aborter = useRef<AbortController | null>(null);
+
+  async function runStream(sessionId: string, assistantId: string, question: string) {
+    const controller = new AbortController();
+    aborter.current = controller;
+    setStreamingId(assistantId);
+    try {
+      const answer = await ask.stream(question, {
+        signal: controller.signal,
+        onDelta: (text) => {
+          sessions.patch(sessionId, assistantId, {
+            text: textOf(sessions, sessionId, assistantId) + text,
+          });
+        },
+      });
+      sessions.patch(sessionId, assistantId, {
+        status: 'done',
+        text: answer.answer,
+        answer,
+      });
+      setSelected(answer.citations[0] ?? null);
+    } catch (error) {
+      if (controller.signal.aborted) {
+        sessions.patch(sessionId, assistantId, { status: 'stopped' });
+        return;
+      }
+      sessions.patch(sessionId, assistantId, {
+        status: 'error',
+        error: error instanceof Error ? error.message : '提问失败，请稍后重试',
+      });
+    } finally {
+      aborter.current = null;
+      setStreamingId(null);
+    }
+  }
+
+  function send(question: string) {
+    if (streamingId) return;
+    const title = question.slice(0, 24);
+    const sessionId = active?.id ?? sessions.create(title);
+    if (active && active.messages.length === 0) sessions.rename(sessionId, title);
+    const now = new Date().toISOString();
+    const userId = messageId();
+    const assistantId = messageId();
+    sessions.append(sessionId, {
+      id: userId,
+      role: 'user',
+      text: question,
+      status: 'done',
+      at: now,
+    });
+    sessions.append(sessionId, {
+      id: assistantId,
+      role: 'assistant',
+      text: '',
+      question,
+      status: 'streaming',
+      at: now,
+    });
+    setSelected(null);
+    void runStream(sessionId, assistantId, question);
+  }
+
+  function regenerate(message: ChatMessage) {
+    if (!active || streamingId || !message.question) return;
+    sessions.patch(active.id, message.id, {
+      status: 'streaming',
+      text: '',
+      error: undefined,
+      answer: undefined,
+    });
+    setSelected(null);
+    void runStream(active.id, message.id, message.question);
+  }
+
+  function stop() {
+    aborter.current?.abort();
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotice?.('已复制回答');
+    } catch {
+      onNotice?.('复制失败：请手动选中文本');
+    }
+  }
+
+  const messages = active?.messages ?? [];
+
+  return (
+    <div className="chat" data-testid="chat-view">
+      <SessionList
+        sessions={snapshot.sessions}
+        activeId={snapshot.activeId}
+        onCreate={() => {
+          setSelected(null);
+          sessions.create();
+        }}
+        onSelect={(id) => {
+          setSelected(null);
+          sessions.select(id);
+        }}
+        onRemove={(id) => {
+          setSelected(null);
+          sessions.remove(id);
+        }}
+      />
+      <div className="chat-main">
+        <MessageList
+          messages={messages}
+          streamingId={streamingId}
+          selected={selected}
+          onSelectCitation={setSelected}
+          onStop={stop}
+          onRegenerate={regenerate}
+          onCopy={(text) => void copy(text)}
+        />
+        <Composer disabled={streamingId !== null} onSend={send} />
+      </div>
+      <CitationInspector citation={selected} onOpenNote={onOpenNote} />
+    </div>
+  );
+}

@@ -1,0 +1,322 @@
+import { createMemoryNoteRepository } from '@adapters';
+import type { Note } from '@kernel';
+import type { AskCitation, AskMessage, AskService, ChatSessionStore } from '@services';
+import { createChatSessionStore, createWorkspaceStore } from '@services';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, test, vi } from 'vitest';
+import { App } from '../App';
+import { ChatView } from './ChatView';
+
+vi.mock('../editor/MarkdownEditor', () => ({
+  default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
+    <textarea
+      aria-label="Markdown 正文"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
+const clock = { now: () => '2026-12-23T08:00:00.000Z' };
+let idSeq = 0;
+const ids = { next: (prefix: string) => `${prefix}-${(idSeq += 1)}` };
+
+function citation(overrides: Partial<AskCitation> = {}): AskCitation {
+  return {
+    doc: '金石/备份/备份策略.md',
+    chunkId: 'c1',
+    text: '每周全量备份',
+    section: '## 频率',
+    rrScore: 0.82,
+    noteId: 'note-a',
+    noteTitle: '备份策略',
+    historical: false,
+    stale: false,
+    snippet: { start: 0, end: 6 },
+    ...overrides,
+  };
+}
+
+function message(overrides: Partial<AskMessage> = {}): AskMessage {
+  return {
+    question: '备份怎么做',
+    answer: '每周做一次全量备份。',
+    traceId: 'trace-1',
+    askedAt: clock.now(),
+    citations: [citation()],
+    ...overrides,
+  };
+}
+
+function note(overrides: Partial<Note> = {}): Note {
+  return {
+    id: 'note-a',
+    title: '备份策略',
+    status: 'published',
+    verdict: 'supported',
+    tags: ['备份'],
+    source: { kind: 'manual', path: '', sha256: '', importedAt: clock.now() },
+    cleaning: { mode: 'fidelity', report: null, coverage: null },
+    rag: {
+      docId: 'kb-abc',
+      publishedTitle: '金石/备份/备份策略.md',
+      publishedAt: clock.now(),
+      contentHash: null,
+      workspace: 'rag2',
+    },
+    createdAt: clock.now(),
+    updatedAt: clock.now(),
+    body: '每周全量备份，增量每日。',
+    ...overrides,
+  };
+}
+
+function askService(stream: AskService['stream']): AskService {
+  return {
+    ask: vi.fn(async () => message()),
+    stream,
+    feedback: vi.fn(async () => {}),
+  };
+}
+
+function setup(stream: AskService['stream']) {
+  const sessions: ChatSessionStore = createChatSessionStore({ clock, ids });
+  const onOpenNote = vi.fn();
+  const onNotice = vi.fn();
+  render(
+    <ChatView
+      ask={askService(stream)}
+      sessions={sessions}
+      onOpenNote={onOpenNote}
+      onNotice={onNotice}
+    />,
+  );
+  return { sessions, onOpenNote, onNotice };
+}
+
+async function ask(question = '备份怎么做') {
+  await userEvent.type(screen.getByLabelText('向知识库提问'), question);
+  await userEvent.click(screen.getByTestId('chat-send'));
+}
+
+afterEach(() => {
+  window.location.hash = '#/workspace';
+});
+
+test('对话逐段渲染后给出完整答案，引用进检查器并可回跳', async () => {
+  const stream = vi.fn(
+    async (_question: string, handlers: { onDelta?: (text: string) => void }) => {
+      handlers.onDelta?.('每周');
+      handlers.onDelta?.('全量备份。');
+      return message();
+    },
+  );
+  const { onOpenNote, sessions } = setup(stream);
+
+  await ask();
+
+  expect(await screen.findByText('每周做一次全量备份。')).toBeInTheDocument();
+  expect(sessions.getSnapshot().sessions[0]?.title).toBe('备份怎么做');
+  expect(screen.getAllByTestId('chat-answer')).toHaveLength(1);
+
+  await userEvent.click(screen.getAllByTestId('citation-chip')[0]!);
+  const inspector = screen.getByTestId('citation-inspector');
+  expect(inspector).toHaveTextContent('金石/备份/备份策略.md');
+  expect(inspector).toHaveTextContent('## 频率');
+  expect(inspector).toHaveTextContent('c1');
+
+  await userEvent.click(screen.getByTestId('citation-open'));
+  expect(onOpenNote).toHaveBeenCalledWith('note-a');
+});
+
+test('停止生成会真正中断请求并标记已停止，不显示为失败', async () => {
+  let handlers: { onDelta?: (text: string) => void; signal?: AbortSignal } = {};
+  const stream = vi.fn(
+    (_question: string, next: { onDelta?: (text: string) => void; signal?: AbortSignal }) =>
+      new Promise<AskMessage>((_resolve, reject) => {
+        handlers = next;
+        next.onDelta?.('半句');
+        next.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      }),
+  );
+  setup(stream);
+
+  await ask();
+  await waitFor(() => expect(screen.getByTestId('chat-streaming')).toHaveTextContent('半句'));
+  await userEvent.click(screen.getByTestId('chat-stop'));
+
+  await waitFor(() => expect(handlers.signal?.aborted).toBe(true));
+  expect(await screen.findByText('已停止生成')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('失败在消息内显示错误，并保留重新生成入口', async () => {
+  const stream = vi.fn(async () => {
+    throw new Error('无法连接 RAG：http://127.0.0.1:8010');
+  });
+  setup(stream);
+
+  await ask();
+  expect(await screen.findByRole('alert')).toHaveTextContent('无法连接 RAG');
+  expect(screen.getByTestId('chat-regenerate')).toBeInTheDocument();
+});
+
+test('新对话、切换与删除会话，空问题不发送', async () => {
+  const stream = vi.fn(async () => message());
+  const { sessions } = setup(stream);
+
+  expect(screen.getByTestId('chat-send')).toBeDisabled();
+  await ask();
+  await screen.findByText('每周做一次全量备份。');
+
+  await userEvent.click(screen.getByTestId('chat-new'));
+  expect(screen.getAllByTestId('chat-session')).toHaveLength(2);
+  expect(sessions.getSnapshot().sessions).toHaveLength(2);
+
+  await userEvent.click(screen.getAllByTestId('chat-delete')[1]!);
+  expect(screen.getAllByTestId('chat-session')).toHaveLength(1);
+  expect(stream).toHaveBeenCalledTimes(1);
+});
+
+test('重新生成会复用原问题并重新流式渲染', async () => {
+  let round = 0;
+  const stream = vi.fn(
+    async (_question: string, handlers: { onDelta?: (text: string) => void }) => {
+      round += 1;
+      handlers.onDelta?.(round === 1 ? '第一版' : '重答');
+      return round === 1 ? message() : message({ answer: '重答后的完整答案。' });
+    },
+  );
+  setup(stream);
+
+  await ask();
+  await screen.findByText('每周做一次全量备份。');
+  await userEvent.click(screen.getByTestId('chat-regenerate'));
+
+  expect(await screen.findByText('重答后的完整答案。')).toBeInTheDocument();
+  expect(stream).toHaveBeenCalledTimes(2);
+  expect(stream).toHaveBeenLastCalledWith('备份怎么做', expect.any(Object));
+});
+
+test('复制答案写剪贴板并给出提示', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const { onNotice } = setup(async () => message());
+
+  await ask();
+  await screen.findByText('每周做一次全量备份。');
+  await userEvent.click(screen.getByRole('button', { name: '复制' }));
+
+  expect(writeText).toHaveBeenCalledWith('每周做一次全量备份。');
+  expect(onNotice).toHaveBeenCalledWith('已复制回答');
+});
+
+test('复制失败时给出可操作提示，不静默', async () => {
+  Object.defineProperty(navigator, 'clipboard', {
+    value: {
+      writeText: async () => {
+        throw new Error('denied');
+      },
+    },
+    configurable: true,
+  });
+  const { onNotice } = setup(async () => message());
+
+  await ask();
+  await screen.findByText('每周做一次全量备份。');
+  await userEvent.click(screen.getByRole('button', { name: '复制' }));
+
+  expect(onNotice).toHaveBeenCalledWith('复制失败：请手动选中文本');
+});
+
+test('App 路由：知识库显示占位说明，对话未注入时给出明确提示', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+
+  window.location.hash = '#/knowledge';
+  const { unmount } = render(<App store={store} />);
+  expect(screen.getByText(/发布记录与索引健康将在下一阶段开放/)).toBeInTheDocument();
+  unmount();
+
+  window.location.hash = '#/chat';
+  render(<App store={store} />);
+  expect(screen.getByText(/问答服务未接入/)).toBeInTheDocument();
+});
+
+test('Enter 发送，Shift+Enter 换行', async () => {
+  const stream = vi.fn(async () => message());
+  setup(stream);
+
+  const input = screen.getByLabelText('向知识库提问');
+  await userEvent.type(input, '第一行');
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+  expect(input).toHaveValue('第一行\n');
+
+  await userEvent.type(input, '备份怎么做');
+  await userEvent.keyboard('{Enter}');
+  expect(await screen.findByText('每周做一次全量备份。')).toBeInTheDocument();
+  expect(stream).toHaveBeenCalledTimes(1);
+});
+
+test('点击会话可切换，列表高亮跟随 activeId', async () => {
+  const stream = vi.fn(async () => message());
+  const { sessions } = setup(stream);
+
+  await ask();
+  await screen.findByText('每周做一次全量备份。');
+  await userEvent.click(screen.getByTestId('chat-new'));
+
+  const firstId = sessions.getSnapshot().sessions[0]!.id;
+  await userEvent.click(screen.getAllByTestId('chat-session')[0]!);
+  expect(sessions.getSnapshot().activeId).toBe(firstId);
+  expect(screen.getAllByTestId('chat-session')[0]).toHaveAttribute('aria-current', 'true');
+});
+
+test('空会话首问会更新标题；引用可展示版本提示与未定位原文', async () => {
+  const stream = vi.fn(async () =>
+    message({ citations: [citation({ stale: true, snippet: null, text: '旧片段' })] }),
+  );
+  const { sessions } = setup(stream);
+
+  await userEvent.click(screen.getByTestId('chat-new'));
+  await ask('备份怎么做');
+  await screen.findByText('每周做一次全量备份。');
+  expect(sessions.getSnapshot().sessions[0]?.title).toBe('备份怎么做');
+
+  await userEvent.click(screen.getAllByTestId('citation-chip')[0]!);
+  const inspector = screen.getByTestId('citation-inspector');
+  expect(inspector).toHaveTextContent('正文已改动，当前展示基于旧版本');
+  expect(inspector).toHaveTextContent('原文未定位');
+  expect(inspector).toHaveTextContent('旧片段');
+});
+
+test('App 路由：对话视图提问后点引用回到工作台并打开笔记', async () => {
+  const repository = createMemoryNoteRepository([note()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  window.location.hash = '#/chat';
+
+  render(
+    <App
+      store={store}
+      ask={{
+        ask: vi.fn(async () => message()),
+        stream: async (_question, handlers) => {
+          handlers?.onDelta?.('每周');
+          return message();
+        },
+        feedback: async () => {},
+      }}
+    />,
+  );
+
+  await ask();
+  await screen.findByText('每周做一次全量备份。');
+  await userEvent.click(screen.getAllByTestId('citation-chip')[0]!);
+  await userEvent.click(screen.getByTestId('citation-open'));
+
+  await waitFor(() => expect(window.location.hash).toBe('#/workspace'));
+  await waitFor(() => expect(screen.getByLabelText('笔记标题')).toHaveValue('备份策略'));
+});

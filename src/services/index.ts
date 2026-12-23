@@ -65,6 +65,14 @@ export {
   markHistoricalDocument,
 } from './ask-service';
 export type { NoteCitationLocatorDeps } from './ask-service';
+export { createChatSessionStore } from './chat-sessions';
+export type {
+  ChatMessage,
+  ChatMessageStatus,
+  ChatSession,
+  ChatSessionStore,
+  ChatSnapshot,
+} from './chat-sessions';
 export type {
   AskCitation,
   AskFeedback,

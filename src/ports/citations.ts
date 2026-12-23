@@ -16,6 +16,8 @@ export interface CitationAnswer {
 /** 流式回答的增量回调：桥每吐出一段文本就调用一次，界面据此逐字渲染。 */
 export interface CitationStreamHandlers {
   onDelta?(text: string): void;
+  /** 用户主动停止时中止底层请求；适配器必须真正 abort，不能只停渲染。 */
+  signal?: AbortSignal;
 }
 
 /**

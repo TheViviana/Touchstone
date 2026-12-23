@@ -8,7 +8,7 @@ const OLD_DOC = '历史文档/旧笔记.md';
 
 /**
  * 假宿主：只拦 RAG2 的 `/ask`，其余请求放行。
- * 假桥返回两条引用——一条能回跳到当前笔记，一条是没有对应笔记的历史文档。
+ * 与真实桥同口径返回 SSE——先 delta 再 done；两条引用一条能回跳，一条是历史文档。
  */
 async function stubRag(page: Page) {
   await page.addInitScript(
@@ -18,8 +18,11 @@ async function stubRag(page: Page) {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         if (url.endsWith('/ask')) {
-          return new Response(
-            JSON.stringify({
+          const frames = [
+            { type: 'delta', text: answer.slice(0, 5) },
+            { type: 'delta', text: answer.slice(5) },
+            {
+              type: 'done',
               answer,
               trace_id: 'trace-e2e',
               citations: [
@@ -32,9 +35,14 @@ async function stubRag(page: Page) {
                 },
                 { doc: oldDoc, chunk_id: 'c2' },
               ],
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          );
+            },
+          ]
+            .map((frame) => `data: ${JSON.stringify(frame)}\n\n`)
+            .join('');
+          return new Response(frames, {
+            status: 200,
+            headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+          });
         }
         return original(input, init);
       };
@@ -55,25 +63,28 @@ async function createNote(page: Page, title: string, body: string) {
   await expect(page.locator('.editor-meta')).toHaveText('已保存');
 }
 
-test('提问、引用回跳与历史文档标注', async ({ page }) => {
+test('对话视图：流式回答、引用检查器、回跳工作台与历史文档标注', async ({ page }) => {
   await stubRag(page);
   await page.goto('/');
   await createNote(page, '备份策略', '# 备份\n\n每周全量备份，增量每日。');
 
+  await page.getByTestId('nav-chat').click();
   await page.getByLabel('向知识库提问').fill('备份怎么做');
-  await page.getByRole('button', { name: '提问' }).click();
-  await expect(page.getByTestId('ask-answer')).toContainText(ANSWER);
+  await page.getByTestId('chat-send').click();
+  await expect(page.getByTestId('chat-messages')).toContainText(ANSWER, { timeout: 15_000 });
 
-  const live = page.getByTestId('citation-card').first();
-  await expect(live).toContainText('片段已在正文中定位');
-  await expect(live).toContainText('章节 ## 频率');
-  await expect(live).toContainText('相关度 0.82');
-  await live.getByRole('button', { name: '打开笔记' }).click();
+  await page.getByTestId('citation-chip').first().click();
+  const inspector = page.getByTestId('citation-inspector');
+  await expect(inspector).toContainText(LIVE_DOC);
+  await expect(inspector).toContainText('## 频率');
+  await expect(inspector).toContainText('0.820');
+  await expect(inspector).toContainText('每周全量备份');
+  await page.getByTestId('citation-open').click();
+
   await expect(page.getByLabel('笔记标题')).toHaveValue('备份策略');
-  await expect(page.getByText('已打开引用笔记')).toBeVisible();
 
-  const historical = page.getByTestId('citation-card').nth(1);
-  await expect(historical).toContainText('历史文档，无对应笔记');
-  await expect(historical).toContainText('相关度 —');
-  await expect(historical.getByRole('button', { name: '打开笔记' })).toHaveCount(0);
+  await page.getByTestId('nav-chat').click();
+  await page.getByTestId('citation-chip').nth(1).click();
+  await expect(inspector).toContainText('历史文档，无对应笔记');
+  await expect(inspector.getByTestId('citation-open')).toHaveCount(0);
 });

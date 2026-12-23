@@ -115,13 +115,15 @@ test('导入 → 审核 → 发布 → 重建/重载/无漂移/文档命中 → 
   await expect(page.getByTestId('publish-status')).toContainText(`已发布（${DOC_TITLE}）`);
   await expect(page.getByTestId('note-publish').filter({ hasText: 'RAG 已发布' })).toBeVisible();
 
-  // 提问：流式答案收尾后给出引用卡片，点「打开笔记」回到同一篇笔记。
+  // 提问：切到独立对话视图，流式答案收尾后给出引用，点「打开笔记」回工作台。
+  await page.getByTestId('nav-chat').click();
   await page.getByLabel('向知识库提问').fill('备份怎么做？');
-  await page.getByRole('button', { name: '提问' }).click();
-  const answer = page.getByTestId('ask-answer');
+  await page.getByTestId('chat-send').click();
+  const answer = page.getByTestId('chat-messages');
   await expect(answer).toContainText('每周做一次全量备份。', { timeout: 15_000 });
-  await expect(answer).toContainText(DOC_TITLE);
-  await page.getByRole('button', { name: '打开笔记' }).click();
+  await page.getByTestId('citation-chip').first().click();
+  await expect(page.getByTestId('citation-inspector')).toContainText(DOC_TITLE);
+  await page.getByTestId('citation-open').click();
   await expect(page.getByLabel('笔记标题')).toHaveValue('备份手册');
 
   // 撤回：/docs 消失，发布状态变为已撤回，library 原文仍在编辑器里。

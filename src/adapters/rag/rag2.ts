@@ -245,6 +245,13 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     async streamAsk(question, handlers) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), streamTimeoutMs);
+      const external = handlers.signal;
+      const forwardAbort = () => controller.abort();
+      if (external?.aborted) {
+        clearTimeout(timer);
+        throw new TouchstoneError('STATE_INVALID', '生成已停止', { cause: 'ABORTED' });
+      }
+      external?.addEventListener('abort', forwardAbort, { once: true });
       let response: Response;
       try {
         response = await fetcher(`${baseUrl}/ask`, {
@@ -255,6 +262,10 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         });
       } catch {
         clearTimeout(timer);
+        external?.removeEventListener('abort', forwardAbort);
+        if (external?.aborted) {
+          throw new TouchstoneError('STATE_INVALID', '生成已停止', { cause: 'ABORTED' });
+        }
         throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接 RAG：${baseUrl}`);
       }
 
@@ -269,10 +280,14 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         }
         return await readStream(response.body, handlers);
       } catch (error) {
+        if (external?.aborted) {
+          throw new TouchstoneError('STATE_INVALID', '生成已停止', { cause: 'ABORTED' });
+        }
         if (error instanceof TouchstoneError) throw error;
         throw new TouchstoneError('RAG_UNAVAILABLE', 'RAG 流式连接中断');
       } finally {
         clearTimeout(timer);
+        external?.removeEventListener('abort', forwardAbort);
       }
     },
 
