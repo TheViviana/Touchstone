@@ -1,4 +1,4 @@
-# 金石 Touchstone
+# 砚 Touchstone
 
 本地优先的单窗口知识工作台：Markdown 阅读与编辑、多格式导入与可验证清洗、审核后发布到本地 RAG、带引用回跳的问答、翻译与 AI 写作。
 

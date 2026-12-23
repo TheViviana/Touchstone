@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#31363d"/>
+      <stop offset="0.58" stop-color="#23272c"/>
+      <stop offset="1" stop-color="#16191e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0.8">
+      <stop offset="0" stop-color="#c99150"/>
+      <stop offset="0.35" stop-color="#f0bd83"/>
+      <stop offset="0.7" stop-color="#ffe4c2"/>
+      <stop offset="1" stop-color="#d79a58"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#3a4048"/>
+      <stop offset="1" stop-color="#262b31"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <rect x="8" y="8" width="1008" height="1008" rx="220" fill="none" stroke="url(#edge)" stroke-width="4"/>
+
+  <!-- 试金石板：极简一块斜置石板，只保留一条边与一道金痕 -->
+  <g transform="rotate(-8 512 512)">
+    <rect x="196" y="286" width="632" height="452" rx="56" fill="url(#plate)"/>
+    <rect x="196" y="286" width="632" height="452" rx="56" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="4"/>
+    <path d="M196 342 h632" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4"/>
+    <!-- 金痕：一笔从左下斜到右上，笔画中间略收，像被磨出来 -->
+    <path d="M300 640 C 390 588 470 520 540 470 C 606 424 660 388 716 360"
+          stroke="url(#gold)" stroke-width="54" stroke-linecap="round" fill="none"/>
+    <path d="M316 632 C 402 582 478 516 548 466" stroke="#fff8ec" stroke-opacity="0.35"
+          stroke-width="10" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

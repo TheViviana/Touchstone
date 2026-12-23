@@ -5,7 +5,7 @@
 
 ## 背景
 
-RAG2 的 `index_build.py` 直接读取 AnythingLLM 的 `custom-documents`，重建 `bridge_chunks.jsonl` 与 `bridge_sections.jsonl`。金石的已审核笔记需要进入同一知识库，同时不能污染未审核草稿。
+RAG2 的 `index_build.py` 直接读取 AnythingLLM 的 `custom-documents`，重建 `bridge_chunks.jsonl` 与 `bridge_sections.jsonl`。砚的已审核笔记需要进入同一知识库，同时不能污染未审核草稿。
 
 ## 决策
 

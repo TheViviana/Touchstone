@@ -1,4 +1,4 @@
-# 金石 Touchstone · 知识工作台设计
+# 砚 Touchstone · 知识工作台设计
 
 - 日期：2026-12-20
 - 状态：已批准（2026-12-20）；M0 地基已验收（2026-12-20）；M1 工作台可用切片已落地，未整体验收
@@ -31,7 +31,7 @@
 
 ### 1.3 一句话定义
 
-**金石是一个本地优先的单窗口知识工作台：Markdown 阅读与编辑、多格式导入与可验证清洗、审核后发布到本地 RAG、带引用回跳的问答、翻译与 AI 写作，共用同一份知识库。**
+**砚是一个本地优先的单窗口知识工作台：Markdown 阅读与编辑、多格式导入与可验证清洗、审核后发布到本地 RAG、带引用回跳的问答、翻译与 AI 写作，共用同一份知识库。**
 
 ### 1.4 成功长什么样
 
@@ -231,7 +231,7 @@ ui ──→ services ──→ ports ──→ kernel
 
 ```
 ┌──────────────────────────── 顶栏（拖拽区 + 全局搜索 + 命令面板）────────────────────────────┐
-│ 金石   [收件箱] [预备] [知识库] [项目] [提示词]            ⌘K  服务状态  发布状态           │
+│ 砚   [收件箱] [预备] [知识库] [项目] [提示词]            ⌘K  服务状态  发布状态           │
 ├──────────────┬──────────────────────────────────────────────┬─────────────────────────────┤
 │ 左栏         │ 中栏：编辑器 / 阅读 / 差异                     │ 右栏：大纲 / 来源 / 问答 / AI │
 │ 收件箱       │ ┌──────────────────────────────────────────┐ │ ┌─────────────────────────┐ │
@@ -313,7 +313,7 @@ cleaning:
   coverage: 0.999
 rag:
   doc_id: kb-3f2a-9c1b
-  published_title: 金石/方法/备份策略.md
+  published_title: 砚/方法/备份策略.md
   published_at: 2026-12-20T10:05:00+08:00
   content_hash: 9c1b...
   workspace: rag2
@@ -488,7 +488,7 @@ draft ──clean──→ cleaned ──review──→ reviewed ──publish�
 - 问答使用 `/ask`（流式）；检索预览使用 `/search`；答案出处校验使用 `/verify`；反馈写 `/feedback`。
 - 每次提问生成 `trace_id`，把问题、答案、命中块、引用写入 `ask_sessions` / `citations`。
 - 引用映射：RAG2 的 `hit.doc` 实测等于文档 `title`；用它查 `publish-log` 的 `published_title` → `doc_id` → `note.id`。映射不到时按"历史文档"处理。
-- **历史文档**：现有 118 篇（2440 块）没有对应金石笔记，保留在库中继续可问答。引用卡片明确显示「历史文档，无对应笔记」，提供"在知识库中查看文档摘要"与"复制原文片段"，但**不假装能回跳**。引用可回跳的验收口径是"金石发布的文档 100% 可回跳"，历史文档不计入该分母。
+- **历史文档**：现有 118 篇（2440 块）没有对应砚笔记，保留在库中继续可问答。引用卡片明确显示「历史文档，无对应笔记」，提供"在知识库中查看文档摘要"与"复制原文片段"，但**不假装能回跳**。引用可回跳的验收口径是"砚发布的文档 100% 可回跳"，历史文档不计入该分母。
 - 点击引用：
   1. 打开对应笔记；
   2. 用 `hit.text` 的前 80 字在正文中定位（去空白、忽略 Markdown 标记），滚动并高亮；
@@ -673,9 +673,9 @@ export interface JobQueue {
 {
   "id": "5ad626d5-3f70-5f68-abea-795c98c51751",
   "url": "touchstone://note/note-01J8Z3K4M5N6P7Q8R9S0T1",
-  "title": "金石/方法/备份策略.md",
+  "title": "砚/方法/备份策略.md",
   "docAuthor": "Touchstone",
-  "description": "由金石发布的已审核笔记",
+  "description": "由砚发布的已审核笔记",
   "docSource": "touchstone:v1",
   "chunkSource": "",
   "published": "2026/12/20 10:05:00",
@@ -685,7 +685,7 @@ export interface JobQueue {
 }
 ```
 
-- `title` 使用 `金石/<标签>/<标题>.md` 形式，并在发布时冻结为 `published_title`；它是 RAG2 `doc` 字段的实际来源，改名等于换身份，必须走"撤回旧版 → 发布新版"。
+- `title` 使用 `砚/<标签>/<标题>.md` 形式，并在发布时冻结为 `published_title`；它是 RAG2 `doc` 字段的实际来源，改名等于换身份，必须走"撤回旧版 → 发布新版"。
 - `id` 使用笔记 ID 派生的稳定 UUIDv5（`kb-<id8>`），重复发布不生成新 ID；正文变化只更新内容，不改 ID。
 - `pageContent` 是正文（不含 frontmatter），保留 Markdown 结构。
 - `url` 使用自定义 scheme，仅作身份标记，不被任何服务实际请求。
@@ -854,7 +854,7 @@ export interface TouchstoneError { code: ErrorCode; message: string; detail?: un
 | RAG2 检索桥 | `127.0.0.1:8010` | 在线 | 2440 块、118 篇文档、`drift=false`、模型 `Qwen3.5-9B-OptiQ-4bit`、策略 `bm25_first+vector_fallback`、重排开启 |
 | oMLX | `127.0.0.1:8000` | 在线但需 Key | OpenAI 兼容；嵌入 `bge-m3-mlx-4bit`（1024 维）；chat `Qwen3.5-9B-OptiQ-4bit`；重排 `bge-reranker-v2-m3` |
 | RAG2 工具目录 | `/Users/zero/RAG2/output/tools` | 存在 | `index_build.py`、`rag_bridge.py`、`bridge_chunks.jsonl`、`bridge_sections.jsonl`、回归门禁 31 题 |
-| 历史语料 | `custom-documents` 内 118 篇 | 保留 | 无对应金石笔记；引用显示「历史文档，无对应笔记」，不阻塞新闭环 |
+| 历史语料 | `custom-documents` 内 118 篇 | 保留 | 无对应砚笔记；引用显示「历史文档，无对应笔记」，不阻塞新闭环 |
 | 隔离测试桥 | `127.0.0.1:8011`（按需启动） | 设计约定 | `index_build.py --docs-dir <tmp>/docs --out <tmp>/chunks.jsonl`；`rag_bridge.py --port 8011 --chunks <tmp>/chunks.jsonl`；验收后删除临时目录 |
 
 设计中的路径与端口均以本表为准；变更时先改本表并同步配置默认值。

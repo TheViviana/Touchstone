@@ -1,0 +1,737 @@
+# 09 · 界面风格提示词（Ember2 原型风格 · 砚改版）
+
+- 版本：**v0.5（决策锁定版）**——在 v0.4 基础上把设置移到左下角、深色改中性深灰、对话左栏可折叠且会话分组，可直接整篇作为提示词使用
+- 已锁定：**强调色＝橙** · **默认主题＝浅色** · **液态玻璃令牌保留为可选开关（默认关）**
+- 参考原型：`/Users/zero/Downloads/Ember2原型/Ember2插件界面原型.html`（截图：`docs/design/refs/ember2-*.png`）
+- 改版前基线：`docs/design/refs/touchstone-before-{light,dark}.png`
+
+## v0.2 相对 v0.1 改了什么
+
+1. **一个问题只留一个答案**：删掉所有「备选/可选」（蓝色档、跟随系统、删玻璃等），锁定为橙、浅色优先、玻璃默认关。
+2. **所有区块卡片化**：顶栏、左导航、知识库、编辑区、审核台、状态栏全部是卡片；卡片之间和窗口四边的缝统一收紧到 **6px**。
+3. **字号收敛为 6 级**：11 / 12 / 13 / 14 / 18 / 22px，字重只留 400 / 500 / 600。
+4. **按钮统一缩小到 28px 高**（含图标按钮、输入框、下拉、分段控件）。
+5. **折叠按钮独立**：收起左栏/右栏的按钮改为编辑卡工具栏里的两枚常驻图标按钮；收起后原栏位从布局里彻底移除，**不再留 44px 竖条**。
+6. 给出**可直接粘贴的令牌 CSS 与壳层 CSS 骨架**；新增「数字速查」与「细节打磨 20 条」；反模式与验收改成可逐条打勾的红线。
+
+---
+
+## 1. 风格定位与硬规则
+
+**一句话**：浅冷灰的窗口底上，所有内容都是一张白卡片，卡片之间只隔 6px；一切控件 28px 高；橙色只负责主操作、当前选中、焦点三件事。
+
+**数字速查（先记这 13 个，改样式时反复用）**
+
+| 项                                               | 值                                 |
+| ------------------------------------------------ | ---------------------------------- |
+| 窗口内边距 / 卡片间距 / 内嵌卡间距               | **6px**（同一个值）                |
+| 卡片圆角 / 内嵌卡圆角 / 控件圆角 / 胶囊          | 12 / 10 / 7 / 999                  |
+| 卡片内边距 / 内嵌卡内边距                        | 12 / 10                            |
+| 面板头高 / 编辑工具栏高 / 细条高                 | 36 / 40 / 32                       |
+| 顶栏卡高 / 状态栏卡高 / 左导航宽                 | 36 / 28 / 52                       |
+| 所有控件高度（按钮、输入、下拉、分段、图标按钮） | **28px**                           |
+| 图标尺寸                                         | 16（按钮内）/ 18（左导航、空态）   |
+| 字号                                             | 11 / 12 / 13 / 14 / 18 / 22        |
+| 字重                                             | 400 / 500 / 600                    |
+| 过渡                                             | 140ms `cubic-bezier(.2,.75,.25,1)` |
+
+**八条硬规则**（与后文冲突时以本节为准）：
+
+1. **卡片是唯一的一级容器。** 顶栏、左导航、三栏面板、状态栏都是卡片（`--surface-1` + 1px `--line` + 12px 圆角 + 顶缘 `--specular`），卡片**没有外投影**；卡片之间、窗口四边一律 6px 的 `--surface-0` 缝。
+2. **卡片只有两层。** 一级卡片（面板/页签/面板级区块）→ 内嵌卡（`--surface-2` 底 + 1px `--line` + 10px 圆角）。不允许第三层嵌套；列表行不是卡（见 §5.3）。
+3. **默认浅色。** `index.html` 的 `<html>` 写 `data-theme="light" data-material="off"`；`tokens.css` 的 `:root` 本身就是浅色值，深色只写在 `:root[data-theme='dark']` 下；`useTheme` 无存储时回退 `light`。
+4. **橙是唯一强调色。** 只用三处：实心主按钮（`.button--accent`）、当前选中（`--accent-soft` 底 + `--accent-ink` 字）、焦点环。**任何卡片、面板、编辑器容器都不许用橙色描边**；一屏最多一枚实心主按钮。
+5. **一切控件 28px 高、字号只取六档。** 按钮不许 30/32/36；字号不许出现 10.5 / 11.5 / 12.5 / 13.5。
+6. **左导航是线性 SVG 图标，不是字符。** 36×36 图标按钮、18px 内联 SVG（`stroke-width="1.6"`、`fill="none"`、圆头圆角），图标下面不放文字。
+7. **折叠 = 栏位消失。** 收起知识库/审核台的按钮是**编辑卡工具栏两端的两枚独立 28px 图标按钮**（常驻可见）；收起后 `display: none` 整个栏位，网格列同步减少，**不保留 44px 竖条、不保留竖排文字**。面板节点仍挂载（用 `hidden`），保住滚动位置与单测。
+8. **玻璃默认关。** 所有浮层默认不透明（`--pop-bg = --surface-1`、`--pop-blur: none`）；令牌保留，仅在 `html[data-material="on"]` 时启用半透明 + `blur(22px) saturate(1.3)`，并受 `prefers-reduced-transparency: reduce` 强制关闭。
+
+**边界**：只改视觉；不改路由、服务、端口、数据契约；不新增运行时依赖（图标内联 SVG）；不删改 `data-testid` / `role` / `aria-pressed`；四个折叠按钮的可访问名保持「收起知识库 / 展开知识库 / 收起阅读与审核 / 展开阅读与审核」（随状态切换，按钮位置从栏内移到编辑卡工具栏，`App.test.tsx` 无需改断言）。
+
+---
+
+## 2. 设计令牌（直接替换 `src/styles/tokens.css`）
+
+> 浅色窗口底比原型 `#f5f7f9` 略压深一档到 `#edf0f4`；深色用中性深灰四层（`#23262b` 窗口底 / `#2c3037` 卡片 / `#343941` 内嵌卡 / `#3d434c` 控件），不用近黑。层间明度差保证 3px 缝下仍看得出「一张张卡」。其余色值均取自原型。
+
+```css
+:root {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --font-serif:
+    ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Times New Roman', serif;
+
+  /* 字号 6 级 */
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-18: 18px;
+  --fs-22: 22px;
+
+  /* 圆角 */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-ctl: 7px;
+  --r-inner: 10px;
+  --r-card: 12px;
+  --r-window: 14px;
+  --r-pill: 999px;
+
+  /* 统一控件高度：只有这一个 */
+  --ctl-h: 28px;
+
+  /* 壳与间距 */
+  --gap: 6px;
+  --titlebar-h: 36px;
+  --statusbar-h: 28px;
+  --railnav-w: 52px;
+  --sidebar-w: 244px;
+  --railpanel-w: 316px;
+  --card-pad: 12px;
+  --inner-pad: 10px;
+
+  /* 动效 */
+  --dur: 140ms;
+  --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --transition-ui:
+    background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), opacity var(--dur) var(--ease);
+
+  /* 迁移别名（app.css 清完即删） */
+  --radius-control: var(--r-ctl);
+  --radius-surface: var(--r-card);
+}
+
+/* ===== 浅色：默认 ===== */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --surface-0: #edf0f4; /* 窗口底，只在 6px 缝里露出 */
+  --surface-1: #ffffff; /* 所有卡片 */
+  --surface-2: #f4f6f9; /* 内嵌卡 */
+  --surface-3: #e9edf2; /* 凹陷槽：分段轨道、进度槽、代码底 */
+  --rail-surface: #e4e9ef; /* 左导航卡 */
+  --chrome-surface: #fafbfd; /* 状态栏卡 */
+
+  --text-primary: #1d2530;
+  --text-secondary: #4d5867;
+  --text-tertiary: #687382;
+
+  --line: rgb(24 34 48 / 10%);
+  --line-strong: rgb(24 34 48 / 19%);
+  --line-focus: #a85108;
+  --hover: rgb(28 38 52 / 6%);
+  --active: rgb(28 38 52 / 10%);
+  --scrim: rgb(16 23 32 / 32%);
+  --specular: inset 0 1px 0 rgb(255 255 255 / 70%);
+
+  --accent: #a85108;
+  --accent-hover: #8d4104;
+  --accent-ink: #934606;
+  --on-accent: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 6%, transparent);
+  --selected: var(--accent-soft);
+
+  --success: #247a45;
+  --warning: #8a5a00;
+  --danger: #b4232f;
+  --success-soft: color-mix(in srgb, var(--success) 12%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 13%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 11%, transparent);
+
+  --shadow-control: 0 1px 2px rgb(15 23 35 / 12%);
+  --shadow-pop: 0 12px 32px rgb(15 23 35 / 18%), 0 2px 6px rgb(15 23 35 / 8%);
+  --shadow-window: 0 24px 64px rgb(15 23 35 / 24%), 0 3px 10px rgb(15 23 35 / 10%);
+  --shadow-drawer: -20px 0 60px rgb(15 23 35 / 14%);
+
+  --chart-1: #2f5fc4;
+  --chart-2: #0f766e;
+  --chart-3: #a85108;
+  --chart-4: #a93670;
+}
+
+/* ===== 深色 ===== */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface-0: #141a22;
+  --surface-1: #1e2530;
+  --surface-2: rgb(255 255 255 / 4%);
+  --surface-3: rgb(255 255 255 / 7%);
+  --rail-surface: #19202a;
+  --chrome-surface: #171d26;
+
+  --text-primary: #edf1f6;
+  --text-secondary: #b3bdc9;
+  --text-tertiary: #94a0b0;
+
+  --line: rgb(255 255 255 / 9%);
+  --line-strong: rgb(255 255 255 / 18%);
+  --line-focus: #efba7d;
+  --hover: rgb(255 255 255 / 6%);
+  --active: rgb(255 255 255 / 10%);
+  --scrim: rgb(0 0 0 / 55%);
+  --specular: inset 0 1px 0 rgb(255 255 255 / 5%);
+
+  --accent: #efba7d;
+  --accent-hover: #f6cc9d;
+  --accent-ink: #f2c18b;
+  --on-accent: #36200c;
+  --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 7%, transparent);
+  --selected: var(--accent-soft);
+
+  --success: #69d493;
+  --warning: #efbf62;
+  --danger: #ff858d;
+  --success-soft: color-mix(in srgb, var(--success) 13%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 13%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 13%, transparent);
+
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-pop: 0 14px 36px rgb(0 0 0 / 55%), 0 2px 6px rgb(0 0 0 / 35%);
+  --shadow-window: 0 26px 72px rgb(0 0 0 / 62%), 0 4px 12px rgb(0 0 0 / 42%);
+  --shadow-drawer: -20px 0 60px rgb(0 0 0 / 40%);
+
+  --chart-1: #9ab6ff;
+  --chart-2: #75d5cb;
+  --chart-3: #efba7d;
+  --chart-4: #eca0c2;
+}
+```
+
+**必须清理的旧令牌**：`--text-muted`、`--accent-strong`、`--track`、`--lg-sheen`、`--lg-inner`、`--lg-elev`、`--lg-bg`、`--hero-veil`、`--hero-veil-soft`、`--fluid-fallback`、`--cover-title-image`、`--cover-title-filter`、`--transition-panel`，连同 `app.css` 里的引用一起删。`--glass-*` 本体按 §8 保留为开关令牌。
+
+---
+
+## 3. 字号系统（六档，无第七档）
+
+| 档位      | 字号 / 行高 | 字重    | 用在哪                                                                  |
+| --------- | ----------- | ------- | ----------------------------------------------------------------------- |
+| `--fs-11` | 11 / 1.45   | 500     | 元信息：统计标签、时间、计数、状态栏、pill、chip、kbd、表头小字         |
+| `--fs-12` | 12 / 1.5    | 400–500 | 控件与列表：全部按钮、输入框、下拉、列表项、标签文字、提示条、说明      |
+| `--fs-13` | 13 / 1.5    | 500–600 | 面板与卡片标题（600）、对话正文、编辑器（等宽 13/1.7）、次级正文（400） |
+| `--fs-14` | 14 / 1.75   | 400     | 阅读区正文（受字号偏好控制，14–20）                                     |
+| `--fs-18` | 18 / 1.35   | 600     | 笔记标题输入框（唯一）                                                  |
+| `--fs-22` | 22 / 1.3    | 600     | 空态 / 路由占位页的大标题（极少用）                                     |
+
+**规则**
+
+- 字重只用 **400 / 500 / 600**；不再用 450 / 550 / 650。
+- 不加 `letter-spacing`（分组眉标也写 0）；中文界面不做 `text-transform: uppercase`。
+- 所有数字（统计、计数、行号、时间、指标、进度百分比）加 `font-variant-numeric: tabular-nums lining-nums`。
+- 正文段落行高 1.75；控件与列表 1.5；标题 1.35–1.5。
+- 层级靠**字号 + 字重 + 颜色**拉开，不靠下划线、色块、大写或字距。
+- 具体落点：面板标题 13/600 `--text-primary`；卡片/区块标题 12/600；按钮 12/500；列表项 12/400（选中 12/500 `--accent-ink`）；元信息 11/500 `--text-tertiary`；编辑器 13 等宽；阅读正文 14。
+
+---
+
+## 4. 卡片栅格与壳层
+
+```
+窗口 surface-0（四周 6px 露出）
+┌ 36px 顶栏卡 ────────────────────────────────────────────────────────────────┐
+└──────────────────────────────────────────────────────────────────────────────┘
+ 6px
+┌52┐ ┌─ 知识库卡 244 ─┐ ┌──────────── 编辑卡 1fr ────────────┐ ┌─ 审核台卡 316 ─┐
+│导│ │                 │ │  工具栏 40px（含两枚折叠按钮）       │ │                │
+│航│ │                 │ │  ────────────────────────────────  │ │                │
+│卡│ │                 │ │  编辑 / 覆盖 / 基线 / 发布 …        │ │                │
+└──┘ └─────────────────┘ └────────────────────────────────────┘ └────────────────┘
+ 6px
+┌ 28px 状态栏卡 ───────────────────────────────────────────────────────────────┐
+└──────────────────────────────────────────────────────────────────────────────┘
+所有卡片间距 = 6px；卡片 12px 圆角；卡片内边距 12px；内嵌卡 10px 圆角 + 10px 内边距
+```
+
+```css
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-13);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- 壳：三行卡片 ---------- */
+.app-shell {
+  display: grid;
+  grid-template-rows: var(--titlebar-h) minmax(0, 1fr) var(--statusbar-h);
+  gap: var(--gap);
+  height: 100%;
+  padding: var(--gap);
+  background: var(--surface-0);
+}
+
+/* 顶栏卡：36px，无底线、不显示应用名；左侧让位交通灯（macOS 75px，其余平台 12px） */
+.app-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 8px 0 var(--titlebar-lead);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--specular);
+  user-select: none;
+}
+
+.app-body {
+  display: grid;
+  grid-template-columns: var(--railnav-w) minmax(0, 1fr);
+  gap: var(--gap);
+  min-height: 0;
+}
+
+/* macOS 交通灯对齐：窗口走 Overlay 标题栏，交通灯由系统绘制（网页碰不到，禁止画假灯） */
+:root {
+  --titlebar-lead: 12px; /* 非 macOS：没有交通灯，品牌按 12px 对齐 */
+}
+
+:root[data-os='mac'] {
+  --titlebar-lead: 75px; /* 窗口坐标 78px − 壳层缝 3px */
+}
+
+/* 交通灯几何（窗口坐标）：壳层缝 3 + 卡高 36 → 卡中线 y=21；
+   trafficLightPosition {x:18, y:23} → 实测按钮上边缘 15、圆心 21（macOS 会叠加约 8pt 系统内边距，
+   故配置值比目标落点大 8；x 无偏移）。整行只允许这一条中线。 */
+
+/* 左侧导航卡 52px */
+.left-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  background: var(--rail-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+/* 三栏：两翼显隐只换列模板，不留空条 */
+.workspace {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--railpanel-w);
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace--list-hidden {
+  grid-template-columns: minmax(0, 1fr) var(--railpanel-w);
+}
+
+.workspace--rail-hidden {
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+}
+
+.workspace--list-hidden.workspace--rail-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 一级卡片：统一配方，无外投影 */
+.sidebar,
+.editor,
+.rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--specular);
+}
+
+/* 状态栏卡 28px */
+.app-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--statusbar-h);
+  padding: 0 12px;
+  overflow: hidden;
+  background: var(--chrome-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .workspace {
+    --sidebar-w: 216px;
+    --railpanel-w: 296px;
+  }
+}
+```
+
+**壳层要点**
+
+- 状态栏从 `WorkspaceView` 提到 `App.tsx`，作为 `.app-shell` 的第三个子元素（工作台与对话共用同一张状态栏卡）；`.workspace` 不再包含 footer，`grid-template-rows` 只剩一行。
+- 标题栏卡：**不显示应用名**，左侧留 `var(--titlebar-lead)`（macOS 75px，其余平台 12px）给交通灯 + 拖拽区（`data-testid="titlebar-drag"` 与 `data-drag-region` 保留）；右侧依次放 28×28 图标按钮「左栏 / 右栏 / 主题 / 最近任务」，间距 4px；**设置不在顶栏**，改为导航卡底部（左下角）的图标按钮 + 向右展开的占位浮层；左栏按钮在工作台折叠知识库卡、在对话视图折叠整列对话历史；`status` 文案挪到状态栏最右或删除，**不进拖拽区**。
+- 左导航卡内容顺序：顶部 32×32 品牌块（`--accent` 底、`--on-accent` 图形、圆角 9）→ 4px → 导航项（36×36、圆角 9）→ 弹簧 →（不放任何假按钮）。导航项：默认透明底 + `--text-secondary` 图标；hover `--hover` 底 + `--text-primary`；当前项 `--accent-soft` 底 + `--accent-ink` 图标（`aria-current="page"`）；禁用 `opacity: .4`。
+- 折叠交互（替代 ADR 0016 的 44px 图标条）：`WorkspaceView` 的根节点按状态加 `workspace--list-hidden` / `workspace--rail-hidden`；`<aside>` 加 `hidden={collapsed}`（保持挂载，不卸载）。两枚折叠按钮放进编辑卡工具栏最左、最右，见 §6.5。
+
+---
+
+## 5. 卡片规范
+
+### 5.1 一级卡片（面板级）
+
+- 配方：`background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--specular); overflow: hidden`。**没有外投影**。
+- 卡片头 36px：`display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px 0 12px; flex: none`。标题 13/600 占满；右侧最多一个主动作 + 一个 28px 图标按钮；计数用 pill（高 16、`padding: 0 6px`、圆角 999、底 `--surface-3`、字 11/500 `--text-tertiary`，选中态里换 `--accent-soft` 底 + `--accent-ink`）。
+- 卡片体 `padding: 0 12px 12px`；滚动体 `padding: 6px 8px 12px; overflow: auto; flex: 1; min-height: 0`。
+- 卡内分区用 `border-top: 1px solid var(--line)` 细线分隔，分隔线只在相邻区块之间画，不重复画头底双线。
+
+### 5.2 内嵌卡（区块级，第二层，也是最后一层）
+
+```css
+.inner-card {
+  padding: var(--inner-pad) var(--card-pad);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+}
+.inner-card + .inner-card {
+  margin-top: 6px;
+}
+```
+
+- 用来承载：知识库统计小卡、拖放区（虚线特例）、待审核条目、差异面板、覆盖报告、保真基线、发布条、阅读区里的反链条目、大纲组、对话引用卡、任务浮层里的条目。
+- 内嵌卡里的标题 12/600，说明 11 `--text-tertiary`，内部行距 4–6。
+
+### 5.3 什么不是卡
+
+- **列表行**（笔记行、大纲行、会话行、任务日志行、设置行）不加边框、不做卡片：整行 hover `--hover` 底，选中 `--accent-soft` 底 + `--accent-ink` 字（500），圆角 7，高 30，`padding: 0 8px`。
+- **工具条**（编辑工具栏、结论检验行、发布条）不是独立卡片，是卡片内的 32–40px 细条，用 `border-bottom: 1px solid var(--line)` 与下文分隔。
+- 禁止：卡中卡中卡；给每个按钮/标签套小卡片；给空态外面再包一层卡片。
+
+### 5.4 卡片化清单（按界面逐块对照）
+
+| 界面区块                           | 改成                                         | 内部结构                                                                                                          |
+| ---------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 顶栏                               | 36px 顶栏卡                                  | 品牌（左）· 主题/任务 28px 图标按钮（右）                                                                         |
+| 左导航                             | 52px 导航卡（`--rail-surface`）              | 品牌块 + 3 枚 36×36 导航项                                                                                        |
+| 知识库                             | 244px 卡片                                   | 头 36（标题 13/600 + `新建` soft 按钮 28）→ 搜索框 28 → 4 格统计小卡 → 标签 chip 行 → 笔记行列表 → 问题提示内嵌卡 |
+| 编辑区                             | 1fr 卡片                                     | 工具栏 40 → 发布条 32 → 结论检验条 32 → 覆盖报告/保真基线（内嵌卡，gap 6）→ 编辑器（填满剩余）                    |
+| 审核台                             | 316px 卡片                                   | 头 36（标题 + 计数 pill）→ 分段页签（28 高，占满宽）→ 滚动体（拖放区虚线内嵌卡 / 待审核条目内嵌卡 / 阅读区）      |
+| 状态栏                             | 28px 卡片（`--chrome-surface`）              | 左：篇数 · 保存状态（带圆点）· 备注；右：本地 Markdown · 版本等 meta                                              |
+| 任务浮层 / 命令面板 / 灯箱 / Toast | 浮层卡（`--shadow-pop` / `--shadow-window`） | 见 §7                                                                                                             |
+
+---
+
+## 6. 按钮与控件（全部 28px）
+
+### 6.1 尺寸与统一规则
+
+- **所有可点击控件的盒高 = 28px**：文字按钮、图标按钮、输入框、下拉、分段控件整体、开关行。窄容器放不下就**换行**，不缩尺寸。
+- 文字按钮：`height: 28px; padding: 0 10px; border-radius: var(--r-ctl); font-size: var(--fs-12); font-weight: 500; gap: 5px; white-space: nowrap`。带图标时图标 16px。
+- 图标按钮：`28×28; border-radius: var(--r-ctl)`，图标 16px（顶栏/工具栏）或 18px（左导航 36×36 内）。
+- 相邻控件间距 6px；按钮组内 4px；带 16px 高的竖分隔线（`1px × 16px --line`）时分隔线两侧各 4px。
+
+### 6.2 按钮五型（每型一个答案）
+
+| 型     | 类                | 配方                                                                                                          | 用在哪                                                                        |
+| ------ | ----------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 主操作 | `.button--accent` | 底 `--accent`，字 `--on-accent` 600，无边框；hover `--accent-hover`                                           | 每屏最多一枚：打开笔记时的「保存」、空态里的「新建笔记」、发布条里的「发布」  |
+| 软操作 | `.button--soft`   | 底 `--accent-soft`，字 `--accent-ink` 600，无边框；hover `color-mix(in srgb, var(--accent) 20%, transparent)` | 常驻的次级正动作：知识库头部「新建」、空态次要动作、重试                      |
+| 默认   | `.button`         | 底 `--surface-1`，1px `--line`，字 `--text-primary`；hover 边 `--line-strong` + 底 `--hover`                  | 通用按钮：撤回、取消、另存副本、强制覆盖                                      |
+| 幽灵   | `.button--ghost`  | 透明无边框，字/图标 `--text-secondary`；hover `--hover` 底 + `--text-primary`                                 | 图标按钮默认态、删除按钮默认态（hover 变 `--danger` 字 + `--danger-soft` 底） |
+| 危险   | `.button--danger` | 底 `--danger`，字 `#fff`（深色 `#2a0c0e`）600，无边框                                                         | 仅确认删除/强制覆盖这一类最终确认                                             |
+
+- 禁用：`opacity: .45`，不换色，`cursor: not-allowed`。按下：底色过渡到 `--active`，**不做位移动画、不加投影**。
+- 删除 `.button--chip` / `.button--chip-active`；一切「带边框的小圆角按钮」都收敛到上表或 §6.3 / §6.4 的分段与 chip。
+
+### 6.3 分段控件（seg）
+
+```css
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-3);
+}
+.seg > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.seg > button[aria-pressed='true'] {
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-control);
+}
+```
+
+三处落地：**视图切换**（编辑 / 分栏 / 阅读）、**结论检验**（支持 / 证伪 / 待验证，选中段文字分别用 `--success` / `--danger` / `--warning`，底色仍是 `--surface-1`）、**审核台页签**（待审核 / 阅读预览，`flex: 1` 占满宽，计数 pill 15×16）。
+
+### 6.4 输入框、搜索框、下拉、chip、pill、tag
+
+| 件                     | 规格                                                                                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 输入框 / 搜索框 / 下拉 | 高 28、`padding: 0 8px`、圆角 7、1px `--line`、底 `--surface-1`、字 12。hover 边 `--line-strong`；focus 边 `--accent` + `box-shadow: 0 0 0 2px var(--accent-softer)`；占位符 `--text-tertiary`。搜索框左侧 15px 放大镜图标，`padding-left: 26px` |
+| 笔记标题输入           | 无边框无底色，`height: 32px; font-size: var(--fs-18); font-weight: 600; padding: 0 6px; margin-left: -6px; border-radius: var(--r-ctl)`；hover 出 `--hover` 底；focus 出 `1px solid var(--line)` 与 `--surface-1` 底；不在常态画框               |
+| 筛选 chip（可点）      | 高 22、`padding: 0 8px`、圆角 999、1px `--line`、底 `--surface-1`、字 11/500 `--text-secondary`；选中：无边框、`--accent-soft` 底 + `--accent-ink` 600                                                                                           |
+| 状态 pill（不可点）    | 高 18、`padding: 0 6px`、圆角 999、字 11/500、软底 + 同色字（ok / warn / err / accent / muted 五型）                                                                                                                                             |
+| 标签 tag               | 高 20、`padding: 0 6px`、圆角 5、`--accent-soft` 底 + `--accent-ink` 字 11                                                                                                                                                                       |
+| kbd                    | 高 18、`padding: 0 5px`、圆角 4、1px `--line`、底 `--surface-2`、字 11 `--text-tertiary`                                                                                                                                                         |
+| 开关                   | 32×18、圆点 14、底 `--line-strong` / 开 `--accent`                                                                                                                                                                                               |
+
+### 6.5 折叠按钮（本次修订重点）
+
+- 位置：**编辑卡工具栏的最左端和最右端，各一枚 28×28 图标按钮**（左 = 知识库显隐，右 = 审核台显隐）。它们属于编辑卡，永远可见、永远可点，不随面板隐藏而消失。
+- 图标：左按钮用「面板-左」线性图标（矩形里一道竖线 + 左半实底表示开 / 空心表示关），右按钮镜像；**不要用 `‹ ›` 字符**。
+- 状态：面板显示时 `aria-pressed="true"`（`--accent-soft` 底 + `--accent-ink` 图标）；隐藏时 `aria-pressed="false"`（默认幽灵态）。可访问名：`收起知识库` / `展开知识库`、`收起阅读与审核` / `展开阅读与审核`（随状态切换，`title` 同步）。
+- 面板内**不再放收起按钮**：删除 `.sidebar-head` 里的 `‹` 按钮与 `.rail__head-actions` 里的 `›` 按钮；删除 `.sidebar--collapsed` / `.rail--collapsed` / `.rail__toggle` / `.panel-label` 竖排标签与对应 CSS。
+- 收起后的表现：`<aside hidden>`，列模板去掉该列（§4），编辑器补齐空位；**不保留 44px 图标条、不留空白列、不留竖排字**。不做宽度过渡动画（直接显隐，避免网格抖动）；按钮状态切换用 140ms 底色过渡。
+- 编辑卡工具栏顺序（40px 高，`padding: 0 8px`，`gap: 6px`）：
+  `[◧ 显示/隐藏知识库]  标题输入(flex:1)  [状态下拉 28]  ……  [视图 seg 28]  [命令 28]  [大纲 28]  │  [保存 primary 28]  [删除 ghost 28]  │  [◨ 显示/隐藏审核台]`
+  放不下时 `flex-wrap: wrap` 折成两行（行高 40），不缩控件、不出现横向滚动。
+
+### 6.6 左导航与顶栏控件
+
+- 左导航项：36×36、圆角 9、18px 线性 SVG、无文字；三项顺序：工作台、对话、知识库（未开放时 `disabled`、`opacity: .4`）。
+- 对话左栏：会话按「今天 / 昨天 / 本周 / 更早」分组，每组为可折叠块（标题行带数量与箭头），空组不渲染
+- 导航卡左下角：设置 28×28 图标按钮（滑块图标），占位浮层向右展开
+- 顶栏右侧：主题切换 28×28 图标按钮（太阳/月亮 SVG，`aria-label="切换主题"`，不再用「深色/浅色」文字按钮）+ 最近任务 28×28 图标按钮（带 14px 计数角标：`--accent` 底、`--on-accent` 字 10/600、圆角 999）。
+
+---
+
+## 7. 组件细规
+
+### 7.1 知识库卡（NoteList）
+
+- 头 36：`知识库` 13/600 + 右侧 `＋ 新建`（`.button--soft`，28 高）。
+- 搜索框 28 高；下方 6px。
+- 统计：4 个等宽内嵌小卡（`grid-template-columns: repeat(4, 1fr); gap: 4px`），每格高 44、圆角 8、`--surface-2` 底 + `--line` 边；数字 13/600 `--text-primary` 等宽在上，标签 11/500 `--text-tertiary` 在下。`data-testid="stat-*"` 保留在数字或标签所在元素上。
+- 标签 chip 行：高 22，`全部` + 标签，单行横向滚动；无标签不渲染。
+- 笔记行：高 30、圆角 7、`padding: 0 8px`；左标题 12/400 单行省略，右 meta 11 `--text-tertiary` 等宽（状态 · 结论）；发布标记为标题行最右的 6px 圆点（已发布 `--success`，其余不显示）；选中行 `--accent-soft` 底 + 标题 `--accent-ink` 500。
+- 行数 0：空态内嵌卡（虚线边 + 居中 13/500 提示 + 无按钮或一枚 soft 按钮）。
+- 解析问题：`error-banner` 改为内嵌卡样式（`--danger-soft` 底 + `--danger` 字 12 + 1px `color-mix(danger 30%)` 边），不整宽红条。
+
+### 7.2 编辑卡（Toolbar / Publish / Verdict / Coverage / Baseline / Editor）
+
+- 工具栏 40px（§6.5）。工具栏下 `1px solid var(--line)`。
+- 发布条 32px：`padding: 0 12px; gap: 6px; border-bottom: 1px solid var(--line); font-size: 12px`。`RAG：未发布` 11 `--text-tertiary` → `发布` 28（默认或 accent）→ `撤回` 28 默认 → 提示文案 11 `--text-tertiary` 省略。
+- 结论检验条 32px：左 `seg`（支持 / 证伪 / 待验证），右 `.editor-meta` 11 `--text-tertiary`（自动保存状态），`border-bottom`。
+- 覆盖报告 / 保真基线：在编辑卡体内顶部，左右 12px、上 6px 的内嵌卡（`padding: 10px 12px`）；标题 12/600，结论用 pill（通过 `ok` / 不通过 `err` / 需确认 `warn`），指标行 11 等宽；动作按钮 28 高（`进入审核` 用默认或 accent，勾选行 12px）。
+- 编辑器：**贴满编辑卡剩余区域**——无外边框、无独立圆角、无阴影；`flex: 1; min-height: 0; overflow: auto; background: transparent`。`cm-editor` 字体 `--font-mono` 13/1.7；行号 `--text-tertiary` 11–12 等宽、gutter 无底色无右竖线；当前行 `--hover`；选区 `--accent-soft`；光标 `--accent`；`.cm-content` `padding: 10px 14px`。聚焦不改变任何边框颜色。
+- 冲突/删除确认横幅：卡片内嵌卡样式，`--warning-soft` / `--danger-soft` 底 + 同色 1px 边 + 字 12，按钮 28 高，放在工具栏下方，`margin: 6px 12px 0`。
+
+### 7.3 审核台卡（ReviewRail）
+
+- 头 36：`审核台` 13/600 + 计数 pill（仅在需要时）。
+- 页签：占满宽的 seg（28 高，外面 `padding: 0 8px 6px`）；`待审核` / `阅读预览`，`aria-pressed`。
+- 滚动体：`padding: 6px 8px 12px; display: flex; flex-direction: column; gap: 6px; overflow: auto; flex: 1; min-height: 0`。
+- 待审核：拖放区为内嵌卡变体——`1px dashed var(--line-strong)`、圆角 10、`padding: 12px`、居中，标题 12/600、说明 11 `--text-tertiary`；over 时边 `--accent` + 底 `--accent-softer`。每条待审核记录一张内嵌卡（gap 6，padding 8 10），标题 12/600；选中项边框 `color-mix(in srgb, var(--accent) 45%, var(--line-strong))` + `--surface-1` 底；差异行 `--success-soft` / `--danger-soft` 底纹 + 等宽 12。
+- 阅读预览：标题 15/600 → meta 行 11 `--text-tertiary`（字数、阅读时长、双链数）→ 工具图标按钮 28（A− / A+ / 黑体 / 标准）→ 大纲（行 28，选中 `--accent-soft`）→ 正文 14/1.75（栏宽即行宽）→ 反向链接内嵌卡（gap 6）。
+
+### 7.4 对话视图（ChatView 三栏）
+
+- 三张卡同一栅格：会话 240px 卡片 + 消息 1fr 卡片 + 引用 316px 卡片，gap 6。
+- 会话卡：头 36（`会话` 13/600 + `＋ 新建` soft 28）→ 会话行 30（同列表行规则）→ 底部操作行。
+- 消息卡：头 36（会话名 13/600）→ 消息流 `padding: 12px 16px`，内容最大宽 680 居中 → 输入区贴在卡底（`border-top` 分隔，内 `padding: 8px 12px`）：输入盒 `--surface-2` + 1px `--line` + 圆角 10 + `padding: 8px 10px`，focus-within 边 `--accent`；发送按钮 28×28 `--accent` 圆角 7 图标按钮。
+- 消息：用户 = 右对齐 `--accent-soft` 底、圆角 10（右下 4）、`padding: 8px 10px`、字 13；助手 = 无气泡、正文 13/1.6、上方作者行 11 `--text-tertiary`；引用角标 16×16 圆角 4 `--surface-3` 底 11 等宽。
+- 引用检查器卡：头 36 + 引用条目（内嵌卡，gap 6）。
+
+### 7.5 浮层、命令面板、Toast、灯箱
+
+- 通用浮层（任务浮层、下拉、右键菜单）：`background: var(--pop-bg); backdrop-filter: var(--pop-blur); border: 1px solid var(--line-strong); border-radius: var(--r-card); box-shadow: var(--shadow-pop); padding: 6px`；条目高 30、圆角 7、hover `--hover`；距触发元素 4px。
+- 命令面板（`.palette`）：宽 `min(600px, calc(100vw - 40px))`、顶部 `max(16px, 9vh)`、圆角 12、`--pop-bg` + `--pop-blur`、`--shadow-window`；搜索行高 40（14px 字，底部发丝线）；列表 `padding: 6px`；条目高 34、圆角 7，左侧 24×24 圆角 6 图标块（`--surface-3` 底，选中 `--surface-1` + `--accent-ink`）；选中项 `--accent-soft` 底；kbd 靠右。
+- 灯箱：圆角 14、`--shadow-window`、底色 `--pop-bg`；关闭按钮 28×28 圆角 7 hover `--hover`。
+- Toast：底部居中或右下，圆角 10、`--pop-bg`、`--shadow-pop`、12px、左侧 16px 语义色图标，`padding: 8px 12px`。
+- 遮罩：`--scrim`，淡入 140ms。
+
+### 7.6 空态、提示条、滚动条、焦点
+
+- 空态（内嵌卡虚线版）：`border: 1px dashed var(--line-strong); border-radius: var(--r-inner); padding: 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center`。32×32 圆角 8 的 `--accent-soft` 图标块（16px `--accent-ink` 图标）→ 标题 13/600（整页占位才用 22/600）→ 说明 12 `--text-tertiary` 最多两行 → 一枚 28px `.button--soft`（可无）。
+- 提示条 `.inline-note`：内嵌卡同尺寸（圆角 10、`padding: 8px 10px`、字 12），底 `--surface-2` 默认；语义型换 soft 底 + 同色 1px 边 + 同色字。
+- 滚动条：细、默认透明，滚动时浮现；卡片内滚动区独立滚动，不占布局槽。
+- 焦点：`:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }`；输入类用 §6.4 的边色 + 2px 外环；鼠标点击不出环。
+- `::selection`：`--accent-soft` 底。
+- 动效：只用 `--transition-ui`（140ms），禁止 `transition: all`；浮层 140ms 淡入 + 4px 上移；`prefers-reduced-motion: reduce` 下全部 0.01ms。
+
+### 7.7 阅读排版（MarkdownView，仍用六档字号）
+
+- 正文 14/1.75，H1 22/600、H2 18/600（下 1px `--line`）、H3 14/600、H4 13/600；段落间距 0.8em。
+- 引用：左 2px `--line-strong`，字 `--text-secondary`；行内代码 `--surface-3` 底、圆角 4、`padding: 1px 4px`、12 等宽；代码块 `--surface-3` 底、圆角 10、头部条 11 `--text-tertiary`（复制按钮 24×24 幽灵）；表格 1px `--line`、表头 `--surface-2` 底、字 12；图片圆角 10 + 1px `--line`；callout 用四类语义 soft 底 + 左侧 2px 同色边 + 标题 12/600；`hr` 用 `--line`。
+
+---
+
+## 8. 液态玻璃：保留为可选开关（默认关）
+
+令牌保留，不删除；但**只有通过 `--pop-bg` / `--pop-blur` 这一个出口生效**，浮层统一写 `background: var(--pop-bg); backdrop-filter: var(--pop-blur)`，不再各自写 `--glass-*`。旧 `--glass-rim` / `--glass-edge` / `--glass-shadow` / `--glass-blur` / `--glass-selected` 可以留着给需要边缘高光的组件用，但默认关时不得产生半透明或模糊。
+
+```css
+/* index.html: <html lang="zh-CN" data-theme="light" data-material="off"> */
+html[data-material='off'],
+html:not([data-material]) {
+  --pop-bg: var(--surface-1);
+  --pop-blur: none;
+  --glass-rim: transparent;
+  --glass-edge: transparent;
+  --glass-blur: 0px;
+}
+
+html[data-material='on'] {
+  --pop-bg: color-mix(in srgb, var(--surface-1) 84%, transparent);
+  --pop-blur: blur(22px) saturate(1.3);
+  --glass-rim: rgb(255 255 255 / 18%);
+  --glass-edge: rgb(255 255 255 / 8%);
+  --glass-blur: 22px;
+}
+
+/* 系统要求降低透明度时无条件回落到不透明 */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-material='on'] {
+    --pop-bg: var(--surface-1);
+    --pop-blur: none;
+    --glass-rim: transparent;
+    --glass-edge: transparent;
+    --glass-blur: 0px;
+  }
+}
+```
+
+- 打开方式：暂不做设置界面，只认 `<html data-material>`（命令面板里可加一条「切换窗口材质」调试命令，非必需）。默认必须是 `off`。
+- `off` 下**任何元素都没有 `backdrop-filter`**；`on` 下只作用于浮层、命令面板、灯箱、Toast，**卡片永远不透明**。
+- 删除旧灯箱/命令面板上写死的 `backdrop-filter: blur(var(--glass-blur))` 与 `--glass-bg-strong`，统一改成 `--pop-bg` / `--pop-blur`。
+
+---
+
+## 9. 现状 → 改法对照（对照 `touchstone-before-*.png`）
+
+| #   | 现状                                                  | 改成                                                                                     |
+| --- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1   | 默认深色、纯黑 `#000` 窗口底 + `#0b0d0f` 卡片，发闷   | 默认浅色：`#edf0f4` 窗口底 + `#fff` 卡片；深色 `#141a22` + `#1e2530`                     |
+| 2   | 饱和橙 `#f2884a` 到处描边/填充                        | 原型橙 `#a85108` / `#efba7d`，只做三件事                                                 |
+| 3   | 编辑器聚焦时整块亮橙 1px 框                           | 聚焦不改边框；编辑器贴满卡片，无独立描边                                                 |
+| 4   | 工具栏 9 颗带边框按钮（按钮墙），高矮不一             | 全部 28px；视图切换与结论改 seg；命令/大纲/折叠改 28×28 图标按钮；只留一枚「保存」主按钮 |
+| 5   | 左导航 `✎ ☰ ▤` 字符 + 下方 12px 文字                 | 52px 导航卡、36×36 圆角 9、18px 线性 SVG、无文字                                         |
+| 6   | 侧栏统计「0 篇 0 标签 0 已验证 0 待验证」挤一行灰字   | 4 个等宽内嵌小卡（数字 13/600 + 标签 11）                                                |
+| 7   | 卡片同底色 + 边线 + 内高光 + 外投影                   | 卡片纯白、无外投影、只留 `--specular`；底/面明度差分层                                   |
+| 8   | 折叠后留下 44px 竖条 + 竖排文字                       | 折叠按钮移到编辑卡工具栏两端；收起后列消失（`hidden`），无空栏                           |
+| 9   | 卡片间 8px、窗口边 8px、内边距 16–20px 各说各话       | 全站 6px 缝；卡片内 12px；内嵌卡 10px                                                    |
+| 10  | 空态 20px 左对齐大标题 + 主按钮，像落地页             | 虚线内嵌卡、居中、32px 图标块、13/600 + 12 说明                                          |
+| 11  | 标题栏 48px 带底线，右侧「深色」文字按钮 + 里程碑文案 | 36px 顶栏卡、无底线；右侧 28px 图标按钮；里程碑文案降到 11px 或移到状态栏                |
+| 12  | 状态栏贴底黑带、跨全宽、与工作台结构耦合              | 独立 28px 状态栏卡（`App.tsx` 第三行），圆角 12、`--chrome-surface`、成功圆点带 3px 光环 |
+| 13  | 10–11px 元信息、字距 .12/.18em 汉字距、竖排标签       | 六档字号、字距 0、字重 400/500/600；竖排标签删除                                         |
+| 14  | 浮层与灯箱永久半透明玻璃 + 重阴影                     | 默认不透明 `--pop-bg` + `--pop-blur: none` + 三档阴影；`data-material="on"` 才模糊       |
+
+---
+
+## 10. 细节打磨 20 条（「效果不好」多半差在这些地方）
+
+1. **一条左缘对齐线**：卡片头标题、卡片体内容、内嵌卡内容的左缘都在距卡片左边 12px 处；列表行/内嵌卡内部用 8px，形成 12 / 20 两级缩进，不要 13、14、15 混用。
+2. **一条顶缘对齐线**：知识库、编辑卡、审核台三张卡的标题/工具栏文字基线在同一高度（用固定 36 / 40px 头实现）。
+3. **一屏一主按钮**：其余动作一律 soft / 默认 / 幽灵；出现第二枚实心橙按钮就降级。
+4. **图标统一**：同一行里图标只出现一种尺寸（按钮里 16，左导航 18）；图标颜色默认 `--text-tertiary`，按钮文字旁的图标继承文字色；不用实心面图标混在线性图标里。
+5. **按钮文案 2–4 字动词**：「新建」「保存」「删除」「发布」「撤回」「重试」「取消」；长句放提示条，不进按钮。
+6. **文本截断**：按钮 `white-space: nowrap`；面板标题单行省略；列表标题单行省略 + `title`；说明最多两行（`-webkit-line-clamp: 2`）；meta 不换行。
+7. **卡片头最多两个动作**：一个文字按钮 + 一个图标按钮；更多动作收进 `⋯` 弹出菜单。
+8. **数字对齐**：统计数字、计数、时间、百分比、行号一律等宽数字；右对齐的 meta 用 `margin-left: auto`。
+9. **Hover 只做颜色**：底色/边色/文字色过渡 140ms；不位移、不放大、不加投影（仅「可点击的内嵌卡」hover 时边 `--line-strong` + `--shadow-control`）。
+10. **选中态统一**：`--accent-soft` 底 + `--accent-ink` 字/图标，不加边框、不加左边色条、不加下划线。
+11. **分隔线克制**：同一卡片内相邻区块之间才画 `1px --line`；列表行之间不画；卡片外不画；不出现「头底线 + 区块顶线」叠成双线（用 `:first-child` 去掉重复线）。
+12. **状态只编码一次**：状态 pill 的软底已经表达了语义，不要再叠加彩色圆点；只有状态栏的「已同步 / 未保存」用 6px 圆点（`--success` / `--warning` + 3px 同色 soft 环）。
+13. **内嵌卡之间的节奏**：`gap: 6px`；内嵌卡内 padding 10/12；卡片内第一个内嵌卡距头 6px、最后一个距底 12px。
+14. **弹层条目 30–34px 高、圆角 7、hover 满宽底色**；浮层离触发点 4px；命令面板条目左图标块 24×24。
+15. **编辑器不要「框中框」**：编辑器贴满编辑卡；行号列不铺底色不画竖线；滚动条细条浮现；当前行底色 `--hover` 亮度刚好可辨即可。
+16. **空态三件套**：32px 图标块 + 13/600 标题 + 12 说明；没有可选动作时不要硬放按钮；整页占位页才用 22/600。
+17. **过渡只过渡颜色类属性**（`--transition-ui`）；面板显隐直接 `hidden`，不要做宽度动画；`prefers-reduced-motion` 归零。
+18. **暗色不叠黑**：深色投影最多两层（`--shadow-pop` / `--shadow-window` 自带），不做发光、不做彩色描边。
+19. **响应式靠折行**：≤1180px 两翼 216 / 296；工具栏放不下就 `flex-wrap: wrap`；任何宽度下不缩字号、不缩控件尺寸、不出现横向滚动（1024×768 可完整操作）。
+20. **可访问性不回退**：`aria-pressed` / `aria-current` / `aria-label` / `data-testid` 原样保留；图标按钮必须有 `aria-label` + `title`；对比度浅色 `--text-tertiary` 对 `--surface-1` ≥ 4.5:1，深色 ≥ 5:1。
+
+---
+
+## 11. 反模式（出现即返工）
+
+1. 深色纯黑底 `#000` / `#0b0d0f`；浅色用纯白当窗口底（卡片和窗口分不出来）。
+2. 用橙色描边任何卡片、面板、编辑器容器或整行；一屏两枚以上实心橙按钮。
+3. 按钮高 30 / 32 / 36，或同一行按钮高矮不一；字号出现 10.5 / 11.5 / 12.5 / 13.5。
+4. 卡片缝 > 6px、卡片内边距 > 12px、窗口边距 > 6px（显得松散）。
+5. 收起侧栏后还留着 44px 竖条、空白列或竖排文字。
+6. 一排带边框的圆角按钮（按钮墙）——改 seg 或幽灵图标按钮。
+7. Unicode 字符当图标（`✎ ☰ ▤ ◷ ‹ › ★` 一律改 SVG；只有软按钮文案里的 `＋` 可接受）。
+8. 卡片嵌套三层；给列表行/按钮/标签再加卡片框；给空态再包一层卡。
+9. 卡片常态外投影、四边内阴影、彩色发光；hover 时元素位移或放大。
+10. `letter-spacing` 撑标题；中文界面 `uppercase`；竖排文字。
+11. 写死 `#fff` / `rgba()` 不进令牌；`transition: all`。
+12. 改路由、改信息架构、删功能入口、删改 `data-testid` / `aria-*`；新增运行时依赖（图标库、字体、UI 库）。
+
+---
+
+## 12. 验收红线（逐条打勾，全绿才算完成）
+
+- [ ] `<html>` 是 `data-theme="light" data-material="off"`；清掉 localStorage 首次进入为浅色；`useTheme.test.tsx` 已改为断言默认浅色。
+- [ ] 顶栏 / 左导航 / 知识库 / 编辑区 / 审核台 / 状态栏全部是卡片；任意两卡之间、窗口四边都是 6px 的 `--surface-0` 缝。
+- [ ] 全屏 0 处 `#000` 背景、0 处橙色卡片描边；实心橙按钮 ≤ 1 枚。
+- [ ] 所有按钮（含图标按钮、输入框、下拉、分段）高度 = 28px；字号只出现 11 / 12 / 13 / 14 / 18 / 22。
+- [ ] 顶栏中线 21px 一条线：`trafficLightPosition {x:18, y:23}` 实测落点 18/15 + 12px 按钮直径 → 圆心 y=21；28px 图标按钮同为 y=21；macOS 下拖拽区从窗口坐标 78px 起（`--titlebar-lead: 75px`），顶栏无应用名、无第二行系统标题文字；全屏进出后位置不漂移。
+- [ ] 卡片缝与外边距都是 3px；顶栏右侧五枚按钮顺序为「左栏 / 右栏 / 主题 / 最近任务 / 设置」。
+- [ ] 左导航 52px 卡、36×36 圆角 9、18px 线性 SVG、无文字、无 Unicode 字符。
+- [ ] 点击「收起知识库」后：知识库列消失、编辑卡补位、没有任何 44px 竖条或竖排字；「展开知识库」按钮仍在编辑卡工具栏左端；审核台同理在右端。
+- [ ] 视图切换、结论检验、审核台页签都是 seg（无边框按钮排）。
+- [ ] 所有卡片 `box-shadow` 只有 `--specular` 或 none；浮层为 `--shadow-pop`，命令面板/弹窗为 `--shadow-window`。
+- [ ] `data-material="off"` 下任何元素都没有 `backdrop-filter`；改成 `on` 后浮层才半透明模糊；`prefers-reduced-transparency` 下又变不透明。
+- [ ] 编辑器贴满编辑卡，无独立边框、无聚焦变色；`panel-label`、`sidebar--collapsed`、`rail--collapsed`、`rail__toggle`、`button--chip` 相关 CSS 已删。
+- [ ] 1440×900 浅 / 深 + 1024×768 截图核对：无溢出、无截断、无错位；三栏标题基线齐平。
+- [ ] `pnpm check` 全绿；`pnpm test:e2e` 全绿；`pnpm gate:bundle-size` 通过；运行时依赖零新增。
+
+---
+
+## 13. 压缩版提示词（直接粘贴这段即可）
+
+> 重写砚 Touchstone 界面视觉，风格＝冷静的浅色桌面工作台。只改视觉，不改路由/业务/`data-testid`/`aria-label`/`aria-pressed`，不加依赖，图标用内联线性 SVG（16px 按钮内 / 18px 左导航，`stroke-width 1.6`，`fill none`，圆头圆角），禁用 Unicode 字符当图标。
+> **主题**：默认浅色（`<html data-theme="light" data-material="off">`，`tokens.css` 的 `:root` 即浅色，深色只写 `[data-theme='dark']`，`useTheme` 默认回退 light）；强调色固定橙：浅 `#a85108`/hover `#8d4104`/字 `#934606`/白字，深 `#efba7d`/`#f6cc9d`/`#f2c18b`/深字 `#36200c`，橙软底 12%（深 13%），只用主操作·选中·焦点三处，一屏最多一枚实心橙按钮，任何卡片/编辑器不许橙描边。
+> **色板**：浅色窗口 `#edf0f4`、卡片 `#fff`、内嵌卡 `#f4f6f9`、凹槽 `#e9edf2`、导航卡 `#e4e9ef`、状态栏 `#fafbfd`、文字 `#1d2530/#4d5867/#687382`、边 `rgb(24 34 48/10%)`、强边 19%；深色窗口 `#141a22`、卡片 `#1e2530`、内嵌卡 `rgb(255 255 255/4%)`、凹槽 7%、导航 `#19202a`、状态栏 `#171d26`、文字 `#edf1f6/#b3bdc9/#94a0b0`、边 `rgb(255 255 255/9%)`、强边 18%。成功 `#247a45/#69d493`、警告 `#8a5a00/#efbf62`、危险 `#b4232f/#ff858d`，只做软底+同色字。
+> **尺寸**：窗口内边距、所有卡片缝、内嵌卡间距一律 6px；卡片圆角 12 + 1px 边 + 顶缘 `inset 0 1px 0` 高光、无外投影；内嵌卡圆角 10 + `--surface-2` 底 + 1px 边；控件圆角 7；卡片内边距 12、内嵌卡 10；头/工具栏 36/40、细条 32、顶栏卡 36、状态栏卡 28、左导航卡 52；**所有按钮、图标按钮、输入框、下拉、分段控件高度统一 28px**（放不下就换行，不缩）；投影只有三档：control `0 1px 2px/12%`、pop `0 12px 32px/18% + 0 2px 6px/8%`、window `0 24px 64px/24% + 0 3px 10px/10%`（深色相应 40%、55%/35%、62%/42%）。
+> **字号六档**：11（元信息/计数/pill/状态栏，500）、12（按钮/输入/列表/说明，400–500）、13（面板与卡片标题 600、对话、编辑器等宽 13/1.7）、14（阅读正文 1.75）、18（笔记标题输入 600）、22（整页空态 600）；字重只用 400/500/600；字距 0；数字 `tabular-nums`。
+> **布局**：`.app-shell` 三行 `36px / 1fr / 28px` + 6px gap + 6px padding；顶栏卡左内边距 `var(--titlebar-lead)`（macOS 72px，其余 12px），交通灯由系统按 `trafficLightPosition {x:18,y:26}` 绘制（实测落点 18/18），与品牌、28px 图标按钮共用一条 24px 中线，禁止画假交通灯、禁止 `-webkit-app-region`；顶栏、左导航（52px）、知识库（244）、编辑卡（1fr）、审核台（316）、状态栏都是卡片；状态栏由 `App.tsx` 统一渲染成 28px 圆角卡；知识库统计做 4 个等宽内嵌小卡；拖放区与空态用虚线内嵌卡居中。
+> **折叠**：删除 44px 折叠条与竖排标签；在编辑卡工具栏最左、最右各放一枚常驻 28×28 图标按钮控制知识库/审核台显隐（可访问名随状态在 收起/展开知识库、收起/展开阅读与审核 之间切换，`aria-pressed` 同步）；收起时 `<aside hidden>` 且网格列模板去掉该列，编辑卡补位，**不留空栏、不做宽度动画**。
+> **控件**：按钮五型（accent 实心 / soft 橙软底 / 默认白底 1px 边 / ghost 透明 / danger 红，均 28 高、12px、圆角 7）；视图切换、结论检验、审核台页签用 seg（28 高轨道 `--surface-3` + 2px 内边距 + 22 高选中块白底 `--shadow-control`）；输入 28 高 focus 橙边 + 2px 橙 6% 外环；笔记标题 18/600 隐形边框；chip 22、pill 18、tag 20；列表行 30 高圆角 7 无边框、hover `--hover`、选中 `--accent-soft` 底 + `--accent-ink`。
+> **玻璃开关**：保留 `--glass-*` 令牌；浮层统一用 `--pop-bg` / `--pop-blur`；`html[data-material="off"]` 时不透明无模糊，`on` 时 `color-mix(surface-1 84%)` + `blur(22px) saturate(1.3)`；`prefers-reduced-transparency` 强制回不透明；卡片永不透明。
+> **动效**：140ms `cubic-bezier(.2,.75,.25,1)`，只过渡颜色/边框/阴影/透明度，禁 `transition: all`。做完跑 `pnpm check`、`pnpm test:e2e`，核对 1440×900 深浅与 1024×768 无溢出。
+
+---
+
+## 修订记录
+
+| 版本 | 日期       | 说明                                                                                                                                                                                                 |
+| ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v0.1 | 2026-12-23 | 初稿：从 Ember2 原型提取令牌、布局、组件与反模式                                                                                                                                                     |
+| v0.2 | 2026-12-23 | 锁定橙 / 浅色默认 / 玻璃可选开关；全站卡片化且缝隙收至 6px；字号收敛六档；按钮统一 28px；折叠按钮独立、取消 44px 空栏；补令牌与壳层 CSS 骨架、细节打磨 20 条、可勾选验收红线                         |
+| v0.3 | 2026-12-23 | 补 macOS 交通灯对齐：`trafficLightPosition {x:18,y:26}`（实测落点 18/18）+ 36px 顶栏卡 → 中线 24px 一条线；新增 `--titlebar-lead`（macOS 72px / 其余 12px）替代写死 78px；验收清单与压缩版提示词同步 |
+| v0.4 | 2026-12-23 | CL-085：卡片缝 6px → 3px，交通灯与 `--titlebar-lead` 随缝重算（y=23、lead 75px、中线 21px）；顶栏去掉应用名、右侧改为「左栏/右栏/主题/最近任务/设置」按钮组，设置在最右；折叠按钮从编辑工具栏移除    |

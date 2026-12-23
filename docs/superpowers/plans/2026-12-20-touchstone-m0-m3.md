@@ -1,4 +1,4 @@
-# 金石 Touchstone M0–M3 实施计划（首个可用闭环）
+# 砚 Touchstone M0–M3 实施计划（首个可用闭环）
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -695,7 +695,7 @@ Expected: PASS。
 
 ```ts
 export function docIdFor(noteId: string): string; // 'kb-' + uuidv5(noteId, NAMESPACE).slice(0, 8)
-export function publishedTitle(note: Note): string; // `金石/${note.tags[0] ?? '未分类'}/${safeTitle(note.title)}.md`
+export function publishedTitle(note: Note): string; // `砚/${note.tags[0] ?? '未分类'}/${safeTitle(note.title)}.md`
 export interface PublishRecord {
   noteId: string; docId: string; docPath: string; publishedTitle: string;
   contentHash: string; publishedAt: string; status: 'published' | 'withdrawn' | 'failed';
@@ -728,7 +728,7 @@ test('正文变化不换 docId，重复发布覆盖同一文件', async () => {
 test('改名重发保留旧标题映射', async () => {
   await service.publish(noteWithTitle('旧标题'));
   await service.publish({ ...noteWithTitle('新标题'), body: 'changed' });
-  expect(await service.lookupByPublishedTitle('金石/未分类/旧标题.md')).toMatchObject({ noteId: note.id });
+  expect(await service.lookupByPublishedTitle('砚/未分类/旧标题.md')).toMatchObject({ noteId: note.id });
 });
 ```
 
@@ -782,7 +782,7 @@ test('重建失败时回滚旧文档', async () => {
 
 test('重载后 drift=true 视为校验失败', async () => {
   const maint = fakeMaintenance({ health: { chunks: 2, drift: true, chunksFileFp: 'a', loadedFp: 'b' } });
-  await expect(verifyPublish({ maintenance: maint, expectedTitle: '金石/x.md' })).rejects.toMatchObject({ code: 'RAG_VERIFY_FAILED' });
+  await expect(verifyPublish({ maintenance: maint, expectedTitle: '砚/x.md' })).rejects.toMatchObject({ code: 'RAG_VERIFY_FAILED' });
 });
 ```
 

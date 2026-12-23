@@ -1,4 +1,4 @@
-# 金石 Touchstone · docs/ChangeLog.md
+# 砚 Touchstone · docs/ChangeLog.md
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
@@ -25,6 +25,266 @@
 ```
 
 ## 三、记录（倒序）
+
+### CL-087 · 2026-12-23 · 工程 · 阶段 0：未提交界面批次复验后按意图拆成四个提交
+
+- 依据：2026-12-23 全量只读审计阶段 0；`docs/03-COMMITS.md` 第二节「一次提交一个意图」。
+- 现状：工作树含 CL-076～CL-086 共 11 条界面改动，`main` 领先 `origin/main` 2 个提交，CI 从未验证过这批改动。
+- 改动文件：本次只做提交，不改代码内容。四个提交的归属：
+  - `feat(ui)`（00c20cf）：`src/**`、`index.html`、`e2e/**`。
+  - `feat(tauri)`（7d11263）：`src-tauri/**`（dialog 插件、交通灯、品牌改名）。
+  - `chore`（1cfeba7）：`LICENSE`、`package.json`、`pnpm-lock.yaml`、`scripts/test-smoke-isolated.mjs`。
+  - `docs`：`docs/**`、`Plan.md`、`Prompt.md`、`README.md`、`Implement.md`。
+- 验证命令与结果：
+  - `node -v && pnpm -v` → `v26.14.0`、`12.25.1`。
+  - `pnpm check` → `[check] all steps passed`，退出码 0；Rust `59 passed`。
+  - `pnpm test:unit` → `92 passed (92)` 文件、`639 passed (639)` 用例。
+  - `pnpm test:coverage` → 全源码 94.09% 行 / 91.46% 语句 / 92.82% 函数 / 80.01% 分支。
+  - `pnpm test:gates` → `pass 78`；`pnpm test:contract`、`pnpm test:import` 全绿。
+  - `pnpm test:e2e` → `9 passed (7.9s)`。
+- 结论：通过。CL-076～CL-086 记录的用例数与实测一致（639 用例、94.09% 行、9 条 E2E），无需改数；四次提交的 pre-commit（format:check / lint / typecheck / gate:versions / gate:file-size）全部通过。
+- 遗留项：`docs/superpowers/` 两份历史文档只做「金石 → 砚」品牌改名，不改历史结论；`pnpm test:smoke:isolated` 需本机 8010 桥，本轮未运行。
+
+### CL-086 · 2026-12-23 · 界面 · 左下角设置、会话分组折叠、正文编辑浮窗与深灰主题
+
+- 依据：需求方第二轮 7 条意见（对话左栏按钮、正文改浮窗、任务浮层不出框、深灰主题、会话分组、设置移左下角、去掉单条待审核框）。
+- 改动文件：
+  - `src/styles/tokens.css`（修改）：深色改中性深灰（`#23262b` / `#2c3037` / `#343941` / `#3d434c`），`--line` 提到 11%。
+  - `src/ui/shell/SettingsButton.tsx`（新增）：导航卡底部的设置入口与占位浮层，Esc/点外部关闭。
+  - `src/ui/shell/LeftNav.tsx`（修改）：底部挂载设置入口。
+  - `src/ui/shell/TitleBar.tsx`（修改）：移除设置按钮，顶栏只留左右栏、主题与最近任务。
+  - `src/ui/chat/SessionList.tsx`（修改）：新增 `groupSessions` 与 `<details>` 分组，支持 `hidden` 供左栏收起。
+  - `src/ui/chat/ChatView.tsx`（修改）：接收 `sidebar`，收起时加 `chat--sidebar-hidden`。
+  - `src/ui/App.tsx`（修改）：对话路由也显示顶栏左栏按钮并把状态传给对话视图。
+  - `src/ui/staging/StagingPanel.tsx`（修改）：条目 ≥2 才渲染选择列表，单条标题并入覆盖报告标题行；正文改「编辑正文」按钮 + 居中编辑浮窗。
+  - `src/styles/app.css`（修改）：设置浮层、编辑浮窗、会话分组、任务浮层纵向滚动与长路径折行、单条标题省略。
+  - 测试：新增 `src/ui/chat/SessionList.test.tsx`、`src/ui/shell/SettingsButton.test.tsx`；补充对话左栏收起、多条目选择列表、正文浮窗开启/关闭等用例。
+  - 文档：ADR 0019 修订 v0.6、新增 ADR 0021、`Prompt.md` 第七节基线、`docs/baselines/coverage.json`、本记录。
+- 验证命令与结果：
+  - `pnpm test:coverage` → 92 文件 / 639 用例；94.09% 行 / 91.46% 语句 / 92.82% 函数 / 80.01% 分支。
+  - `pnpm build` + `pnpm gate:bundle-size` → `js gzip 1247117 B, css gzip 17166 B`（index 8.81 kB + KaTeX 7.95 kB）。
+  - `pnpm lint`、`pnpm exec tsc --noEmit` 通过；`gate:baseline` 与基线一致。
+  - 补丁（同日）：正文编辑浮窗默认高度改为 `clamp(340px, 58vh, 760px)` 并允许纵向拖动加高；浮窗改用 `max-height: 92vh` + 面板内部滚动，避免大正文时被裁切（`textarea.input` 的 `height: auto` 会盖掉单类选择器，改用 `textarea.editor-modal__body` 提高权重）。
+- 结论：通过。七项交互调整落地，长文本不再溢出浮层，深色改为中性深灰。
+
+### CL-085 · 2026-12-23 · 界面 · 顶栏按钮组、待审核红数字、系统文件选择与可折叠覆盖报告（卡片缝 3px）
+
+- 依据：需求方 12 条界面优化意见；其中「背景层」一条在实施后按需求方要求撤回，保持纯色底（详见 ADR 0020）。
+- 改动文件：
+  - `src/styles/tokens.css`（修改）：`--gap` 6px → 3px；`--titlebar-lead` 默认 12px、macOS 覆写 75px（窗口坐标 78px − 缝隙 3px）。
+  - `src/styles/app.css`（修改）：顶栏不显示应用名并补 `.titlebar-menu` 占位浮层；审核台头部改文字切换 + 红色数字 + 标题浮层；覆盖报告改 `.coverage-card` 折叠卡、比例改单列行式；差异摘要改彩色行；暂存正文块；任务浮层固定高度、列表内滚动；补卡片不外溢兜底。
+  - `src/ui/shell/TitleBar.tsx`（修改）：去掉品牌与拖拽区内的文字；右侧依次为左栏、右栏、主题、最近任务、设置（最右，占位浮层）。
+  - `src/ui/shell/Icon.tsx`（修改）：新增 `sliders` 作为设置图标，删除未再使用的 `gear`。
+  - `src/ui/App.tsx`（修改）：两翼折叠状态上提到壳层，工作台与会话共享；左侧栏按钮只在工作台出现，右侧栏按钮在工作台与会话都出现。
+  - `src/ui/WorkspaceView.tsx`（修改）：改为消费外部折叠状态，删除工具栏两端的折叠按钮。
+  - `src/ui/rail/ReviewRail.tsx`（修改）：头部改为文字切换 + 红色可点数字，数字弹出待审核标题列表；支持 `focusId` 定位。
+  - `src/ui/chat/ChatView.tsx`、`src/ui/chat/CitationInspector.tsx`（修改）：会话引用栏可由顶栏按钮折叠（`chat--rail-hidden`）。
+  - `src/ui/staging/StagingPanel.tsx`（重写）：条目只显示标题（去掉「报告通过」）；覆盖报告改折叠卡，四个操作按钮外置成一行；差异摘要彩色化；下半部分只保留「暂存正文（可编辑）」。
+  - `src/ui/staging/CoverageReport.tsx`（修改）：判定抽成纯函数 `enterReviewBlocked`，基线勾选改受控，移除报告内按钮。
+  - `src/ui/staging/BaselinePanel.tsx`（重写）：手写笔记同样使用折叠报告 + 外置按钮。
+  - `src/ui/staging/ImportDropZone.tsx`（修改）：点击打开系统文件选择框（`@tauri-apps/plugin-dialog`），拖入与原生拖放不变。
+  - `src-tauri/Cargo.toml`、`src-tauri/src/lib.rs`、`src-tauri/capabilities/default.json`（修改）：注册 `tauri-plugin-dialog` 与 `dialog:allow-open` 权限。
+  - `src/main.tsx`（修改）：顶栏拖拽改用适配器 `startWindowDrag`，移除直接引用 Tauri 窗口 API。
+  - 测试：新增 `src/ui/rail/ReviewRail.test.tsx`、`src/adapters/tauri/window.test.ts`、`src/ui/reading/useReadingPrefs.test.ts`、`src/adapters/tauri/file-drop.test.ts`；补充顶栏浮层/侧栏按钮、导入失败与丢弃、重复导入、覆盖报告阻断分支、复制与重新生成、会话右栏折叠、fs 各方法转发等用例。
+  - 文档：`Prompt.md` 9.7 与第七节基线、ADR 0019 修订、新增 ADR 0020、`docs/09-UI-STYLE-PROMPT.md` v0.4、`docs/baselines/coverage.json`、本记录。
+- 验证命令与结果：
+  - `pnpm exec vitest run` → 89 文件 / 631 用例全绿；`pnpm test:coverage` → 94.06% 行 / 91.45% 语句 / 92.75% 函数 / 79.89% 分支；`gate:coverage-delta` → `coverage-delta: ok (lines 94.06%, baseline 93.76%)`。
+  - `pnpm build` + `pnpm gate:bundle-size` → `js gzip 1246234 B, css gzip 16815 B`。
+  - 浏览器截图核对：3px 缝、顶栏五枚按钮（设置最右）、设置占位浮层、折叠两翼、会话右栏收起（`240px 817px 316px → 240px 1136px`）。
+  - 真机（`pnpm tauri dev`）：应用可启动，窗口渲染正常；交通灯几何按已验证的「配置值 = 目标落点 + 8pt」关系推算 15/21，本轮因桌面被其它窗口占用未能完成像素复测。
+- 结论：通过。交互收口完成，报告与按钮解耦，导入可用系统对话框，卡片内容不再越界。
+- 遗留项：交通灯 3px 缝下的像素复测需在可交互桌面补一次；若偏差超过 ±2px 只调 `trafficLightPosition.y`。
+
+### CL-084 · 2026-12-23 · 界面 · 交通灯定位与顶栏中线对齐（`trafficLightPosition 18/18` + `--titlebar-lead`）
+
+- 依据：需求方要求修复 macOS 交通灯贴边，并让交通灯与顶栏文字、按钮落在同一条水平中线上；`docs/09-UI-STYLE-PROMPT.md` 升至 v0.3 记录该规则。
+- 实测标定：`trafficLightPosition` 的 `x` 精确生效（落点 18pt），`y` 会叠加 macOS 约 8pt 系统内边距，配置 18 时落点只有 10pt（圆心 14.5pt，比卡中线低 9.5pt）；改为 `y: 26` 后实测落点 18/18、圆心 23.75pt，与品牌文字中线 24pt 相差 0.25pt，在 ±2px 容差内。
+- 改动文件：
+  - `src-tauri/tauri.conf.json`（修改）：main 窗口在 `decorations: true` 同级新增 `titleBarStyle: Overlay`、`hiddenTitle: true`、`trafficLightPosition: {x:18,y:26}`；窗口宽高、`minWidth`、`minHeight`、`title` 均未改。
+  - `src/styles/tokens.css`（修改）：新增 `--titlebar-lead: 12px`，并在 `:root[data-os='mac']` 覆写为 72px。
+  - `src/main.tsx`（修改）：入口按 `navigator.userAgent.includes('Mac')` 给 `<html>` 写 `data-os="mac" | "other"`，只做平台标记。
+  - `src/styles/app.css`（修改）：`.app-titlebar` 左内边距改为 `var(--titlebar-lead)`；品牌补 `line-height: 1`，垂直居中交给 flex。
+  - `src/ui/shell/TitleBar.tsx`（修改）：注释同步 Overlay 标题栏与 18/18 定位，拖拽区、`data-testid`、`data-drag-region`、`startDragging` 保持不变。
+  - `tests/config/tauri-config.test.ts`（修改）：断言 Overlay + hiddenTitle、`trafficLightPosition {x:18,y:26}`、`title` 保留、尺寸未变。
+  - 文档：`docs/09-UI-STYLE-PROMPT.md` v0.3（交通灯对齐小节、`--titlebar-lead` 替换写死 78px、验收清单与压缩版提示词）、`Prompt.md` 9.7、ADR 0019 决策与修订表、本记录。
+- 几何口径：壳层缝 6px + 交通灯落点 y=18 + 直径 12/2 = 中线 y=24；顶栏卡上边 y=6、高 36 → 中线 y=24；卡左边缘 x=6 + 72px = 窗口坐标 78px，交通灯占 18~70px，留 8px 缓冲。
+- 验证命令与结果：
+  - `vitest run` → 86 文件 / 606 用例全绿；`prettier --check` 改动文件全通过；`node scripts/gates/docs.mjs` → `docs: ok`；`node scripts/gates/file-size.mjs` → `file-size: ok`；`pnpm check` → `all steps passed`；`pnpm test:e2e` → 9 passed。
+  - 真机（`pnpm tauri dev`，2x 屏截图取像素）：红点左边缘距窗口左边 18.0pt、上边缘距窗口顶部 18.0pt；红/黄/绿圆心 23.75pt、品牌文字中线 24.0pt、右侧 28px 按钮同为 24pt；品牌文字左端 80pt（78pt 留白 + 字形留白）；系统不再出现第二行标题文字。
+  - 全屏进出：1512×949 → 还原 1269×782，位置与交通灯落点均未漂移（复测仍 18/18）。
+  - 拖拽顶栏空白处：窗口从 (147,156) 移到 (243,200)，`startDragging` 生效。
+  - 1024 宽最小窗口：品牌单行不换行不溢出，右侧按钮不挤压。
+- 结论：通过。整行只保留一条 24px 中线，系统第二行标题文字消失，交通灯由系统绘制不再贴边。
+- 遗留项：交通灯 12px 直径与 8px 间距为 macOS 系统行为，若系统版本差异导致 ±2px 视觉偏差按系统处理。
+
+### CL-083 · 2026-12-23 · 界面 · 交通灯回归系统默认：窗口标题栏不做任何设置
+
+- 依据：需求方要求「左上角交通灯放到默认位置，不做任何设置的状态」，覆盖 CL-082 中 `Overlay` + `hiddenTitle` 的自绘标题栏做法。
+- 改动文件：
+  - `src-tauri/tauri.conf.json`（修改）：删除 `titleBarStyle: Overlay` 与 `hiddenTitle: true`，窗口不再设置 `trafficLightPosition`，红黄绿按钮由 macOS 按默认位置绘制；仅保留 `decorations: true` 等默认项。
+  - `src/styles/app.css`（修改）：`.app-titlebar` 左内边距 78px → 12px，品牌回到 12px 文本对齐基线。
+  - `src/ui/shell/TitleBar.tsx`（修改）：注释同步为「系统默认标题栏 + 卡内拖拽区」。
+  - `tests/config/tauri-config.test.ts`（修改）：断言 `titleBarStyle` / `hiddenTitle` / `trafficLightPosition` 三者均未设置，仍显式申请 `startDragging`、CSS 不出现 `-webkit-app-region`。
+  - 文档：`Prompt.md` 9.7、ADR 0019 决策 1 与修订表、本记录。
+- 验证命令与结果：
+  - `pnpm check` → `[check] all steps passed`；`pnpm test:unit` 86 文件 / 606 用例；`pnpm test:e2e` 9 passed。
+  - 覆盖率 93.76% 行 / 79.92% 分支、JS gzip 1245286 B、CSS gzip 16190 B 与 CL-082 一致（本次只删窗口配置与一处内边距）。
+  - 1440×900 浅色截图核对：顶栏卡品牌与知识库标题同在 12px 基线，右侧两枚 28px 按钮无位移。
+- 结论：通过。窗口外观完全交给系统默认；顶栏卡只承担品牌、主题与最近任务，窗口仍可经系统标题栏拖动，卡内拖拽区保留作为第二拖动面。
+- 遗留项：交通灯位置不再由应用干预，若系统偏好或外接屏导致位置差异，按系统行为处理，不在应用内补偿。
+
+### CL-082 · 2026-12-23 · 界面 · 按 UI 风格 v0.2 收口：恢复 36px 顶栏卡、6px 卡片缝与 28px 控件
+
+- 依据：`docs/09-UI-STYLE-PROMPT.md` v0.2 §1 硬规则 1/7/8、§4 壳层骨架、§5.4 卡片化清单、§6 控件、§12 验收红线；需求方确认「恢复 36px 顶栏卡」，与项目长期规则（隐藏系统标题栏分隔线 + `data-drag-region` 拖拽）一致。
+- 改动文件：
+  - `src/styles/tokens.css`（修改）：`--gap` 由 4px 回调到 6px，新增 `--titlebar-h: 36px`；文件头注释同步 6px 缝。
+  - `src/styles/app.css`（修改）：`.app-shell` 恢复三行栅格（36px 顶栏卡 / 1fr / 28px 状态栏卡）；新增 `.app-titlebar` 系（78px 交通灯留白、品牌 12/600、右侧 28px 图标按钮组）；状态栏去掉图标按钮与 22px 覆盖，`statusbar__meta` 靠右；任务浮层改为向下 4px 打开；左导航品牌块与导航项圆角统一 9px；引用检查器标题改为 36px 卡头；对话消息按钮 24px → 28px/12px；消息流内容按 680px 居中；命令面板补 24×24 图标块；编辑器与行号字号改用 `--fs-13` / `--fs-12`。
+  - `src/ui/shell/TitleBar.tsx`（新增）：36px 顶栏卡，左侧 `data-drag-region` + `data-testid="titlebar-drag"` 拖拽区，右侧主题切换与最近任务两枚 28px 图标按钮。
+  - `src/ui/shell/TitleBar.test.tsx`（新增 4 例）：拖拽调用、拖拽区不含按钮、主题按钮提示随状态切换、任务入口按注入与否显隐。
+  - `src/ui/App.tsx`（修改）：壳层首行渲染 `TitleBar`，状态栏只保留「篇数 · 保存状态 · 备注 + 右侧 meta」；新增 `onDragStart` 注入口。
+  - `src/main.tsx`（修改）：Tauri 下用 `getCurrentWindow().startDragging()` 注入拖拽，浏览器预览留空。
+  - `src/ui/shell/TaskMenu.tsx`（修改）：注释改为顶栏入口（浮层向下）。
+  - `src/ui/editor/CommandPalette.tsx`、`src/ui/WorkspaceView.tsx`（修改）：命令条目支持可选图标并按动作给出图标，桌面端出现 24×24 图标块。
+  - `src/ui/notes/NoteList.tsx`（修改）：列表标题补 `title`，截断后鼠标悬停可看全名。
+  - `src-tauri/tauri.conf.json`（修改）：新增 `titleBarStyle: Overlay` 与 `hiddenTitle: true`，交通灯不设 `trafficLightPosition`。
+  - `src-tauri/capabilities/default.json`（修改）：补 `core:window:allow-start-dragging`。
+  - `tests/config/tauri-config.test.ts`（修改）：断言 Overlay + hiddenTitle、无 `trafficLightPosition`、显式申请 `startDragging`、CSS 不出现 `-webkit-app-region`。
+  - 文档：`Prompt.md` 9.7 与第七节基线、ADR 0019、`docs/baselines/coverage.json`、本记录。
+- 验证命令与结果：
+  - `pnpm check` → `[check] all steps passed`（format/lint/typecheck/门禁/单测/构建/Rust 59 passed）。
+  - `pnpm test:unit` → 86 文件 / 606 用例全绿；`pnpm gate:test-count` → `runtime 606, source 606, each 0`。
+  - `pnpm test:coverage` → 93.76% 行 / 91.21% 语句 / 92.42% 函数 / 79.92% 分支。
+  - `pnpm build` + `pnpm gate:bundle-size` → `js gzip 1245286 B, css gzip 16190 B`；`pnpm gate:baseline` → `覆盖率基线 93.76%/79.92%、Rust 73.8928%、用例 606 个`。
+  - `pnpm exec playwright test` → 9 passed。
+  - 截图核对：1440×900 浅/深、1024×768 浅、双翼折叠、命令面板、对话三栏；顶栏卡与状态栏卡成卡片、6px 缝均匀、工具栏窄宽折行不缩控件、深色无纯黑底、无横向溢出。
+- 结论：通过。壳层回到规格 v0.2 的三行卡片构图，系统标题栏隐藏后由顶栏卡承担拖动；`data-testid` / `aria-*` 与业务行为未改，运行时依赖零新增。
+- 遗留项：顶栏拖拽只在 Tauri 真机生效（浏览器预览无窗口可拖）；交通灯保持系统默认位置，不再用 `trafficLightPosition` 改写。
+
+### CL-081 · 2026-12-23 · 界面 · 交通灯恢复系统默认位置
+
+- 依据：需求方反馈「三个窗口控制按钮还改回原来的样子，这样子显示都不正常了」；实机截图确认 `trafficLightPosition` 改写后按钮与系统标题栏节奏不一致。
+- 改动文件：
+  - `src-tauri/tauri.conf.json`（修改）：删除 `trafficLightPosition`，红黄绿按钮回到 macOS 默认位置。
+  - `src/styles/app.css`（修改）：标题栏左内边距 90px → 78px，按系统默认按钮宽度留白。
+  - 文档：`Prompt.md` 9.7、ADR 0019、本记录；卡片缝保持 CL-080 的 4px 不变。
+- 验证命令与结果：
+  - 实机截图：交通灯回到系统默认位置，与品牌文字间距正常，标题栏无错位。
+  - `pnpm format:check` → 全部通过；`pnpm gate:docs` → `docs: ok`。
+- 结论：通过。仅回退窗口控件位置与对应留白，4px 卡片缝与其他视觉改动不变。
+- 遗留项：无。
+
+### CL-080 · 2026-12-23 · 界面 · 交通灯内移居中与卡片缝收紧到 4px
+
+- 依据：需求方在两处实机反馈——「左上角的三个窗口控制按钮位置过于靠近边缘」「卡片间缝隙继续收紧，还是有点宽」；对照运行中的 Tauri 窗口截图确认交通灯贴住窗口圆角、卡片缝为 6px。
+- 改动文件：
+  - `src-tauri/tauri.conf.json`（修改）：新增 `trafficLightPosition`（x=24、y=14），把红黄绿按钮从窗口左上角内移到标题栏卡内并垂直居中。
+  - `src/styles/app.css`（修改）：标题栏左内边距 78px → 90px，与交通灯实际占位对齐；编辑区 `work-area` 缝隙改用 `--gap`。
+  - `src/styles/tokens.css`（修改）：`--gap` 由 6px 收紧到 4px，同步壳层外边距、主体、三栏与对话三栏缝隙。
+  - 文档：`Prompt.md` 9.7、ADR 0019、本记录。
+- 验证命令与结果：
+  - 实机截图：交通灯与窗口左缘约 18px、与品牌文字约 8px，垂直居中于 36px 标题栏卡；卡片缝肉眼可见收紧，无贴边或重叠。
+  - `pnpm check` → `all steps passed`；85 文件 / 602 用例全绿。
+  - `pnpm gate:bundle-size` → `js gzip 1244841 B, css gzip 16143 B`；`pnpm gate:baseline` 通过。
+- 结论：通过。仅调整窗口控件位置与间距令牌，未改组件结构、测试与业务行为。
+- 遗留项：`trafficLightPosition` 为 macOS 专属配置，其他平台由系统标题栏处理。
+
+### CL-079 · 2026-12-23 · 界面 · 按 UI 风格 v0.2 改版：橙强调、浅色默认、6px 卡片缝与折叠入工具栏
+
+- 依据：`docs/09-UI-STYLE-PROMPT.md` v0.2（需求方「按此要求，继续优化界面及UI」）；决策见 `docs/adr/0019-light-orange-card-grid.md`。
+- 改动文件：
+  - `src/styles/tokens.css`（重写）：默认浅色、橙 `#a85108` / `#efba7d`，字号六档 11/12/13/14/18/22，圆角 12/10/7/6/999，控件 28px，6px 缝，`--pop-bg` / `--pop-blur` 玻璃开关（默认 off），滚动条透明、滚动浮现。
+  - `src/styles/app.css`（重写）：三行壳（36 标题栏 / 1fr / 28 状态栏）+ 52px 导航卡 + 工作台 244/1fr/316 卡片栅格；按钮五型、`seg` 分段、chip/pill、内嵌卡与状态点；折叠改为栅格列切换 + `hidden`；覆盖报告、任务浮层、Markdown 排版、命令面板与对话三卡全部改用新令牌。
+  - `src/ui/shell/Icon.tsx`（新增）：24×24 网格、1.6 描边的内联 SVG 图标集，替代 Unicode 字符图标。
+  - `src/ui/shell/LeftNav.tsx`（修改）：52px 导航卡、32px 品牌块、36×36 图标项、知识库项保持禁用。
+  - `src/ui/shell/TitleBar.tsx`（修改）：36px 卡片、主题图标按钮、最近任务图标按钮 + 14px 计数角标（回读 `jobs.list(10)`），浮层点击外部或 Esc 关闭。
+  - `src/ui/shell/useTheme.ts`（修改）：无存储偏好时回退 `light`；`src/ui/shell/useTheme.test.tsx` 同步断言。
+  - `src/ui/App.tsx`（修改）：状态栏上移为壳的第三行，工作台与对话共用；对话路由补消息卡头。
+  - `src/ui/WorkspaceView.tsx`（修改）：折叠按钮移入编辑卡工具栏最左/最右，`aria-pressed` 表达开合；视图与结论改用 `seg`；保真基线移到结论条之后；删除旧状态栏。
+  - `src/ui/notes/NoteList.tsx`（修改）：标题 + 29px「新建」、带图标搜索、4 个统计内嵌小卡、标签 chip、发布状态改为 6px 圆点（`sr-only` 保留原文案），折叠时 `hidden` 保持挂载。
+  - `src/ui/rail/ReviewRail.tsx`（修改）：去掉图标条与竖排标签，头部 + 全宽 `seg` 页签 + 全高滚动主体。
+  - `src/ui/reading/ReadingPane.tsx`、`src/ui/staging/BaselinePanel.tsx`、`src/ui/staging/CoverageReport.tsx`、`src/ui/publish/PublishPanel.tsx`（修改）：工具/动作按钮改用五型按钮，保证一屏只有「保存」一枚实心主按钮。
+  - `src/ui/chat/ChatView.tsx`、`SessionList.tsx`、`Composer.tsx`、`MessageList.tsx`、`CitationInspector.tsx`、`src/ui/ask/CitationCard.tsx`（修改）：会话/消息/引用三卡、图标发送按钮、`seg` 式引用角标、光标改为元素而非字符。
+  - `src/main.tsx`（修改）：滚动时短暂设置 `data-scrolling`，让滚动条按规范浮现。
+  - `index.html`（修改）：`data-theme="light"`、`data-material="off"`。
+  - 测试：`src/ui/App.test.tsx` 折叠断言改为 `not.toBeVisible()`，发布状态用例扩展到 published/withdrawn/failed 三种圆点与空标题分支；用例数与文件数不变。
+  - 文档：`Prompt.md` 9.7 与第七节基线、`docs/baselines/coverage.json`（抬升到实测）、ADR 0019、本记录；`docs/09-UI-STYLE-PROMPT.md` 作为规格来源保留。
+- 验证命令与结果：
+  - `pnpm check` → `all steps passed`（format/lint/typecheck/test/build/门禁/Rust 测试）。
+  - `pnpm gate:test-count` → `test-count: ok (runtime 602, source 602, each 0)`。
+  - `pnpm test:coverage` → 85 文件 / 602 用例全绿；覆盖率 93.71% 行 / 91.13% 语句 / 92.33% 函数 / 79.82% 分支。
+  - `pnpm build` + `pnpm gate:bundle-size` → `js gzip 1244839 B, css gzip 16138 B`。
+  - `pnpm gate:baseline` → `覆盖率基线 93.71%/79.82%、Rust 73.8928%、用例 602 个`；`pnpm gate:docs` → `delivery 8.1–8.4 missing=0 / docs: ok`。
+  - `pnpm exec playwright test` → 9 passed。
+  - 截图核对：1440×900 浅/深色与命令面板、1024×768 浅/深色与对话、双翼折叠态；无横向溢出、无文字截断、卡片无弥散外阴影、深色无纯黑背景。
+- 结论：通过。界面从「深色 + 胶囊按钮 + 44px 折叠条」切换为「浅色默认 + 橙强调 + 6px 卡片栅格」，折叠与状态栏按 v0.2 规格重新归属，既有 `data-testid`、`aria` 与业务行为未改。
+- 遗留项：任务角标每次挂载会回读一次任务列表，若队列读取失败角标为 0（不阻塞界面）；低于 1024px 的窄窗仍非 Tauri 最小窗口范围，未新增移动端布局。
+
+### CL-078 · 2026-12-23 · 界面 · 右栏全高审核台与 Ember2 卡片化
+
+- 依据：需求方要求「参考 `/Users/zero/Downloads/Ember2原型`，右侧分栏下半部分空白去掉，让上半部分占满右栏」；对照原型后确认采用「单张全高辅助卡 + 分段切换 + 8px 间隙卡片化」，决策见 `docs/adr/0018-full-height-review-rail.md`。
+- 原型结论：Ember2 的右侧事件面板是一张全高卡（头部 + 分段筛选 + 滚动主体 + 底部动作），工作台由窗口底 + 8px 间隙 + 12px 卡片组成；保留其结构密度，不移植宿主抽屉、插件信息、10px 字号与蓝色强调。
+- 改动文件：
+  - `src/ui/WorkspaceView.tsx`（修改）：右栏 JSX 抽到 `ReviewRail`，保留打开笔记/导入/任务刷新等上层编排；编辑区与脚本行数降至 518 行，守住 600 行门禁。
+  - `src/ui/rail/ReviewRail.tsx`（新增）：右栏单张全高「审核台」；`railTab`（待审核/阅读预览）与 `pendingCount`；打开笔记默认阅读、关闭回退待审核、导入自动切回待审核；两个面板常驻挂载，折叠时整体 `hidden` 不卸载；头部计数仅在阅读段显示，避免与分段计数重复。
+  - `src/ui/staging/StagingPanel.tsx`（修改）：新增 `onCountChange` 回调；删除重复的「导入 · 待审核」标题；根节点适配全高滚动。
+  - `src/styles/app.css`（修改）：删除 `.rail__panel` 的 `max-height: 38vh` 与差异列表 240px 上限；新增右卡头部、分段、计数、全高滚动；工作台 `padding/gap: 8px`，知识库/编辑区/审核台改为 12px 卡片，宽度 248/320，1180px 下 220/300；状态栏跨全宽。
+  - `src/ui/App.test.tsx`（修改）：新增「无笔记只有待审核」「打开笔记默认阅读」「分段切换」「计数出现在分段与阅读态头部」「导入后切回待审核」用例；抽出 `stagingStub` 复用。
+  - `src/ui/staging/StagingPanel.test.tsx`（修改）：新增计数回调用例。
+  - 文档：`Prompt.md` 9.7 与第七节基线、`Plan.md` M3.1、`docs/baselines/coverage.json`、ADR 0018。
+- 验证命令与结果：
+  - `pnpm test:coverage` → 85 文件 / 602 用例全绿；覆盖率 93.69% 行 / 91.12% 语句 / 92.30% 函数 / 79.77% 分支。
+  - `pnpm gate:test-count` → `test-count: ok (runtime 602, source 602, each 0)`。
+  - `pnpm build` → 成功；`pnpm gate:bundle-size` → `js gzip 1242994 B, css gzip 15632 B`。
+  - `pnpm exec playwright test` → 9 passed。
+  - 截图核对：1440×900 深/浅色、1024×768 折叠态；无文字截断、无横向溢出，右栏不再出现独立空白下半区。
+- 结论：通过。右栏从「上半待审核 + 下半空」变为一张全高审核台，待审核内容与阅读预览各自占满整列；工作台三块内容区形成 Ember2 式卡片构图。
+- 遗留项：低于 1024px 的窄窗不属于 Tauri 最小窗口范围，未新增移动端布局；阅读区仍由编辑区的编辑/分栏/阅读模式共同承担。
+
+### CL-077 · 2026-12-23 · 界面 · 工作台视觉体系：concentric 6/12、12px 元信息与微动效
+
+- 依据：需求方要求使用 `gemini-frontend-design-pro` 优化界面；Stage 1 访谈确认「concentric_6_12 / Crucible 玻璃 + 留白 / 正文 14 + 元信息 12」；FRONTEND-SPEC 与决策记录见 `docs/adr/0017-workbench-visual-system.md`。
+- 改动文件：
+  - `src/styles/tokens.css`（修改）：删除 `--radius-pill`，新增 `--transition-panel`，微动效统一到 `--transition-ui`。
+  - `src/styles/app.css`（修改，+约 430 行 gzip 增量约 0.4 kB）：全部按钮/徽章/输入框收敛到 6px，面板/浮层/拖放区 12px；元信息 10–11px 统一为 12px；标题栏、侧栏、状态栏增加 hairline 顶缘高光；笔记/待审核/大纲列表补齐 hover、active 左强调条与 focus 环；折叠态新增竖排标签；任务浮层加入 160ms 淡入与玻幕后保留 reduce-motion 退化。
+  - `src/ui/notes/NoteList.tsx`、`src/ui/WorkspaceView.tsx`（修改）：折叠态补「知识库」「阅读」竖排标签（`aria-hidden`，读屏仍用 `aria-label`）。
+  - `src/ui/staging/ImportDropZone.tsx`（修改）：导入完成后把「正在导入」替换为结果提示，失败给出失败提示，不再悬挂状态文案。
+  - `src/ui/staging/ImportDropZone.test.tsx`（修改）：新增成功/失败两条用例。
+  - 文档：`Prompt.md` 9.7 与第七节基线、`Plan.md` M3.1、`docs/baselines/coverage.json`、ADR 0017。
+- 验证命令与结果：
+  - `pnpm check` → `[check] all steps passed`（含 Rust 59 passed）。
+  - `pnpm test:coverage` → 85 文件 / 598 用例全绿；覆盖率 93.60% 行 / 91.01% 语句 / 91.91% 函数 / 79.63% 分支。
+  - `pnpm gate:bundle-size` → `js gzip 1242642 B, css gzip 15394 B`。
+  - `pnpm exec playwright test` → 9 passed。
+  - 视觉核对：1440×900 深色/浅色、1024×768 窄窗口折叠态截图，无文字截断、按钮溢出或对比度缺陷。
+- 结论：通过。工作台从「两套圆角 + 10/11px 小字 + 平表面」收敛为统一的 6/12 几何、12px 元信息、三档表面与克制的微动效；折叠态与任务浮层具备明确的可发现性。
+- 遗留项：阅读正文字号仍由用户偏好控制（默认大于 14px）；滚动驱动舞台类动效明确不做。
+
+### CL-076 · 2026-12-23 · 界面 · 工作台密度优化：两行列表、可折叠侧栏、任务浮层与差异预览
+
+- 依据：`Prompt.md` 9.7（本轮更新工作台三栏契约与验收）、`docs/adr/0016-workbench-density.md`（本轮新增）；需求方 5 条界面优化指令（差异预览、任务浮层、移除阅读区空态、知识库两行、左右侧栏折叠）。
+- 改动文件：
+  - `src/ui/notes/NoteList.tsx`（修改）：列表压到「标题 + 状态 · 结论」两行，正文摘录与标签移出列表行，发布状态并入标题行；新增 `collapsed`/`onToggle`，折叠后保留 44px 展开入口。
+  - `src/ui/shell/useCollapsible.ts`（新建，32 行）+ `useCollapsible.test.ts`（2 用例）：折叠状态读写 `localStorage`。
+  - `src/ui/WorkspaceView.tsx`（修改）：左右侧栏折叠状态与 CSS 变量宽度，右栏用 `rail__body` 包裹并在折叠时隐藏；移除任务日志面板与 `jobs` 入参，新增 `onJobsChanged` 回调；阅读区不再占位。
+  - `src/ui/reading/ReadingPane.tsx`（修改）：`doc` 为空时整块不渲染，删除「打开一篇笔记后在这里阅读渲染结果」空态。
+  - `src/ui/shell/TitleBar.tsx`（修改）：右上角「最近任务」图标按钮 + 浮层，复用 `JobLogPanel`，支持点击外部与 Esc 关闭；新增 `jobs`/`jobsRefresh`。
+  - `src/ui/App.tsx`（修改）：任务队列改由标题栏接收，导入结束递增 `jobsRefresh` 传给浮层。
+  - `src/services/staging-service.ts`（修改）：新增只读 `originalText(noteId)`，按导入记录读回 Markdown/HTML 原件；PDF/EPUB 返回不可对比原因；`src/services/index.ts` 导出 `StagingOriginal`。
+  - `src/ui/staging/preview-diff.ts`（新建，183 行）+ `preview-diff.test.ts`（7 用例）：Markdown/HTML 投影为纯文本后做行级 LCS，仅返回变更行与 2 行上下文，单侧上限 600 行、输出上限 240 行。
+  - `src/ui/staging/StagingPanel.tsx`（修改）：删除整篇「Markdown 预览」，改为「差异 · 与原件对比」：先列指标变化/删除块/限制/告警摘要，再给行级差异；二进制原件退化为覆盖报告说明；编辑与完整渲染收进 `<details>`。
+  - `src/styles/app.css`（修改）：三栏宽度变量化、折叠态、图标按钮、任务浮层、差异视图与 1180px 响应式。
+  - 测试：`src/ui/App.test.tsx`、`src/ui/reading/ReadingPane.test.tsx`、`src/ui/shell/TitleBar.test.tsx`、`src/ui/staging/StagingPanel.test.tsx`、`src/services/staging-service.test.ts` 同步增删用例。
+  - 文档：`Prompt.md` 9.7 与第七节基线、`Plan.md` M3.1 任务与完成记录、`docs/baselines/coverage.json`、ADR 0016。
+- 验证命令与结果：
+  - `pnpm test:coverage` → 85 文件 / 596 用例全绿；覆盖率 93.59% 行 / 91.00% 语句 / 91.91% 函数 / 79.62% 分支。
+  - `pnpm gate:test-count` → `runtime 596, source 596, each 0`。
+  - `pnpm build` → 成功（4.68 s）；`pnpm gate:bundle-size` → `js gzip 1242562 B, css gzip 14972 B`。
+  - `pnpm gate:baseline` → `baseline: ok（覆盖率基线 93.59%/79.62%、Rust 73.8928%、用例 596 个）`。
+  - `pnpm gate:file-size` → `file-size: ok`；`pnpm gate:docs` → `docs: ok`。
+  - `pnpm check` → `[check] all steps passed`（含 Rust 59 passed）。
+  - `pnpm exec playwright test` → `9 passed`（工作台/阅读/发布/对话链路全绿）。
+- 结论：通过。工作台呈现密度提升：知识库一屏可见更多笔记，两翼可按需收起，任务只在需要时浮出，待审核只展示与原件不同的文字，阅读区无笔记时不再占位。
+- 遗留项：差异预览对 PDF/EPUB 退化为覆盖报告说明；折叠状态仅本地保存，不随工作区同步。
 
 ### CL-074 · 2026-12-23 · M3.1 · P0+P1：三视图应用壳与独立对话视图
 
@@ -267,7 +527,7 @@
 
 - 依据：`Prompt.md` 6.1（`docIdFor`/`publishedTitle`）、6.2（`RagPublisher`）、6.5（发布文档格式）、6.6（错误模型）、8.4 第 1/2 项；`Plan.md` M3 验收第 1、2、6 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 12；`docs/adr/0003-publish-file-contract.md`、`docs/adr/0010-coverage-ratchet.md`。
 - 改动文件：
-  - `src/kernel/publish.ts`：新增项目自有 UUIDv5 命名空间 `df442ae9-0c6e-5849-8780-743ef99e913f`（= `uuidv5(DNS, 'touchstone.local')`，发布后永不修改）、纯同步 SHA-1 + UUIDv5 派生、`docUuidFor`（UUIDv5 全值）与 `docIdFor`（`kb-` + 前 8 位）、`publishedTitle`（`金石/<首个标签或未分类>/<安全标题>.md`：剔控制字符、`\/:*?"<>|` 换 `-`、折叠空白、限 80 字、不重复 `.md`）、`createPublishIdentity`、`wordCount`（CJK 逐字 + 非 CJK 空白分词）、`tokenCountEstimate`（`ceil(words × 1.4)`，估算值）、`formatPublishedAt`（本地时区 `YYYY/MM/DD HH:mm:ss`）、`contentHashOf`（正文 SHA-256）。
+  - `src/kernel/publish.ts`：新增项目自有 UUIDv5 命名空间 `df442ae9-0c6e-5849-8780-743ef99e913f`（= `uuidv5(DNS, 'touchstone.local')`，发布后永不修改）、纯同步 SHA-1 + UUIDv5 派生、`docUuidFor`（UUIDv5 全值）与 `docIdFor`（`kb-` + 前 8 位）、`publishedTitle`（`砚/<首个标签或未分类>/<安全标题>.md`：剔控制字符、`\/:*?"<>|` 换 `-`、折叠空白、限 80 字、不重复 `.md`）、`createPublishIdentity`、`wordCount`（CJK 逐字 + 非 CJK 空白分词）、`tokenCountEstimate`（`ceil(words × 1.4)`，估算值）、`formatPublishedAt`（本地时区 `YYYY/MM/DD HH:mm:ss`）、`contentHashOf`（正文 SHA-256）。
   - `src/ports/rag-publisher.ts`：新增 `PublishRecord`（camelCase 十字段）、`PublishInput`、`RagPublisher`、`PublishLog`（read/list）、`PublishStorage`（read/writeTemp/rename/remove/list），把原子写拆成临时文件与 rename 两步以便失败注入。
   - `src/adapters/publishers/anythingllm.ts`：`publishDocument` 按 6.5 生成并原子写入 11 字段文档；`createAnythingLlmPublisher` 校验 `docId = docIdFor(note.id)`、写 `publish-log/<docId>.json`、记录 `previousPublishedTitles`/`previousDocPath`、撤回移入 `.touchstone/trash/<stamp>/` 并改状态 `withdrawn`；日志写失败回滚旧文档（回滚再失败报 `RAG_ROLLBACK_FAILED`）；`rollback` 显式拒绝（Task 13）。
   - `src/services/publish-service.ts`：准入仅 `reviewed`/`published`（`draft`/`cleaned`/`withdrawn` 抛 `STATE_INVALID` 且零落盘）、`preflight` 注入位（Task 13 预检，先于任何写入）、`publish`/`withdraw`/`lookupByPublishedTitle`（旧标题仍映射回同一 `noteId`）。
@@ -1525,7 +1785,7 @@
   - `pnpm check` → `[check] all steps passed`（含 build 与 bundle-size）
   - `pnpm test:e2e` → 2 passed
   - 手工烟雾（真实 `.app` + 临时工作区 `/tmp/touchstone-m0-smoke`）：
-    - 初始窗口 1280×820，标题栏只有应用自绘“金石 Touchstone”，无系统重复标题
+    - 初始窗口 1280×820，标题栏只有应用自绘“砚 Touchstone”，无系统重复标题
     - Swift `CGEvent` 真实鼠标拖拽顶栏空白：(116, 66) → (232, 162)，窗口移动
     - 点击“新建”后仍为 (232, 162)，按钮不触发拖拽
     - 调整到 1024×680（受 minWidth/minHeight 限制），退出后重开为 (256, 178, 1024, 680)，与关闭前一致；`.window-state.json` 记录物理像素
