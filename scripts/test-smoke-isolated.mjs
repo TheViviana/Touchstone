@@ -18,8 +18,8 @@ const TOOLS = process.env.TOUCHSTONE_RAG_TOOLS ?? '/Users/zero/RAG2/output/tools
 const PYTHON = process.env.TOUCHSTONE_PYTHON ?? 'python3';
 const LLM_URL = (process.env.TOUCHSTONE_LLM_URL ?? 'http://127.0.0.1:8000/v1').replace(/\/$/, '');
 
-const BASE_TITLE = '金石/烟雾/隔离烟雾.md';
-const NEW_TITLE = '金石/烟雾/隔离烟雾新增.md';
+const BASE_TITLE = '砚/烟雾/隔离烟雾.md';
+const NEW_TITLE = '砚/烟雾/隔离烟雾新增.md';
 const QUERY = '备份策略';
 
 function fail(message) {
@@ -43,7 +43,7 @@ function docOf(title, body) {
     url: 'touchstone://note/note-smoke',
     title,
     docAuthor: 'Touchstone',
-    description: '由金石发布的已审核笔记',
+    description: '由砚发布的已审核笔记',
     docSource: 'touchstone:v1',
     chunkSource: '',
     published: '2026/12/23 09:00:00',
@@ -54,7 +54,7 @@ function docOf(title, body) {
 }
 
 const BASE_BODY =
-  '# 隔离烟雾\n\n金石 Touchstone 的隔离烟雾文档。\n\n## 备份策略\n\n每周日全量备份，保留四周。\n';
+  '# 隔离烟雾\n\n砚 Touchstone 的隔离烟雾文档。\n\n## 备份策略\n\n每周日全量备份，保留四周。\n';
 const NEW_BODY = '# 隔离烟雾新增\n\n## 增量备份\n\n每日增量备份，保留七天。\n';
 
 function writeDocs(docsDir, names) {
