@@ -106,3 +106,71 @@ test('没有标题时不渲染点阵', () => {
   const { container } = render(<ArticleOutline items={[]} mode="read" hostRef={hostRef} />);
   expect(container.querySelector('.outline-zone')).toBeNull();
 });
+
+test('阅读态内容不足一屏时，点击高亮不会被滚动重算覆盖', async () => {
+  // jsdom 的 rAF 不会自行回调，落到宏任务才能跑到滚动重算那一步。
+  const raf = vi
+    .spyOn(window, 'requestAnimationFrame')
+    .mockImplementation((callback: FrameRequestCallback) => {
+      setTimeout(() => callback(performance.now()), 0);
+      return 1;
+    });
+  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
+
+  const host = document.createElement('div');
+  host.innerHTML = '<h1 data-heading-id="a">总览</h1><h2 data-heading-id="b">部署</h2>';
+  document.body.append(host);
+  const hostRef = createRef<HTMLElement>();
+  hostRef.current = host;
+  const items = parseArticleOutline('# 总览\n\n## 部署');
+
+  render(<ArticleOutline items={items} mode="read" hostRef={hostRef} />);
+  await tick();
+
+  // jsdom 里 scrollHeight 与 clientHeight 都是 0，等价于真实浏览器的「内容不足一屏」：
+  // 此时重算必须让位给点击意图，否则点第一个标题会被算成第二个。
+  await userEvent.click(screen.getByRole('button', { name: '一级标题：总览' }));
+  fireEvent.scroll(host);
+  await tick();
+
+  expect(screen.getByRole('button', { name: '一级标题：总览' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
+
+  raf.mockRestore();
+  host.remove();
+});
+
+test('阅读态可滚动时按阅读线把当前章节标为高亮', async () => {
+  const raf = vi
+    .spyOn(window, 'requestAnimationFrame')
+    .mockImplementation((callback: FrameRequestCallback) => {
+      setTimeout(() => callback(performance.now()), 0);
+      return 1;
+    });
+  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
+
+  const host = document.createElement('div');
+  host.innerHTML = '<h1 data-heading-id="a">总览</h1><h2 data-heading-id="b">部署</h2>';
+  // 有可滚动余量时才走「最后一个越过阅读线的标题」这条计算路径。
+  Object.defineProperty(host, 'clientHeight', { configurable: true, value: 100 });
+  Object.defineProperty(host, 'scrollHeight', { configurable: true, value: 600 });
+  document.body.append(host);
+  const hostRef = createRef<HTMLElement>();
+  hostRef.current = host;
+  const items = parseArticleOutline('# 总览\n\n## 部署');
+
+  render(<ArticleOutline items={items} mode="read" hostRef={hostRef} />);
+  await tick();
+  fireEvent.scroll(host);
+  await tick();
+
+  expect(screen.getByRole('button', { name: '二级标题：部署' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
+
+  raf.mockRestore();
+  host.remove();
+});

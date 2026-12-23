@@ -49,9 +49,13 @@ test('分组用可折叠块渲染，组内条目可切换与删除', () => {
   const onSelect = vi.fn();
   const onRemove = vi.fn();
   const onCreate = vi.fn();
+  // 组件按真实当前时间分组，这里必须给「今天 9 点」而不是硬编码日期，
+  // 否则跨过零点后本地跑必然落到「昨天」而误报失败。
+  const today = new Date();
+  today.setHours(9, 0, 0, 0);
   render(
     <SessionList
-      sessions={[session('a', '2026-12-23T09:00:00', 2)]}
+      sessions={[session('a', today.toISOString(), 2)]}
       activeId="a"
       onCreate={onCreate}
       onSelect={onSelect}
