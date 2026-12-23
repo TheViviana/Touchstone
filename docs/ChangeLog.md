@@ -26,6 +26,144 @@
 
 ## 三、记录（倒序）
 
+### CL-105 · 2026-12-23 · 质量 · 阶段 3 全量验证与基线抬升（含三项 M3 生效指标实测）
+
+- 依据：2026-12-23 全量审计「阶段 3 · 全量验证与基线」；ADR 0010（覆盖率棘轮，只拦下降）；`Prompt.md` 第七节。
+- 改动文件：
+  - `docs/baselines/rust-coverage.json`（修改）：基线 74.8764% → 实测 77.5493%（CL-102/CL-103 的 12 条 Rust 新用例后）。
+  - `Prompt.md`（修改，第七节）：Rust 测试数 63 → 75；Rust 行覆盖率基线同步 77.5493%；「启动到可交互 / 空闲内存（10 分钟）/ RAG 检索 p95」三项由「M3 前不适用」改为实测值。
+  - `docs/ChangeLog.md`（修改）：CL-102～CL-105 记录。
+- 验证命令与结果（2026-12-23，本机 macOS arm64，Node v26.14.0 / pnpm 12.25.1）：
+  - `pnpm check` → `[check] all steps passed`（19 步：format / lint / typecheck / 6 个门禁 / 门禁用例 / 单测 / 用例数 / 导入 / 契约 / RAG 离线 / build / bundle / baseline / release:check / Rust）。构建 `✓ built in 2.28s`；`bundle-size: ok (js gzip 1257787 B, css gzip 18250 B)`。
+  - `pnpm test:coverage` → `Test Files 106 passed (106)`、`Tests 743 passed (743)`；`All files 91.99% 语句 / 80.91% 分支 / 93.54% 函数 / 94.63% 行`。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 94.63%, baseline 94.63%)`。
+  - `pnpm test:e2e` → `12 passed (9.3s)`。
+  - `pnpm check:rust` → `cargo fmt --check` + `clippy --all-targets -D warnings` + `cargo test` 通过；`test result: ok. 75 passed`。
+  - `pnpm gate:rust-coverage` → `rust-coverage: ok (lines 77.5493%, baseline 74.8764%)`（随后基线抬到 77.5493%）。
+  - `pnpm gate:baseline` → `baseline: ok (覆盖率基线 94.63%/80.91%、Rust 77.5493%、用例 743 个）`。
+  - `pnpm perf:rag` → `perf:rag p95=2.0ms limit=800ms`（20 轮 `POST /search` 对生产桥 8010，2440 块）。
+  - 启动到可交互（`pnpm tauri build --debug` 产出的 `Touchstone.app`，直接启动到窗口出现）→ 三次分别 `11851ms`、`512ms`、`531ms`：热启动 0.51～0.53 s 达标，首次 11.85 s 含 Gatekeeper 对未签名包的校验；release 构建未测。
+  - 空闲内存（10 分钟）→ 主进程 20 次采样（30 s 间隔）稳定 `137,712 KB`（134.5 MiB，峰值 137,744 KB）；WebKit 内容进程由系统托管、无法按应用归属，未计入。
+  - `pnpm tauri build --debug` → `Finished 2 bundles`：`Touchstone.app (40.11 MiB)`、`Touchstone_0.4.0_aarch64.dmg (11.22 MiB)`。
+- 结论：通过。覆盖率基线与 Rust 基线均按实测抬升，三项 M3 生效指标首次有实测值且全部在阈值内。
+- 遗留项：release 构建的启动时延未测；内存只统计主进程；基线按当前工作树实测（含并发会话未提交的 M4 翻译改动），若该批改动被回退需重跑本条目命令后再定基线。
+
+### CL-104 · 2026-12-23 · 文档 · 阶段 2 文档与账本校正：M3/M3.1 状态、版本映射与手抄数字
+
+- 依据：2026-12-23 全量审计「阶段 2 · 文档与账本校正」清单（逐项核实漂移后按事实改写）；`Prompt.md` 为唯一需求源，本条目只改陈述不改需求。
+- 改动文件：
+  - `Plan.md`（修改）：概览表 M3 由 ⬜ 改 ✅，新增 M3.1 行（依据 `Prompt.md` 9.7、ADR 0015–0018，任务 Task 1–8）；M3.1 完成记录栏补 CL-076（密度，596 用例 / 93.59% 行）、CL-077（视觉，598 用例 / 93.60% 行）两行，与既有 CL-074/075、CL-078 按时间顺序排列。
+  - `README.md`（修改）：状态段改为「M0/M1/M2/M1.5/M3/M3.1 已验收 + 完整闭环描述」，未开工项收敛为 M4/M5；`test:e2e` 注释不再写死条数。
+  - `Implement.md`（修改）：当前状态改为 M3/M3.1 已验收、下一里程碑 M4。
+  - `docs/05-FAQ.md`（修改）：首问改为发布与问答（含流式、引用回跳、撤回）已可用，未开放项收敛为 M4/M5 与 `clean` 清洗器。
+  - `docs/06-TESTING.md`（修改）：删掉手抄的「432 用例 / 65 文件」与「92.60%/78.13%/73.5294%」，改为只引用 `pnpm test:unit`、`pnpm test:coverage`、`pnpm gate:rust-coverage` 与 `docs/baselines/*.json`；§五 的四处版本同源（含 `Cargo.toml`）与 `CARGO_VERSION_MISMATCH` 表述沿用 CL-092。
+  - `docs/flaky.md`（修改）：尾注不再手抄文件/用例/E2E 条数，改为以命令输出为准。
+  - `docs/08-RAG-REGRESSION.md`（修改）：§七 触发矩阵补「隔离桥 8011 烟雾 + E2E + 撤回回滚单测」；§八 把已实现的「发布失败回滚一致性」「隔离桥撤回」从「尚未有」移出，保留答案质量量化基线与「撤回后不再命中」的持续断言。
+  - `docs/07-RELEASE.md`（修改）：版本映射改为 `0.3.x`（M0–M1）、`0.4.x`（M2+M3+M3.1，当前）、`0.5.x`（M4）、`1.0.0`（M5），并写明「是否另切 0.5.0 由需求方决策，未决策前不擅自升版」。
+  - `docs/releases/0.4.0.md`（重写）：0.4.0 按事实记录 M2 + M3 + M3.1 三段已可用能力、尚未可用项、验证命令、已知问题（oMLX Key、IPC 真机链路、回收站 30 天）与回滚方式。
+  - `docs/reviews/2026-12-23-m3-review.md`（新建）：M3/M3.1 评审记录，含评审人、范围、F1–F8 发现与处置、验证输出、结论。
+  - `docs/03-COMMITS.md`（修改）：§四 已有评审记录清单补 `2026-12-23-m3-review.md`。
+- 验证命令与结果：
+  - `pnpm exec prettier --write`（`Plan.md`、`docs/08-RAG-REGRESSION.md`、`docs/reviews/2026-12-23-m3-review.md`）→ 3 文件格式化；随后 `pnpm check` 的首步 `format:check` 通过。
+  - `pnpm gate:docs` → `docs: ok`（在 `pnpm check` 内）。
+- 结论：通过。M3/M3.1 的状态、版本映射与发布说明与真实交付一致；测试与覆盖率数字不再手抄，统一由基线与命令输出提供。
+- 遗留项：`Prompt.md` 第七节的「启动到可交互 / 空闲内存 / RAG p95」三项 M3 生效指标的实测值在 CL-105 补记。
+
+### CL-102 · 2026-12-23 · 安全 · `run_job` 命令白名单与最小 CSP（F4）
+
+- 依据：2026-12-23 全量审计 F4（`src-tauri/src/commands/jobs.rs` 的 `run_job` 直接透传 `command`/`args`；`tauri.conf.json` 的 `security.csp` 为 `null`）；`Prompt.md` §六 6.6/6.7；ADR 0026。
+- 改动文件：
+  - `src-tauri/src/job_guard.rs`（新建，325 行）：`validate_run_job(root, command, args, config)` 只放行索引重建这一种固定形态——解释器为 `rag_python`（默认 `python3`）或 `python3`；argv 恰为 `[<rag_tools_dir>/index_build.py, --docs-dir <ws>/custom-documents, --out <ws>/.touchstone/rag/chunks.jsonl, --manifest <ws>/.touchstone/rag/chunks.jsonl.manifest.json]`；路径「最长已存在祖先 canonicalize + 拼回缺失段」后等值比对，越界/穿越/相对路径/段数或顺序不符一律 `STATE_INVALID`。含 7 条单测（合法形态、配置解释器、其它可执行文件、`-c` 与外部脚本、工作区外路径与穿越、段数/顺序、空工具目录回落）。
+  - `src-tauri/src/commands/jobs.rs`（修改）：`run_job` 在 `spawn_blocking` 内先读工作区根与配置，过守卫后再 `jobs::run_program`。
+  - `src-tauri/src/lib.rs`（修改）：注册 `mod job_guard`。
+  - `src-tauri/tauri.conf.json`（修改）：`csp` 从 `null` 改为最小策略：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost blob: data: https: http:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:8010 http://127.0.0.1:8000; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`。
+  - `docs/adr/0026-run-job-whitelist-and-csp.md`（新建）：决策、否决方案、两条关键约束（改地址需同步改 CSP；`VITE_*` 只影响前端、守卫读运行时配置）。
+  - `docs/02-MODULES.md`（修改）：Rust 禁令 8 补「`run_job` 只接受白名单固定形态」。
+- 验证命令与结果：
+  - `pnpm check:rust` → `fmt --check` + `clippy --all-targets -D warnings` + `cargo test` 通过；`test result: ok. 70 passed`（63 → 70）。
+  - `pnpm check` → `[check] all steps passed`（19 步，含当时前端并发改动）。
+  - `pnpm gate:file-size` / `pnpm gate:versions` / `pnpm gate:deps` → 均 `ok`；`job_guard.rs` 325 行、`commands/jobs.rs` 76 行。
+  - `pnpm tauri dev`（`TOUCHSTONE_WORKSPACE=/tmp/ts-f4-smoke`）真机烟雾 → 启动三栏正常无白屏；重启后磁盘上的 `library/smoke-math.md` 被列出并打开（IPC 在 CSP 下可用）；KaTeX 行内与块级公式排版正常、`ts` 代码块高亮正常、`data:` 内联图片显示正常；导入 Markdown 覆盖报告 8 项均 100%；「进入审核」后 `staging/` 清空、笔记落 `library/`、状态变「已审核」；发布路径上 `run_job` 被守卫放行、`index_build.py` 真实执行并产出 `.touchstone/rag/chunks.jsonl`（11228 B）与 manifest（1 chunk，`bge-m3-mlx-4bit`）。
+  - 未验证项（如实登记）：完整发布闭环与问答未走通——首次发布在预检即 `LLM_AUTH_FAILED`（oMLX 8000 要求 API Key，Keychain 属 M4，未写入任何文件）；改用桥端口作为 `TOUCHSTONE_LLM_URL` 后重建成功，但校验 `/docs` 失败（本机 RAG2 桥读生产索引而非临时工作区索引），走到 F5 的 `RAG_ROLLBACK_FAILED` 分支。
+- 结论：通过。`run_job` 从「任意命令执行」收敛为「索引重建唯一形态」，CSP 收口且不打断核心流程；守卫与生产 argv 的真实兼容性已由真机重建证明。
+- 遗留项：问答与完整发布闭环需 oMLX API Key；改 `rag_url`/`llm_url` 必须同步改 CSP；`VITE_TOUCHSTONE_RAG_TOOLS`/`VITE_TOUCHSTONE_PYTHON` 不可单独用于覆盖重建命令。
+
+### CL-103 · 2026-12-23 · 工程 · 回收站保留 30 天并在启动时清理（F7）
+
+- 依据：2026-12-23 全量审计 F7（`fs_ops::write_atomic` 每次覆盖写都往 `.touchstone/trash/<时间戳>-<随机>/` 拷旧版全文，编辑器自动保存默认 1200ms 去抖，全仓无清理逻辑）；ADR 0027。
+- 改动文件：
+  - `src-tauri/src/trash.rs`（新建）：`RETENTION = 30 天`；`prune(root)` 遍历 `.touchstone/trash/` 子目录，按「目录与其内容的最大 mtime」判定；只删子目录，符号链接不跟随，根目录与散落文件不动。含 5 条单测（过期删除、目录旧内容新不删、零保留期清空但留根、符号链接越界不跟随、根目录散落文件不动）。
+  - `src-tauri/src/lib.rs`（修改）：`mod trash`；`setup` 中在 `ensure_layout` + `db::migrate` 之后跑一次 `trash::prune`，失败只打一行日志不拦启动。
+  - `docs/adr/0027-trash-retention.md`（新建）：保留期取舍、判定依据、否决方案与后果。
+- 验证命令与结果：
+  - `pnpm check:rust` → 通过，`test result: ok. 75 passed`（70 → 75）。
+  - `pnpm check` → `[check] all steps passed`。
+  - `pnpm gate:rust-coverage` → `rust-coverage: ok (lines 77.5493%, baseline 74.8764%)`。
+- 结论：通过。回收站从「无上限」变为「30 天 + 启动清理」，且清理严格限制在 `.touchstone/trash/` 内。
+- 遗留项：更早的旧版本不可恢复（`trash` 是误删找回缓冲，不是版本历史）；回收站无界面入口。
+
+### CL-101 · 2026-12-23 · 修复 · 对照译文卡片只保留外框
+
+- 依据：需求方 2026-12-23 指令——译文只加外框，不要任何其他装饰，现有左侧黄色着重显示要去掉。
+- 改动文件：
+  - `src/styles/app.css`：`.md-translation` 去掉 3px `--accent` 左边线、`--surface-2` 底色与「译文」标签样式，只保留 1px `--line-strong` 外框、`--r-inner` 圆角与正文排版；删除 `.md-translation__tag`。
+  - `src/ui/markdown/MarkdownView.tsx`：译文卡片不再渲染可见「译文」标签，保留 `role="note" aria-label="译文"` 供无障碍与测试定位。
+  - `e2e/reading.spec.ts`：译文断言改为校验真实译文文本，不再依赖可见标签。
+  - 文档：`docs/09-UI-STYLE-PROMPT.md` 升 v0.9 并改写 7.8「对照译文」条款；`Prompt.md` 第七节体积基线；`docs/baselines/coverage.json`；本记录。
+- 验证命令与结果：
+  - `pnpm exec vitest run` → 106 文件 / 743 用例全绿；覆盖率 94.63% 行 / 91.99% 语句 / 93.54% 函数 / 80.91% 分支（与基线一致）。
+  - `pnpm check` → `[check] all steps passed`；`bundle-size: ok (js gzip 1257787 B, css gzip 18250 B)`；`baseline: ok`；Rust `63 passed`。
+  - `pnpm test:e2e` → `12 passed`。
+- 结论：通过。译文卡片只用外框与原文分层，无底色、无金色强调线、无可见标签。
+
+### CL-100 · 2026-12-23 · 修复 · 长文翻译不再拒绝、大纲标签去阴影、最近任务角标改未读
+
+- 依据：需求方 2026-12-23 三项指令——① 翻译不能因段落多或文字多就提示「单次对照翻译最多 1000 段，请分次翻译」，要拆成多次跑完；② 文章内大纲悬停标签的阴影太重，去掉；③ 最近任务按钮打开一次即清掉右上角数字，按钮内容不变。
+- 改动文件：
+  - 翻译：`src/adapters/translate/online.ts` 删除 `MAX_SEGMENTS`（1000 段）与 `MAX_TOTAL_CHARS`（20 万字符）及两处拒绝逻辑，长文按段落规划逐段请求；`src/adapters/index.ts` 去掉对应再导出；`src/kernel/translate.ts` 删除 `MAX_TRANSLATE_SEGMENTS`；`src/services/translate-service.ts` 删除 AI 模式段数检查，长文按块串行翻完。
+  - 界面：`src/ui/shell/TaskMenu.tsx` 增加「已读数量」状态，角标显示未读增量，打开浮层即清零（图标与按钮内容不变，新任务到达后重新出现）；`src/styles/app.css` 去掉 `.outline-tip` 的 `box-shadow`，边线由 `--line-strong` 改为 `--line`。
+  - 测试：`online.test.ts` 把「段数超限报错」改为「1100 段完整规划 + 千段长文逐段跑完」；`translate-service.test.ts` 改为「1100 段不拒绝、最后一段翻到」「联网空文本拦截」「AI 连续失败抛最后错误」；`TaskMenu.test.tsx` 新增「打开一次角标清零、新任务后重现」；`parse.test.ts` 补 `textStats` 覆盖。
+  - 文档：新增 `docs/adr/0025-unbounded-translation.md`；`docs/09-UI-STYLE-PROMPT.md` 升 v0.8（大纲标签去阴影、任务角标未读口径）；`Prompt.md` 第七节基线；`docs/baselines/coverage.json`；本记录。
+- 验证命令与结果：
+  - `pnpm exec vitest run` → 106 文件 / 743 用例全绿；覆盖率 94.63% 行 / 91.99% 语句 / 93.54% 函数 / 80.91% 分支。
+  - `pnpm check` → `[check] all steps passed`；`test-count: ok (runtime 743, source 743, each 0)`；`bundle-size: ok (js gzip 1257822 B, css gzip 18284 B)`；`baseline: ok`；Rust `63 passed`。
+  - `pnpm test:e2e` → `12 passed`。
+- 结论：通过。长文翻译只受耗时影响，不再被段数或字数拒绝；三处界面调整均按指令落地。
+- 遗留项：联网模式仍是串行请求，超长文耗时会相应增加；若后续需要资源上限，应做可暂停/恢复的分批翻译，而不是重新引入硬拒绝（ADR 0025）。
+
+### CL-099 · 2026-12-23 · 功能 · 右栏改为文章关联栏（双链/二度/标签/简介/概念/提及/图谱）
+
+- 依据：需求方 2026-12-23 指令——打开文章后右侧边栏去掉文档大纲与阅读预览，改为双链（可点击打开其他文章，再次点击或按钮返回当前文章）、二度关联、标签、文章简介、主要概念（可手动写解释、解释格高度可调、可删除）、未链接提及与图谱分析。
+- 改动文件：
+  - 内核：新增 `src/kernel/article-insights.ts`（文章简介、概念提取、二度关联、未链接提及、局部图谱、一次取全）；`src/kernel/knowledge.ts` 的 `KnowledgeIndex` 增加 `edges` 与 `outgoing`；`src/kernel/index.ts` 再导出；新增 `src/kernel/article-insights.test.ts`。
+  - 界面：新增 `src/ui/rail/ArticleRail.tsx`（七段信息）、`ConceptsPanel.tsx`（可写解释与删除概念）、`LocalGraphPanel.tsx`（SVG 局部图谱）、`useConceptNotes.ts`（按笔记 id 持久化解释与删除项）；`ReviewRail.tsx` 把「阅读预览」换成「文章关联」；`WorkspaceView.tsx` 增加返回栈、统一站内跳转、移除右栏滚动同步；删除 `ReadingPane.tsx`、`Outline.tsx`、`Backlinks.tsx`、`useReadingPrefs.ts` 及其单测；`ArticleOutline.tsx` 在编辑态缺行坐标时不再清掉点击高亮（消除抖动）；`src/styles/app.css` 删除预览/旧大纲/反链样式并新增文章关联、概念与图谱样式。
+  - 测试：新增 `ArticleRail.test.tsx`、`ConceptsPanel.test.tsx`、`LocalGraphPanel.test.tsx`、`useConceptNotes.test.ts`；更新 `ReviewRail.test.tsx`、`App.test.tsx`、`e2e/reading.spec.ts`、`e2e/workbench.spec.ts`（右栏七段、概念解释、双链原路退回、阅读态表格与公式）。
+  - 文档：新增 `docs/adr/0024-article-link-rail.md`；`docs/09-UI-STYLE-PROMPT.md` 升 v0.7 并新增 7.9；`Prompt.md` 第七节基线；`docs/baselines/coverage.json`；本记录。
+- 验证命令与结果：
+  - `pnpm exec vitest run` → 106 文件 / 738 用例全绿；覆盖率 94.60% 行 / 91.96% 语句 / 93.48% 函数 / 80.87% 分支。
+  - `pnpm check` → `[check] all steps passed`；`test-count: ok (runtime 738, source 738, each 0)`；`bundle-size: ok (js gzip 1257936 B, css gzip 18280 B)`；`baseline: ok (覆盖率基线 94.6%/80.87%、Rust 74.8764%、用例 738 个)`；Rust `63 passed`。
+  - `pnpm test:e2e` → `12 passed`。
+- 结论：通过。右栏不再渲染整篇 Markdown，七段信息全部由知识索引与正文派生，概念解释是本栏唯一可写数据。
+- 遗留项：概念解释存 localStorage（`touchstone.concepts.v1.<noteId>`），换机或清缓存会丢失；ADR 0024 已记录该取舍。
+
+### CL-098 · 2026-12-23 · 功能 · 移植 Ember2 的对照翻译与文章内点阵大纲
+
+- 依据：需求方要求增加与 Ember2 相同的翻译、文章内大纲功能；翻译内容需加外框区分原文与译文。
+- 改动文件：
+  - 内核：新增 `src/kernel/translate.ts`（围栏感知分段、超长段切块、提示词）与 `src/kernel/outline.ts`（ATX/setext 大纲解析）；`src/kernel/index.ts` 再导出。
+  - 端口与服务：新增 `src/ports/translate.ts`（联网翻译 / 单段 AI 翻译端口）、`src/services/translate-service.ts`（两种模式编排、逐段回填、单块重试一次、可取消）；`src/ports/index.ts`、`src/services/index.ts` 再导出。
+  - 适配器：新增 `src/adapters/translate/online.ts`（Google 优先、MyMemory 兜底，首段竞速 + 黏性首选）、`src/adapters/llm/translate-chat.ts`（复用 oMLX 流式端点）；`src/adapters/llm/omlx.ts` 支持 `AbortSignal`；`src/adapters/index.ts` 再导出。
+  - 界面：新增 `src/ui/reading/ArticleOutline.tsx`（点阵大纲，阅读/编辑双模式）、`ArticleStage.tsx`（正文舞台）、`TranslateControls.tsx`（翻译工具栏）、`useTranslation.ts`（会话状态）、`translate-settings.ts`（偏好持久化）；`MarkdownView.tsx` 按源段落插入带外框译文卡片；`SettingsButton.tsx` 增加翻译方式与目标语言；`WorkspaceView.tsx` 接线；`main.tsx` 组合根注入；`Icon.tsx` 新增翻译图标；`src/styles/app.css` 新增点阵、译文卡片与设置样式。
+  - 测试：新增上述模块同名单测与 `App.test.tsx` 翻译落卡用例。
+  - 文档：新增 `docs/adr/0023-translation-and-article-outline.md`；`docs/09-UI-STYLE-PROMPT.md` 升 v0.6 并新增 7.8；本记录。
+- 验证命令与结果：
+  - `pnpm exec vitest run` → 103 文件 / 720 用例全绿；覆盖率 94.39% 行 / 91.66% 语句 / 93.16% 函数 / 80.22% 分支。
+  - `pnpm check` → 全步骤通过；JS gzip 1254534 B、CSS gzip 17835 B；Rust 63 个测试通过。
+  - `pnpm test:e2e` → 12 passed（新增点阵大纲跳转与联网翻译落卡两例，既有主流程全绿）。
+  - 基线：`docs/baselines/coverage.json` 抬升到实测值；`Prompt.md` 第七节同步 103 文件 / 720 用例、94.39% 行 / 80.22% 分支、1225.1 kB JS、17.42 kB CSS。
+- 结论：通过，两项能力已与 Ember2 对齐，译文带外框以区分原文。
+- 遗留项：联网翻译使用公开免费端点，可能受网络与限流影响；AI 翻译依赖本机 oMLX 端点。
+
 ### CL-088 · 2026-12-23 · 界面 · 命令面板入口移到顶栏右上角
 
 - 依据：需求方要求命令面板按钮也放到右上角。

@@ -1,7 +1,7 @@
 {
-  "note": "Rust 行覆盖率基线（cargo-llvm-cov 0.9.4，src-tauri 全量，含 commands/lib 胶水层）。2026-12-22 起与 JS 行覆盖率同规则：任何下降即失败（config 的 coverage.rustMaxDropPoints=0，ADR 0010 修订）。CL-091/CL-092/CL-095（2026-12-23，config 的 rag_tools_dir/rag_python、Cargo 版本同源与 DB 元数据 upsert 后）抬升到实测 74.8764%（4 位截断，避免四舍五入把相等值误报为下降），同样只拦下降。",
+  "note": "Rust 行覆盖率基线（cargo-llvm-cov 0.9.4，src-tauri 全量，含 commands/lib 胶水层）。2026-12-22 起与 JS 行覆盖率同规则：任何下降即失败（config 的 coverage.rustMaxDropPoints=0，ADR 0010 修订）。CL-102/CL-103（2026-12-23，job_guard 白名单与 trash 保留策略的 12 条新用例后）抬升到实测 77.5493%（4 位截断，避免四舍五入把相等值误报为下降），同样只拦下降。",
   "tool": "cargo-llvm-cov@0.9.4",
   "metrics": {
-    "lines": 74.8764
+    "lines": 77.5493
   }
 }
