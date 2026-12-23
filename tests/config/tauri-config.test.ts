@@ -8,16 +8,19 @@ const capability = JSON.parse(
   readFileSync(join(root, 'src-tauri/capabilities/default.json'), 'utf8'),
 );
 
-test('窗口使用 Overlay 标题栏并保留原生装饰', () => {
+test('窗口走 Overlay 标题栏，交通灯 18/18 与顶栏卡 21px 中线对齐', () => {
   const windowConfig = config.app.windows[0];
   expect(windowConfig.titleBarStyle).toBe('Overlay');
   expect(windowConfig.hiddenTitle).toBe(true);
+  // 壳层缝 3px + 卡高 36px → 中线 21pt；灯顶 15pt；macOS 再叠加约 8pt 内边距，故配置 23。
+  expect(windowConfig.trafficLightPosition).toEqual({ x: 18, y: 23 });
   expect(windowConfig.decorations).toBe(true);
+  expect(windowConfig.title).toBe('砚 Touchstone');
   expect(windowConfig.minWidth).toBe(1024);
   expect(windowConfig.minHeight).toBe(680);
 });
 
-test('capability 允许 startDragging', () => {
+test('顶栏拖拽显式申请 startDragging 权限', () => {
   expect(capability.permissions).toContain('core:window:allow-start-dragging');
 });
 
