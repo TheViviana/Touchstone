@@ -62,7 +62,7 @@ pub fn config_path() -> Result<PathBuf, AppError> {
 pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
     let text = |value: &str| toml::Value::String(value.to_string()).to_string();
     Ok(format!(
-        "# 金石 Touchstone 配置\n\
+        "# 砚 Touchstone 配置\n\
          # 环境变量 TOUCHSTONE_WORKSPACE / TOUCHSTONE_RAG_URL / TOUCHSTONE_LLM_URL / TOUCHSTONE_ANYTHINGLLM_URL 会覆盖本文件。\n\
          # 密钥不写入本文件，统一存 keychain。\n\
          workspace = {}\n\

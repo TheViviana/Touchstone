@@ -13,13 +13,17 @@
     "windows": [
       {
         "label": "main",
-        "title": "金石 Touchstone",
+        "title": "砚 Touchstone",
         "width": 1280,
         "height": 820,
         "minWidth": 1024,
         "minHeight": 680,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 23
+        },
         "decorations": true
       }
     ],

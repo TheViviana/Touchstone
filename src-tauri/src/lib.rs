@@ -13,6 +13,7 @@ pub use error::AppError;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
             let root = workspace::workspace_root()?;
             workspace::ensure_layout(&root)?;
@@ -48,5 +49,5 @@ pub fn run() {
             commands::mineru::mineru_extract,
         ])
         .run(tauri::generate_context!())
-        .expect("金石启动失败");
+        .expect("砚启动失败");
 }

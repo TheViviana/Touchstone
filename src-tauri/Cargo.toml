@@ -1,7 +1,7 @@
 [package]
 name = "touchstone"
 version = "0.3.0"
-description = "金石 Touchstone 本地知识工作台"
+description = "砚 Touchstone 本地知识工作台"
 edition = "2021"
 rust-version = "1.77.0"
 
@@ -24,6 +24,7 @@ dirs = "5"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["clock"] }
 tauri-plugin-window-state = "2"
+tauri-plugin-dialog = "2"
 
 [dev-dependencies]
 tempfile = "3"
