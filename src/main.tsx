@@ -28,8 +28,10 @@ import {
   createTauriProgramRunner,
   createTauriPublishLock,
   createTauriPublishStorage,
+  resolveServiceEndpoints,
   startWindowDrag,
 } from '@adapters';
+import type { AppConfigPayload } from '@adapters';
 import {
   createAssetResolver,
   createAskService,
@@ -75,6 +77,11 @@ const repository = fs
   : createMemoryNoteRepository([], clock);
 const watcher = fs ? createTauriFileWatcher({ fs }) : undefined;
 
+// 服务地址由配置驱动：Tauri 分支启动时读一次 config_load（config.toml + TOUCHSTONE_* 环境变量），
+// 浏览器预览没有宿主，只用 Vite 变量与审计前的旧默认值；anythingllm_url 暂无消费方，不在此解析。
+const appConfig = isTauri ? await invoke<AppConfigPayload>('config_load').catch(() => null) : null;
+const endpoints = resolveServiceEndpoints(appConfig, import.meta.env);
+
 // 浏览器预览用内存源文件驱动导入（E2E 假宿主通过窗口全局注入），不读真实文件系统。
 interface SourceWindow {
   __TOUCHSTONE_SOURCES__?: Record<string, string>;
@@ -89,8 +96,10 @@ const importStore = fs
 const jobs = fs ? createTauriJobQueue() : createMemoryJobQueue({ clock, ids });
 const pdfImporter = createPdfImporter({ readBytes: (path) => importStore.readBytes(path) });
 const builtinPdfEngine = createBuiltinPdfEngine(pdfImporter);
-// 引擎档位来自配置（pdf_engine），启动时异步读入；读不到就保持 builtin。
-const pdfEngines = fs ? createTauriPdfEngines({ builtin: builtinPdfEngine, fs }) : null;
+// 引擎档位来自配置（pdf_engine），复用上面读到的 config，不再二次 invoke；读不到就保持 builtin。
+const pdfEngines = fs
+  ? createTauriPdfEngines({ builtin: builtinPdfEngine, fs, config: appConfig })
+  : null;
 void pdfEngines?.ready;
 const imports = createImportService({
   store: importStore,
@@ -117,17 +126,16 @@ const workspace = createWorkspaceStore({ repository, clock, ids, watcher, baseli
 void workspace.load();
 
 // 问答与发布共用同一 RAG2 桥（8010 是生产端口，测试不得写入）；引用映射在发布链路之后组装。
-const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:8010' });
+const rag = createRag2Adapter({ baseUrl: endpoints.ragUrl });
 
 /**
  * 发布链路（唯一生产组装点）：锁 → 预检（/health + oMLX）→ 写入 → 重建 → 重载 → 校验。
  * - 锁：Tauri 侧独占创建 `.touchstone/locks/publish.lock`（Rust 写 PID），浏览器预览用内存锁。
  * - 存储：`custom-documents` 与 `publish-log` 在浏览器预览里只存在内存，不触碰生产目录。
- * - 重建：工作区发布目录 → `.touchstone/rag/chunks.jsonl`；工具目录可用
- *   `VITE_TOUCHSTONE_RAG_TOOLS` 覆盖（默认与 `scripts/test-smoke-isolated.mjs` 一致）。
+ * - 重建：工作区发布目录 → `.touchstone/rag/chunks.jsonl`；脚本目录与解释器同样来自配置。
  */
-const RAG_TOOLS_DIR = import.meta.env?.VITE_TOUCHSTONE_RAG_TOOLS ?? '/Users/zero/RAG2/output/tools';
-const RAG_PYTHON = import.meta.env?.VITE_TOUCHSTONE_PYTHON ?? 'python3';
+const RAG_TOOLS_DIR = endpoints.ragToolsDir;
+const RAG_PYTHON = endpoints.ragPython;
 const workspaceRoot = isTauri ? await invoke<string>('workspace_resolve').catch(() => '') : '';
 if (isTauri && workspaceRoot) {
   await invoke('fs_ensure_dir', { path: '.touchstone/rag' }).catch(() => undefined);
@@ -178,7 +186,7 @@ const publish = createPublishPipeline({
     // `Prompt.md` 6.6：单次重建超时 180s。
     timeoutMs: 180_000,
   },
-  llm: createOmlxAdapter({ baseUrl: 'http://127.0.0.1:8000' }),
+  llm: createOmlxAdapter({ baseUrl: endpoints.llmUrl }),
 });
 
 // 问答：桥的 `/ask` 默认 SSE 流式；引用 doc 是发布标题，经 publish-log 的当前/历史标题反查笔记，

@@ -1,0 +1,60 @@
+/**
+ * 服务地址解析：`config.toml`（含 `TOUCHSTONE_*` 环境变量覆盖）优先，
+ * 其次是 Vite 构建期变量，最后回落到审计前的旧默认值，保证本机行为不变。
+ * `anythingllm_url` 目前没有消费方（发布只走文件契约，不接 AnythingLLM API），
+ * 保留在配置里但不在此解析，避免硬造用途。
+ */
+export interface AppConfigPayload {
+  rag_url?: unknown;
+  llm_url?: unknown;
+  rag_tools_dir?: unknown;
+  rag_python?: unknown;
+  pdf_engine?: unknown;
+  mineru_bin?: unknown;
+}
+
+/** 构建期可覆盖的变量；浏览器预览没有 config_load，只能靠这一层。 */
+export interface ViteEndpointsEnv {
+  /** 允许直接传入 `import.meta.env`：其余键一律忽略。 */
+  readonly [key: string]: unknown;
+  VITE_TOUCHSTONE_RAG_URL?: string;
+  VITE_TOUCHSTONE_LLM_URL?: string;
+  VITE_TOUCHSTONE_RAG_TOOLS?: string;
+  VITE_TOUCHSTONE_PYTHON?: string;
+}
+
+export interface ServiceEndpoints {
+  ragUrl: string;
+  llmUrl: string;
+  ragToolsDir: string;
+  ragPython: string;
+}
+
+/** 审计前的本机默认值：只在 config 与 Vite 变量都缺省时使用。 */
+export const LEGACY_ENDPOINTS: Readonly<ServiceEndpoints> = {
+  ragUrl: 'http://127.0.0.1:8010',
+  llmUrl: 'http://127.0.0.1:8000',
+  ragToolsDir: '/Users/zero/RAG2/output/tools',
+  ragPython: 'python3',
+};
+
+/** 取第一个非空字符串；空白串视为「未配置」，继续往下一层回落。 */
+function pick(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim() !== '') return value.trim();
+  }
+  return null;
+}
+
+export function resolveServiceEndpoints(
+  config: AppConfigPayload | null | undefined,
+  env: ViteEndpointsEnv = {},
+): ServiceEndpoints {
+  return {
+    ragUrl: pick(config?.rag_url, env.VITE_TOUCHSTONE_RAG_URL) ?? LEGACY_ENDPOINTS.ragUrl,
+    llmUrl: pick(config?.llm_url, env.VITE_TOUCHSTONE_LLM_URL) ?? LEGACY_ENDPOINTS.llmUrl,
+    ragToolsDir:
+      pick(config?.rag_tools_dir, env.VITE_TOUCHSTONE_RAG_TOOLS) ?? LEGACY_ENDPOINTS.ragToolsDir,
+    ragPython: pick(config?.rag_python, env.VITE_TOUCHSTONE_PYTHON) ?? LEGACY_ENDPOINTS.ragPython,
+  };
+}

@@ -2,6 +2,7 @@ import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { toTouchstoneError } from '@kernel';
 import type { PdfEngineMode, PdfEngineSelection, PdfParseEngine } from '@ports';
 import { createMineruPdfEngine } from '../importers/mineru/client';
+import type { AppConfigPayload } from './app-config';
 import { createTauriMineruIo, createTauriMineruProbe, createTauriMineruRunner } from './mineru';
 import type { FsPort, InvokeFn } from './fs';
 
@@ -17,11 +18,6 @@ export interface PdfEngineBootstrap {
   ready: Promise<PdfEngineStatus>;
 }
 
-interface AppConfigPayload {
-  pdf_engine?: unknown;
-  mineru_bin?: unknown;
-}
-
 /** 枚举外的一律回 builtin：配置写错不能变成"偷偷用外部引擎"。 */
 export function normalizePdfEngineMode(value: unknown): PdfEngineMode {
   return value === 'mineru' || value === 'auto' ? value : 'builtin';
@@ -35,6 +31,8 @@ export function createTauriPdfEngines(options: {
   builtin: PdfParseEngine;
   fs: FsPort;
   invoke?: InvokeFn;
+  /** 组合根已读过的配置（`null` 表示读取失败）；给了就不再额外 invoke 一次。 */
+  config?: AppConfigPayload | null;
 }): PdfEngineBootstrap {
   const invoke = options.invoke ?? (tauriInvoke as unknown as InvokeFn);
   let configuredBin = '';
@@ -55,9 +53,14 @@ export function createTauriPdfEngines(options: {
     mineru,
   };
 
+  const readConfig = async (): Promise<AppConfigPayload> =>
+    'config' in options
+      ? ((options.config ?? {}) as AppConfigPayload)
+      : ((await invoke('config_load')) as AppConfigPayload);
+
   const ready = (async (): Promise<PdfEngineStatus> => {
     try {
-      const config = (await invoke('config_load')) as AppConfigPayload;
+      const config = await readConfig();
       if (typeof config?.mineru_bin === 'string') configuredBin = config.mineru_bin;
       mode = normalizePdfEngineMode(config?.pdf_engine);
       if (mode === 'builtin') return { mode, mineruAvailable: false };

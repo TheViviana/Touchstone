@@ -11,6 +11,8 @@ export { startWindowDrag } from './tauri/window';
 export { createTauriFilePicker } from './tauri/file-picker';
 export { createTauriPdfEngines, normalizePdfEngineMode } from './tauri/pdf-engines';
 export type { PdfEngineBootstrap, PdfEngineStatus } from './tauri/pdf-engines';
+export { LEGACY_ENDPOINTS, resolveServiceEndpoints } from './tauri/app-config';
+export type { AppConfigPayload, ServiceEndpoints, ViteEndpointsEnv } from './tauri/app-config';
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
 export { createMemoryNoteRepository } from './memory/note-repository';

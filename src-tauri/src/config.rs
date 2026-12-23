@@ -16,12 +16,22 @@ pub struct AppConfig {
     /// MinerU 可执行文件绝对路径；空串表示按 PATH 探测。
     #[serde(default)]
     pub mineru_bin: String,
+    /// 索引重建脚本（index_build.py）所在目录；空串表示由前端回落到旧默认值。
+    #[serde(default)]
+    pub rag_tools_dir: String,
+    /// 调用索引重建的 Python 解释器；默认 python3。
+    #[serde(default = "default_rag_python")]
+    pub rag_python: String,
 }
 
 pub const PDF_ENGINES: [&str; 3] = ["builtin", "mineru", "auto"];
 
 fn default_pdf_engine() -> String {
     "builtin".to_string()
+}
+
+fn default_rag_python() -> String {
+    "python3".to_string()
 }
 
 impl Default for AppConfig {
@@ -39,6 +49,8 @@ impl Default for AppConfig {
             rag_workspace: "rag2".to_string(),
             pdf_engine: default_pdf_engine(),
             mineru_bin: String::new(),
+            rag_tools_dir: String::new(),
+            rag_python: default_rag_python(),
         }
     }
 }
@@ -63,7 +75,8 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
     let text = |value: &str| toml::Value::String(value.to_string()).to_string();
     Ok(format!(
         "# 砚 Touchstone 配置\n\
-         # 环境变量 TOUCHSTONE_WORKSPACE / TOUCHSTONE_RAG_URL / TOUCHSTONE_LLM_URL / TOUCHSTONE_ANYTHINGLLM_URL 会覆盖本文件。\n\
+         # 环境变量 TOUCHSTONE_WORKSPACE / TOUCHSTONE_RAG_URL / TOUCHSTONE_LLM_URL / TOUCHSTONE_ANYTHINGLLM_URL\n\
+         # 与 TOUCHSTONE_RAG_TOOLS / TOUCHSTONE_PYTHON 会覆盖本文件。\n\
          # 密钥不写入本文件，统一存 keychain。\n\
          workspace = {}\n\
          rag_url = {}\n\
@@ -74,7 +87,11 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
          # 外部引擎需自行安装 MinerU，不随应用分发。\n\
          pdf_engine = {}\n\
          # MinerU 可执行文件绝对路径；留空表示按 PATH 探测 mineru-kit / mineru。\n\
-         mineru_bin = {}\n",
+         mineru_bin = {}\n\
+         # 索引重建脚本 index_build.py 所在目录；留空表示回落到应用内置的旧默认值。\n\
+         rag_tools_dir = {}\n\
+         # 调用索引重建的 Python 解释器；默认 python3。\n\
+         rag_python = {}\n",
         text(&config.workspace),
         text(&config.rag_url),
         text(&config.llm_url),
@@ -82,6 +99,8 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
         text(&config.rag_workspace),
         text(&config.pdf_engine),
         text(&config.mineru_bin),
+        text(&config.rag_tools_dir),
+        text(&config.rag_python),
     ))
 }
 
@@ -104,6 +123,8 @@ pub fn apply_env_overrides(config: &mut AppConfig, lookup: impl Fn(&str) -> Opti
     );
     override_value(&mut config.pdf_engine, "TOUCHSTONE_PDF_ENGINE", &lookup);
     override_value(&mut config.mineru_bin, "TOUCHSTONE_MINERU_BIN", &lookup);
+    override_value(&mut config.rag_tools_dir, "TOUCHSTONE_RAG_TOOLS", &lookup);
+    override_value(&mut config.rag_python, "TOUCHSTONE_PYTHON", &lookup);
 }
 
 pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
@@ -231,5 +252,45 @@ mod tests {
         );
         assert_eq!(config.pdf_engine, "auto");
         assert_eq!(config.mineru_bin, "/opt/mineru-kit");
+    }
+
+    #[test]
+    fn rag_endpoints_default_and_round_trip_through_config_file() {
+        let config = AppConfig::default();
+        assert!(config.rag_tools_dir.is_empty());
+        assert_eq!(config.rag_python, "python3");
+
+        let text = default_config_text(&config).unwrap();
+        assert!(text.contains("rag_tools_dir"));
+        assert!(text.contains("rag_python"));
+        let parsed: AppConfig = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.rag_tools_dir, config.rag_tools_dir);
+        assert_eq!(parsed.rag_python, config.rag_python);
+    }
+
+    #[test]
+    fn env_overrides_rag_tools_and_python() {
+        let mut config = AppConfig::default();
+        apply_env_overrides(
+            &mut config,
+            lookup(&[
+                ("TOUCHSTONE_RAG_TOOLS", "/opt/rag/tools"),
+                ("TOUCHSTONE_PYTHON", "/opt/venv/bin/python"),
+            ]),
+        );
+        assert_eq!(config.rag_tools_dir, "/opt/rag/tools");
+        assert_eq!(config.rag_python, "/opt/venv/bin/python");
+    }
+
+    #[test]
+    fn legacy_config_without_rag_keys_keeps_defaults() {
+        let legacy = "workspace = \"/tmp/vault\"\n\
+             rag_url = \"http://127.0.0.1:8010\"\n\
+             llm_url = \"http://127.0.0.1:8000\"\n\
+             anythingllm_url = \"http://127.0.0.1:3001\"\n\
+             rag_workspace = \"rag2\"\n";
+        let parsed: AppConfig = toml::from_str(legacy).unwrap();
+        assert!(parsed.rag_tools_dir.is_empty());
+        assert_eq!(parsed.rag_python, "python3");
     }
 }
