@@ -10,6 +10,7 @@ import type {
   FileDropSubscribe,
   PublishPipeline,
   StagingService,
+  TranslateService,
 } from '@services';
 import { App } from './App';
 
@@ -107,8 +108,11 @@ test('工作台可打开笔记、编辑正文、保存并渲染表格', async ()
 
   render(<App store={store} />);
   expect(screen.getByLabelText('笔记标题')).toHaveValue('备份策略');
+
+  await userEvent.click(screen.getByRole('button', { name: '阅读模式' }));
   expect(screen.getByRole('table')).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '每周' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '编辑模式' }));
 
   const body = await screen.findByLabelText('Markdown 正文');
   await userEvent.clear(body);
@@ -225,9 +229,9 @@ test('标签筛选、视图切换与大纲开关都作用于界面', async () =>
   await userEvent.click(screen.getByRole('button', { name: '分栏模式' }));
   expect(screen.getByLabelText('分栏预览')).toBeInTheDocument();
 
-  expect(screen.getByRole('navigation', { name: '文档大纲' })).toBeInTheDocument();
+  expect(screen.getAllByRole('navigation', { name: '文章大纲' })).toHaveLength(2);
   await userEvent.click(screen.getByRole('button', { name: '切换大纲' }));
-  expect(screen.queryByRole('navigation', { name: '文档大纲' })).toBeNull();
+  expect(screen.queryAllByRole('navigation', { name: '文章大纲' })).toHaveLength(0);
 });
 
 test('顶栏可切换主题并落到根节点属性', async () => {
@@ -280,12 +284,12 @@ test('左右侧栏可折叠并在再次点击后恢复', async () => {
   expect(screen.getByLabelText('搜索笔记')).toBeVisible();
 
   await userEvent.click(screen.getByRole('button', { name: '收起阅读与审核' }));
-  expect(screen.getByLabelText('阅读区')).not.toBeVisible();
+  expect(screen.getByRole('region', { name: '文章关联', hidden: true })).not.toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: '展开阅读与审核' }));
-  expect(screen.getByLabelText('阅读区')).toBeVisible();
+  expect(screen.getByRole('region', { name: '文章关联' })).toBeVisible();
 });
 
-test('未打开笔记时右栏只有待审核，打开笔记后出现阅读预览并可切换', async () => {
+test('未打开笔记时右栏只有待审核，打开笔记后出现文章关联并可切换', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
@@ -294,21 +298,49 @@ test('未打开笔记时右栏只有待审核，打开笔记后出现阅读预�
   render(<App store={store} staging={staging} />);
 
   expect(screen.getByRole('button', { name: '待审核' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.queryByRole('button', { name: '阅读预览' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '文章关联' })).not.toBeInTheDocument();
   expect(screen.getByTestId('import-dropzone')).toBeVisible();
 
   await userEvent.click(screen.getByTestId('note-row'));
 
-  expect(screen.getByRole('button', { name: '阅读预览' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByLabelText('阅读区')).toBeVisible();
+  // 打开笔记是异步读库：CI（Linux）比本机慢，等按钮出现再断言，避免竞态。
+  expect(await screen.findByRole('button', { name: '文章关联' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(screen.getByRole('region', { name: '文章关联' })).toBeVisible();
   expect(screen.getByTestId('import-dropzone')).not.toBeVisible();
 
   await userEvent.click(screen.getByRole('button', { name: '待审核' }));
   expect(screen.getByTestId('import-dropzone')).toBeVisible();
-  expect(screen.getByLabelText('阅读区')).not.toBeVisible();
+  expect(screen.getByRole('region', { name: '文章关联', hidden: true })).not.toBeVisible();
 
-  await userEvent.click(screen.getByRole('button', { name: '阅读预览' }));
-  expect(screen.getByLabelText('阅读区')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '文章关联' }));
+  expect(screen.getByRole('region', { name: '文章关联' })).toBeVisible();
+});
+
+test('右栏双链跳转后可用返回按钮原路退回', async () => {
+  const repository = createMemoryNoteRepository(
+    [
+      sample({ id: 'n1', title: '甲篇', body: '见 [[乙篇]]' }),
+      sample({ id: 'n2', title: '乙篇', body: '回到 [[甲篇]]' }),
+    ],
+    clock,
+  );
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  render(<App store={store} />);
+
+  const rail = await screen.findByRole('region', { name: '文章关联' });
+  const links = within(rail).getByRole('region', { name: '双链' });
+  await userEvent.click(within(links).getByRole('button', { name: '乙篇' }));
+  await waitFor(() => expect(screen.getByLabelText('笔记标题')).toHaveValue('乙篇'));
+
+  // 跳转后文章关联栏会因 key 变化重建，返回按钮要在新节点上查找。
+  const nextRail = screen.getByRole('region', { name: '文章关联' });
+  await userEvent.click(within(nextRail).getByRole('button', { name: '返回上一篇' }));
+  await waitFor(() => expect(screen.getByLabelText('笔记标题')).toHaveValue('甲篇'));
 });
 
 test('待审核计数以红色数字出现在审核台头部，点数字可看待审标题', async () => {
@@ -354,7 +386,7 @@ test('导入完成后右栏切回待审核并提示处理完成', async () => {
     />,
   );
 
-  expect(await screen.findByRole('button', { name: '阅读预览' })).toHaveAttribute(
+  expect(await screen.findByRole('button', { name: '文章关联' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -522,6 +554,30 @@ test('顶栏右上角命令面板按钮打开面板，Esc 关闭且不影响笔�
   await userEvent.keyboard('{Escape}');
   expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument();
   expect(screen.getByTestId('open-palette')).toBeInTheDocument();
+});
+
+test('翻译正文逐段显示带外框的译文，并自动切到阅读视图', async () => {
+  const repository = createMemoryNoteRepository([sample({ body: '# 备份\n\n每周一次。' })], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  const translate: TranslateService = {
+    start: async ({ handlers }) => {
+      handlers.onSegment({ index: 0, source: '# 备份', text: 'Backup' });
+      handlers.onSegment({ index: 1, source: '每周一次。', text: 'Weekly.' });
+    },
+    cancel: vi.fn(),
+  };
+
+  render(<App store={store} translate={translate} />);
+  await userEvent.click(screen.getByRole('button', { name: '翻译正文' }));
+
+  await waitFor(() => expect(screen.getAllByRole('note', { name: '译文' })).toHaveLength(2));
+  expect(screen.getByLabelText('阅读视图')).toBeInTheDocument();
+  expect(screen.getByText('Weekly.')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: '关闭译文' }));
+  expect(screen.queryAllByRole('note', { name: '译文' })).toHaveLength(0);
 });
 
 test('对话视图不出现命令面板按钮', async () => {

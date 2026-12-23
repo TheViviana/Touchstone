@@ -1,0 +1,198 @@
+/**
+ * 文章关联栏：打开笔记后右栏显示的七段信息。
+ *
+ * 双链 / 二度关联 / 标签 / 简介 / 主要概念 / 未链接提及 / 图谱分析，
+ * 全部由知识索引与正文派生；概念解释是本栏唯一可写的数据。
+ */
+import type { KnowledgeIndex } from '@kernel';
+import { articleSummary, buildArticleInsights, extractConcepts, extractInlineTags } from '@kernel';
+import type { ReactNode } from 'react';
+import { useDeferredValue, useMemo } from 'react';
+import { ConceptsPanel } from './ConceptsPanel';
+import { LocalGraphPanel } from './LocalGraphPanel';
+
+export interface ArticleRailNote {
+  id: string;
+  title: string;
+  body: string;
+  tags: string[];
+}
+
+export interface ArticleRailProps {
+  note: ArticleRailNote;
+  knowledge: KnowledgeIndex;
+  /** 返回栈顶的笔记标题；没有历史时为 null。 */
+  backTitle: string | null;
+  onOpenNote(noteId: string): void;
+  onOpenTag(tag: string): void;
+  onBack(): void;
+}
+
+interface SectionProps {
+  title: string;
+  count?: number;
+  hint?: string;
+  children: ReactNode;
+}
+
+function Section({ title, count, hint, children }: SectionProps) {
+  return (
+    <section className="rail-sec" aria-label={title}>
+      <h3 className="rail-sec__title">
+        {title}
+        {count !== undefined && <span className="rail-sec__count">{count}</span>}
+      </h3>
+      {hint && <p className="rail-sec__hint">{hint}</p>}
+      {children}
+    </section>
+  );
+}
+
+export function ArticleRail({
+  note,
+  knowledge,
+  backTitle,
+  onOpenNote,
+  onOpenTag,
+  onBack,
+}: ArticleRailProps) {
+  const deferredBody = useDeferredValue(note.body);
+  const insights = useMemo(() => buildArticleInsights(knowledge, note.id), [knowledge, note.id]);
+  const summary = useMemo(() => articleSummary(deferredBody), [deferredBody]);
+  const concepts = useMemo(() => extractConcepts(deferredBody), [deferredBody]);
+  const tags = useMemo(
+    () => [...new Set([...note.tags, ...extractInlineTags(deferredBody)])],
+    [note.tags, deferredBody],
+  );
+
+  return (
+    <div className="rail-article" role="region" aria-label="文章关联">
+      {backTitle && (
+        <button
+          type="button"
+          className="rail-article__back"
+          aria-label="返回上一篇"
+          title={`返回：${backTitle}`}
+          onClick={onBack}
+        >
+          <span aria-hidden="true">←</span>
+          {backTitle}
+        </button>
+      )}
+      <Section title="双链" count={insights.outgoing.length + insights.backlinks.length}>
+        <p className="rail-sub">指向 · {insights.outgoing.length}</p>
+        {insights.outgoing.length === 0 ? (
+          <p className="rail-empty">正文里还没有 [[双链]]。</p>
+        ) : (
+          <ul className="rail-links">
+            {insights.outgoing.map((item) => (
+              <li key={`${item.targetId}-${item.line}`}>
+                <button
+                  type="button"
+                  className="rail-link"
+                  onClick={() => onOpenNote(item.targetId)}
+                >
+                  <span className="rail-link__title">{item.title}</span>
+                  {(item.heading || item.alias) && (
+                    <span className="rail-link__meta">
+                      {item.heading ? `#${item.heading}` : item.alias}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="rail-sub">来自 · {insights.backlinks.length}</p>
+        {insights.backlinks.length === 0 ? (
+          <p className="rail-empty">还没有其他笔记链接到本篇。</p>
+        ) : (
+          <ul className="rail-links">
+            {insights.backlinks.map((item) => (
+              <li key={`${item.sourceId}-${item.line}`}>
+                <button
+                  type="button"
+                  className="rail-link"
+                  onClick={() => onOpenNote(item.sourceId)}
+                >
+                  <span className="rail-link__title">{item.sourceTitle || '未命名笔记'}</span>
+                  <span className="rail-link__meta">{item.snippet}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="二度关联" count={insights.secondDegree.length} hint="与当前笔记相隔两跳">
+        {insights.secondDegree.length === 0 ? (
+          <p className="rail-empty">还没有二度关联笔记。</p>
+        ) : (
+          <ul className="rail-links">
+            {insights.secondDegree.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="rail-link" onClick={() => onOpenNote(item.id)}>
+                  <span className="rail-link__title">{item.title}</span>
+                  {item.via && <span className="rail-link__meta">经 {item.via}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="标签" count={tags.length}>
+        {tags.length === 0 ? (
+          <p className="rail-empty">本篇还没有标签。</p>
+        ) : (
+          <div className="rail-tags">
+            {tags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                className="rail-tag"
+                aria-label={`筛选标签 ${tag}`}
+                onClick={() => onOpenTag(tag)}
+              >
+                #{tag}
+              </button>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="文章简介">
+        {summary ? (
+          <p className="rail-summary">{summary}</p>
+        ) : (
+          <p className="rail-empty">正文还没有可摘要的段落。</p>
+        )}
+      </Section>
+
+      <Section title="主要概念" count={concepts.length}>
+        <ConceptsPanel noteId={note.id} concepts={concepts} />
+      </Section>
+
+      <Section title="未链接提及" count={insights.mentions.length} hint="正文提到但还没有双链">
+        {insights.mentions.length === 0 ? (
+          <p className="rail-empty">没有发现未链接的提及。</p>
+        ) : (
+          <ul className="rail-links">
+            {insights.mentions.map((item) => (
+              <li key={item.noteId}>
+                <button type="button" className="rail-link" onClick={() => onOpenNote(item.noteId)}>
+                  <span className="rail-link__title">{item.title}</span>
+                  <span className="rail-link__meta">出现 {item.count} 次</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="图谱分析">
+        <LocalGraphPanel graph={insights.graph} onOpenNote={onOpenNote} />
+      </Section>
+    </div>
+  );
+}

@@ -79,6 +79,23 @@ test('连接超时映射为 LLM_UNAVAILABLE', async () => {
   await expect(llm.chat({ messages: [] })).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE' });
 });
 
+test('外部取消会中止底层请求并映射为 LLM_STREAM_ABORTED', async () => {
+  const controller = new AbortController();
+  const llm = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: (_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError')),
+        );
+        controller.abort();
+      }),
+  });
+  await expect(llm.chat({ messages: [], signal: controller.signal })).rejects.toMatchObject({
+    code: 'LLM_STREAM_ABORTED',
+  });
+});
+
 test('stream 解析 SSE 增量', async () => {
   const body = [
     'data: {"choices":[{"delta":{"content":"你"}}]}',

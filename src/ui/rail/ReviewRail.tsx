@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FileDropSubscribe, FilePicker, StagingService } from '@services';
-import type { ReadingPaneProps } from '../reading/ReadingPane';
-import { ReadingPane } from '../reading/ReadingPane';
 import type { CollapsiblePanel } from '../shell/useCollapsible';
 import { StagingPanel } from '../staging/StagingPanel';
+import type { ArticleRailProps } from './ArticleRail';
+import { ArticleRail } from './ArticleRail';
 
 export interface ReviewRailProps {
   panel: CollapsiblePanel;
-  /** 当前打开笔记的 id；变化时右栏回到阅读预览，关闭后回退待审核。 */
+  /** 当前打开笔记的 id；变化时右栏回到文章关联，关闭后回退待审核。 */
   activeNoteId: string | null;
-  reading: ReadingPaneProps;
+  /** 打开笔记后的文章关联面板；没有打开笔记时为 null。 */
+  article: ArticleRailProps | null;
   staging?: StagingService;
   onPromoted(): void;
   onImported(): void;
@@ -17,7 +18,7 @@ export interface ReviewRailProps {
   picker?: FilePicker;
 }
 
-type RailTab = 'review' | 'reading';
+type RailTab = 'review' | 'article';
 
 interface PendingItem {
   id: string;
@@ -32,7 +33,7 @@ interface PendingItem {
 export function ReviewRail({
   panel,
   activeNoteId,
-  reading,
+  article,
   staging,
   onPromoted,
   onImported,
@@ -44,10 +45,10 @@ export function ReviewRail({
   const [pendingOpen, setPendingOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const pendingRef = useRef<HTMLDivElement | null>(null);
-  const hasReading = activeNoteId !== null;
+  const hasArticle = article !== null;
 
   useEffect(() => {
-    setTab(activeNoteId ? 'reading' : 'review');
+    setTab(activeNoteId ? 'article' : 'review');
   }, [activeNoteId]);
 
   // 标题列表是临时视图：点外部或按 Esc 收起，条目本身仍由服务层持有。
@@ -71,7 +72,9 @@ export function ReviewRail({
     <aside className="rail" aria-label="阅读与审核" hidden={panel.collapsed}>
       <div className="rail__content">
         <header className="rail__head">
-          <h2 className="rail__title">审核台</h2>
+          <h2 className="rail__title">
+            {tab === 'article' && article ? article.note.title || '未命名笔记' : '审核台'}
+          </h2>
           <div className="rail__switch" role="group" aria-label="右侧面板切换">
             <button
               type="button"
@@ -122,14 +125,14 @@ export function ReviewRail({
                 )}
               </div>
             )}
-            {hasReading && (
+            {hasArticle && (
               <button
                 type="button"
-                className={`rail__tab${tab === 'reading' ? ' rail__tab--active' : ''}`}
-                aria-pressed={tab === 'reading'}
-                onClick={() => setTab('reading')}
+                className={`rail__tab${tab === 'article' ? ' rail__tab--active' : ''}`}
+                aria-pressed={tab === 'article'}
+                onClick={() => setTab('article')}
               >
-                阅读预览
+                文章关联
               </button>
             )}
           </div>
@@ -153,11 +156,8 @@ export function ReviewRail({
               <p className="empty-hint">导入服务未接入，暂不能审核文件。</p>
             )}
           </div>
-          <div
-            className="rail__panel rail__panel--reading"
-            hidden={tab !== 'reading' || !hasReading}
-          >
-            <ReadingPane {...reading} />
+          <div className="rail__panel rail__panel--article" hidden={tab !== 'article' || !article}>
+            {article && <ArticleRail key={article.note.id} {...article} />}
           </div>
         </div>
       </div>

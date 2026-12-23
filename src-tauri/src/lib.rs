@@ -3,9 +3,11 @@ mod config;
 mod db;
 mod error;
 mod fs_ops;
+mod job_guard;
 mod jobs;
 mod mineru;
 mod publish_lock;
+mod trash;
 mod workspace;
 
 pub use error::AppError;
@@ -18,6 +20,10 @@ pub fn run() {
             let root = workspace::workspace_root()?;
             workspace::ensure_layout(&root)?;
             db::migrate(&root)?;
+            // 回收站只保留 30 天（ADR 0027）。清理失败只影响磁盘占用，不拦启动。
+            if let Err(error) = trash::prune(&root) {
+                eprintln!("回收站清理跳过：{error}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

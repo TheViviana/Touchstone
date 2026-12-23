@@ -42,6 +42,20 @@ export { createRagMaintenance } from './rag/maintenance';
 export type { MaintenanceBridge, MaintenanceBuild, RagMaintenanceOptions } from './rag/maintenance';
 export { createOmlxAdapter } from './llm/omlx';
 export type { ChatMessage, ChatOptions, ChatResult, OmlxAdapter, OmlxOptions } from './llm/omlx';
+export { createTranslateChat } from './llm/translate-chat';
+export type { TranslateChatOptions } from './llm/translate-chat';
+export {
+  GOOGLE_CHUNK_CHARS,
+  MYMEMORY_CHUNK_CHARS,
+  createOnlineTranslate,
+  langCode,
+  myMemoryLangpair,
+  parseGoogle,
+  parseMyMemory,
+  planSegments,
+  splitChunks,
+} from './translate/online';
+export type { OnlineTranslateOptions, PlannedSegment } from './translate/online';
 export {
   PUBLISH_DESCRIPTION,
   PUBLISH_DOC_AUTHOR,

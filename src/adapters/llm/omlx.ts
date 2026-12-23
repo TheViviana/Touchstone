@@ -10,6 +10,8 @@ export interface ChatOptions {
   model?: string;
   temperature?: number;
   maxTokens?: number;
+  /** 外部取消：用户停止生成时必须真正 abort 底层请求。 */
+  signal?: AbortSignal;
 }
 
 export interface ChatResult {
@@ -45,9 +47,11 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   const baseUrl = options.baseUrl.replace(/\/$/, '');
   const timeoutMs = options.timeoutMs ?? 30000;
 
-  async function send(body: Record<string, unknown>): Promise<Response> {
+  async function send(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const forwardAbort = (): void => controller.abort();
+    signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
       return await fetcher(`${baseUrl}/v1/chat/completions`, {
         method: 'POST',
@@ -59,9 +63,13 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
         body: JSON.stringify(body),
       });
     } catch {
+      if (signal?.aborted === true) {
+        throw new TouchstoneError('LLM_STREAM_ABORTED', '请求已取消');
+      }
       throw new TouchstoneError('LLM_UNAVAILABLE', `无法连接 oMLX：${baseUrl}`);
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
     }
   }
 
@@ -92,13 +100,16 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     },
 
     async chat(chatOptions) {
-      const response = await send({
-        model: chatOptions.model ?? 'default',
-        messages: chatOptions.messages,
-        temperature: chatOptions.temperature,
-        max_tokens: chatOptions.maxTokens,
-        stream: false,
-      });
+      const response = await send(
+        {
+          model: chatOptions.model ?? 'default',
+          messages: chatOptions.messages,
+          temperature: chatOptions.temperature,
+          max_tokens: chatOptions.maxTokens,
+          stream: false,
+        },
+        chatOptions.signal,
+      );
       if (!response.ok) mapHttpError(response);
       const payload = await readJson(response);
       const content = payload.choices?.[0]?.message?.content;
@@ -113,13 +124,16 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     },
 
     async *stream(chatOptions) {
-      const response = await send({
-        model: chatOptions.model ?? 'default',
-        messages: chatOptions.messages,
-        temperature: chatOptions.temperature,
-        max_tokens: chatOptions.maxTokens,
-        stream: true,
-      });
+      const response = await send(
+        {
+          model: chatOptions.model ?? 'default',
+          messages: chatOptions.messages,
+          temperature: chatOptions.temperature,
+          max_tokens: chatOptions.maxTokens,
+          stream: true,
+        },
+        chatOptions.signal,
+      );
       if (!response.ok) mapHttpError(response);
       if (!response.body) {
         throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式响应没有 body');

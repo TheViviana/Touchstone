@@ -27,6 +27,7 @@ export type IconName =
   | 'send'
   | 'x'
   | 'sliders'
+  | 'translate'
   | 'refresh';
 
 const PATHS: Record<IconName, ReactNode> = {
@@ -206,6 +207,15 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M4 13a8 8 0 0 0 14.9 3" />
       <path d="M20 5v6h-6" />
       <path d="M4 19v-6h6" />
+    </>
+  ),
+  translate: (
+    <>
+      <path d="M4 5.5h9" />
+      <path d="M8.5 5.5c0 4.4-2.2 7.6-4.5 9.5" />
+      <path d="M5.5 10.5c1.6 3 4 4.8 6.5 5.5" />
+      <path d="M13 20l4-10 4 10" />
+      <path d="M14.5 16.5h5" />
     </>
   ),
 };

@@ -18,6 +18,7 @@ test('新建、编辑、保存并渲染表格', async ({ page }) => {
   await page.keyboard.press('Meta+S');
 
   await expect(page.getByText('已保存')).toBeVisible();
+  await page.getByRole('button', { name: '阅读模式' }).click();
   await expect(page.getByRole('cell', { name: '每周' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '每日' })).toBeVisible();
 });

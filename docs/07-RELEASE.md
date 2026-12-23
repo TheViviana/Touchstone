@@ -3,7 +3,7 @@
 ## 一、版本
 
 - 语义化版本：`MAJOR.MINOR.PATCH`。
-- 里程碑对应：`0.3.x`（M0–M1）、`0.4.x`（M2）、`0.5.x`（M3 首个可用闭环）、`1.0.0`（M5 完成）。
+- 里程碑对应：`0.3.x`（M0–M1）、`0.4.x`（M2 + M3 + M3.1，当前发布版本）、`0.5.x`（M4 翻译与 AI 写作）、`1.0.0`（M5 完成）。M3/M3.1 是在 0.4.0 未升版的前提下持续交付的，`docs/releases/0.4.0.md` 按事实记录其范围；是否另切 0.5.0 由需求方决策，未决策前不擅自升版。
 - 版本号写在四处：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 的 `[package].version`，以及 `docs/releases/<version>.md`（发布说明按版本号存在）。发布前必须一致，`pnpm gate:versions` 校验同源（不一致报 `TAURI_VERSION_MISMATCH` / `CARGO_VERSION_MISMATCH` / `RELEASE_NOTES_MISSING`），`pnpm release:check:final` 再复核一次。`Cargo.toml` 的版本决定 `CARGO_PKG_VERSION`，也就是 `app_info` 与数据库 `settings.app_version` 对外报的值。
 
 ## 二、发布前检查

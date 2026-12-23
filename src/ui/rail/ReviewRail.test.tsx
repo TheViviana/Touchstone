@@ -1,7 +1,9 @@
+import { buildKnowledgeIndex } from '@kernel';
 import type { StagingService } from '@services';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
+import type { ArticleRailProps } from './ArticleRail';
 import { ReviewRail } from './ReviewRail';
 
 function stagingStub(overrides: Partial<StagingService> = {}): StagingService {
@@ -24,7 +26,20 @@ function stagingStub(overrides: Partial<StagingService> = {}): StagingService {
   } as unknown as StagingService;
 }
 
-const reading = { title: '笔记', doc: null, backlinks: [], onOpenNote: () => undefined };
+const knowledge = buildKnowledgeIndex([
+  { id: 'n1', title: '笔记', body: '[[目标笔记]]', tags: ['运维'] },
+  { id: 'n2', title: '目标笔记', body: '', tags: [] },
+]);
+
+const article: ArticleRailProps = {
+  note: { id: 'n1', title: '笔记', body: '# 笔记\n\n第一段正文，提到了目标笔记。', tags: ['运维'] },
+  knowledge,
+  backTitle: null,
+  onOpenNote: () => undefined,
+  onOpenTag: () => undefined,
+  onBack: () => undefined,
+};
+
 const panel = { collapsed: false, toggle: () => undefined };
 
 const staged = {
@@ -38,7 +53,7 @@ test('待审核数字点开标题列表，Esc 与点外部都能收起', async (
     <ReviewRail
       panel={panel}
       activeNoteId={null}
-      reading={reading}
+      article={null}
       staging={staging}
       onPromoted={() => undefined}
       onImported={() => undefined}
@@ -63,7 +78,7 @@ test('点标题收起浮层并聚焦到该条，结束后仍在待审核列表',
     <ReviewRail
       panel={panel}
       activeNoteId={null}
-      reading={reading}
+      article={null}
       staging={staging}
       onPromoted={() => undefined}
       onImported={() => undefined}
@@ -78,12 +93,12 @@ test('点标题收起浮层并聚焦到该条，结束后仍在待审核列表',
   expect(screen.getByTestId('import-dropzone')).toBeVisible();
 });
 
-test('打开笔记后切到阅读预览；折叠时整卡隐藏', async () => {
+test('打开笔记后切到文章关联；折叠时整卡隐藏', async () => {
   const { rerender } = render(
     <ReviewRail
       panel={panel}
       activeNoteId="n1"
-      reading={reading}
+      article={article}
       staging={stagingStub()}
       onPromoted={() => undefined}
       onImported={() => undefined}
@@ -91,17 +106,19 @@ test('打开笔记后切到阅读预览；折叠时整卡隐藏', async () => {
   );
 
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: '阅读预览' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: '文章关联' })).toHaveAttribute(
       'aria-pressed',
       'true',
     ),
   );
+  expect(screen.getByRole('region', { name: '文章关联' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '笔记' })).toBeInTheDocument();
 
   rerender(
     <ReviewRail
       panel={{ collapsed: true, toggle: () => undefined }}
       activeNoteId="n1"
-      reading={reading}
+      article={article}
       staging={stagingStub()}
       onPromoted={() => undefined}
       onImported={() => undefined}
@@ -110,13 +127,41 @@ test('打开笔记后切到阅读预览；折叠时整卡隐藏', async () => {
   expect(screen.getByLabelText('阅读与审核')).not.toBeVisible();
 });
 
+test('文章关联栏展示双链、二度、标签、简介、概念、提及与图谱', async () => {
+  render(
+    <ReviewRail
+      panel={panel}
+      activeNoteId="n1"
+      article={article}
+      staging={stagingStub()}
+      onPromoted={() => undefined}
+      onImported={() => undefined}
+    />,
+  );
+
+  await waitFor(() => expect(screen.getByRole('region', { name: '文章关联' })).toBeVisible());
+  for (const name of [
+    '双链',
+    '二度关联',
+    '标签',
+    '文章简介',
+    '主要概念',
+    '未链接提及',
+    '图谱分析',
+  ]) {
+    expect(screen.getByRole('region', { name })).toBeInTheDocument();
+  }
+  expect(screen.getByText('第一段正文，提到了目标笔记。')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '筛选标签 运维' })).toBeInTheDocument();
+});
+
 test('未接入导入服务时给出提示，且不渲染待审核计数', () => {
   vi.useFakeTimers();
   render(
     <ReviewRail
       panel={panel}
       activeNoteId={null}
-      reading={reading}
+      article={null}
       onPromoted={() => undefined}
       onImported={() => undefined}
     />,

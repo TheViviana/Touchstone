@@ -1,0 +1,108 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { parseArticleOutline } from '@kernel';
+import { ArticleOutline } from './ArticleOutline';
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+test('每个标题一个点，悬停显示级别与标题，点击跳转阅读标题', async () => {
+  const host = document.createElement('div');
+  host.innerHTML = '<h2 data-heading-id="a">部署</h2><h3 data-heading-id="b">回滚</h3>';
+  document.body.append(host);
+  const hostRef = createRef<HTMLElement>();
+  hostRef.current = host;
+
+  const items = parseArticleOutline('# 概览\n\n## 部署\n\n### 回滚');
+  render(<ArticleOutline items={items} mode="read" hostRef={hostRef} />);
+
+  const nav = screen.getByRole('navigation', { name: '文章大纲' });
+  const dots = [...nav.querySelectorAll('button')];
+  expect(dots).toHaveLength(3);
+  expect(screen.getByRole('button', { name: '二级标题：部署' })).toBeInTheDocument();
+
+  await userEvent.hover(screen.getByRole('button', { name: '三级标题：回滚' }));
+  expect(screen.getByText('三级标题')).toBeInTheDocument();
+
+  // 源标题顺序映射到渲染标题：第 2、3 个条目对应 h2/h3。
+  await userEvent.click(screen.getByRole('button', { name: '二级标题：部署' }));
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+
+  host.remove();
+});
+
+test('编辑模式点击回传源码行号', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const hostRef = createRef<HTMLElement>();
+  hostRef.current = host;
+  const onJumpToLine = vi.fn();
+  const items = parseArticleOutline('# 概览\n\n## 部署');
+
+  render(
+    <ArticleOutline
+      items={items}
+      mode="edit"
+      hostRef={hostRef}
+      onJumpToLine={onJumpToLine}
+      getLineTop={() => 100}
+    />,
+  );
+  await userEvent.click(screen.getByRole('button', { name: '二级标题：部署' }));
+  expect(onJumpToLine).toHaveBeenCalledWith(3);
+
+  host.remove();
+});
+
+test('滚轮驱动正文滚动，聚焦显示标签，离开热区收起', async () => {
+  const host = document.createElement('div');
+  Object.defineProperty(host, 'scrollTop', { value: 0, writable: true });
+  host.innerHTML = '<h2 data-heading-id="a">部署</h2>';
+  document.body.append(host);
+  const hostRef = createRef<HTMLElement>();
+  hostRef.current = host;
+  const items = parseArticleOutline('# 概览\n\n## 部署');
+
+  const { container } = render(<ArticleOutline items={items} mode="read" hostRef={hostRef} />);
+  const zone = container.querySelector<HTMLElement>('.outline-zone');
+  if (zone === null) throw new Error('缺少热区');
+  fireEvent.wheel(zone, { deltaY: 120 });
+  expect(host.scrollTop).toBe(120);
+
+  fireEvent.pointerEnter(zone);
+  const dot = screen.getByRole('button', { name: '二级标题：部署' });
+  fireEvent.focus(dot);
+  expect(screen.getByText('二级标题')).toBeInTheDocument();
+  fireEvent.blur(dot);
+  fireEvent.pointerLeave(zone);
+  expect(screen.queryByText('二级标题')).toBeNull();
+
+  host.remove();
+});
+
+test('单个标题与缺失滚动容器时热区滚轮、点击都安全', async () => {
+  const host = document.createElement('div');
+  const hostRef = createRef<HTMLElement>();
+  hostRef.current = host;
+  const items = parseArticleOutline('# 只有一个标题');
+  const { container } = render(<ArticleOutline items={items} mode="edit" hostRef={hostRef} />);
+  const zone = container.querySelector<HTMLElement>('.outline-zone');
+  if (zone === null) throw new Error('缺少热区');
+  // 编辑模式没有 .cm-scroller：滚轮安全空转。
+  fireEvent.wheel(zone, { deltaY: 90 });
+  // 未提供 onJumpToLine：点击只更新高亮，不抛错。
+  await userEvent.click(screen.getByRole('button', { name: '一级标题：只有一个标题' }));
+  expect(screen.getByRole('button', { name: '一级标题：只有一个标题' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
+});
+
+test('没有标题时不渲染点阵', () => {
+  const hostRef = createRef<HTMLElement>();
+  const { container } = render(<ArticleOutline items={[]} mode="read" hostRef={hostRef} />);
+  expect(container.querySelector('.outline-zone')).toBeNull();
+});

@@ -31,7 +31,7 @@
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
-- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前 432 用例 / 432 声明（65 个文件）。
+- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前文件数与用例数不写进文档——以 `pnpm test:unit` / `pnpm test:coverage` / `pnpm gate:test-count` 的真实输出为准（手抄必然漂移）。
 
 ## 四、覆盖率
 
@@ -40,7 +40,7 @@
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率（独立门禁，2026-12-22 起与 JS 行指标同规则）：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 任何下降即失败（`coverage.rustMaxDropPoints=0`，ADR 0010 修订）；命令层胶水计入分母，不排除文件。
-- 当前覆盖率：JS 92.60% 行 / 89.72% 语句 / 90.54% 函数 / 78.13% 分支；门禁基线 92.60% 行 / 78.13% 分支（2026-12-22 M1.5 收口时抬升，`docs/baselines/coverage.json` 同步）；Rust 73.5294% 行（基线 `docs/baselines/rust-coverage.json` 同步抬升）。行覆盖率单向棘轮、其余指标容差与基线抬升纪律以 ADR 0010 为准；任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
+- 当前覆盖率不写进本节：唯一真源是 `docs/baselines/coverage.json` 与 `docs/baselines/rust-coverage.json`，实测口径以 `pnpm test:coverage`（JS）与 `pnpm gate:rust-coverage`（Rust）的输出为准；`pnpm gate:baseline` 会校验 `Prompt.md` 第七节与两份基线文件一致。行覆盖率单向棘轮、其余指标容差与基线抬升纪律以 ADR 0010 为准；任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
 
 ## 五、运行时版本
 

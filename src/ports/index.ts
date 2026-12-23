@@ -52,3 +52,11 @@ export type {
   RagMaintenance,
   RebuildInput,
 } from './rag-maintenance';
+export type {
+  OnlineTranslatePort,
+  TranslateChatPort,
+  TranslateMode,
+  TranslateProgress,
+  TranslateSegment,
+  TranslateStreamHandlers,
+} from './translate';

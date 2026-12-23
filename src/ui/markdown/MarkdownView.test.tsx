@@ -96,6 +96,30 @@ test('外链只渲染 http/https，非法协议按文本保留', () => {
   expect(container.textContent).toContain('危险');
 });
 
+test('对照翻译把译文卡片挂在对应原文段落后，并保留原文档结构', () => {
+  const source = '# 总览\n\n第一段。\n\n第二段。';
+  const { container } = render(
+    <MarkdownView
+      source={source}
+      translation={{
+        status: 'done',
+        segments: [
+          { index: 0, source: '# 总览', text: 'Overview' },
+          { index: 1, source: '第一段。', text: 'First paragraph.' },
+        ],
+      }}
+    />,
+  );
+  const cards = [...container.querySelectorAll('.md-translation')];
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toHaveTextContent('Overview');
+  expect(cards[1]).toHaveTextContent('First paragraph.');
+  // 卡片紧跟所属段落的块之后，标题与段落顺序不变。
+  expect(cards[0]?.previousElementSibling?.tagName).toBe('H1');
+  expect(cards[1]?.previousElementSibling?.tagName).toBe('P');
+  expect(cards[1]?.previousElementSibling).toHaveTextContent('第一段。');
+});
+
 test('未闭合的 HTML 不会吞掉后续正文', async () => {
   const { container } = render(<MarkdownView source={'<div>未闭合\n\n后续段落'} />);
   await waitFor(() => expect(container.textContent).toContain('后续段落'));

@@ -85,3 +85,12 @@ export type {
   AskService,
   AskServiceDeps,
 } from './ask-service';
+export { createTranslateService } from './translate-service';
+export type {
+  TranslateHandlers,
+  TranslateService,
+  TranslateServiceDeps,
+  TranslateStartArgs,
+} from './translate-service';
+// 界面只经服务层拿翻译契约类型，不直接依赖 ports（与任务队列同一口径）。
+export type { TranslateMode, TranslateProgress, TranslateSegment } from '@ports';

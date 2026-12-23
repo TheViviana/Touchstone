@@ -9,19 +9,24 @@ export interface TaskMenuProps {
   jobsRefresh?: number;
 }
 
-/** 顶栏右侧的最近任务入口：28px 图标按钮 + 计数角标 + 向下浮层。 */
+/** 顶栏右侧的最近任务入口：28px 图标按钮 + 未读计数角标 + 向下浮层。 */
 export function TaskMenu({ jobs, jobsRefresh = 0 }: TaskMenuProps) {
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(0);
+  /** 已经看过一次的任务数：打开浮层即对齐，角标只留「之后的增量」。 */
+  const [seen, setSeen] = useState(0);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const unread = Math.max(0, count - seen);
 
-  // 角标只表达任务数量这一事实：数量来自队列回读，不由界面猜测。
+  // 角标只表达未读增量：打开浮层时把当前数量记为已读，新任务到达才重新出现。
   useEffect(() => {
     let cancelled = false;
     void jobs
       .list(10)
       .then((records) => {
-        if (!cancelled) setCount(records.length);
+        if (cancelled) return;
+        setCount(records.length);
+        if (open) setSeen(records.length);
       })
       .catch(() => {
         if (!cancelled) setCount(0);
@@ -57,12 +62,15 @@ export function TaskMenu({ jobs, jobsRefresh = 0 }: TaskMenuProps) {
         title="最近任务"
         aria-expanded={open}
         aria-haspopup="dialog"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) setSeen(count);
+          setOpen(!open);
+        }}
       >
         <Icon name="clock" />
-        {count > 0 && (
+        {unread > 0 && (
           <span className="task-badge" aria-hidden="true">
-            {count}
+            {unread}
           </span>
         )}
       </button>
