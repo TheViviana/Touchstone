@@ -299,7 +299,11 @@ test('未打开笔记时右栏只有待审核，打开笔记后出现阅读预�
 
   await userEvent.click(screen.getByTestId('note-row'));
 
-  expect(screen.getByRole('button', { name: '阅读预览' })).toHaveAttribute('aria-pressed', 'true');
+  // 打开笔记是异步读库：CI（Linux）比本机慢，等按钮出现再断言，避免竞态。
+  expect(await screen.findByRole('button', { name: '阅读预览' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   expect(screen.getByLabelText('阅读区')).toBeVisible();
   expect(screen.getByTestId('import-dropzone')).not.toBeVisible();
 
