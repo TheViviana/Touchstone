@@ -26,6 +26,19 @@
 
 ## 三、记录（倒序）
 
+### CL-109 · 2026-12-23 · 文档 · M4 里程碑裁决「进行中（对照翻译部分交付）」并同步账本与 ADR 0023 正文
+
+- 依据：CL-106 审查报告 P2-3 的文档部分：ADR 0023 正文仍写「3px 金色左边线 + `--surface-2` 底 + 宋体」「保留右栏列表、工具栏同时控制两者」，与 CL-101 / CL-099 实际不符；README、Implement、FAQ、用户手册仍称翻译未开放/未开工；Plan M4 无部分交付记录。
+- 决定：对照翻译（CL-098/101/108）作为 M4 的部分交付登记，M4 状态改为 🟡 进行中，不勾选验收项、不上调里程碑；未交付项（Keychain、`clean` 清洗器、`translations/` 落盘、缓存、提示词包、AI 写作、生成记录、URL 过滤）逐条列明。
+- 改动文件：
+  - `Plan.md`：里程碑表 M4 → 🟡；M4 标题与「部分交付」段；验收标准第 3 条标注已达成/未达成；完成记录栏补 2026-12-23 行。
+  - `README.md`、`Implement.md`、`docs/05-FAQ.md`、`docs/04-USER-GUIDE.md`：状态句与 §七改写为「翻译与写作（M4，部分可用）」，写清入口、设置浮层、译文不落盘、代码/公式不送翻译与未开放项。
+  - `docs/adr/0023-translation-and-article-outline.md`：正文 §2 / §3 与 CL-101 / CL-099 对齐，追加 CL-109 修订节。
+- 验证命令与结果：
+  - `pnpm gate:docs` → `docs: ok`（链接与阈值 token 0 缺失）；`pnpm check` 19 步全绿。
+- 结论：通过。五份文档与 ADR 0023 对翻译现状与 M4 状态口径一致，并由 `tests/config/docs-consistency.test.ts` 的状态清单断言守卫。
+- 遗留项：`docs/releases/0.4.0.md` 为历史发布记录，保留原文未改。
+
 ### CL-108 · 2026-12-23 · 修复 · 点阵大纲跳错标题、翻译送代码围栏、流式重复分段（审查 P2 汇总）
 
 - 依据：CL-106 写入的全量审查报告 P2-1 / P2-2 / P2-3（代码块部分）：`parseArticleOutline` 与 `liveHeadings` 口径不一致导致点阵按错下标滚动；`MarkdownView` 的 `spans` 依赖 `translation` 对象导致流式每段重算整篇分段；代码/公式围栏被 `planTranslateParagraphs` 当段落送进 AI 与联网翻译，违背 `Plan.md` M4「代码块不送模型」。

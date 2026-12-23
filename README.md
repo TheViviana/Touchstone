@@ -2,7 +2,7 @@
 
 本地优先的单窗口知识工作台：Markdown 阅读与编辑、多格式导入与可验证清洗、审核后发布到本地 RAG、带引用回跳的问答、翻译与 AI 写作。
 
-当前状态：M0 地基、M1 Markdown 核心、M2 导入与清洗、M1.5 阅读与编辑内核、M3 发布与 RAG 闭环、M3.1 工作台三视图均已验收。可用的完整闭环是：新建/导入 → 覆盖报告 → 待审核闸门 → 进入审核 → 发布（写入 `custom-documents`、重建索引、重载、校验）→ 流式问答与引用回跳 → 撤回；工作台含三视图、对话视图、全高审核台与统一视觉体系（ADR 0015～0018、CL-074～CL-077）。翻译与 AI 写作（M4）、全景与诊断（M5）未开工；`Prompt.md` 8.3 交付清单中的 `clean` 清洗器按 2026-12-21 裁决并入 M4（CL-028）。
+当前状态：M0 地基、M1 Markdown 核心、M2 导入与清洗、M1.5 阅读与编辑内核、M3 发布与 RAG 闭环、M3.1 工作台三视图均已验收。可用的完整闭环是：新建/导入 → 覆盖报告 → 待审核闸门 → 进入审核 → 发布（写入 `custom-documents`、重建索引、重载、校验）→ 流式问答与引用回跳 → 撤回；工作台含三视图、对话视图、全高审核台与统一视觉体系（ADR 0015～0018、CL-074～CL-077）。M4 进行中：逐段对照翻译（AI / 联网，译文卡片仅外框、不落盘）已可用，代码与公式不送模型（ADR 0023/0025、CL-098/101/108），AI 写作、`clean` 清洗器、Keychain、提示词包与译文落盘尚未交付；全景与诊断（M5）未开工；`Prompt.md` 8.3 交付清单中的 `clean` 清洗器按 2026-12-21 裁决并入 M4（CL-028）。
 
 - 规格：[Prompt.md](./Prompt.md)
 - 里程碑：[Plan.md](./Plan.md)
@@ -18,7 +18,7 @@
 - 测试治理：[docs/06-TESTING.md](./docs/06-TESTING.md)
 - 发布工程：[docs/07-RELEASE.md](./docs/07-RELEASE.md)
 - RAG 31 题回归：[docs/08-RAG-REGRESSION.md](./docs/08-RAG-REGRESSION.md)
-- ADR：[docs/adr/](./docs/adr/)
+- ADR：[docs/adr/README.md](./docs/adr/README.md)（索引）
 
 ## 使用
 

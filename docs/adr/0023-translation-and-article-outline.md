@@ -26,11 +26,11 @@
 
 ### 2. 译文以内联外框卡片挂在原文段落之后
 
-`MarkdownView` 保持整篇渲染（定义、脚注、表格不拆散），按 `planTranslateParagraphs` 的源行范围把顶层块分组，每组末尾插入 `.md-translation` 卡片：1px `--line-strong` 外框 + 3px 金色左边线 + `--surface-2` 底 + 宋体，与无边框原文明确分层。流式期间逐段出现，段内多个切块按顺序成段。
+`MarkdownView` 保持整篇渲染（定义、脚注、表格不拆散），按 `planTranslateParagraphs` 的源行范围把顶层块分组，每组末尾插入 `.md-translation` 卡片：1px `--line-strong` 外框 + `--r-inner` 圆角，无底色、无强调线、无可见「译文」标签（CL-101 修订），与无边框原文明确分层。流式期间逐段出现，段内多个切块按顺序成段。
 
 ### 3. 大纲改为文章内点阵，保留右栏列表
 
-`kernel/outline.ts` 从源文本解析 ATX/setext 标题（跳过 frontmatter 与代码围栏），阅读态按 DOM 标题顺序映射，编辑态用 CodeMirror 文档坐标。`ArticleOutline` 热区 16px、点阵高度 1/3、默认隐藏、指针进入淡入；当前章节为空心圆环，越靠下越清晰，悬停浮出标签。工具栏「切换大纲」同时控制点阵与右栏列表。
+`kernel/outline.ts` 从源文本解析 ATX/setext 标题（跳过 frontmatter 与代码围栏），阅读态按 DOM 标题顺序映射，编辑态用 CodeMirror 文档坐标。`ArticleOutline` 热区 16px、点阵高度 1/3、默认隐藏、指针进入淡入；当前章节为空心圆环，越靠下越清晰，悬停浮出标签。工具栏「切换大纲」只控制正文点阵；右栏自 CL-099 起改为文章关联栏（ADR 0024），不再承载大纲列表。
 
 ### 4. 翻译设置进左下角设置浮层
 
@@ -47,3 +47,15 @@
 
 - `pnpm exec vitest run`：新增 kernel/ports/services/adapters/UI 单测与 App 集成用例，覆盖段落规划、竞速回退、取消、译文挂载与点阵跳转。
 - `pnpm check`：格式、lint、类型、文件行数、覆盖率、体积与 Rust 门禁全部通过（数字见 CL-098）。
+
+## 修订 · 2026-12-23 · 围栏不送翻译、大纲只收顶层标题、流式不重算分段（CL-108）
+
+- **围栏块不送翻译**：`planTranslateParagraphs` 把代码围栏（``` / ~~~，按 CommonMark 同字符且闭合不短于开启）与独占行 `$$` 公式块单独成段并标记 `translatable: false`。段落序号照常保留：AI（`translatableParagraphs` → `planTranslateChunks`）与联网（`planSegments`）都跳过它们，但 `MarkdownView` 的分组仍按这些 span 对齐，译文卡片继续贴在所属原文段落下方，不会因为代码块被跳过而前移。对齐 `Plan.md` M4「代码块与 URL 不送模型」中的代码块部分。
+- **大纲口径对齐**：`parseArticleOutline` 只收顶层 ATX / setext 标题——列表项内（缩进续行、嵌套列表、项内标题）、懒续行、引用、表格、分隔线与缩进代码里的 `#` / `---` 都不算；`ArticleOutline` 的阅读态标题改为取 `.markdown-view` 的直接子标题（测试宿主无 article 时退回宿主自身）。两侧同口径后，点阵按下标映射不再因「列表后分隔线被当成 setext」或「项内标题被 DOM 过滤」而错位。
+- **流式不重算**：`MarkdownView` 的分段与分组只依赖「是否开启翻译 + 源文本」，流式每段回填换新的 `translation` 对象不再触发整篇 `planTranslateParagraphs`。
+- 验证见 `docs/ChangeLog.md` CL-108。
+
+## 修订 · 2026-12-23 · 正文与 CL-101 / CL-099 对齐（CL-109）
+
+- §2 的「3px 金色左边线 + `--surface-2` 底 + 宋体」已被 CL-101 撤销：译文卡片只留 1px 外框，无底色、无强调线、无可见标签。
+- §3 的「保留右栏列表、工具栏同时控制两者」已被 CL-099 取代：右栏改为文章关联栏（ADR 0024），工具栏「切换大纲」只控制正文点阵。
