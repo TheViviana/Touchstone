@@ -51,6 +51,21 @@ test('角标显示任务数量，并在 refreshToken 变化后重新回读', asy
   await waitFor(() => expect(container.querySelector('.task-badge')).toHaveTextContent('2'));
 });
 
+test('打开一次后角标清零，新任务到达才重新出现', async () => {
+  const jobs = createMemoryJobQueue({ clock, ids });
+  await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
+  const { container, rerender } = render(<TaskMenu jobs={jobs} />);
+  await waitFor(() => expect(container.querySelector('.task-badge')).toHaveTextContent('1'));
+
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+  await waitFor(() => expect(container.querySelector('.task-badge')).not.toBeInTheDocument());
+
+  fireEvent.pointerDown(document.body);
+  await jobs.enqueue({ kind: 'import', input: { sourcePath: 'b.docx' } });
+  rerender(<TaskMenu jobs={jobs} jobsRefresh={1} />);
+  await waitFor(() => expect(container.querySelector('.task-badge')).toHaveTextContent('1'));
+});
+
 test('任务队列读取失败时角标为 0，入口仍可打开', async () => {
   const jobs = {
     list: vi.fn().mockRejectedValue(new Error('db locked')),

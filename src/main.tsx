@@ -14,9 +14,11 @@ import {
   createMemoryPublishLock,
   createMemoryPublishStorage,
   createOmlxAdapter,
+  createOnlineTranslate,
   createPdfImporter,
   createRag2Adapter,
   createRagMaintenance,
+  createTranslateChat,
   createTauriFileDrop,
   createTauriFilePicker,
   createTauriFileWatcher,
@@ -41,6 +43,7 @@ import {
   createNoteCitationLocator,
   createPublishPipeline,
   createStagingService,
+  createTranslateService,
   createWorkspaceStore,
 } from '@services';
 import { App } from '@ui';
@@ -198,6 +201,12 @@ const ask = createAskService({
   clock,
 });
 
+// 翻译：联网模式走公开翻译端点（Google 优先、MyMemory 兜底），AI 模式复用 oMLX 流式端点。
+const translate = createTranslateService({
+  online: createOnlineTranslate(),
+  chat: createTranslateChat({ baseUrl: endpoints.llmUrl }),
+});
+
 // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
 const fileDrop = fs ? createTauriFileDrop() : undefined;
 const picker = fs ? createTauriFilePicker() : undefined;
@@ -215,6 +224,7 @@ createRoot(root).render(
       picker={picker}
       ask={ask}
       publish={publish}
+      translate={translate}
       onDragStart={isTauri ? startWindowDrag : undefined}
       resolveAsset={(path) => assets.resolve(path)}
       onAttachImage={async (file) =>

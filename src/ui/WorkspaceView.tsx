@@ -1,7 +1,4 @@
-import type { EditorView } from '@codemirror/view';
 import {
-  lazy,
-  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -14,6 +11,7 @@ import {
   buildKnowledgeIndex,
   extractInlineTags,
   noteStats,
+  parseArticleOutline,
   parseMarkdownDocument,
   resolveWikiNote,
 } from '@kernel';
@@ -24,22 +22,22 @@ import type {
   PublishPipeline,
   PublishStatus,
   StagingService,
+  TranslateService,
   WorkspaceStore,
 } from '@services';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
 import { useAutosave } from './editor/useAutosave';
-import { MarkdownView } from './markdown/MarkdownView';
 import { NoteList } from './notes/NoteList';
 import { PublishPanel } from './publish/PublishPanel';
 import { ReviewRail } from './rail/ReviewRail';
+import { ArticleStage, type ViewMode } from './reading/ArticleStage';
+import { TranslateControls } from './reading/TranslateControls';
+import { useTranslation } from './reading/useTranslation';
 import type { CollapsiblePanel } from './shell/useCollapsible';
 import { Icon } from './shell/Icon';
 import { useTheme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
 
-const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'));
-
-type ViewMode = 'edit' | 'split' | 'read';
 const VIEW_KEY = 'touchstone.view';
 
 function initialView(): ViewMode {
@@ -76,6 +74,8 @@ export interface WorkspaceViewProps {
   onAttachImage?: (file: File) => Promise<string | null>;
   /** 组合根注入的发布管线；未注入时不渲染发布/撤回入口（纯阅读场景）。 */
   publish?: PublishPipeline;
+  /** 组合根注入的翻译服务；未注入时不渲染翻译入口。 */
+  translate?: TranslateService;
   /** 命令面板开关由应用壳（顶栏按钮与 ⌘K）持有，工作台只消费。 */
   palette: PaletteControl;
   /** 左右两翼折叠状态由应用壳（顶栏按钮）持有，工作台只消费。 */
@@ -107,6 +107,7 @@ export function WorkspaceView({
   resolveAsset,
   onAttachImage,
   publish,
+  translate,
   picker,
   sidebar,
   rail,
@@ -118,18 +119,18 @@ export function WorkspaceView({
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [showOutline, setShowOutline] = useState(true);
-  const [focusHeading, setFocusHeading] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const editorRef = useRef<EditorView | null>(null);
-  const railPreviewRef = useRef<HTMLElement | null>(null);
-  const splitPreviewRef = useRef<HTMLDivElement | null>(null);
-  const viewModeRef = useRef(viewMode);
-  viewModeRef.current = viewMode;
+  const [returnStack, setReturnStack] = useState<string[]>([]);
+  const splitScrollRef = useRef<HTMLDivElement | null>(null);
   const [, toggleTheme] = useTheme();
 
   const active = snapshot.active;
   const body = active?.body ?? '';
   const activeId = active?.id ?? null;
+  const stackRef = useRef<string[]>(returnStack);
+  stackRef.current = returnStack;
+  const activeIdRef = useRef<string | null>(activeId);
+  activeIdRef.current = activeId;
   const deferredBody = useDeferredValue(body);
   const doc = useMemo(
     () => (activeId ? parseMarkdownDocument(deferredBody) : null),
@@ -148,7 +149,6 @@ export function WorkspaceView({
       ),
     [deferredNotes],
   );
-  const backlinks = active ? (knowledge.backlinks.get(active.id) ?? []) : [];
 
   const notes = useMemo(() => {
     const searched = store.search();
@@ -167,6 +167,14 @@ export function WorkspaceView({
     savedValue: persisted?.body ?? null,
     save: () => store.save(),
   });
+  const translation = useTranslation({
+    service: translate,
+    text: body,
+    noteId: activeId,
+    onNotice: setNotice,
+    onStarted: () => setViewMode('read'),
+  });
+  const outlineItems = useMemo(() => parseArticleOutline(body), [body]);
 
   useEffect(() => {
     try {
@@ -218,33 +226,68 @@ export function WorkspaceView({
     };
   }, [publish, publishTick, snapshot.notes.length]);
 
-  const onViewReady = useCallback((view: EditorView | null) => {
-    editorRef.current = view;
-  }, []);
-
   const onScrollRatio = useCallback((ratio: number) => {
-    const element =
-      viewModeRef.current === 'split' ? splitPreviewRef.current : railPreviewRef.current;
+    const element = splitScrollRef.current;
     if (!element) return;
     const range = element.scrollHeight - element.clientHeight;
     if (range > 0) element.scrollTop = ratio * range;
   }, []);
 
-  const onPreviewReady = useCallback((element: HTMLElement | null) => {
-    railPreviewRef.current = element;
-  }, []);
+  // 站内跳转统一走返回栈：指向栈顶的那篇就原路退回，否则把当前笔记压栈。
+  const navigate = useCallback(
+    (id: string): Promise<void> => {
+      const current = activeIdRef.current;
+      if (!current || id === current) return Promise.resolve();
+      const stack = stackRef.current;
+      const next = stack[stack.length - 1] === id ? stack.slice(0, -1) : [...stack, current];
+      setReturnStack(next);
+      return store.open(id);
+    },
+    [store],
+  );
+
+  const goBack = useCallback(() => {
+    const stack = stackRef.current;
+    const previous = stack[stack.length - 1];
+    if (!previous) return;
+    setReturnStack(stack.slice(0, -1));
+    void store.open(previous);
+  }, [store]);
+
+  const openFresh = useCallback(
+    (id: string) => {
+      setReturnStack([]);
+      void store.open(id);
+    },
+    [store],
+  );
+
+  const createNote = useCallback(() => {
+    setReturnStack([]);
+    void store.create();
+  }, [store]);
+
+  useEffect(() => {
+    if (!activeId) setReturnStack([]);
+  }, [activeId]);
 
   const openWiki = useCallback(
-    (target: string, heading: string | null) => {
+    (target: string) => {
       const note = resolveWikiNote(knowledge, target);
       if (!note) {
         setNotice(`未找到笔记「${target}」`);
         return;
       }
-      void store.open(note.id).then(() => setFocusHeading(heading));
+      void navigate(note.id);
     },
-    [knowledge, store],
+    [knowledge, navigate],
   );
+
+  const previousId = returnStack[returnStack.length - 1] ?? null;
+  const previousNote = previousId
+    ? snapshot.notes.find((note) => note.id === previousId)
+    : undefined;
+  const backTitle = previousId ? previousNote?.title || '未命名笔记' : null;
 
   const copyWikiLink = useCallback(async () => {
     if (!active) return;
@@ -263,7 +306,7 @@ export function WorkspaceView({
         title: '新建笔记',
         hint: 'Mod-N',
         icon: 'file-plus',
-        run: () => void store.create(),
+        run: createNote,
       },
       {
         id: 'save',
@@ -297,11 +340,11 @@ export function WorkspaceView({
         id: `open-${note.id}`,
         title: `打开：${note.title || '未命名笔记'}`,
         icon: 'pencil',
-        run: () => void store.open(note.id),
+        run: () => openFresh(note.id),
       });
     }
     return list;
-  }, [copyWikiLink, snapshot.notes, store, toggleTheme]);
+  }, [copyWikiLink, createNote, openFresh, snapshot.notes, store, toggleTheme]);
 
   return (
     <div
@@ -319,8 +362,8 @@ export function WorkspaceView({
         stats={stats}
         publishStatus={publish ? publishStatus : undefined}
         hidden={sidebar.collapsed}
-        onOpen={(id) => void store.open(id)}
-        onCreate={() => void store.create()}
+        onOpen={openFresh}
+        onCreate={createNote}
         onQuery={(query) => store.setQuery(query)}
         onTag={(tag) => setTagFilter(tag)}
       />
@@ -380,6 +423,13 @@ export function WorkspaceView({
               >
                 <Icon name="outline" />
               </button>
+              <TranslateControls
+                available={translate !== undefined}
+                state={translation.state}
+                onStart={translation.start}
+                onCancel={translation.cancel}
+                onDismiss={translation.dismiss}
+              />
               <span className="toolbar__sep" aria-hidden="true" />
               <button
                 className="button button--accent"
@@ -472,42 +522,23 @@ export function WorkspaceView({
                 </button>
               </div>
             )}
-            {viewMode === 'read' && doc ? (
-              <div className="read-main" aria-label="阅读视图">
-                <MarkdownView
-                  document={doc}
-                  resolveAsset={resolveAsset}
-                  onOpenWiki={openWiki}
-                  onOpenTag={(tag) => setTagFilter(tag)}
-                />
-              </div>
-            ) : (
-              <div className={`work-area${viewMode === 'split' ? ' work-area--split' : ''}`}>
-                <div className="editor-pane">
-                  <Suspense fallback={<p className="empty-hint">正在加载编辑器…</p>}>
-                    <MarkdownEditor
-                      value={body}
-                      onChange={(next) => store.updateBody(next)}
-                      onSave={() => void store.save()}
-                      notes={snapshot.notes.map((note) => ({ id: note.id, title: note.title }))}
-                      onAttachImage={onAttachImage}
-                      onViewReady={onViewReady}
-                      onScrollRatio={onScrollRatio}
-                    />
-                  </Suspense>
-                </div>
-                {viewMode === 'split' && doc && (
-                  <div className="split-preview" aria-label="分栏预览" ref={splitPreviewRef}>
-                    <MarkdownView
-                      document={doc}
-                      resolveAsset={resolveAsset}
-                      onOpenWiki={openWiki}
-                      onOpenTag={(tag) => setTagFilter(tag)}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
+            <ArticleStage
+              viewMode={viewMode}
+              body={body}
+              doc={doc}
+              translation={translation.state}
+              outlineItems={outlineItems}
+              showOutline={showOutline}
+              splitScrollRef={splitScrollRef}
+              resolveAsset={resolveAsset}
+              onOpenWiki={openWiki}
+              onOpenTag={(tag) => setTagFilter(tag)}
+              notes={snapshot.notes.map((note) => ({ id: note.id, title: note.title }))}
+              onBodyChange={(next) => store.updateBody(next)}
+              onSave={() => void store.save()}
+              onAttachImage={onAttachImage}
+              onScrollRatio={onScrollRatio}
+            />
           </>
         ) : (
           <div className="empty-state">
@@ -516,7 +547,7 @@ export function WorkspaceView({
             </span>
             <h2>从左侧开始</h2>
             <p>新建一篇 Markdown 笔记，或打开已有笔记。所有内容只保存在本地工作区。</p>
-            <button className="button button--accent" onClick={() => void store.create()}>
+            <button className="button button--accent" onClick={createNote}>
               新建笔记
             </button>
           </div>
@@ -526,18 +557,23 @@ export function WorkspaceView({
       <ReviewRail
         panel={rail}
         activeNoteId={activeId}
-        reading={{
-          title: active?.title ?? '',
-          doc,
-          backlinks,
-          resolveAsset,
-          onOpenWiki: openWiki,
-          onOpenTag: (tag) => setTagFilter(tag),
-          onOpenNote: (id) => void store.open(id),
-          onReady: onPreviewReady,
-          focusHeading,
-          showOutline,
-        }}
+        article={
+          active
+            ? {
+                note: {
+                  id: active.id,
+                  title: active.title,
+                  body,
+                  tags: active.tags,
+                },
+                knowledge,
+                backTitle,
+                onOpenNote: (id) => void navigate(id),
+                onOpenTag: (tag) => setTagFilter(tag),
+                onBack: goBack,
+              }
+            : null
+        }
         staging={staging}
         onPromoted={() => void store.load()}
         onImported={() => onJobsChanged?.()}

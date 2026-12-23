@@ -1,11 +1,29 @@
-import { useMemo } from 'react';
-import { parseMarkdownDocument, type MarkdownDocument } from '@kernel';
+import { Fragment, useMemo } from 'react';
+import type { RootContent } from 'mdast';
+import {
+  parseMarkdownDocument,
+  planTranslateParagraphs,
+  type MarkdownDocument,
+  type TranslateParagraph,
+} from '@kernel';
 import {
   collectDefinitions,
   footnoteDefinitions,
   renderChildren,
   type RenderContext,
 } from './render';
+
+/** 对照翻译的一段：按原段落序号挂到对应原文下方。 */
+export interface MarkdownTranslationSegment {
+  readonly index: number;
+  readonly source: string;
+  readonly text: string;
+}
+
+export interface MarkdownTranslation {
+  readonly status: 'streaming' | 'done' | 'error' | 'cancelled';
+  readonly segments: readonly MarkdownTranslationSegment[];
+}
 
 export interface MarkdownViewProps {
   source?: string;
@@ -14,7 +32,30 @@ export interface MarkdownViewProps {
   onOpenWiki?: (target: string, heading: string | null) => void;
   onOpenTag?: (tag: string) => void;
   resolveAsset?: (path: string) => Promise<string | null>;
+  /** 对照翻译：有值时按段落内联译文卡片，原文渲染结构不变。 */
+  translation?: MarkdownTranslation | null;
   className?: string;
+}
+
+/**
+ * 把顶层块按源段落的行范围分组：译文卡片插在每组最后一块之后，
+ * 不拆散定义、脚注或列表等跨段结构。
+ */
+function groupBlocks(
+  nodes: readonly RootContent[],
+  spans: readonly TranslateParagraph[],
+): Array<{ span: TranslateParagraph; nodes: RootContent[] }> {
+  const groups = spans.map((span) => ({ span, nodes: [] as RootContent[] }));
+  let cursor = 0;
+  for (const node of nodes) {
+    const line = node.position?.start.line;
+    if (typeof line === 'number') {
+      const found = spans.findIndex((span) => line >= span.startLine && line <= span.endLine);
+      if (found >= 0) cursor = found;
+    }
+    groups[cursor]?.nodes.push(node);
+  }
+  return groups;
 }
 
 export function MarkdownView({
@@ -23,6 +64,7 @@ export function MarkdownView({
   onOpenWiki,
   onOpenTag,
   resolveAsset,
+  translation = null,
   className,
 }: MarkdownViewProps) {
   const doc = useMemo(() => document ?? parseMarkdownDocument(source), [document, source]);
@@ -49,10 +91,40 @@ export function MarkdownView({
   );
 
   const body = doc.root.children.filter((node) => node.type !== 'footnoteDefinition');
+  const spans = useMemo(
+    () => (translation === null ? [] : planTranslateParagraphs(source)),
+    [translation, source],
+  );
+  const pairs = useMemo(() => {
+    const map = new Map<number, MarkdownTranslationSegment[]>();
+    for (const segment of translation?.segments ?? []) {
+      const list = map.get(segment.index);
+      if (list === undefined) map.set(segment.index, [segment]);
+      else list.push(segment);
+    }
+    return map;
+  }, [translation?.segments]);
+  const groups = translation !== null && spans.length > 0 ? groupBlocks(body, spans) : null;
 
   return (
     <article className={className ? `markdown-view ${className}` : 'markdown-view'}>
-      {renderChildren(body, ctx, 'md')}
+      {groups === null
+        ? renderChildren(body, ctx, 'md')
+        : groups.map((group, index) => {
+            const translated = pairs.get(group.span.index) ?? [];
+            return (
+              <Fragment key={`paragraph-${group.span.index}`}>
+                {renderChildren(group.nodes, ctx, `p-${index}`)}
+                {translated.length > 0 && (
+                  <div className="md-translation" role="note" aria-label="译文">
+                    {translated.map((segment, segmentIndex) => (
+                      <p key={`${group.span.index}-${segmentIndex}`}>{segment.text}</p>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            );
+          })}
       {analysis.footnotes.order.length > 0 && (
         <section className="md-footnotes" aria-label="脚注">
           <ol>
