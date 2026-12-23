@@ -1,10 +1,10 @@
 {
-  "note": "M3 验收（2026-12-23，CL-072 问答流式后）的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
+  "note": "M3.1 P0+P1（2026-12-23，CL-074 三视图与对话视图）的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
   "scope": "src/**/*.{ts,tsx}, excluding src/**/*.test.*, src/test/**, src/main.tsx",
   "metrics": {
-    "lines": 93.35,
-    "statements": 90.68,
-    "functions": 91.3,
-    "branches": 79.15
+    "lines": 93.46,
+    "statements": 90.78,
+    "functions": 91.76,
+    "branches": 79.33
   }
 }

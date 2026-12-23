@@ -26,6 +26,47 @@
 
 ## 三、记录（倒序）
 
+### CL-074 · 2026-12-23 · M3.1 · P0+P1：三视图应用壳与独立对话视图
+
+- 依据：`Prompt.md` 9.7（本轮新增）、`Plan.md` M3.1；需求方"想知道为什么没有正常对话入口、界面还是原状态，做成两到多个视图并细致划分"；`docs/adr/0015-ui-information-architecture.md`（本轮新增）。
+- 改动文件：
+  - `src/ui/router.ts`（新建，34 行）+ `router.test.ts`（2 用例）：hash 解析/导航，未知路由回工作台；不引入路由依赖。
+  - `src/ui/shell/LeftNav.tsx`（新建，47 行）：64px 图标导航，工作台/对话常驻，知识库占位禁用。
+  - `src/ui/WorkspaceView.tsx`（拆分自 `App.tsx`，526 行）：原三栏工作台整体迁移，右栏移除问答；`App.tsx` 缩为应用壳（标题栏 + 导航 + 路由，105 行），标题栏改为 `M3 · 发布与流式问答`。
+  - `src/services/chat-sessions.ts`（新建，106 行）+ `chat-sessions.test.ts`（5 用例）：会话新建/切换/删除/重命名/消息补丁，顶层对象替换以配合 `useSyncExternalStore`。
+  - `src/ui/chat/ChatView.tsx`（新建，176 行）、`SessionList.tsx`（57 行）、`MessageList.tsx`（92 行）、`Composer.tsx`（115 行）、`CitationInspector.tsx`（65 行）：三栏对话视图、流式渲染、停止/重新生成/复制、引用检查器与回跳。
+  - `src/ports/citations.ts`（修改）：流式 handlers 增加可选 `signal`；`src/adapters/rag/rag2.ts`（修改）：外部 abort 转发到 fetch，区分"用户停止"与传输失败（`cause='ABORTED'`）。
+  - `src/ui/ask/AskPanel.tsx`（删除）：右栏问答面板退役；`ask.test.tsx` 只保留 `CitationCard` 4 个用例；`ui/index.ts`、`services/index.ts` 导出调整。
+  - `src/styles/app.css`（修改，+270 行）：应用壳两列（导航 + 视图）、对话三栏、消息/输入区/检查器样式与 1180/980 两档响应式。
+  - `e2e/workspace.spec.ts`（修改）：提问改为对话视图 + SSE 假宿主，断言流式答案、引用检查器（标题/章节/0.820/原文）、回跳与历史文档；`e2e/publish.spec.ts`（修改）：发布后切对话提问、引用回跳、再撤回。
+  - `src/ui/chat/chat.test.tsx`（新建，10 用例）：流式逐段、停止真正 abort、失败保留重试、会话增删切、Enter/Shift+Enter、重新生成、复制成功/失败、空会话首问改名、引用版本/未定位、App 路由回跳与占位。
+- 验证命令与结果：
+  - 红期：新增代码后 `pnpm test:coverage` 首次 93.26% 行（基线 93.35%），`gate:coverage-delta` 与 `pnpm release:check` 报 `branches 79.12% 低于基线 79.15%`；补齐会话切换、Enter 发送、引用过期/未定位、占位路由等用例后转绿。
+  - 绿期：`pnpm test:unit` → `83 passed (83)`、`578 passed (578)`；覆盖率 93.46% 行 / 90.78% 语句 / 91.76% 函数 / 79.33% 分支。
+  - `pnpm check` → `[check] all steps passed`（19 步，Rust 59 passed）。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 93.46%, baseline 93.46%)`。
+  - `pnpm exec playwright test` → `9 passed`（工作台/阅读/发布链路全绿，对话视图用例改写后通过）。
+  - `pnpm test:smoke:isolated` → `drift=false`、`search_hits=2`、`withdraw_ok=true`、`smoke: ok`。
+- 结论：通过。对话成为独立可用的三栏视图，工作台右栏不再堆叠问答；停止生成会中断请求，引用可检查并回跳。
+- 遗留项：会话仅内存（P2 持久化）、知识库视图占位（P3）。
+
+### CL-075 · 2026-12-23 · 文档 · M3.1 规格、ADR、基线与手册同步
+
+- 依据：CL-074 的真实测量值；`Prompt.md` 第七节基线纪律；ADR 0015。
+- 改动文件：
+  - `Prompt.md`：新增 9.7 界面信息架构与对话入口（三视图、hash 路由、对话三栏、流式生命周期、停止必须中断、引用检查器、验收）；§7「单元测试」改 83 文件 / 578 用例、「覆盖率」改 93.46/90.78/91.76/79.33、「覆盖率差量」基线改 93.46% 行 / 79.33% 分支、「Markdown 渲染回归」改 578 passed、JS 体积改 1240331 B（1211.3 kB）、CSS 改 14.18 kB。
+  - `docs/baselines/coverage.json`：基线抬升到实测值。
+  - `docs/adr/0015-ui-information-architecture.md`（新建）：三视图、hash 路由、独立对话、会话 store、停止语义与否决方案。
+  - `Plan.md`：新增 M3.1 里程碑（目标、6 条验收全勾选、任务分解、验证命令、完成记录）；顶部当前状态同步。
+  - `docs/04-USER-GUIDE.md`：第六节改为独立对话视图操作流程（会话、停止、引用检查器、回跳、内存会话）；顶部状态同步。
+  - `docs/ChangeLog.md`：CL-074、CL-075。
+- 验证命令与结果：
+  - `pnpm gate:docs` → `docs: ok`（bound=8 pending=0/8，§8.4 绑定未改）。
+  - `pnpm gate:baseline` → `baseline: ok`（覆盖率 93.46%/79.33%、用例 578 个）。
+  - `pnpm release:check`（`pnpm check` 内）→ 通过；`pnpm format:check` → `All matched files use Prettier code style!`。
+- 结论：通过。三视图信息架构与对话契约进入规格，基线与实测一致。
+- 遗留项：P2 会话持久化、P3 知识库视图。
+
 ### CL-072 · 2026-12-23 · M3 · Task 16：问答改为桥的 SSE 流式，引用定位改用 publish-log
 
 - 依据：`Prompt.md` 6.4（RAG2 HTTP 契约）、8.4 第 5/6 项、9.5；`Plan.md` M3 验收第 6/7/8/12 条；`docs/adr/0014-ask-streaming.md`（本次新增）；需求方"把问答改成流式输出，完成 M3 验收"。
