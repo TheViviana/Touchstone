@@ -26,6 +26,57 @@
 
 ## 三、记录（倒序）
 
+### CL-070 · 2026-12-23 · M3 · Task 15：发布预检、发布锁、编排接入界面与导入→发布 E2E
+
+- 依据：`Prompt.md` 6.2（发布端口）、6.6（错误模型与固定顺序）、8.4 第 3/4/7 项、9.2/9.4/9.5；`Plan.md` M3 验收第 4/5/6/10/11 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 12 Step 1–5 与 Task 14 Step 6；`src/services/publish-service.ts` 的 preflight 注释；需求方本轮裁定 R13–R16。
+- 改动文件：
+  - `src/services/publish-preflight.ts`（新建，77 行）：`withPublishLock`（固定顺序第 1 步，锁被占抛 `STATE_INVALID` 且在任何写入前失败）、`checkPublishReady`（第 2 步桥 `/health`、第 3 步 oMLX 探活；桥异常 → `RAG_PUBLISH_FAILED`，oMLX 不可达 → `RAG_PUBLISH_FAILED` 且 `cause='LLM_UNAVAILABLE'`，oMLX 401 → `LLM_AUTH_FAILED`）、`createPublishPreflight`（注入发布服务的无参函数）。不新增错误码。
+  - `src/services/publish-preflight.test.ts`（新建，6 用例）：顺序、桥失败不进探活、oMLX 映射与鉴权透传、注入面、租约异常释放。
+  - `src/services/publish-pipeline.ts`（新建，162 行）：唯一生产组装点。`createPublishPipeline` 把预检注入 `createPublishService`，并把「锁 → 预检 → 写入 → 重建 → 重载 → 校验」串成一次事务；新增 `withdraw`（撤回 → 重建 → 重载 → 校验 `/docs` 消失）；`records()` 供界面列表标记；`canPublish`/`publishStatusLabel` 统一准入与文案。
+  - `src/services/publish-pipeline.test.ts`（新建，10 用例）：含 T2（oMLX 不可用预检先抛、旧文档字节不变、首次发布零文件）、T3（已持锁再发布抛 `STATE_INVALID` 且零写入）、组装层注入断言、重建失败不 reload、撤回成功/重建失败不 reload、记录视图。
+  - `src/services/publish-verifier.ts`（修改，+52 −9 行）：新增可选 `observe` 阶段回执（rebuild/reload/verify），返回类型不变；新增 `withdraw(noteId)` 撤回事务（重建失败自然不进入 reload）。
+  - `src/ports/publish-lock.ts`（新建，16 行）：`PublishLock`/`PublishLease` 纯类型；`src/ports/index.ts` 导出。
+  - `src/adapters/tauri/publish-lock.ts`（新建，45 行）：调用 `publish_lock_acquire/release`，陈旧阈值 10 分钟；`src/adapters/tauri/publish-lock.test.ts`（2 用例）。
+  - `src/adapters/memory/publish-lock.ts`（新建，30 行）：浏览器预览/测试的内存独占锁；`src/adapters/memory/publish-lock.test.ts`（3 用例，含内存存储语义）。
+  - `src/adapters/memory/publish-storage.ts`（新建，47 行）：内存 `custom-documents`/`publish-log`，浏览器预览不触碰生产目录。
+  - `src/adapters/tauri/publish-storage.ts`（新建，50 行）：缺文件 `read` 返回 null；`writeTemp`→`rename` 用「原子写目标 + 源入 trash」；`remove` 幂等；`list` 只回文件；`src/adapters/tauri/publish-storage.test.ts`（4 用例）。
+  - `src/adapters/tauri/program-runner.ts`（新建，23 行）：重建进程统一走 `run_job`；测试 2 用例。
+  - `src/adapters/llm/omlx.ts`（修改，+12 行）：新增 `probe()`（一次最小请求，只判可用与鉴权）；`omlx.test.ts` 新增 1 用例。
+  - `src-tauri/src/publish_lock.rs`（新建，150 行含测试）：`OpenOptions::create_new` 独占创建、写 PID/获取时间、陈旧或损坏接管、按 PID 释放；4 个 Rust 用例。发布锁落在 `.touchstone/locks/publish.lock`，不写 `library/` 与 `custom-documents`（R14）。
+  - `src-tauri/src/commands/fs.rs`、`src-tauri/src/lib.rs`（修改）：注册 `publish_lock_acquire`/`publish_lock_release`；`src-tauri/src/fs_ops.rs` 移出锁逻辑（638 → 505 行，守住 600 行门禁，未调阈值）。
+  - `src/ui/publish/PublishPanel.tsx`（新建，176 行）：发布/撤回入口，显示进行中、成功（重建退出码/重载指纹/drift/文档命中或移出）与失败码 + 可操作中文文案；状态以 `publish-log` 为准。`src/ui/publish/PublishPanel.test.tsx`（4 用例），T1 断言重建退出码 1 时显示 `RAG_PUBLISH_FAILED` 且 reload 调用 0 次。
+  - `src/ui/App.tsx`、`src/ui/notes/NoteList.tsx`、`src/ui/App.test.tsx`（修改）：详情区渲染发布面板，列表按 `publish-log` 显示「RAG 已发布/已撤回」；新增 1 个 App 用例。
+  - `src/main.tsx`（修改，+82 行）：唯一生产组装点接线（锁、预检、存储、发布器、重建进程、桥），Tauri 用工作区绝对路径，浏览器预览用内存存储与演示重建。
+  - `src/styles/app.css`、`src/ui/index.ts`、`src/adapters/index.ts`、`src/services/index.ts`：样式与导出聚合。
+  - `e2e/publish.spec.ts`（新建，120 行）：假宿主只拦 `/health`、`/reload`、`/docs`、`/v1/chat/completions`；导入 → 审核 → 发布 → 断言重建/重载/drift=false/文档命中 → 撤回 → 断言 `/docs` 消失且原文仍在。
+- 验证命令与结果：
+  - 红期：移出 `publish-preflight.ts`/`publish-pipeline.ts`/`PublishPanel.tsx` 后 `pnpm vitest run` 三个测试文件 → `Test Files 3 failed (3)`、`Tests no tests`；恢复后 `Test Files 3 passed (3)`、`Tests 20 passed (20)`。
+  - `pnpm check` → 19 步全绿（`[check] all steps passed`），其中 Rust `test result: ok. 59 passed`。
+  - `pnpm test:coverage` → `80 passed (80)`、`551 passed (551)`；93.27% 行 / 90.56% 语句 / 91.25% 函数 / 78.92% 分支。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 93.27%, baseline 93.27%)`；`pnpm gate:rust-coverage` → `rust-coverage: ok (lines 73.8929%, baseline 73.8928%)`。
+  - `pnpm test:contract` → `pass 8 / fail 0`；`pnpm test:import` → `pass 13 / fail 0`。
+  - `pnpm exec playwright test` → `9 passed`（原 8 条保持全绿 + 新增导入→发布→撤回）。
+  - `pnpm test:smoke:isolated` → `mode=embed`、`drift=false`、`search_hits=2`、`withdraw_ok=true`、`smoke: ok`。
+  - `pnpm gate:docs` → `8.4 tokens=11 missing=0 bound=8 pending=0/8`、`docs: ok`；`pnpm gate:file-size`、`pnpm gate:test-count`、`pnpm gate:bundle-size`、`pnpm gate:baseline` 全部 `ok`。
+- 结论：通过。发布/撤回已可从界面操作，失败路径不触发 `/reload`，生产 8010 与生产 `custom-documents` 零写入。
+- 遗留项：问答仍非流式（M3 验收第 9 条），M3 保持 🔄。
+
+### CL-071 · 2026-12-23 · 文档 · M3 基线同步、发布章节与 M3 完成记录
+
+- 依据：`Prompt.md` 第七节与 9.5 的基线纪律；`docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`；CL-070 的真实测量值。
+- 改动文件：
+  - `Prompt.md`：§7「单元测试」改 80 文件 / 551 用例、「覆盖率」改 93.27% 行 / 90.56% 语句 / 91.25% 函数 / 78.92% 分支、「覆盖率差量」基线改 93.27% 行 / 78.92% 分支、「Rust 行覆盖率差量」基线改 73.8928% 行（4 位截断，避免相等值被四舍五入误报下降）、「Rust」改 59 个测试、「E2E」改 9 passed 并补发布闭环、「Markdown 渲染回归」改 551 passed、JS/CSS 体积改 1236983 B / 13.57 kB、epub 改 75.45 kB、「发布超时」与「生产库写入」从 M3 前占位改为实测口径。
+  - `docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`：基线抬升到实测值（只升不降）。
+  - `Plan.md`：M3 完成记录栏追加 Task 15 行，写明命令、数字与余缺口。
+  - `docs/04-USER-GUIDE.md`：第五节改为可用的发布/撤回流程，补失败码对照、锁文件位置、重建命令与 `VITE_TOUCHSTONE_RAG_TOOLS`/`VITE_TOUCHSTONE_PYTHON` 覆盖方式；顶部状态与第四/六节口径同步。
+  - `docs/ChangeLog.md`：CL-070、CL-071。
+- 验证命令与结果：
+  - `pnpm gate:docs` → `docs: ok`（bound=8 pending=0/8，绑定路径未改）。
+  - `pnpm gate:baseline` → `baseline: ok (覆盖率基线 93.27%/78.92%、Rust 73.8928%、用例 551 个)`。
+  - `pnpm release:check`（`pnpm check` 内）→ 通过；`pnpm format:check` → `All matched files use Prettier code style!`。
+- 结论：通过。第七节数字与基线文件、实测覆盖率、打包体积一致，§8.4 绑定未动。
+- 遗留项：无。
+
 ### CL-069 · 2026-12-23 · M3 · Task 14：问答、引用回跳与端到端闭环
 
 - 依据：`Prompt.md` 6.2（问答端口）、6.6（错误模型）、8.4 第 5/6/8 项；`Plan.md` M3 验收第 7–9、12 条；任务计划 `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 14 Step 1–6；`docs/adr/0003-publish-file-contract.md`（修订 · 2026-12-23）；需求方本轮裁定 R9–R12。

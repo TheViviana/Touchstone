@@ -1,10 +1,10 @@
 {
-  "note": "M1.5 收口（2026-12-22，CL-054 补测后）的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
+  "note": "M3 Task 15 收口（2026-12-23，CL-070）的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
   "scope": "src/**/*.{ts,tsx}, excluding src/**/*.test.*, src/test/**, src/main.tsx",
   "metrics": {
-    "lines": 92.6,
-    "statements": 89.72,
-    "functions": 90.54,
-    "branches": 78.13
+    "lines": 93.27,
+    "statements": 90.56,
+    "functions": 91.25,
+    "branches": 78.92
   }
 }
