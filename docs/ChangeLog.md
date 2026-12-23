@@ -57,6 +57,19 @@
   - `pnpm exec vitest run tests/config/tauri-config.test.ts` → 4 passed。
 - 结论：通过。图标与界面金色强调一致，小尺寸仍可辨认中文名。
 
+### CL-097 · 2026-12-23 · 测试 · 修复「打开笔记后阅读预览按钮」在 Linux CI 的竞态
+
+- 依据：CI 运行 51336412143（main，push）quality job 在 `pnpm test:unit` 失败：`src/ui/App.test.tsx:302` 的 `getByRole('button', { name: '阅读预览' })` 找不到元素。
+- 根因：点击 `note-row` 后打开笔记是异步读库，测试在同一个 tick 里同步断言；本机快、Linux CI 慢，按钮尚未渲染。
+- 改动文件：
+  - `src/ui/App.test.tsx`（修改）：改为 `await screen.findByRole('button', { name: '阅读预览' })` 再断言 `aria-pressed`，断言强度不变。
+  - `docs/flaky.md`（修改）：登记该用例（失败率 1/1，CI 51336412143）、根因与「已修复」状态；尾注数字改为本轮实测（93 文件 / 655 用例、E2E 10 条）。
+- 验证命令与结果：
+  - `pnpm vitest run src/ui/App.test.tsx` → `19 passed`。
+  - 推送后 CI 运行结果见本条目后续提交的推送（本地全量 `pnpm check` 全绿）。
+- 结论：通过。等待条件从「同步」改成「有超时的异步查询」，不放宽任何断言。
+- 遗留项：无。
+
 ### CL-096 · 2026-12-23 · 质量 · 覆盖率基线按实测抬升（JS 94.13% 行 / Rust 74.8764% 行）
 
 - 依据：ADR 0010 覆盖率棘轮（只升不降）；`docs/baselines/*.json` 与 `Prompt.md` 第七节必须与实测一致。
