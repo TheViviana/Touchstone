@@ -108,6 +108,11 @@ export function ArticleOutline({
       frame = 0;
       if (disposed) return;
       const scroll = ensureScrollBinding();
+      // 内容不足一屏时滚动位置恒定，「当前章节」无从判定。此时点击是唯一意图来源，
+      // 必须保留点击给出的高亮；否则下一次重算会立刻把 active 覆盖回空值。
+      if (mode === 'read' && scroll !== null && scroll.scrollHeight - scroll.clientHeight <= 1) {
+        return;
+      }
       const anchorTop =
         scroll === null ? 0 : scroll.getBoundingClientRect().top + READING_LINE_OFFSET;
       let next: string | null = null;
