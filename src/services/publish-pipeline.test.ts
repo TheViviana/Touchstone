@@ -52,6 +52,7 @@ interface FakeMaintenanceOptions {
   rebuildExit?: number;
   healthError?: Error;
   docs?: MaintenanceDoc[];
+  rebuildHook?: () => Promise<void>;
 }
 
 function fakeMaintenance(options: FakeMaintenanceOptions = {}, storage?: PublishStorage) {
@@ -65,6 +66,7 @@ function fakeMaintenance(options: FakeMaintenanceOptions = {}, storage?: Publish
   const maintenance: RagMaintenance = {
     async rebuild() {
       calls.push('rebuild');
+      if (options.rebuildHook) await options.rebuildHook();
       return { exitCode: options.rebuildExit ?? 0, stdout: 'ok', stderr: '' };
     },
     async reload() {
@@ -273,4 +275,32 @@ test('records 返回发布记录视图，状态文案一致', async () => {
   expect(publishStatusLabel('published')).toBe('已发布');
   expect(publishStatusLabel('withdrawn')).toBe('已撤回');
   expect(publishStatusLabel('failed')).toBe('不一致');
+});
+
+test('并发调用不串改进行中事务的阶段结果：排队失败的第二调用不会清空第一次的 steps', async () => {
+  let releaseRebuild: () => void = () => {};
+  let markRebuildStarted: () => void = () => {};
+  const rebuildStarted = new Promise<void>((resolve) => {
+    markRebuildStarted = resolve;
+  });
+  const { pipeline } = setup({
+    rebuildHook: () => {
+      markRebuildStarted();
+      return new Promise<void>((resolve) => {
+        releaseRebuild = resolve;
+      });
+    },
+  });
+
+  const first = pipeline.publish(note());
+  await rebuildStarted;
+  await expect(pipeline.publish(note())).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  releaseRebuild();
+
+  const outcome = await first;
+  expect(outcome.steps).toEqual({
+    rebuild: { exitCode: 0 },
+    reload: { reloaded: true, loadedFp: 'fp-new' },
+    verify: { drift: false, chunks: 3 },
+  });
 });

@@ -37,18 +37,7 @@ import type { CollapsiblePanel } from './shell/useCollapsible';
 import { Icon } from './shell/Icon';
 import { useTheme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
-
-const VIEW_KEY = 'touchstone.view';
-
-function initialView(): ViewMode {
-  try {
-    const stored = window.localStorage.getItem(VIEW_KEY);
-    if (stored === 'edit' || stored === 'split' || stored === 'read') return stored;
-  } catch {
-    // 隐私模式读不到设置时用默认视图。
-  }
-  return 'edit';
-}
+import { STATUS_LABEL, VERDICT_LABEL, VIEW_KEY, initialView } from './workspace-meta';
 
 export interface PaletteControl {
   open: boolean;
@@ -82,20 +71,6 @@ export interface WorkspaceViewProps {
   sidebar: CollapsiblePanel;
   rail: CollapsiblePanel;
 }
-
-const STATUS_LABEL: Record<string, string> = {
-  draft: '草稿',
-  cleaned: '已清洗',
-  reviewed: '已审核',
-  published: '已发布',
-  withdrawn: '已撤回',
-};
-
-const VERDICT_LABEL: Record<string, string> = {
-  supported: '支持',
-  refuted: '证伪',
-  open: '待验证',
-};
 
 export function WorkspaceView({
   store,

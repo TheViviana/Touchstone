@@ -240,7 +240,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     async search(query, searchOptions) {
       const payload = await request<{ hits?: RagHit[] }>('/search', {
         method: 'POST',
-        body: JSON.stringify({ query, top_k: searchOptions?.topK ?? 8 }),
+        body: JSON.stringify({ query, topn: searchOptions?.topK ?? 8 }),
       });
       return payload.hits ?? [];
     },

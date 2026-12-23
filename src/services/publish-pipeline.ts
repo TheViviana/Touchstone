@@ -104,7 +104,8 @@ export function createPublishPipeline(deps: PublishPipelineDeps): PublishPipelin
     preflight,
   });
 
-  let steps = emptySteps();
+  // 阶段结果只属于「当前持锁的这一次事务」：拿锁后再建，锁外排队的新调用不会清掉上一次的结果。
+  let active: PublishSteps | null = null;
   const verifier = createPublishVerifier({
     service,
     publisher: deps.publisher,
@@ -112,24 +113,34 @@ export function createPublishPipeline(deps: PublishPipelineDeps): PublishPipelin
     storage: deps.storage,
     maintenance: deps.maintenance,
     rebuild: deps.rebuild,
-    observe: (event) => applyStage(steps, event),
+    observe: (event) => {
+      if (active) applyStage(active, event);
+    },
   });
 
+  async function transaction<T extends 'publish' | 'withdraw'>(
+    action: T,
+    run: (steps: PublishSteps) => Promise<PublishRecord>,
+  ): Promise<PublishOutcome> {
+    return withPublishLock(deps.lock, async () => {
+      const steps = emptySteps();
+      active = steps;
+      try {
+        const record = await run(steps);
+        return { action, record, steps };
+      } finally {
+        active = null;
+      }
+    });
+  }
+
   return {
-    async publish(note) {
-      steps = emptySteps();
-      return withPublishLock(deps.lock, async () => {
-        const record = await verifier.publish(note);
-        return { action: 'publish' as const, record, steps };
-      });
+    publish(note) {
+      return transaction('publish', () => verifier.publish(note));
     },
 
-    async withdraw(noteId) {
-      steps = emptySteps();
-      return withPublishLock(deps.lock, async () => {
-        const record = await verifier.withdraw(noteId);
-        return { action: 'withdraw' as const, record, steps };
-      });
+    withdraw(noteId) {
+      return transaction('withdraw', () => verifier.withdraw(noteId));
     },
 
     async records() {

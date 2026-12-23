@@ -23,7 +23,7 @@ test('health 解析漂移字段', async () => {
   await expect(rag.health()).resolves.toMatchObject({ chunks: 2, drift: false });
 });
 
-test('search 发送 top_k 并解析命中', async () => {
+test('search 发送 topn（与 Prompt 6.4、脚本同字段）并解析命中', async () => {
   const fetch = vi.fn(async (input: string, init?: RequestInit) => {
     void input;
     void init;
@@ -36,7 +36,7 @@ test('search 发送 top_k 并解析命中', async () => {
   const init = fetch.mock.calls[0]?.[1];
   expect(init).toBeDefined();
   const body = JSON.parse(init?.body as string);
-  expect(body).toEqual({ query: '问题', top_k: 3 });
+  expect(body).toEqual({ query: '问题', topn: 3 });
 });
 
 test('docs 与 verify 使用文档列表', async () => {

@@ -26,6 +26,26 @@
 
 ## 三、记录（倒序）
 
+### CL-110 · 2026-12-23 · 质量 · 审查 P3 收口与流程补强（发布步骤隔离、/search 字段、ADR 索引、REG/触发矩阵、契约测试）
+
+- 依据：CL-106 审查报告 P3：`publish-pipeline` 共享可变 `steps` 在拿锁前重置；`/search` 请求字段 `top_k` 与 `Prompt.md` / 三个脚本的 `topn` 不一致；`docs/08-RAG-REGRESSION.md` 产品回归表止于 UI-E2E-03、触发矩阵缺新目录；无 ADR 索引；`WorkspaceView.tsx` 588/600 行。
+- 改动文件：
+  - `src/services/publish-pipeline.ts`（修改）：`steps` 改为拿锁后在事务内新建，`observe` 只写入当前活动事务；并发调用（锁被占直接拒绝）不再清空进行中事务的阶段结果。`src/services/publish-pipeline.test.ts` 新增 1 条并发回归（11 用例）。
+  - `src/adapters/rag/rag2.ts`（修改）：`/search` 请求体字段 `top_k` → `topn`，与 `Prompt.md` 四·`RagProvider.search`、`scripts/{perf-rag,rag-regression,test-smoke-isolated}.mjs` 一致；`Prompt.md` 6.4 补记请求体 `{"query","topn"}`；`src/adapters/rag/rag2.test.ts` 断言同步。
+  - `src/ui/workspace-meta.ts`（新增）：抽出视图偏好 `VIEW_KEY` / `initialView` 与 `STATUS_LABEL` / `VERDICT_LABEL`；`src/ui/WorkspaceView.tsx` 588 → 563 行；新增 `src/ui/workspace-meta.test.ts`（3 用例，含 localStorage 抛错兜底）。
+  - `docs/adr/README.md`（新增）：ADR 0001–0027 索引与「已被修订取代的条款」；`README.md` 的 ADR 链接指向索引。
+  - `docs/08-RAG-REGRESSION.md`（修改）：产品回归表补到 REG-018～020、UI-E2E-01～12 与 CSP-01；触发矩阵补翻译、阅读与右栏、`tauri.conf.json`、文档改动四行。
+  - `tests/config/docs-consistency.test.ts`（新增，4 条）：ADR 索引覆盖全部决策文件；`Prompt.md` 第七节 E2E 条数与 `e2e/*.spec.ts` 声明数一致；产品回归表登记每个 e2e 规格；M4 状态在 Plan / README / Implement / FAQ / 用户手册口径一致。
+  - `Prompt.md` 第七节、`docs/baselines/coverage.json`：数字同步到本次实测。
+- 验证命令与结果：
+  - `pnpm test:coverage` → 108 文件 / 764 用例全通过；覆盖率 94.78% 行 / 92.15% 语句 / 93.57% 函数 / 81.10% 分支。
+  - `pnpm test:gates` 80 passed；`pnpm gate:test-count` ok（runtime 764 / source 764 / each 0）。
+  - `pnpm build` 2.47 s；`gate:bundle-size` ok（js gzip 1258145 B = 1228.7 kB，css gzip 18250 B = 17.82 kB）。
+  - `pnpm test:e2e` 12 passed；`pnpm check` 19 步全绿。
+- 结论：通过。发布阶段结果归属持锁事务；`/search` 请求字段全链路统一为 `topn`；ADR、REG 与触发矩阵有索引且由单测守卫。
+- 补验（CL-110 提交前，对生产桥 8010）：`POST /search` 实测 `{"query","topn":2}` 返回 2 条、`{"query","top_k":2}` 与不传字段一样返回默认 3 条——桥只认 `topn`、静默忽略 `top_k`，原适配器的 `top_k` 实际从未生效；改 `topn` 后 `pnpm test:rag-regression --live` → `retCov=0.9565 (22/23) threshold=0.95`（未命中仍为 F08，与基线一致，新增一条历史记录），`pnpm perf:rag` → `p95=7.2ms limit=800ms`。
+- 遗留项：无。
+
 ### CL-109 · 2026-12-23 · 文档 · M4 里程碑裁决「进行中（对照翻译部分交付）」并同步账本与 ADR 0023 正文
 
 - 依据：CL-106 审查报告 P2-3 的文档部分：ADR 0023 正文仍写「3px 金色左边线 + `--surface-2` 底 + 宋体」「保留右栏列表、工具栏同时控制两者」，与 CL-101 / CL-099 实际不符；README、Implement、FAQ、用户手册仍称翻译未开放/未开工；Plan M4 无部分交付记录。
