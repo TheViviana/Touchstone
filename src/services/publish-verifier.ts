@@ -248,22 +248,54 @@ export function createPublishVerifier(deps: PublishVerifierDeps): PublishVerifie
     },
 
     async withdraw(noteId) {
+      const docId = docIdFor(noteId);
+      const previousLog = await deps.log.read(docId);
+      if (previousLog?.status === 'failed') {
+        throw new TouchstoneError('STATE_INVALID', `知识库处于不一致状态，需先人工处置：${docId}`);
+      }
+      const previousBody = previousLog ? await deps.storage.read(previousLog.docPath) : null;
+
       const record = await deps.service.withdraw(noteId);
-      const output = await rebuildIndex(deps.maintenance, deps.rebuild);
-      deps.observe?.({ stage: 'rebuild', exitCode: output.exitCode });
-      const reloaded = await reloadIndex(deps.maintenance);
-      deps.observe?.({
-        stage: 'reload',
-        reloaded: reloaded.reloaded,
-        loadedFp: reloaded.loadedFp,
-      });
-      const health = await verifyIndex({
-        maintenance: deps.maintenance,
-        expectedTitle: record.publishedTitle,
-        expected: 'absent',
-      });
-      deps.observe?.({ stage: 'verify', drift: health.drift, chunks: health.chunks });
-      return record;
+      const restore: RestoreDeps = {
+        storage: deps.storage,
+        log: deps.log,
+        publisher: deps.publisher,
+        record,
+        previousBody,
+        previousLog,
+      };
+
+      let rebuilt = false;
+      try {
+        const output = await rebuildIndex(deps.maintenance, deps.rebuild);
+        rebuilt = true;
+        deps.observe?.({ stage: 'rebuild', exitCode: output.exitCode });
+        const reloaded = await reloadIndex(deps.maintenance);
+        deps.observe?.({
+          stage: 'reload',
+          reloaded: reloaded.reloaded,
+          loadedFp: reloaded.loadedFp,
+        });
+        const health = await verifyIndex({
+          maintenance: deps.maintenance,
+          expectedTitle: record.publishedTitle,
+          expected: 'absent',
+        });
+        deps.observe?.({ stage: 'verify', drift: health.drift, chunks: health.chunks });
+        return record;
+      } catch (error) {
+        // 与发布对称：撤回后索引没跟上就恢复文档与记录并重建，不能让「原文已移出、索引还在」挂着。
+        if (rebuilt) {
+          await rollbackPublish({
+            ...restore,
+            maintenance: deps.maintenance,
+            rebuild: deps.rebuild,
+          });
+        } else {
+          await restorePublishedDocument(restore);
+        }
+        throw error;
+      }
     },
   };
 }

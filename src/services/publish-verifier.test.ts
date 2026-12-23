@@ -111,6 +111,8 @@ interface FakeMaintenanceOptions {
   /** 只在第一次 docs 调用时用这份清单（模拟发布后索引里没出现该文档）。 */
   docsOnce?: MaintenanceDoc[];
   reloaded?: boolean;
+  /** 只在第一次 reload 返回 false，用于验证撤回失败后回滚自身的重载能通过。 */
+  reloadFailsOnce?: boolean;
   onRebuild?: () => void;
 }
 
@@ -134,6 +136,9 @@ function fakeMaintenance(options: FakeMaintenanceOptions = {}) {
     },
     async reload() {
       calls.push('reload');
+      if (options.reloadFailsOnce && calls.filter((call) => call === 'reload').length === 1) {
+        return { reloaded: false, loadedFp: 'fp-old' };
+      }
       return { reloaded: options.reloaded ?? true, loadedFp: 'fp-new' };
     },
     async health() {
@@ -328,6 +333,45 @@ test('rollbackPublish 恢复旧文档后重建、重载并按旧标题校验', a
   });
 
   expect(calls).toEqual(['rebuild', 'reload', 'health', 'docs']);
+});
+
+test('W1 撤回重建失败：文档与 publish-log 恢复为已发布，且不 reload', async () => {
+  const { storage, publisher, verifier, calls, docPath } = setup({ rebuildExit: 1 });
+  const before = await seedOld(publisher);
+
+  await expect(verifier.withdraw(note().id)).rejects.toMatchObject({ code: 'RAG_PUBLISH_FAILED' });
+
+  expect(storage.files.get(docPath)?.text).toContain('OLD');
+  expect((await publisher.read(before.docId))?.status).toBe('published');
+  expect(calls).toEqual(['rebuild']);
+});
+
+test('W2 撤回重载失败：恢复旧文档后完整回滚，旧标题仍在校验通过', async () => {
+  const { storage, publisher, verifier, calls, docPath } = setup({ reloadFailsOnce: true });
+  await seedOld(publisher);
+
+  await expect(verifier.withdraw(note().id)).rejects.toMatchObject({ code: 'RAG_PUBLISH_FAILED' });
+
+  expect(storage.files.get(docPath)?.text).toContain('OLD');
+  expect(calls).toEqual(['rebuild', 'reload', 'rebuild', 'reload', 'health', 'docs']);
+});
+
+test('W3 撤回后回滚失败：记录标记 failed 并抛 RAG_ROLLBACK_FAILED', async () => {
+  const { storage, publisher, verifier, docPath } = setup({
+    rebuildExit: 1,
+    onRebuild: () => {
+      storage.guard = (_from, to) => {
+        if (to === docPath) throw new Error('restore failed');
+      };
+    },
+  });
+  const before = await seedOld(publisher);
+
+  await expect(verifier.withdraw(note().id)).rejects.toMatchObject({
+    code: 'RAG_ROLLBACK_FAILED',
+  });
+
+  expect((await publisher.read(before.docId))?.status).toBe('failed');
 });
 
 test('rebuildIndex 在退出码非 0 时抛 RAG_PUBLISH_FAILED，cause 带退出码', async () => {
