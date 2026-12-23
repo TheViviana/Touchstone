@@ -21,6 +21,8 @@ export interface ChatResult {
 export interface OmlxAdapter {
   chat(options: ChatOptions): Promise<ChatResult>;
   stream(options: ChatOptions): AsyncGenerator<string>;
+  /** 发布预检用的探活：发一次最小请求，只判可用与鉴权，不读生成内容。 */
+  probe(): Promise<void>;
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -79,6 +81,16 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   }
 
   return {
+    async probe() {
+      const response = await send({
+        model: 'default',
+        messages: [{ role: 'user', content: 'ping' }],
+        max_tokens: 1,
+        stream: false,
+      });
+      if (!response.ok) mapHttpError(response);
+    },
+
     async chat(chatOptions) {
       const response = await send({
         model: chatOptions.model ?? 'default',

@@ -32,6 +32,7 @@ export type {
   PublishStorage,
   RagPublisher,
 } from './rag-publisher';
+export type { PublishLease, PublishLock } from './publish-lock';
 export type {
   CitationAnswer,
   CitationDocument,

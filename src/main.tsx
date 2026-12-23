@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { invoke } from '@tauri-apps/api/core';
 import {
+  createAnythingLlmPublisher,
   createBuiltinPdfEngine,
   createEpubImporter,
   createHtmlImporter,
@@ -9,8 +11,12 @@ import {
   createMemoryImportStore,
   createMemoryJobQueue,
   createMemoryNoteRepository,
+  createMemoryPublishLock,
+  createMemoryPublishStorage,
+  createOmlxAdapter,
   createPdfImporter,
   createRag2Adapter,
+  createRagMaintenance,
   createTauriFileDrop,
   createTauriFileWatcher,
   createTauriFs,
@@ -18,6 +24,9 @@ import {
   createTauriJobQueue,
   createTauriNoteRepository,
   createTauriPdfEngines,
+  createTauriProgramRunner,
+  createTauriPublishLock,
+  createTauriPublishStorage,
   startWindowDrag,
 } from '@adapters';
 import {
@@ -26,6 +35,7 @@ import {
   createAttachmentService,
   createCleanService,
   createImportService,
+  createPublishPipeline,
   createStagingService,
   createWindowService,
   createWorkspaceStore,
@@ -49,9 +59,17 @@ const repository = fs
   : createMemoryNoteRepository([], clock);
 const watcher = fs ? createTauriFileWatcher({ fs }) : undefined;
 
+// 浏览器预览用内存源文件驱动导入（E2E 假宿主通过窗口全局注入），不读真实文件系统。
+interface SourceWindow {
+  __TOUCHSTONE_SOURCES__?: Record<string, string>;
+}
+const memorySources = (window as unknown as SourceWindow).__TOUCHSTONE_SOURCES__;
+
 // 导入链路：原件留存 → 导入器 → 覆盖报告 → 暂存；staging 只读回读结果并守闸门。
 // 任务记录写 state.db 与 .touchstone/jobs/*.jsonl，界面只读最近若干条。
-const importStore = fs ? createTauriImportStore({ fs }) : createMemoryImportStore();
+const importStore = fs
+  ? createTauriImportStore({ fs })
+  : createMemoryImportStore(memorySources ? { sources: memorySources } : {});
 const jobs = fs ? createTauriJobQueue() : createMemoryJobQueue({ clock, ids });
 const pdfImporter = createPdfImporter({ readBytes: (path) => importStore.readBytes(path) });
 const builtinPdfEngine = createBuiltinPdfEngine(pdfImporter);
@@ -102,6 +120,68 @@ const ask = createAskService({
   clock,
 });
 
+/**
+ * 发布链路（唯一生产组装点）：锁 → 预检（/health + oMLX）→ 写入 → 重建 → 重载 → 校验。
+ * - 锁：Tauri 侧独占创建 `.touchstone/locks/publish.lock`（Rust 写 PID），浏览器预览用内存锁。
+ * - 存储：`custom-documents` 与 `publish-log` 在浏览器预览里只存在内存，不触碰生产目录。
+ * - 重建：工作区发布目录 → `.touchstone/rag/chunks.jsonl`；工具目录可用
+ *   `VITE_TOUCHSTONE_RAG_TOOLS` 覆盖（默认与 `scripts/test-smoke-isolated.mjs` 一致）。
+ */
+const RAG_TOOLS_DIR = import.meta.env?.VITE_TOUCHSTONE_RAG_TOOLS ?? '/Users/zero/RAG2/output/tools';
+const RAG_PYTHON = import.meta.env?.VITE_TOUCHSTONE_PYTHON ?? 'python3';
+const workspaceRoot = isTauri ? await invoke<string>('workspace_resolve').catch(() => '') : '';
+if (isTauri && workspaceRoot) {
+  await invoke('fs_ensure_dir', { path: '.touchstone/rag' }).catch(() => undefined);
+}
+const ragOutFile = workspaceRoot
+  ? `${workspaceRoot}/.touchstone/rag/chunks.jsonl`
+  : '.touchstone/rag/chunks.jsonl';
+
+const publishStorage = fs ? createTauriPublishStorage({ fs }) : createMemoryPublishStorage();
+const publisher = createAnythingLlmPublisher({ storage: publishStorage, clock });
+const maintenance = createRagMaintenance({
+  // 浏览器预览没有外部进程：重建视为本地演示索引成功，真实重建只在 Tauri 走 run_job。
+  runner: fs
+    ? createTauriProgramRunner()
+    : {
+        run: async () => ({ exitCode: 0, stdout: 'browser-preview', stderr: '' }),
+      },
+  build: { command: RAG_PYTHON, args: [`${RAG_TOOLS_DIR}/index_build.py`] },
+  bridge: {
+    async health() {
+      const health = await rag.health();
+      return {
+        chunks: health.chunks,
+        drift: health.drift,
+        chunksFileFp: health.chunks_file_fp,
+        loadedFp: health.loaded_fp,
+      };
+    },
+    async reload() {
+      const result = await rag.reload();
+      return { reloaded: result.ok, loadedFp: '' };
+    },
+    async docs() {
+      return (await rag.docs()).map((title) => ({ title, chunks: 0 }));
+    },
+  },
+});
+const publish = createPublishPipeline({
+  lock: fs ? createTauriPublishLock() : createMemoryPublishLock(),
+  publisher,
+  log: publisher,
+  storage: publishStorage,
+  maintenance,
+  rebuild: {
+    docsDir: workspaceRoot ? `${workspaceRoot}/custom-documents` : 'custom-documents',
+    outFile: ragOutFile,
+    manifestFile: `${ragOutFile}.manifest.json`,
+    // `Prompt.md` 6.6：单次重建超时 180s。
+    timeoutMs: 180_000,
+  },
+  llm: createOmlxAdapter({ baseUrl: 'http://127.0.0.1:8000' }),
+});
+
 // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
 const fileDrop = fs ? createTauriFileDrop() : undefined;
 
@@ -115,6 +195,7 @@ createRoot(root).render(
       jobs={jobs}
       fileDrop={fileDrop}
       ask={ask}
+      publish={publish}
       resolveAsset={(path) => assets.resolve(path)}
       onAttachImage={async (file) =>
         attachments.save({

@@ -1,5 +1,6 @@
 use crate::error::AppError;
 use crate::fs_ops::{self, Entry, WriteResult};
+use crate::publish_lock;
 use crate::workspace;
 use serde_json::Value;
 
@@ -89,6 +90,28 @@ pub async fn hash_file(path: String) -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = workspace::workspace_root()?;
         fs_ops::hash_file(&root, &path)
+    })
+    .await
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
+
+/// 独占创建发布锁；锁被占用抛 STATE_INVALID（发布必须在任何写入前失败）。
+#[tauri::command(async)]
+pub async fn publish_lock_acquire(stale_ms: u64) -> Result<u32, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = workspace::workspace_root()?;
+        publish_lock::acquire_publish_lock(&root, stale_ms as i64)
+    })
+    .await
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
+
+/// 只释放自己持有的发布锁；返回是否真的删掉了锁文件。
+#[tauri::command(async)]
+pub async fn publish_lock_release(pid: u32) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = workspace::workspace_root()?;
+        publish_lock::release_publish_lock(&root, pid)
     })
     .await
     .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?

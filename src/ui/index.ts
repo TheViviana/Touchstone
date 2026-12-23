@@ -13,3 +13,5 @@ export { AskPanel } from './ask/AskPanel';
 export type { AskPanelProps } from './ask/AskPanel';
 export { CitationCard } from './ask/CitationCard';
 export type { CitationCardProps } from './ask/CitationCard';
+export { PublishPanel } from './publish/PublishPanel';
+export type { PublishPanelProps } from './publish/PublishPanel';

@@ -178,11 +178,21 @@ export interface PublishVerifierDeps {
   storage: PublishStorage;
   maintenance: RagMaintenance;
   rebuild: RebuildInput;
+  /** 发布事务的阶段回执：界面据此显示重建/重载/校验结果，不改变返回类型。 */
+  observe?: (event: PublishStageEvent) => void;
 }
+
+/** 发布事务的阶段事件：只在对应阶段真正成功后发出。 */
+export type PublishStageEvent =
+  | { stage: 'rebuild'; exitCode: number }
+  | { stage: 'reload'; reloaded: boolean; loadedFp: string }
+  | { stage: 'verify'; drift: boolean; chunks: number };
 
 export interface PublishVerifier {
   /** 发布事务：写文档 → 重建 → 重载 → 校验；失败按 R7 回滚后抛出原始错误码。 */
   publish(note: Note): Promise<PublishRecord>;
+  /** 撤回事务：移出文档 → 重建 → 重载 → 校验文档已从 `/docs` 消失（重建失败不 reload）。 */
+  withdraw(noteId: string): Promise<PublishRecord>;
 }
 
 export function createPublishVerifier(deps: PublishVerifierDeps): PublishVerifier {
@@ -207,10 +217,20 @@ export function createPublishVerifier(deps: PublishVerifierDeps): PublishVerifie
 
       let rebuilt = false;
       try {
-        await rebuildIndex(deps.maintenance, deps.rebuild);
+        const output = await rebuildIndex(deps.maintenance, deps.rebuild);
         rebuilt = true;
-        await reloadIndex(deps.maintenance);
-        await verifyIndex({ maintenance: deps.maintenance, expectedTitle: record.publishedTitle });
+        deps.observe?.({ stage: 'rebuild', exitCode: output.exitCode });
+        const reloaded = await reloadIndex(deps.maintenance);
+        deps.observe?.({
+          stage: 'reload',
+          reloaded: reloaded.reloaded,
+          loadedFp: reloaded.loadedFp,
+        });
+        const health = await verifyIndex({
+          maintenance: deps.maintenance,
+          expectedTitle: record.publishedTitle,
+        });
+        deps.observe?.({ stage: 'verify', drift: health.drift, chunks: health.chunks });
         return record;
       } catch (error) {
         if (rebuilt) {
@@ -225,6 +245,25 @@ export function createPublishVerifier(deps: PublishVerifierDeps): PublishVerifie
         }
         throw error;
       }
+    },
+
+    async withdraw(noteId) {
+      const record = await deps.service.withdraw(noteId);
+      const output = await rebuildIndex(deps.maintenance, deps.rebuild);
+      deps.observe?.({ stage: 'rebuild', exitCode: output.exitCode });
+      const reloaded = await reloadIndex(deps.maintenance);
+      deps.observe?.({
+        stage: 'reload',
+        reloaded: reloaded.reloaded,
+        loadedFp: reloaded.loadedFp,
+      });
+      const health = await verifyIndex({
+        maintenance: deps.maintenance,
+        expectedTitle: record.publishedTitle,
+        expected: 'absent',
+      });
+      deps.observe?.({ stage: 'verify', drift: health.drift, chunks: health.chunks });
+      return record;
     },
   };
 }

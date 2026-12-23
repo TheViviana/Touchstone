@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { createWorkspaceStore } from '@services';
-import type { CleanService } from '@services';
+import type { CleanService, PublishPipeline } from '@services';
 import { App } from './App';
 
 vi.mock('./editor/MarkdownEditor', () => ({
@@ -335,4 +335,39 @@ test('手写笔记显示保真基线，确认后刷新为已审核', async () =>
   await waitFor(() => expect(screen.queryByTestId('coverage-chars')).not.toBeInTheDocument());
   expect(screen.getByTestId('status-locked')).toHaveTextContent('已审核');
   expect((await repository.read('n1')).status).toBe('reviewed');
+});
+
+test('注入发布管线后，详情出现发布/撤回入口，列表显示 publish-log 状态', async () => {
+  const repository = createMemoryNoteRepository([sample({ status: 'reviewed' })], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+  const pipeline: PublishPipeline = {
+    publish: async () => {
+      throw new Error('未使用');
+    },
+    withdraw: async () => {
+      throw new Error('未使用');
+    },
+    records: async () => [
+      {
+        noteId: 'n1',
+        docId: 'kb-abc',
+        docUuid: '5ad626d5-3f70-5f68-abea-795c98c51751',
+        docPath: 'custom-documents/kb-abc.json',
+        publishedTitle: '金石/备份/备份策略.md',
+        previousPublishedTitles: [],
+        contentHash: 'h',
+        publishedAt: '2026/12/23 09:00:00',
+        status: 'published',
+      },
+    ],
+  };
+
+  render(<App store={store} publish={pipeline} />);
+
+  expect(screen.getByTestId('publish-panel')).toBeInTheDocument();
+  expect(await screen.findByTestId('note-publish')).toHaveTextContent('RAG 已发布');
+  expect(screen.getByTestId('publish-status')).toHaveTextContent('已发布');
+  expect(screen.getByTestId('withdraw-action')).toBeEnabled();
 });

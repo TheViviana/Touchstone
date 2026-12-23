@@ -48,6 +48,16 @@ export type {
 } from './publish-verifier';
 // 界面只经服务层拿发布记录类型，不直接依赖 ports（与任务队列同一口径）。
 export type { PublishRecord, PublishStatus } from '@ports';
+export { canPublish, createPublishPipeline, publishStatusLabel } from './publish-pipeline';
+export type {
+  PublishOutcome,
+  PublishPipeline,
+  PublishPipelineDeps,
+  PublishRecordView,
+  PublishSteps,
+} from './publish-pipeline';
+export { checkPublishReady, createPublishPreflight, withPublishLock } from './publish-preflight';
+export type { LlmProbe, PublishPreflightDeps } from './publish-preflight';
 export { askWithCitations, createAskService, markHistoricalDocument } from './ask-service';
 export type {
   AskCitation,

@@ -4,6 +4,9 @@ export { createTauriNoteRepository, parseNote, serializeNote } from './tauri/not
 export { createTauriFileWatcher } from './tauri/file-watcher';
 export { createTauriImportStore } from './tauri/import-store';
 export { createTauriJobQueue } from './tauri/jobs';
+export { createTauriProgramRunner } from './tauri/program-runner';
+export { createTauriPublishLock, PUBLISH_LOCK_STALE_MS } from './tauri/publish-lock';
+export { createTauriPublishStorage } from './tauri/publish-storage';
 export { startWindowDrag } from './tauri/window';
 export { createTauriPdfEngines, normalizePdfEngineMode } from './tauri/pdf-engines';
 export type { PdfEngineBootstrap, PdfEngineStatus } from './tauri/pdf-engines';
@@ -14,6 +17,8 @@ export { createMemoryImportStore } from './memory/import-store';
 export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/import-store';
 export { createMemoryJobQueue } from './memory/jobs';
 export type { MemoryJobQueueOptions } from './memory/jobs';
+export { createMemoryPublishLock } from './memory/publish-lock';
+export { createMemoryPublishStorage } from './memory/publish-storage';
 export { createMarkdownImporter, MARKDOWN_PARSER, normalizeMarkdown } from './importers/markdown';
 export { createHtmlImporter, HTML_PARSER } from './importers/html';
 export { createEpubImporter, EPUB_PARSER, openEpub } from './importers/epub';

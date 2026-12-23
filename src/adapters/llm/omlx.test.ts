@@ -21,6 +21,23 @@ test('oMLX 401 映射为 LLM_AUTH_FAILED', async () => {
   await expect(llm.chat({ messages: [] })).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED' });
 });
 
+test('探活只发一次最小请求：可用即通过，401 仍是 LLM_AUTH_FAILED', async () => {
+  const fetch = vi.fn(async (_input: string, init?: RequestInit) => {
+    void init;
+    return new Response('{}', { status: 200 });
+  });
+  const llm = createOmlxAdapter({ baseUrl: 'http://127.0.0.1:1', fetch });
+  await expect(llm.probe()).resolves.toBeUndefined();
+  const body = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string);
+  expect(body).toMatchObject({ max_tokens: 1, stream: false });
+
+  const unauthorized = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => new Response('unauthorized', { status: 401 }),
+  });
+  await expect(unauthorized.probe()).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED' });
+});
+
 test('chat 发送鉴权并解析内容', async () => {
   const fetch = vi.fn(async (input: string, init?: RequestInit) => {
     void input;

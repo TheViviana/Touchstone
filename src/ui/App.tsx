@@ -22,6 +22,8 @@ import type {
   CleanService,
   FileDropSubscribe,
   JobQueue,
+  PublishPipeline,
+  PublishStatus,
   StagingService,
   WorkspaceStore,
 } from '@services';
@@ -30,6 +32,7 @@ import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
 import { useAutosave } from './editor/useAutosave';
 import { MarkdownView } from './markdown/MarkdownView';
 import { NoteList } from './notes/NoteList';
+import { PublishPanel } from './publish/PublishPanel';
 import { ReadingPane } from './reading/ReadingPane';
 import { TitleBar } from './shell/TitleBar';
 import { useTheme } from './shell/useTheme';
@@ -69,6 +72,8 @@ interface AppProps {
   onAttachImage?: (file: File) => Promise<string | null>;
   /** 组合根注入的问答服务；未注入时不渲染问答区（单元测试与纯阅读场景）。 */
   ask?: AskService;
+  /** 组合根注入的发布管线；未注入时不渲染发布/撤回入口（纯阅读场景）。 */
+  publish?: PublishPipeline;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -95,9 +100,12 @@ export function App({
   resolveAsset,
   onAttachImage,
   ask,
+  publish,
 }: AppProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [jobTick, setJobTick] = useState(0);
+  const [publishTick, setPublishTick] = useState(0);
+  const [publishStatus, setPublishStatus] = useState<Record<string, PublishStatus>>({});
   const [pendingDelete, setPendingDelete] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
@@ -183,6 +191,26 @@ export function App({
     setPendingDelete(false);
   }, [active?.id]);
 
+  // 发布状态以 publish-log 为准：列表标记与撤回入口都读同一份记录，不改笔记 frontmatter。
+  useEffect(() => {
+    if (!publish) return;
+    let cancelled = false;
+    void publish
+      .records()
+      .then((records) => {
+        if (cancelled) return;
+        setPublishStatus(
+          Object.fromEntries(records.map((record) => [record.noteId, record.status])),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setPublishStatus({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [publish, publishTick, snapshot.notes.length]);
+
   const onViewReady = useCallback((view: EditorView | null) => {
     editorRef.current = view;
   }, []);
@@ -266,6 +294,7 @@ export function App({
           tagFilter={tagFilter}
           status={snapshot.status}
           stats={stats}
+          publishStatus={publish ? publishStatus : undefined}
           onOpen={(id) => void store.open(id)}
           onCreate={() => void store.create()}
           onQuery={(query) => store.setQuery(query)}
@@ -362,6 +391,13 @@ export function App({
                   删除
                 </button>
               </div>
+              {publish && (
+                <PublishPanel
+                  pipeline={publish}
+                  note={active}
+                  onChanged={() => setPublishTick((value) => value + 1)}
+                />
+              )}
               <div className="verdict-row" aria-label="结论检验">
                 {(['supported', 'refuted', 'open'] as const).map((verdict) => (
                   <button

@@ -1,5 +1,7 @@
 import type { Note } from '@kernel';
 import { excerpt } from '@kernel';
+import type { PublishStatus } from '@services';
+import { publishStatusLabel } from '@services';
 
 export interface NoteListTag {
   tag: string;
@@ -15,6 +17,8 @@ export interface NoteListProps {
   tagFilter: string | null;
   status: 'loading' | 'ready' | 'error';
   stats: { notes: number; tags: number; verified: number; open: number };
+  /** 发布记录状态（publish-log），与详情区的发布入口同源。 */
+  publishStatus?: Record<string, PublishStatus>;
   onOpen: (id: string) => void;
   onCreate: () => void;
   onQuery: (value: string) => void;
@@ -53,6 +57,7 @@ export function NoteList({
   tagFilter,
   status,
   stats,
+  publishStatus,
   onOpen,
   onCreate,
   onQuery,
@@ -128,6 +133,11 @@ export function NoteList({
               {VERDICT_LABEL[note.verdict] ?? note.verdict}
               {note.tags.length > 0 ? ` · ${note.tags.join(' / ')}` : ''}
             </span>
+            {publishStatus?.[note.id] && (
+              <span className="note-item__publish" data-testid="note-publish">
+                RAG {publishStatusLabel(publishStatus[note.id]!)}
+              </span>
+            )}
             <span className="note-item__excerpt" data-testid="note-excerpt">
               {noteExcerpt(note.body, query)}
             </span>

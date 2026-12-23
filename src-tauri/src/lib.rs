@@ -5,6 +5,7 @@ mod error;
 mod fs_ops;
 mod jobs;
 mod mineru;
+mod publish_lock;
 mod workspace;
 
 pub use error::AppError;
@@ -31,6 +32,8 @@ pub fn run() {
             commands::fs::fs_stat,
             commands::fs::fs_move_to_trash,
             commands::fs::hash_file,
+            commands::fs::publish_lock_acquire,
+            commands::fs::publish_lock_release,
             commands::imports::import_store_original,
             commands::jobs::job_enqueue,
             commands::jobs::job_finish,
