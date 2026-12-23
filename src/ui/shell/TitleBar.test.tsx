@@ -86,3 +86,17 @@ test('侧栏按钮按折叠状态切换图标与标签，并调用注入的开�
   );
   expect(screen.getByRole('button', { name: '展开阅读与审核' })).toBeInTheDocument();
 });
+
+test('命令面板按钮在右上角，只在传入回调时出现', async () => {
+  const onOpenPalette = vi.fn();
+  const { rerender } = render(
+    <TitleBar theme="light" onToggleTheme={() => {}} onOpenPalette={onOpenPalette} />,
+  );
+
+  const trigger = screen.getByRole('button', { name: '命令面板' });
+  await userEvent.click(trigger);
+  expect(onOpenPalette).toHaveBeenCalledTimes(1);
+
+  rerender(<TitleBar theme="light" onToggleTheme={() => {}} />);
+  expect(screen.queryByRole('button', { name: '命令面板' })).not.toBeInTheDocument();
+});

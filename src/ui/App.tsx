@@ -9,7 +9,7 @@ import { useCollapsible } from './shell/useCollapsible';
 import { useTheme } from './shell/useTheme';
 import { WorkspaceView, type WorkspaceViewProps } from './WorkspaceView';
 
-export interface AppProps extends Omit<WorkspaceViewProps, 'sidebar' | 'rail'> {
+export interface AppProps extends Omit<WorkspaceViewProps, 'sidebar' | 'rail' | 'palette'> {
   /** 组合根注入的问答服务；未注入时对话视图显示未接入提示。 */
   ask?: AskService;
   /** 组合根注入的任务队列；注入后在顶栏右侧提供最近任务浮层。 */
@@ -41,6 +41,14 @@ export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppPro
   // 两翼折叠状态放在壳层：顶栏按钮与工作台共享同一份，避免两处各存一套。
   const sidebar = useCollapsible('touchstone.sidebar.list');
   const rail = useCollapsible('touchstone.sidebar.rail');
+  // 命令面板的开关放在壳层：顶栏右上角按钮与工作台内的 ⌘K 共用一份状态。
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const palette = {
+    open: paletteOpen,
+    openPalette: () => setPaletteOpen(true),
+    toggle: () => setPaletteOpen((value) => !value),
+    close: () => setPaletteOpen(false),
+  };
 
   const statusMessage = route === 'chat' ? notice || '答案与引用来自 RAG 桥' : '自动保存已开启';
 
@@ -54,6 +62,7 @@ export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppPro
         onDragStart={onDragStart}
         sidebar={route === 'workspace' || route === 'chat' ? sidebar : undefined}
         rail={route === 'workspace' || route === 'chat' ? rail : undefined}
+        onOpenPalette={route === 'workspace' ? palette.openPalette : undefined}
       />
       <div className="app-body">
         <LeftNav route={route} />
@@ -87,6 +96,7 @@ export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppPro
             store={store}
             sidebar={sidebar}
             rail={rail}
+            palette={palette}
             onJobsChanged={() => setJobsRefresh((value) => value + 1)}
           />
         )}

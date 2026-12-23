@@ -52,6 +52,12 @@ function initialView(): ViewMode {
   return 'edit';
 }
 
+export interface PaletteControl {
+  open: boolean;
+  toggle(): void;
+  close(): void;
+}
+
 export interface WorkspaceViewProps {
   store: WorkspaceStore;
   /** 组合根注入的导入闸门；未注入时不渲染待审核区（测试与纯阅读场景）。 */
@@ -70,6 +76,8 @@ export interface WorkspaceViewProps {
   onAttachImage?: (file: File) => Promise<string | null>;
   /** 组合根注入的发布管线；未注入时不渲染发布/撤回入口（纯阅读场景）。 */
   publish?: PublishPipeline;
+  /** 命令面板开关由应用壳（顶栏按钮与 ⌘K）持有，工作台只消费。 */
+  palette: PaletteControl;
   /** 左右两翼折叠状态由应用壳（顶栏按钮）持有，工作台只消费。 */
   sidebar: CollapsiblePanel;
   rail: CollapsiblePanel;
@@ -95,6 +103,7 @@ export function WorkspaceView({
   cleaning,
   onJobsChanged,
   fileDrop,
+  palette,
   resolveAsset,
   onAttachImage,
   publish,
@@ -109,7 +118,6 @@ export function WorkspaceView({
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [showOutline, setShowOutline] = useState(true);
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [focusHeading, setFocusHeading] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const editorRef = useRef<EditorView | null>(null);
@@ -179,7 +187,7 @@ export function WorkspaceView({
       }
       if (modifier && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setPaletteOpen((value) => !value);
+        palette.toggle();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -365,15 +373,6 @@ export function WorkspaceView({
               <button
                 type="button"
                 className="button button--ghost button--icon"
-                aria-label="命令面板"
-                title="命令面板"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <Icon name="command" />
-              </button>
-              <button
-                type="button"
-                className="button button--ghost button--icon"
                 aria-label="切换大纲"
                 aria-pressed={showOutline}
                 title="切换大纲"
@@ -545,7 +544,7 @@ export function WorkspaceView({
         subscribe={fileDrop}
         picker={picker}
       />
-      {paletteOpen && <CommandPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
+      {palette.open && <CommandPalette actions={actions} onClose={palette.close} />}
     </div>
   );
 }

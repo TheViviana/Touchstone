@@ -506,3 +506,30 @@ test('注入发布管线后，详情出现发布/撤回入口，列表显示 pub
   expect(screen.getByTestId('publish-status')).toHaveTextContent('已发布');
   expect(screen.getByTestId('withdraw-action')).toBeEnabled();
 });
+
+test('顶栏右上角命令面板按钮打开面板，Esc 关闭且不影响笔记', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+
+  render(<App store={store} />);
+
+  await userEvent.click(screen.getByTestId('open-palette'));
+  const palette = screen.getByRole('dialog', { name: '命令面板' });
+  expect(palette).toBeInTheDocument();
+
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('open-palette')).toBeInTheDocument();
+});
+
+test('对话视图不出现命令面板按钮', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  window.location.hash = '#/chat';
+
+  render(<App store={store} ask={undefined} />);
+  expect(screen.queryByTestId('open-palette')).not.toBeInTheDocument();
+});

@@ -21,6 +21,8 @@ export interface TitleBarProps {
   /** 工作台路由下才有左右侧栏；其它路由不渲染这两枚按钮。 */
   sidebar?: PanelToggle;
   rail?: PanelToggle;
+  /** 打开命令面板；不传表示当前路由没有面板（例如对话、知识库）。 */
+  onOpenPalette?: () => void;
 }
 
 /**
@@ -36,6 +38,7 @@ export function TitleBar({
   onDragStart,
   sidebar,
   rail,
+  onOpenPalette,
 }: TitleBarProps) {
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !onDragStart) return;
@@ -86,6 +89,18 @@ export function TitleBar({
           <Icon name={theme === 'light' ? 'sun' : 'moon'} />
         </button>
         {jobs && <TaskMenu jobs={jobs} jobsRefresh={jobsRefresh} />}
+        {onOpenPalette && (
+          <button
+            type="button"
+            className="button button--ghost button--icon"
+            data-testid="open-palette"
+            aria-label="命令面板"
+            title="命令面板（⌘K）"
+            onClick={onOpenPalette}
+          >
+            <Icon name="command" />
+          </button>
+        )}
       </div>
     </header>
   );

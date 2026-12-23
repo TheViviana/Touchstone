@@ -52,7 +52,8 @@ test('命令面板可搜索并执行命令', async ({ page }) => {
   await page.goto('/');
   await createNote(page, '面板验证', '正文。');
 
-  await page.keyboard.press('ControlOrMeta+k');
+  // 顶栏右上角按钮与 ⌘K 打开同一个面板。
+  await page.getByTestId('open-palette').click();
   const palette = page.getByRole('dialog', { name: '命令面板' });
   await expect(palette).toBeVisible();
 
