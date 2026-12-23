@@ -1,3 +1,4 @@
+export * from './article-insights';
 export * from './attachment';
 export * from './citation';
 export * from './coverage';
@@ -9,4 +10,6 @@ export * from './markdown';
 export * from './markdown-count';
 export * from './note';
 export * from './note-meta';
+export * from './outline';
 export * from './publish';
+export * from './translate';

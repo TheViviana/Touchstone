@@ -2,7 +2,7 @@ import type { Code, List, Table } from 'mdast';
 import { visit } from 'unist-util-visit';
 import { expect, test } from 'vitest';
 import { parseMarkdownDocument } from './parse';
-import { countTextStats } from './text-stats';
+import { countTextStats, textStats } from './text-stats';
 
 test('GFM 表格保留对齐，任务列表保留勾选状态', () => {
   const doc = parseMarkdownDocument(
@@ -99,4 +99,10 @@ test('代码块语言与内容不被行内规则改写', () => {
 test('文本统计按中英文混合口径计数', () => {
   expect(countTextStats('本周完成 backup 3 次')).toEqual({ chars: 12, words: 7, minutes: 1 });
   expect(countTextStats('   ')).toEqual({ chars: 0, words: 0, minutes: 0 });
+  // 文档级统计直接吃 AST，与纯文本口径一致。
+  expect(textStats(parseMarkdownDocument('## 本周完成 backup 3 次').root)).toEqual({
+    chars: 12,
+    words: 7,
+    minutes: 1,
+  });
 });

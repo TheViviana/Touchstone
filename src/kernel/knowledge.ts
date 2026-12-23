@@ -27,9 +27,22 @@ export interface UnresolvedLink extends WikiLinkRef {
   sourceTitle: string;
 }
 
+/** 解析成功的一条出链：右栏「双链」与二度关联都读这份边表。 */
+export interface LinkEdge {
+  sourceId: string;
+  targetId: string;
+  alias: string | null;
+  heading: string | null;
+  line: number;
+}
+
 export interface KnowledgeIndex {
   byId: Map<string, KnowledgeNote>;
   backlinks: Map<string, Backlink[]>;
+  /** 全部成功解析的双链边；自引用与未解析链接不进入。 */
+  edges: LinkEdge[];
+  /** 按来源笔记分组的出链，顺序与正文出现顺序一致。 */
+  outgoing: Map<string, LinkEdge[]>;
   tags: TagCount[];
   unresolved: UnresolvedLink[];
 }
@@ -65,6 +78,8 @@ function snippetFor(body: string, line: number): string {
 export function buildKnowledgeIndex(notes: KnowledgeNote[]): KnowledgeIndex {
   const byId = new Map<string, KnowledgeNote>();
   const backlinks = new Map<string, Backlink[]>();
+  const edges: LinkEdge[] = [];
+  const outgoing = new Map<string, LinkEdge[]>();
   const unresolved: UnresolvedLink[] = [];
   const tagCounts = new Map<string, number>();
 
@@ -83,6 +98,17 @@ export function buildKnowledgeIndex(notes: KnowledgeNote[]): KnowledgeIndex {
         continue;
       }
       if (target.id === note.id) continue;
+      const edge: LinkEdge = {
+        sourceId: note.id,
+        targetId: target.id,
+        alias: link.alias,
+        heading: link.heading,
+        line: link.line,
+      };
+      edges.push(edge);
+      const sourceEdges = outgoing.get(note.id) ?? [];
+      sourceEdges.push(edge);
+      outgoing.set(note.id, sourceEdges);
       const list = backlinks.get(target.id) ?? [];
       list.push({
         sourceId: note.id,
@@ -100,5 +126,5 @@ export function buildKnowledgeIndex(notes: KnowledgeNote[]): KnowledgeIndex {
     .map(([tag, count]) => ({ tag, count }))
     .sort((left, right) => right.count - left.count || left.tag.localeCompare(right.tag));
 
-  return { byId, backlinks, tags, unresolved };
+  return { byId, backlinks, edges, outgoing, tags, unresolved };
 }
