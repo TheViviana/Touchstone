@@ -13,38 +13,114 @@ async function createNote(page: Page, title: string, body: string) {
   await expect(page.locator('.editor-meta')).toHaveText('已保存');
 }
 
-test('大纲随标题生成，点击后滚动并高亮当前章节', async ({ page }) => {
+test('打开文章后右栏显示七段文章关联，概念可写解释', async ({ page }) => {
   await page.goto('/');
-  await createNote(page, '备份手册', '# 备份\n\n## 全量\n\n每周一次。\n\n## 增量\n\n每日一次。');
+  await createNote(page, '发布记录', '发布正文。');
+  await createNote(page, '运维手册', '# 概览\n\n**备份**流程见 [[发布记录]]。');
 
-  const outline = page.getByRole('navigation', { name: '文档大纲' });
-  await expect(outline.getByRole('button', { name: '全量' })).toBeVisible();
-  await expect(outline.getByRole('button', { name: '增量' })).toBeVisible();
+  const rail = page.getByRole('region', { name: '文章关联' });
+  await expect(rail).toBeVisible();
+  for (const name of [
+    '双链',
+    '二度关联',
+    '标签',
+    '文章简介',
+    '主要概念',
+    '未链接提及',
+    '图谱分析',
+  ]) {
+    await expect(rail.getByRole('region', { name })).toBeVisible();
+  }
+  await expect(rail.getByText('指向 · 1')).toBeVisible();
+  await expect(rail.locator('.graph__node')).toHaveCount(2);
 
-  await outline.getByRole('button', { name: '增量' }).click();
-  await expect(outline.getByRole('button', { name: '增量' })).toHaveClass(/outline__item--active/);
+  await rail.getByRole('button', { name: '概念 备份', exact: true }).click();
+  await rail.getByRole('textbox', { name: '备份 的解释' }).fill('每周一次全量');
+  await expect(rail.getByRole('textbox', { name: '备份 的解释' })).toHaveValue('每周一次全量');
+});
+
+test('文章右侧点阵大纲按标题生成，阅读态可跳转', async ({ page }) => {
+  await page.goto('/');
+  await createNote(page, '点阵大纲', '# 总览\n\n第一段。\n\n## 部署\n\n第二段。');
+  await page.getByRole('button', { name: '阅读模式' }).click();
+
+  const zone = page.locator('.read-main .outline-zone');
+  await expect(zone).toBeAttached();
+  await zone.hover();
+  await expect(zone.locator('.outline-dot')).toHaveCount(2);
+
+  const deploy = zone.getByRole('button', { name: '二级标题：部署' });
+  await expect(deploy).toBeVisible();
+  await deploy.click();
+  await expect(deploy).toHaveAttribute('data-active', 'true');
+});
+
+test('联网翻译逐段显示带外框的译文卡片，可关闭恢复原文', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'touchstone.translate.settings.v1',
+      JSON.stringify({ mode: 'online', targetLang: '中文' }),
+    );
+  });
+  const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+  await page.route('https://translate.googleapis.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      headers,
+      body: JSON.stringify([[['谷歌译文', '', null, null, 1]], null, 'en']),
+    }),
+  );
+  await page.route('https://api.mymemory.translated.net/**', (route) =>
+    route.fulfill({
+      status: 200,
+      headers,
+      body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: '备选译文' } }),
+    }),
+  );
+
+  await page.goto('/');
+  await createNote(page, '翻译验证', '# 备份\n\n每周一次。');
+  await page.getByRole('button', { name: '翻译正文' }).click();
+
+  await expect(page.getByLabel('阅读视图')).toBeVisible();
+  await expect(page.locator('.read-main .md-translation')).toHaveCount(2);
+  await expect(page.locator('.read-main .md-translation').first()).toContainText('谷歌译文');
+
+  await page.getByRole('button', { name: '关闭译文' }).click();
+  await expect(page.locator('.md-translation')).toHaveCount(0);
 });
 
 test('公式渲染为 KaTeX，缺失图片给出占位而不是空白', async ({ page }) => {
   await page.goto('/');
   await createNote(page, '公式与图片', '能量 $E=mc^2$ 成立。\n\n![](attachments/missing.png)');
+  await page.getByRole('button', { name: '阅读模式' }).click();
 
-  const rail = page.locator('.rail');
-  await expect(rail.locator('.katex').first()).toBeVisible({ timeout: 10_000 });
-  await expect(rail.getByText(/图片未找到/)).toBeVisible();
+  const main = page.getByLabel('阅读视图');
+  await expect(main.locator('.katex').first()).toBeVisible({ timeout: 10_000 });
+  await expect(main.getByText(/图片未找到/)).toBeVisible();
 });
 
-test('双链可跳转，目标笔记列出反向链接并可回跳', async ({ page }) => {
+test('双链可跳转，再次点击或返回按钮都能原路退回', async ({ page }) => {
   await page.goto('/');
   await createNote(page, '发布记录', '发布正文。');
   await createNote(page, '运维手册', '发布流程见 [[发布记录]]。');
 
-  await page.locator('.rail .md-wiki').first().click();
+  const rail = page.getByRole('region', { name: '文章关联' });
+  await rail.getByRole('button', { name: '发布记录', exact: true }).click();
+  await expect(page.getByLabel('笔记标题')).toHaveValue('发布记录');
+  await expect(rail.getByText('来自 · 1')).toBeVisible();
+
+  await rail.getByRole('button', { name: '返回上一篇' }).click();
+  await expect(page.getByLabel('笔记标题')).toHaveValue('运维手册');
+
+  await rail.getByRole('button', { name: '发布记录', exact: true }).click();
   await expect(page.getByLabel('笔记标题')).toHaveValue('发布记录');
 
-  const backlinks = page.getByRole('region', { name: '反向链接' });
-  await expect(backlinks.getByText('反向链接 · 1')).toBeVisible();
-  await backlinks.getByRole('button', { name: /运维手册/ }).click();
+  // 再次点击指向返回栈顶的笔记：原路退回，而不是继续压栈。
+  await rail
+    .getByRole('region', { name: '双链' })
+    .getByRole('button', { name: /运维手册/ })
+    .click();
   await expect(page.getByLabel('笔记标题')).toHaveValue('运维手册');
 });
 
