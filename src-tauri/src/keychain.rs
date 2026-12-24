@@ -1,7 +1,9 @@
 use crate::error::AppError;
 
 /// 系统钥匙串条目（ADR 0030）：只存 oMLX 的一条 API Key，不读写其他条目。
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub const KEYCHAIN_SERVICE: &str = "com.touchstone.app";
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub const OMLX_ACCOUNT: &str = "omlx-api-key";
 const MAX_KEY_BYTES: usize = 4096;
 const MISSING_KEY: &str = "尚未配置 oMLX API Key，请先在左下角「设置」中保存";

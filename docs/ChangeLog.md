@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-139 · 2026-12-24 · 修复/Rust 平台告警 · Linux 编译时抑制仅桌面平台使用的钥匙串常量死代码告警
+
+- 依据：GitHub Actions run 51514456844 的 `rust` 任务 `cargo clippy --locked --all-targets -- -D warnings` 失败：Linux 下 `keyring::Entry` 实现按平台条件编译后，`KEYCHAIN_SERVICE` 与 `OMLX_ACCOUNT` 在该平台无库内引用。
+- 改动文件：`src-tauri/src/keychain.rs`（两个常量加 `#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]`，测试仍可引用）、`Prompt.md`（Rust 测试数 118）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm check:rust` → `118 passed; 0 failed`（fmt、clippy、test 通过）；待 GitHub `ci` 重新核验 Linux。
+- 结论：通过。仅消除非桌面平台编译告警，不改变 macOS/Windows 平台钥匙串实现。
+- 遗留项：无。
+
 ### CL-138 · 2026-12-24 · 修复/Rust 覆盖率 · 钥匙串后端可注入内存条目并覆盖公开包装，Linux CI 不再漏覆盖
 
 - 依据：GitHub Actions run 51512179947 的 `rust` 任务 `cargo test` 通过但 `node scripts/gates/rust-coverage.mjs` 失败：Linux 实测 77.7935% 低于基线 78.8275%（无 Secret Service 时原测试提前返回，`SystemKeychain` 与公开包装未执行）。
