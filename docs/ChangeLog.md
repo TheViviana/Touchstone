@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-137 · 2026-12-24 · 修复/Rust CI · 钥匙串平台测试在无 Secret Service 的 Linux CI 上跳过平台冒烟
+
+- 依据：GitHub Actions run 51511100927 的 `rust` 任务在 `cargo test --locked` 失败：`keychain::tests::system_keychain_wraps_platform_entry` 在 Linux runner 报 `No default store has been set`。
+- 改动文件：`src-tauri/src/keychain.rs`（测试开头检查 `keyring::Entry::store_status()`，平台后端不可用时直接返回；读写映射继续由 `FakeBackend` 用例覆盖）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm check:rust` → `117 passed; 0 failed`（fmt、clippy、test 通过）；待 GitHub `ci` 重新核验。
+- 结论：通过。测试在 macOS 保持原行为，Linux 无桌面钥匙串的 CI 不再因平台依赖失败。
+- 遗留项：无。
+
 ### CL-136 · 2026-12-24 · 优化/MinerU OCR 基准 · 补齐 120 页 deepseek-harness 的 OCR 档复测与结果归档
 
 - 依据：`docs/benchmarks/pdf-engine-ab.md` §六/§七 与 CL-135 遗留项；用户要求先做 120 页 `deepseek-harness.pdf` 的 OCR 档基准。

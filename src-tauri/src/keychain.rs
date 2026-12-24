@@ -215,6 +215,11 @@ mod tests {
 
     #[test]
     fn system_keychain_wraps_platform_entry() {
+        // Linux 无 Secret Service 的 CI 无法初始化平台后端；系统包装冒烟仅在可用平台执行，
+        // 读写统一映射由上方 FakeBackend 用例稳定覆盖。
+        if keyring::Entry::store_status().is_err() {
+            return;
+        }
         // 触发 keyring v1 的默认存储初始化后换成内存 mock，避免测试读写真实系统钥匙串。
         let _ = keyring::Entry::new(KEYCHAIN_SERVICE, OMLX_ACCOUNT);
         keyring_core::set_default_store(keyring_core::mock::Store::new().unwrap());
