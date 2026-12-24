@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-145 · 2026-12-24 · M5/基线 · GitHub Linux CI 通过后抬升 Rust 行覆盖率基线到 80.0000%
+
+- 依据：CL-144 遗留项「Rust 行覆盖率实测 80.0939% 高于基线 78.8275%，本轮未抬升基线，待 GitHub Linux CI 核验后按约定抬到实测 4 位截断值」；`docs/07-RELEASE.md` 第二节 Rust 行覆盖率不得低于基线；用户指令「等 CI 通过后，更新 Rust 覆盖率基线，不发布 v1.0.0」。
+- 改动文件：`docs/baselines/rust-coverage.json`（`metrics.lines` 78.8275 → 80.0，`note` 记录 CL-145 与 Linux CI 依据）、`Prompt.md`（第七节 Rust 行覆盖率差量基线 78.8275% → 80.0000%）、`docs/ChangeLog.md`。
+- 验证命令与结果：GitHub Actions run 51548034497（提交 `88bb188`）→ `conclusion=success`（rust、quality、e2e、rag-regression-schema 均通过）；其 `rust` 任务 `node scripts/gates/rust-coverage.mjs` → `rust-coverage: ok (lines 80.0000%, baseline 78.8275%)`；`pnpm gate:baseline` → `baseline: ok (覆盖率基线 97.98%/89.45%、Rust 80%、用例 1102 个）`；`pnpm gate:rust-coverage` → `rust-coverage: ok (lines 80.0939%, baseline 80.0000%)`；`pnpm gate:changelog`、`pnpm gate:docs`、`pnpm format:check` → 通过；`pnpm check` → `[check] all steps passed`。
+- 结论：通过。Rust 行覆盖率基线按 Linux CI 实测 4 位截断值抬到 80.0000%，本机 macOS 实测 80.0939% 仍高于基线；只抬基线，未改任何阈值或测试。
+- 遗留项：真机人工点按与真实 oMLX 模型推断未执行（沿用 CL-144 遗留项）。
+
 ### CL-144 · 2026-12-24 · M5/全景·模块与诊断 · 项目全景（事实/推断分栏、可重跑 diff、另存审核闸门）、内置模块注册表、设置页三服务健康与索引诊断、从 Markdown 重建数据库
 
 - 依据：`Plan.md` M5 六条验收标准「全景节点全部带 `note_id`，模型推断与知识库事实分开标注；全景可重跑、可 diff，另存为笔记走审核闸门；模块清单校验 ID 唯一、kind 合法、entry 存在，失败模块禁用且不影响其他模块；设置页显示三个服务健康、索引漂移、工作区路径、日志位置；诊断页能触发从 Markdown 重建数据库并给出结果；`pnpm check` 全绿且文档一致性门通过」；`Prompt.md` 三·G7、5.1、5.4、8.5；ADR 0035（新增，已登记 `docs/adr/README.md`）；用户指令「开始 M5」。
