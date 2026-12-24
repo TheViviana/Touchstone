@@ -6,9 +6,9 @@ mod fs_ops;
 mod http_egress;
 mod job_guard;
 mod jobs;
-mod keychain;
 mod mineru;
 mod publish_lock;
+mod secret_store;
 mod trash;
 mod workspace;
 

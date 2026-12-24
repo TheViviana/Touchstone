@@ -251,7 +251,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
 
   const knowledge = createKnowledgeService({ source: rag });
 
-  // 系统钥匙串只在桌面宿主可用（ADR 0030）：Key 只写入 Rust 侧，由 HTTP 出口注入 Bearer。
+  // 本地凭据存储只在桌面宿主可用（ADR 0036）：Key 只写入 Rust 侧，由 HTTP 出口注入 Bearer。
   const secrets = isTauri ? createTauriSecretStore(invoke) : undefined;
   const settings = secrets ? createSettingsService({ secrets }) : undefined;
 

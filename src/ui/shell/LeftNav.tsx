@@ -6,7 +6,7 @@ import { SettingsButton } from './SettingsButton';
 
 export interface LeftNavProps {
   route: AppRoute;
-  /** 桌面宿主注入的系统钥匙串设置服务；浏览器预览不传。 */
+  /** 桌面宿主注入的本地密钥设置服务；浏览器预览不传。 */
   settings?: SettingsService;
   /** 设置浮层里的系统状态与数据库重建服务；未注入时只保留原有设置分区。 */
   diagnostics?: DiagnosticsService;

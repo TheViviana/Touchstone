@@ -69,7 +69,7 @@ test('未配置 Key 时禁用 AI 翻译并提示；保存后启用，清除后�
   expect(settings.saveLlmKey).toHaveBeenCalledWith('sk-test-key');
   expect(ai).toBeEnabled();
   expect(screen.getByLabelText('oMLX API Key')).toHaveValue('');
-  expect(screen.getByRole('status')).toHaveTextContent('API Key 已保存到系统钥匙串');
+  expect(screen.getByRole('status')).toHaveTextContent('API Key 已保存到本地凭据文件');
 
   await userEvent.click(screen.getByRole('button', { name: '清除' }));
   await waitFor(() => expect(screen.getByTestId('llm-key-status')).toHaveTextContent('未配置'));
@@ -77,13 +77,13 @@ test('未配置 Key 时禁用 AI 翻译并提示；保存后启用，清除后�
   expect(ai).toBeDisabled();
 });
 
-test('钥匙串状态读取失败时禁用 AI 翻译，保存失败在浮层内提示原因', async () => {
+test('本地凭据读取失败时禁用 AI 翻译，保存失败在浮层内提示原因', async () => {
   const settings: SettingsService = {
     llmKeyStatus: vi.fn(async () => {
       throw new Error('无法读取');
     }),
     saveLlmKey: vi.fn(async () => {
-      throw new Error('无法访问系统钥匙串（写入）：denied');
+      throw new Error('无法访问本地 API Key 存储（写入）：denied');
     }),
     clearLlmKey: vi.fn(async () => undefined),
   };
@@ -92,11 +92,13 @@ test('钥匙串状态读取失败时禁用 AI 翻译，保存失败在浮层内�
 
   expect(await screen.findByTestId('llm-key-status')).toHaveTextContent('读取失败');
   expect(screen.getByRole('radio', { name: /AI 翻译/ })).toBeDisabled();
-  expect(screen.getByText(/无法读取系统钥匙串/)).toBeInTheDocument();
+  expect(screen.getByText(/无法读取本地 API Key 存储/)).toBeInTheDocument();
 
   await userEvent.type(screen.getByLabelText('oMLX API Key'), 'sk-test');
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
-  expect(await screen.findByRole('status')).toHaveTextContent('无法访问系统钥匙串（写入）：denied');
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    '无法访问本地 API Key 存储（写入）：denied',
+  );
 });
 
 test('注入诊断服务后设置浮层显示系统状态与诊断分区', async () => {

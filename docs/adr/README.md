@@ -33,12 +33,13 @@
 | [ADR 0027](./0027-trash-retention.md)                          | 回收站保留 30 天，启动时清理                                                | 已接受 |
 | [ADR 0028](./0028-http-egress-in-rust.md)                      | 外部 HTTP 请求下沉 Rust：网络出口收口与 CSP 收敛                            | 已实施 |
 | [ADR 0029](./0029-quality-gate-hardening.md)                   | 质量门加固：分支下限、type-aware lint、Cargo 锁定与 REG 门禁                | 已实施 |
-| [ADR 0030](./0030-keychain-llm-key.md)                         | oMLX API Key 只存系统钥匙串，Rust 按请求注入鉴权头                          | 已实施 |
+| [ADR 0030](./0030-keychain-llm-key.md)                         | oMLX API Key 只存系统钥匙串，Rust 按请求注入鉴权头                          | 已取代 |
 | [ADR 0031](./0031-clean-markdown-cleaner.md)                   | clean 清洗器：规则化去页眉页脚与合并断行，删除块可原位恢复                  | 已实施 |
 | [ADR 0032](./0032-translation-persistence.md)                  | 译文落盘与对齐映射：translations/<note-id>/<lang>.md + JSON                 | 已实施 |
 | [ADR 0033](./0033-translation-cache-and-partial-retain.md)     | 译文缓存复用与取消保留：以对齐映射为缓存，按哈希与逐段原文核对              | 已实施 |
 | [ADR 0034](./0034-prompt-pack-writing-and-generation-log.md)   | 提示词包、AI 写作差异预览与生成记录：纯子集 YAML 校验，接受才写入，记录落盘 | 已实施 |
 | [ADR 0035](./0035-panorama-module-registry-and-diagnostics.md) | 项目全景、内置模块注册表与设置/诊断：事实与推断分栏，重建走 Markdown 真相   | 已实施 |
+| [ADR 0036](./0036-local-credential-file.md)                    | oMLX API Key 改存应用配置目录本地凭据文件，不再访问系统钥匙串               | 已实施 |
 
 ## 已被修订取代的条款
 

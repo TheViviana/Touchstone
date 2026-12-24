@@ -27,7 +27,7 @@ export interface AppProps extends Omit<
   knowledge?: KnowledgeService;
   /** 组合根注入的任务队列；注入后在顶栏右侧提供最近任务浮层。 */
   jobs?: JobQueue;
-  /** 桌面端系统钥匙串设置服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
+  /** 桌面端本地密钥设置服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
   settings?: SettingsService;
   /** 组合根注入的设置页诊断服务；未注入时不显示系统状态与重建分区。 */
   diagnostics?: DiagnosticsService;

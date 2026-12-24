@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-146 · 2026-12-24 · M5/凭据 · oMLX API Key 改存应用配置目录本地凭据文件，移除系统钥匙串
+
+- 依据：用户反馈（截图：保存/读取 API Key 时 macOS 弹出「touchstone 想要使用你储存在钥匙串的 com.touchstone.app 中的机密信息」并索要登录密码；用户只需要输入 API Key 即可）；新立 ADR 0036 取代 ADR 0030 的存储方案。
+- 改动文件：`src-tauri/src/secret_store.rs`（新增，替换 `keychain.rs`：`LocalFileStore` 读写应用配置目录 `secrets.json`，Unix `0600` 原子写）；`src-tauri/src/config.rs`（抽出 `config_dir()`，支持 `TOUCHSTONE_CONFIG_DIR` 覆盖，模板注释改为本地凭据）；`src-tauri/src/commands/secrets.rs`、`src-tauri/src/commands/http.rs`、`src-tauri/src/lib.rs`；`src-tauri/Cargo.toml` / `Cargo.lock`（移除 `keyring`、`keyring-core`）；`src/ui/shell/SettingsButton.tsx` 与测试、`src/adapters/tauri/secrets.ts` 与测试、`src/services/settings-service.ts` 与测试、`src/ports/secrets.ts`、`src/compose.ts` 等注释/文案；`docs/adr/0036-local-credential-file.md`（新增）、`docs/adr/0030-keychain-llm-key.md`、`docs/adr/README.md`、`docs/02-MODULES.md`、`docs/04-USER-GUIDE.md`、`Prompt.md`。
+- 验证命令与结果：`cargo test --manifest-path src-tauri/Cargo.toml secret_store` → 9 个用例全过（含保存/状态/读取/清除/重复清除、损坏文件与 IO 失败、Unix 0600 权限、公开包装走 `TOUCHSTONE_CONFIG_DIR`）；`pnpm exec vitest run src/ui/shell/SettingsButton.test.tsx src/adapters/tauri/secrets.test.ts src/services/settings-service.test.ts` → 3 文件 10 用例通过；`pnpm gate:adr` → `adr: ok (36 docs)`；`pnpm gate:rust-coverage` → `rust-coverage: ok (lines 80.2421%, baseline 80.0000%)`；`pnpm test:coverage` 与 `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 97.98%, baseline 97.98%)`；`pnpm check` → `[check] all steps passed`。
+- 结论：通过。API Key 不再访问系统钥匙串，依赖已移除；保存后写入应用配置目录的 `secrets.json`（仅当前用户可读写），前端仍只显示已配置/未配置，Key 只留在 Rust 侧注入 Bearer。旧钥匙串条目不再读取，用户需重新输入一次 API Key。
+- 遗留项：真机保存后的实际界面确认（不启动 GUI 以免写入用户真实配置）；旧系统钥匙串中的历史条目未自动清理。设置界面改版与 MinerU 提速方案待确认后另行实施。
+
 ### CL-145 · 2026-12-24 · M5/基线 · GitHub Linux CI 通过后抬升 Rust 行覆盖率基线到 80.0000%
 
 - 依据：CL-144 遗留项「Rust 行覆盖率实测 80.0939% 高于基线 78.8275%，本轮未抬升基线，待 GitHub Linux CI 核验后按约定抬到实测 4 位截断值」；`docs/07-RELEASE.md` 第二节 Rust 行覆盖率不得低于基线；用户指令「等 CI 通过后，更新 Rust 覆盖率基线，不发布 v1.0.0」。

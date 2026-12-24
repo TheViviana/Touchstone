@@ -1,7 +1,7 @@
 use crate::config;
 use crate::error::AppError;
 use crate::http_egress::{self, EgressState, HttpResponsePayload, StreamPart};
-use crate::keychain;
+use crate::secret_store;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::State;
 
@@ -22,7 +22,7 @@ async fn llm_base() -> Result<String, AppError> {
 }
 
 async fn require_llm_key() -> Result<String, AppError> {
-    tauri::async_runtime::spawn_blocking(keychain::require_llm_key)
+    tauri::async_runtime::spawn_blocking(secret_store::require_llm_key)
         .await
         .map_err(|error| AppError::new("LLM_AUTH_FAILED", error.to_string()))?
 }

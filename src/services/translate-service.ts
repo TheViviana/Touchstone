@@ -41,7 +41,7 @@ export interface TranslateServiceDeps {
   readonly online: OnlineTranslatePort;
   /** AI 模式端口；未接入时 AI 模式给出明确失败提示。 */
   readonly chat?: TranslateChatPort;
-  /** 桌面端钥匙串：AI 模式开始前先确认已保存 oMLX API Key（ADR 0030）。 */
+  /** 桌面端本地凭据：AI 模式开始前先确认已保存 oMLX API Key（ADR 0036）。 */
   readonly secrets?: SecretStore;
   /** 单块失败后的重试间隔；测试传 0。 */
   readonly retryDelayMs?: number;

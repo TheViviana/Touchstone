@@ -24,12 +24,12 @@ function aiHintOf(settings: SettingsService | undefined, status: KeyStatus): str
   if (!settings) return '复用本机 AI 端点与模型';
   if (status === 'configured') return '复用本机 AI 端点与模型';
   if (status === 'checking') return '正在检查 oMLX API Key…';
-  if (status === 'error') return '无法读取系统钥匙串，请检查权限后重新保存';
+  if (status === 'error') return '无法读取本地 API Key 存储，请重新保存';
   return '需先在下方「模型与密钥」保存 oMLX API Key';
 }
 
 export interface SettingsButtonProps {
-  /** 桌面宿主注入的系统钥匙串服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
+  /** 桌面宿主注入的本地密钥服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
   settings?: SettingsService;
   /** 组合根注入的诊断服务；注入后在设置浮层显示系统状态与诊断分区。 */
   diagnostics?: DiagnosticsService;
@@ -37,7 +37,7 @@ export interface SettingsButtonProps {
 
 /**
  * 左下角设置入口：设置属于低频全局操作，放在导航卡底部比顶栏更符合使用习惯。
- * 翻译方式与目标语言改动即保存；桌面端额外提供「模型与密钥」分区（ADR 0030），
+ * 翻译方式与目标语言改动即保存；桌面端额外提供「模型与密钥」分区（ADR 0036），
  * API Key 只写不读：界面只显示是否已配置，不显示已保存的值。
  */
 export function SettingsButton({ settings, diagnostics }: SettingsButtonProps = {}) {
@@ -91,7 +91,7 @@ export function SettingsButton({ settings, diagnostics }: SettingsButtonProps = 
       await settings.saveLlmKey(keyDraft);
       setKeyDraft('');
       setKeyStatus('configured');
-      setKeyMessage('API Key 已保存到系统钥匙串');
+      setKeyMessage('API Key 已保存到本地凭据文件');
     } catch (error) {
       setKeyMessage(error instanceof Error ? error.message : '保存 API Key 失败');
     } finally {
@@ -106,7 +106,7 @@ export function SettingsButton({ settings, diagnostics }: SettingsButtonProps = 
     try {
       await settings.clearLlmKey();
       setKeyStatus('missing');
-      setKeyMessage('已清除系统钥匙串中的 API Key');
+      setKeyMessage('已清除本地保存的 API Key');
     } catch (error) {
       setKeyMessage(error instanceof Error ? error.message : '清除 API Key 失败');
     } finally {
@@ -219,7 +219,8 @@ export function SettingsButton({ settings, diagnostics }: SettingsButtonProps = 
                 </div>
               </form>
               <p className="nav-settings__hint nav-settings__message" role="status">
-                {keyMessage || 'Key 只保存到系统钥匙串，不会写入配置文件或页面存储。'}
+                {keyMessage ||
+                  'Key 只保存在本机应用配置目录的凭据文件中（仅当前用户可读），不会写入工作区或页面存储。'}
               </p>
             </>
           )}

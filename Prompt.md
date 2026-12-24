@@ -684,7 +684,7 @@ export interface PdfParseEngine {
 
 ### 8.1 M0 地基与门禁
 
-`src-tauri/`（壳、窗口、capability、fs/db/job 命令；Keychain 见 8.5 M4）、六层 `src/{kernel,ports,adapters,services,ui,theme}/index.ts`、`scripts/bootstrap.mjs`、`scripts/check.mjs`、`scripts/gates/*`、`vite.config.ts`（含 Vitest 配置）、`.github/workflows/ci.yml`、`src/styles/tokens.css`、`docs/02-MODULES.md` 更新版、ADR（旁路 RAG、SQLite 派生库、发布文件契约、编辑器选型、无全局状态库）。
+`src-tauri/`（壳、窗口、capability、fs/db/job 命令；API Key 本地凭据见 ADR 0036）、六层 `src/{kernel,ports,adapters,services,ui,theme}/index.ts`、`scripts/bootstrap.mjs`、`scripts/check.mjs`、`scripts/gates/*`、`vite.config.ts`（含 Vitest 配置）、`.github/workflows/ci.yml`、`src/styles/tokens.css`、`docs/02-MODULES.md` 更新版、ADR（旁路 RAG、SQLite 派生库、发布文件契约、编辑器选型、无全局状态库）。
 
 ### 8.2 M1 Markdown 核心
 

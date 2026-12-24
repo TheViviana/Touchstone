@@ -103,10 +103,21 @@ pub fn validate_mineru_ocr_mode(value: &str) -> Result<(), AppError> {
     ))
 }
 
-pub fn config_path() -> Result<PathBuf, AppError> {
+pub fn config_dir() -> Result<PathBuf, AppError> {
+    // 显式指定应用配置目录（测试隔离与便携场景）；默认按平台配置目录 + 应用标识。
+    if let Some(dir) = std::env::var("TOUCHSTONE_CONFIG_DIR")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    {
+        return Ok(PathBuf::from(dir));
+    }
     let base =
         dirs::config_dir().ok_or_else(|| AppError::new("CONFIG_INVALID", "找不到用户配置目录"))?;
-    Ok(base.join("com.touchstone.app").join("config.toml"))
+    Ok(base.join("com.touchstone.app"))
+}
+
+pub fn config_path() -> Result<PathBuf, AppError> {
+    Ok(config_dir()?.join("config.toml"))
 }
 
 pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
@@ -114,8 +125,8 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
     Ok(format!(
         "# 砚 Touchstone 配置\n\
          # 环境变量 TOUCHSTONE_WORKSPACE / TOUCHSTONE_RAG_URL / TOUCHSTONE_LLM_URL / TOUCHSTONE_ANYTHINGLLM_URL\n\
-         # 与 TOUCHSTONE_RAG_TOOLS / TOUCHSTONE_PYTHON 会覆盖本文件。\n\
-         # 密钥不写入本文件，统一存 keychain。\n\
+         # 与 TOUCHSTONE_RAG_TOOLS / TOUCHSTONE_PYTHON 会覆盖本文件；TOUCHSTONE_CONFIG_DIR 可指定配置目录。\n\
+         # 密钥不写入本文件，统一存应用配置目录的 secrets.json（仅当前用户可读，ADR 0036）。\n\
          workspace = {}\n\
          rag_url = {}\n\
          llm_url = {}\n\

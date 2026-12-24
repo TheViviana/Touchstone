@@ -1,6 +1,6 @@
 /**
- * 设置服务（services 层）：把系统钥匙串的写操作与校验收口给界面，
- * 界面只知道「是否已配置」，拿不到也传不出已保存的 Key（ADR 0030）。
+ * 设置服务（services 层）：把本地凭据的写操作与校验收口给界面，
+ * 界面只知道「是否已配置」，拿不到也传不出已保存的 Key（ADR 0036）。
  */
 import { TouchstoneError, toTouchstoneError } from '@kernel';
 import type { SecretStore } from '@ports';
@@ -20,7 +20,7 @@ export interface SettingsServiceDeps {
 export const MAX_LLM_KEY_BYTES = 4096;
 const CONTROL_CHARS = /\p{Cc}/u;
 
-/** 与 Rust 侧 `keychain::normalize_key` 同口径：去空白、拒空串/控制字符/超长值。 */
+/** 与 Rust 侧 `secret_store::normalize_key` 同口径：去空白、拒空串/控制字符/超长值。 */
 export function normalizeLlmKey(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === '') {

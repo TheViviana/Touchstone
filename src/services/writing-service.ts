@@ -26,7 +26,7 @@ export interface WritingServiceDeps {
   readonly packs: PromptPackStore;
   readonly model: WritingModelPort;
   readonly generations: GenerationStore;
-  /** 桌面端钥匙串：生成前确认 oMLX API Key 已保存（ADR 0030）。 */
+  /** 桌面端本地凭据：生成前确认 oMLX API Key 已保存（ADR 0036）。 */
   readonly secrets?: SecretStore;
   readonly clock?: Clock;
   readonly ids?: IdGenerator;

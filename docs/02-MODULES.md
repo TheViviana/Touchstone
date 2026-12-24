@@ -8,7 +8,7 @@
 | -------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | kernel   | `src/kernel/`   | 领域模型与纯函数：笔记类型、状态机、覆盖判定、发布身份、引用定位、Markdown 解析与知识索引、模板、统计。零 IO、无副作用；允许无副作用的纯解析依赖（ADR 0013）。 | `src/kernel/index.ts`   |
 | ports    | `src/ports/`    | 端口契约：应用需要外部世界提供什么。只有类型与接口（`NoteRepository`、`FileWatcher`、`FileDropSubscribe`、`Importer`、`Cleaner` 等）。                         | `src/ports/index.ts`    |
-| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/系统钥匙串、HTTP RAG/oMLX、PDF/HTML/EPUB 导入器、发布写入、内存实现。                                                              | `src/adapters/index.ts` |
+| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/本地凭据、HTTP RAG/oMLX、PDF/HTML/EPUB 导入器、发布写入、内存实现。                                                                | `src/adapters/index.ts` |
 | services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。                                                                       | `src/services/index.ts` |
 | ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。                                                                             | `src/ui/index.ts`       |
 | theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）与主题状态预留出口；当前仅 `export {};`，主题单例随设置/主题功能落地。                                                             | `src/theme/index.ts`    |
@@ -72,8 +72,8 @@ RAG 交互：发布/撤回只经 RAG 端口；检索/问答走 HTTP 适配器；
 5. **状态只有一个写入口**：组件不得直接 `fetch`、`invoke`、读文件或拼领域统计。
 6. **adapters 只做 IO 翻译**：不判断 verdict 文案、不算统计、不决定能否发布。
 7. **theme 独立**：不依赖 kernel/services。
-8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口、系统钥匙串（ADR 0030）与错误映射；LLM 请求的 Bearer 鉴权头只在 Rust 侧从钥匙串读取并注入，Key 不进入 WebView。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
-9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `translate_http`，ADR 0028），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。oMLX API Key 只存系统钥匙串，经 `llm_key_status` / `llm_key_set` / `llm_key_clear` 管理（ADR 0030）。
+8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口、本地凭据文件（ADR 0036）与错误映射；LLM 请求的 Bearer 鉴权头只在 Rust 侧从本地凭据读取并注入，Key 不进入 WebView。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
+9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `translate_http`，ADR 0028），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。oMLX API Key 只存应用配置目录的本地凭据文件（0600），经 `llm_key_status` / `llm_key_set` / `llm_key_clear` 管理（ADR 0036）。
 
 ## 四、强制方式
 

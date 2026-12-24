@@ -67,7 +67,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
         throw new TouchstoneError('LLM_STREAM_ABORTED', '请求已取消');
       }
       if (error instanceof TouchstoneError) throw error;
-      // Rust 桥在未配置 Key / 钥匙串不可用时直接拒绝，错误名保留领域码（ADR 0030）。
+      // Rust 桥在未配置 Key / 本地凭据不可用时直接拒绝，错误名保留领域码（ADR 0036）。
       if (error instanceof Error && error.name === 'LLM_AUTH_FAILED') {
         throw new TouchstoneError('LLM_AUTH_FAILED', error.message || 'oMLX 鉴权失败');
       }

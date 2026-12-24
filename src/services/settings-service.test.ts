@@ -26,7 +26,7 @@ test('Key 规范化：去空白、拒空串/控制字符/超长值', () => {
   expect(() => normalizeLlmKey('a'.repeat(MAX_LLM_KEY_BYTES + 1))).toThrow('API Key 格式不合法');
 });
 
-test('状态、保存与清除转给钥匙串端口，保存前先规范化', async () => {
+test('状态、保存与清除转给本地凭据端口，保存前先规范化', async () => {
   const secrets = store({ hasLlmKey: vi.fn(async () => true) });
   const service = createSettingsService({ secrets });
 
@@ -41,7 +41,7 @@ test('状态、保存与清除转给钥匙串端口，保存前先规范化', as
   expect(secrets.clearLlmKey).toHaveBeenCalledTimes(1);
 });
 
-test('空 Key 不触碰钥匙串；端口失败映射为 LLM_AUTH_FAILED', async () => {
+test('空 Key 不触碰本地凭据；端口失败映射为 LLM_AUTH_FAILED', async () => {
   const secrets = store();
   const service = createSettingsService({ secrets });
 

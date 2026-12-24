@@ -3,7 +3,7 @@ import { toTouchstoneError } from '@kernel';
 import type { SecretStore } from '@ports';
 import type { InvokeFn } from './fs';
 
-/** 系统钥匙串适配器：只传 Key 的写入与状态，Key 明文不返回页面（ADR 0030）。 */
+/** 本地凭据适配器：只传 Key 的写入与状态，Key 明文不返回页面（ADR 0036）。 */
 export function createTauriSecretStore(
   invoke: InvokeFn = tauriInvoke as unknown as InvokeFn,
 ): SecretStore {
