@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-154 · 2026-12-24 · M5/CI 修复 · 补 Rust 外链测试抬升覆盖率并更新引用 E2E 断言
+
+- 依据：GitHub Actions `ci` run 51576028146（`6b0403d`）中 `rust` 与 `e2e` 失败：Rust 行覆盖率 81.6663% 低于基线 81.7508%；`e2e/workspace.spec.ts` 仍按「只有单条引用」断言 `citation-open` 全局为 0，而新检查器默认平铺全部引用，历史引用与可打开引用并存。
+- 改动文件：`src-tauri/src/commands/app.rs`（外链拆出 `browser_command` / `spawn_browser`，补系统打开器参数与失败映射测试、`open_external_url` 拒绝危险协议测试、`validate_external_url` 更多边界）；`e2e/workspace.spec.ts`（点击历史引用后断言 2 条引用、第二条 `data-active="true"`、历史条目自身没有 `citation-open`）；`docs/ChangeLog.md`。
+- 验证命令与结果：`node scripts/gates/rust-coverage.mjs` → `rust-coverage: ok (lines 81.9207%, baseline 81.7508%)`；`pnpm test:e2e` → 17 passed；`pnpm check` → `[check] all steps passed`（含 Rust fmt/clippy、141 passed）。
+- 结论：通过。修复 CI 两处失败原因，未发布 v1.0.0；Rust 覆盖率基线待本修复推送并 CI 全绿后再按 CI 实测 4 位截断值抬升。
+- 遗留项：本轮修复尚未提交、未推送；Rust 基线尚未抬升。
+
 ### CL-153 · 2026-12-24 · M5/索引与对话 · 已索引文档同步与分组回跳、系统外链、AnythingLLM 风格引用与模型选择、Crucible 动态背景
 
 - 依据：用户本轮 7 点需求（已索引文档同步显示与修改；对比 Crucible 动态背景；Markdown 外链用系统浏览器；知识库不截断 50 篇并按目录折叠、点文档名回跳；回答底部「来源」圆形徽标与默认右侧全部引用、行内 `[n]` 定位高亮；模型选择改为 AnythingLLM 风格多提供商自动发现；评估迁移 AnythingLLM 设置能力）；ADR 0039（新增）、ADR 0037、ADR 0038。

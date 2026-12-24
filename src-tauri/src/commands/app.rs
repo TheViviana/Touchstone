@@ -89,7 +89,7 @@ pub fn validate_external_url(raw: &str) -> Result<String, AppError> {
     Ok(trimmed.to_string())
 }
 
-fn open_in_system_browser(url: &str) -> Result<(), AppError> {
+fn browser_command(url: &str) -> Command {
     #[cfg(target_os = "macos")]
     let mut command = Command::new("open");
     #[cfg(target_os = "windows")]
@@ -101,9 +101,18 @@ fn open_in_system_browser(url: &str) -> Result<(), AppError> {
     #[cfg(not(target_os = "windows"))]
     command.arg(url);
     command
+}
+
+fn spawn_browser(command: &mut Command) -> Result<(), AppError> {
+    command
         .spawn()
         .map(|_| ())
         .map_err(|error| AppError::new("STATE_INVALID", format!("无法打开系统浏览器：{error}")))
+}
+
+fn open_in_system_browser(url: &str) -> Result<(), AppError> {
+    let mut command = browser_command(url);
+    spawn_browser(&mut command)
 }
 
 /// 阅读模式外链：由 Rust 校验后交给系统默认浏览器，不接管 WebView 导航。
@@ -130,5 +139,39 @@ mod tests {
         assert!(validate_external_url("https://user:pass@example.com").is_err());
         assert!(validate_external_url("   ").is_err());
         assert!(validate_external_url("https://example.com/\n").is_err());
+        assert!(validate_external_url("https://user@example.com").is_err());
+        assert!(
+            validate_external_url(&format!("https://example.com/{}", "a".repeat(4096))).is_err()
+        );
+        assert!(validate_external_url("not a url").is_err());
+        assert!(validate_external_url("https://example.com").is_ok());
+    }
+
+    #[test]
+    fn browser_command_uses_system_opener_and_spawn_failure_maps_to_state_error() {
+        let command = browser_command("https://example.com/a");
+        #[cfg(target_os = "macos")]
+        assert_eq!(command.get_program(), "open");
+        #[cfg(target_os = "windows")]
+        assert_eq!(command.get_program(), "cmd");
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        assert_eq!(command.get_program(), "xdg-open");
+        let args: Vec<_> = command.get_args().collect();
+        assert!(args.iter().any(|arg| *arg == "https://example.com/a"));
+
+        #[cfg(not(target_os = "windows"))]
+        let mut missing = Command::new("/nonexistent-touchstone-browser");
+        #[cfg(target_os = "windows")]
+        let mut missing = Command::new("C:/nonexistent-touchstone-browser.exe");
+        let error = spawn_browser(&mut missing).unwrap_err();
+        assert_eq!(error.code, "STATE_INVALID");
+    }
+
+    #[test]
+    fn open_external_url_rejects_unsafe_url_before_spawning() {
+        let error =
+            tauri::async_runtime::block_on(open_external_url("javascript:alert(1)".to_string()))
+                .unwrap_err();
+        assert_eq!(error.code, "STATE_INVALID");
     }
 }

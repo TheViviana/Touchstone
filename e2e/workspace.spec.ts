@@ -154,8 +154,11 @@ test('对话视图：流式回答、引用检查器、回跳工作台与历史�
 
   await page.getByTestId('nav-chat').click();
   await page.getByTestId('citation-chip').nth(1).click();
-  await expect(inspector).toContainText('历史文档，无对应笔记');
-  await expect(inspector.getByTestId('citation-open')).toHaveCount(0);
+  const items = inspector.getByTestId('citation-item');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(1)).toHaveAttribute('data-active', 'true');
+  await expect(items.nth(1)).toContainText('历史文档，无对应笔记');
+  await expect(items.nth(1).getByTestId('citation-open')).toHaveCount(0);
 });
 
 test('知识库视图：索引健康、文档列表、原文检索与答案校验', async ({ page }) => {
