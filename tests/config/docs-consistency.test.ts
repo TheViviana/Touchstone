@@ -33,11 +33,17 @@ test('产品级回归表登记了每个 e2e 规格文件', () => {
   expect(missing).toEqual([]);
 });
 
-test('里程碑状态清单：M4 在 Plan / README / Implement / FAQ / 用户手册口径一致（进行中或部分可用）', () => {
+test('里程碑状态清单：M4 在 Plan / README / Implement / FAQ / 用户手册口径一致（已验收）', () => {
   const files = ['Plan.md', 'README.md', 'Implement.md', 'docs/05-FAQ.md', 'docs/04-USER-GUIDE.md'];
   const stale = files.filter((file) => {
-    const text = readFileSync(join(ROOT, file), 'utf8');
-    return !text.match(/M4[^\n]{0,40}(进行中|部分可用)/);
+    const lines = readFileSync(join(ROOT, file), 'utf8')
+      .split('\n')
+      .filter((line) => !/^\|\s*20\d\d-\d\d-\d\d/.test(line));
+    const accepted = lines.some(
+      (line) => line.includes('M4') && (line.includes('已验收') || line.includes('可用')),
+    );
+    const outdated = lines.some((line) => /M4[^\n]{0,40}(进行中|部分可用|尚未开放)/.test(line));
+    return !accepted || outdated;
   });
   expect(stale).toEqual([]);
 });

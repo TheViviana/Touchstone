@@ -29,6 +29,11 @@ export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/impor
 export { createMemoryJobQueue } from './memory/jobs';
 export type { MemoryJobQueueOptions } from './memory/jobs';
 export { createMemoryPublishLock } from './memory/publish-lock';
+export { createMemoryTranslationStore } from './memory/translation-store';
+export { createTauriTranslationStore } from './tauri/translation-store';
+export { createMemoryGenerationStore, createMemoryPromptPackStore } from './memory/writing-store';
+export type { MemoryGenerationStore } from './memory/writing-store';
+export { createTauriGenerationStore, createTauriPromptPackStore } from './tauri/writing-store';
 export { createMemoryPublishStorage } from './memory/publish-storage';
 export { createMarkdownImporter, MARKDOWN_PARSER, normalizeMarkdown } from './importers/markdown';
 export { cleanMarkdown, createMarkdownCleaner } from './cleaners/markdown-clean';
@@ -52,6 +57,7 @@ export type { MaintenanceBridge, MaintenanceBuild, RagMaintenanceOptions } from 
 export { createOmlxAdapter } from './llm/omlx';
 export type { ChatMessage, ChatOptions, ChatResult, OmlxAdapter, OmlxOptions } from './llm/omlx';
 export { createTranslateChat } from './llm/translate-chat';
+export { createOmlxWritingModel } from './llm/writing-model';
 export type { TranslateChatOptions } from './llm/translate-chat';
 export {
   GOOGLE_CHUNK_CHARS,

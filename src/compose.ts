@@ -6,12 +6,16 @@ import {
   createImporterRegistry,
   createMarkdownCleaner,
   createMarkdownImporter,
+  createMemoryGenerationStore,
   createMemoryImportStore,
   createMemoryJobQueue,
+  createMemoryPromptPackStore,
   createMemoryNoteRepository,
   createMemoryPublishLock,
   createMemoryPublishStorage,
+  createMemoryTranslationStore,
   createOmlxAdapter,
+  createOmlxWritingModel,
   createOnlineTranslate,
   createPdfImporter,
   createRag2Adapter,
@@ -21,15 +25,18 @@ import {
   createTauriFilePicker,
   createTauriFileWatcher,
   createTauriFs,
+  createTauriGenerationStore,
   createTauriHttpFetch,
   createTauriImportStore,
   createTauriJobQueue,
   createTauriNoteRepository,
   createTauriPdfEngines,
   createTauriProgramRunner,
+  createTauriPromptPackStore,
   createTauriPublishLock,
   createTauriPublishStorage,
   createTauriSecretStore,
+  createTauriTranslationStore,
   resolveServiceEndpoints,
   startWindowDrag,
 } from '@adapters';
@@ -47,6 +54,7 @@ import {
   createStagingService,
   createTranslateService,
   createWorkspaceStore,
+  createWritingService,
 } from '@services';
 import type { AppProps } from '@ui';
 
@@ -205,6 +213,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       },
     },
   });
+  const omlx = createOmlxAdapter({ baseUrl: endpoints.llmUrl, ...fetchOptions });
   const publish = createPublishPipeline({
     lock: fs ? createTauriPublishLock(invoke) : createMemoryPublishLock(),
     publisher,
@@ -218,7 +227,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       // `Prompt.md` 6.6：单次重建超时 180s。
       timeoutMs: 180_000,
     },
-    llm: createOmlxAdapter({ baseUrl: endpoints.llmUrl, ...fetchOptions }),
+    llm: omlx,
   });
 
   // 问答：桥的 `/ask` 默认 SSE 流式；引用 doc 是发布标题，经 publish-log 的当前/历史标题反查笔记，
@@ -238,9 +247,22 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
 
   // 翻译：联网模式走公开翻译端点（Google 优先、MyMemory 兜底），AI 模式复用 oMLX 流式端点；
   // 桌面端在 AI 模式开始前校验 Key 是否已保存，未配置直接提示而不发请求。
+  // 译文落盘到 translations/<note-id>/<lang>.md 与对齐映射（ADR 0032）：Tauri 走原子写盘，预览走内存。
+  const translationStore = fs ? createTauriTranslationStore(fs) : createMemoryTranslationStore();
   const translate = createTranslateService({
     online: createOnlineTranslate(fetchOptions),
     chat: createTranslateChat({ baseUrl: endpoints.llmUrl, ...fetchOptions }),
+    store: translationStore,
+    clock,
+    ...(secrets ? { secrets } : {}),
+  });
+
+  // AI 写作：提示词包在 prompts/<id>.yaml，生成记录在 .touchstone/generations/；
+  // 生成只返回差异提案，界面点「接受写入」才更新正文。
+  const writing = createWritingService({
+    packs: fs ? createTauriPromptPackStore(fs) : createMemoryPromptPackStore(),
+    model: createOmlxWritingModel(omlx),
+    generations: fs ? createTauriGenerationStore(fs) : createMemoryGenerationStore(),
     ...(secrets ? { secrets } : {}),
   });
 
@@ -262,6 +284,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       knowledge,
       publish,
       translate,
+      writing,
       ...(settings ? { settings } : {}),
       onDragStart: isTauri ? startWindowDrag : undefined,
       resolveAsset: (path) => assets.resolve(path),

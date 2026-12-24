@@ -24,6 +24,7 @@ import type {
   StagingService,
   TranslateService,
   WorkspaceStore,
+  WritingService,
 } from '@services';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
 import { useAutosave } from './editor/useAutosave';
@@ -37,6 +38,7 @@ import type { CollapsiblePanel } from './shell/useCollapsible';
 import { Icon } from './shell/Icon';
 import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
+import { WritingDock, WritingToggle } from './write/WritingDock';
 import { STATUS_LABEL, VERDICT_LABEL, VIEW_KEY, initialView } from './workspace-meta';
 
 interface PaletteControl {
@@ -65,6 +67,8 @@ export interface WorkspaceViewProps {
   publish?: PublishPipeline;
   /** 组合根注入的翻译服务；未注入时不渲染翻译入口。 */
   translate?: TranslateService;
+  /** 组合根注入的 AI 写作服务；未注入时不渲染写作入口。 */
+  writing?: WritingService;
   /** 命令面板开关由应用壳（顶栏按钮与 ⌘K）持有，工作台只消费。 */
   palette: PaletteControl;
   /** 主题由应用壳唯一持有：顶栏按钮与命令面板共用同一份状态。 */
@@ -86,6 +90,7 @@ export function WorkspaceView({
   onAttachImage,
   publish,
   translate,
+  writing,
   picker,
   sidebar,
   rail,
@@ -98,6 +103,7 @@ export function WorkspaceView({
   const [pendingDelete, setPendingDelete] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
+  const [writingOpen, setWritingOpen] = useState(false);
   const [showOutline, setShowOutline] = useState(true);
   const [notice, setNotice] = useState('');
   const [returnStack, setReturnStack] = useState<string[]>([]);
@@ -417,6 +423,12 @@ export function WorkspaceView({
                 onCancel={translation.cancel}
                 onDismiss={translation.dismiss}
               />
+              {writing && (
+                <WritingToggle
+                  open={writingOpen}
+                  onToggle={() => setWritingOpen((value) => !value)}
+                />
+              )}
               <span className="toolbar__sep" aria-hidden="true" />
               <button
                 className="button button--accent"
@@ -434,6 +446,16 @@ export function WorkspaceView({
                 删除
               </button>
             </div>
+            {writing && writingOpen && (
+              <WritingDock
+                service={writing}
+                store={store}
+                noteId={active.id}
+                body={body}
+                onClose={() => setWritingOpen(false)}
+                onNotice={setNotice}
+              />
+            )}
             {publish && (
               <PublishPanel
                 pipeline={publish}

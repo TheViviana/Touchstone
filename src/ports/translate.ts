@@ -1,3 +1,5 @@
+import type { TranslationAlignment } from '@kernel';
+
 /** 翻译端口：只描述能力，不依赖任何适配器或界面。 */
 
 export type TranslateMode = 'ai' | 'online';
@@ -34,4 +36,26 @@ export interface TranslateChatPort {
     targetLang: string,
     handlers: { onDelta(text: string): void; signal?: AbortSignal },
   ): Promise<string>;
+}
+
+/** 译文 Markdown 与对齐映射在工作区内的相对路径。 */
+export interface TranslationPaths {
+  readonly markdown: string;
+  readonly mapping: string;
+}
+
+export interface TranslationSaveInput {
+  readonly alignment: TranslationAlignment;
+  readonly markdown: string;
+}
+
+export interface StoredTranslation {
+  readonly alignment: TranslationAlignment;
+  readonly markdown: string;
+}
+
+/** 译文落盘端口：save 写 `translations/<note-id>/<lang>.md` 与对齐映射，load 未命中或映射损坏返回 null。 */
+export interface TranslationStore {
+  save(input: TranslationSaveInput): Promise<TranslationPaths>;
+  load(noteId: string, lang: string): Promise<StoredTranslation | null>;
 }

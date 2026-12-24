@@ -71,4 +71,15 @@ export type {
   TranslateProgress,
   TranslateSegment,
   TranslateStreamHandlers,
+  TranslationPaths,
+  TranslationSaveInput,
+  TranslationStore,
+  StoredTranslation,
 } from './translate';
+export type {
+  GenerationStore,
+  PromptPackStore,
+  WritingModelPort,
+  WritingModelRequest,
+  WritingModelResult,
+} from './writing';

@@ -59,3 +59,10 @@
 
 - §2 的「3px 金色左边线 + `--surface-2` 底 + 宋体」已被 CL-101 撤销：译文卡片只留 1px 外框，无底色、无强调线、无可见标签。
 - §3 的「保留右栏列表、工具栏同时控制两者」已被 CL-099 取代：右栏改为文章关联栏（ADR 0024），工具栏「切换大纲」只控制正文点阵。
+
+## 修订 · 2026-12-24 · URL 不送模型（CL-140）
+
+- `kernel/translate.ts` 新增 `maskTranslateUrls` / `restoreTranslateUrls`：送翻译前把 `http(s)` URL 换成 `[[URLn]]` 占位符，译文返回后按下标原位还原（容忍空白、大小写与全角方括号）；只遮 URL，链接可见文字照常翻译，句末标点与不成对右括号不计入 URL。
+- 只剩 URL 的段落（裸 URL、`<...>` 自动链接等）在 `planTranslateParagraphs` 中标记 `translatable: false`：不发起请求、不显示译文卡片；含 URL 的正文段落仍可翻译。段落序号照常保留，译文卡片不会挂错位置。
+- AI 模式在 `translate-service` 逐块遮/还原；联网模式在 `online` 适配器遮/还原，且 `planSegments` 先遮 URL 再按句切块，避免切句标点落在 URL 内。`source` 始终是原文。
+- 验证见 `docs/ChangeLog.md` CL-140。

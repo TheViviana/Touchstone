@@ -105,4 +105,13 @@ export type {
   TranslateStartArgs,
 } from './translate-service';
 // 界面只经服务层拿翻译契约类型，不直接依赖 ports（与任务队列同一口径）。
-export type { TranslateMode, TranslateProgress, TranslateSegment } from '@ports';
+export type { TranslateMode, TranslateProgress, TranslateSegment, TranslationPaths } from '@ports';
+export { createWritingService } from './writing-service';
+export type {
+  GenerateWritingArgs,
+  SavedPromptPack,
+  WritingPackSummary,
+  WritingProposal,
+  WritingService,
+  WritingServiceDeps,
+} from './writing-service';

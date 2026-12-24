@@ -577,7 +577,7 @@
 
 .input--title {
   flex: 1;
-  min-width: 140px;
+  min-width: 96px;
   height: 32px;
   margin-left: -6px;
   padding: 0 6px;
@@ -3979,4 +3979,86 @@ textarea.editor-modal__body {
 .knowledge-verify-sentence__source {
   color: var(--text-tertiary);
   font-size: 11px;
+}
+
+/* AI 写作面板：复用 staging-diff 展示生成差异，不引入新的装饰。 */
+.writing-panel {
+  display: grid;
+  gap: 8px;
+  padding: var(--inner-pad) var(--card-pad);
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--surface-2);
+}
+
+.writing-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.writing-panel__hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+
+.writing-panel__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.writing-panel__row .input:not(.input--select) {
+  flex: 1;
+  min-width: 160px;
+}
+
+.writing-panel__label {
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.writing-panel__yaml {
+  width: 100%;
+  min-height: 180px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.writing-panel__validation {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.writing-panel__validation--ok {
+  color: var(--success);
+}
+
+.writing-proposal {
+  display: grid;
+  gap: 8px;
+}
+
+.writing-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.writing-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

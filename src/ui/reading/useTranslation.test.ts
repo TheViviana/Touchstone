@@ -182,3 +182,64 @@ test('关闭译文立即清空并中止', () => {
   expect(result.current.state).toBeNull();
   expect(fixture.cancel).toHaveBeenCalled();
 });
+
+test('开始翻译时传入当前笔记 id，落盘完成后提示已保存', async () => {
+  const fixture = rig();
+  const onNotice = vi.fn();
+  const { result } = renderHook(() =>
+    useTranslation({ service: fixture.service, text: '甲。', noteId: 'n1', onNotice }),
+  );
+
+  act(() => result.current.start());
+  expect(fixture.start).toHaveBeenCalledWith(expect.objectContaining({ noteId: 'n1' }));
+  act(() => {
+    fixture.handlers().onSaved?.({
+      markdown: 'translations/n1/中文.md',
+      mapping: 'translations/n1/中文.json',
+    });
+  });
+  expect(onNotice).toHaveBeenCalledWith('译文已保存');
+
+  await act(async () => fixture.resolve());
+  expect(result.current.state?.status).toBe('done');
+});
+
+test('关闭译文后旧请求的保存完成提示被忽略', () => {
+  const fixture = rig();
+  const onNotice = vi.fn();
+  const { result } = renderHook(() =>
+    useTranslation({ service: fixture.service, text: '甲。', noteId: null, onNotice }),
+  );
+
+  act(() => result.current.start());
+  const handlers = fixture.handlers();
+  act(() => result.current.dismiss());
+  act(() => {
+    handlers.onSaved?.({
+      markdown: 'translations/n1/中文.md',
+      mapping: 'translations/n1/中文.json',
+    });
+  });
+  expect(onNotice).not.toHaveBeenCalled();
+});
+
+test('命中缓存时提示复用的段数，取消后已完成段落仍保留', () => {
+  const fixture = rig();
+  const onNotice = vi.fn();
+  const { result } = renderHook(() =>
+    useTranslation({ service: fixture.service, text: '甲。\n\n乙。', noteId: 'n1', onNotice }),
+  );
+
+  act(() => result.current.start());
+  act(() => {
+    fixture.handlers().onCacheHit?.(2);
+  });
+  expect(onNotice).toHaveBeenCalledWith('已复用 2 段缓存译文');
+
+  act(() => {
+    fixture.handlers().onSegment({ index: 2, source: '丙。', text: 'C.' });
+    result.current.cancel();
+  });
+  expect(result.current.state?.status).toBe('cancelled');
+  expect(result.current.state?.segments).toEqual([{ index: 2, source: '丙。', text: 'C.' }]);
+});

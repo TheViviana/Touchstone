@@ -47,31 +47,31 @@ pnpm test:answer-eval --live
 
 ## 六、产品级回归（M1 起）
 
-| 编号    | 场景                                  | 测试                                      |
-| ------- | ------------------------------------- | ----------------------------------------- |
-| REG-001 | 新建笔记后编辑并保存                  | `src/services/workspace-store.test.ts`    |
-| REG-002 | 外部修改后保存进入冲突，强制覆盖恢复  | 同上                                      |
-| REG-003 | 搜索匹配正文且保持打开笔记            | 同上                                      |
-| REG-004 | 切换笔记前保存未保存修改              | 同上                                      |
-| REG-005 | 重新加载磁盘版本并清除冲突            | 同上                                      |
-| REG-006 | 状态修改可保存                        | 同上                                      |
-| REG-007 | 读取失败进入错误态                    | 同上                                      |
-| REG-008 | 打开不存在笔记不改变状态              | 同上                                      |
-| REG-009 | 创建/覆盖失败保留错误信息             | 同上                                      |
-| REG-010 | 冲突时另存副本                        | 同上                                      |
-| REG-011 | 保存后新建 store 重新加载内容一致     | 同上                                      |
-| REG-012 | 外部修改且无本地改动时自动重载        | 同上                                      |
-| REG-013 | 外部修改且本地有改动时进入冲突        | 同上                                      |
-| REG-014 | 自身保存不触发外部冲突                | 同上                                      |
-| REG-015 | 切换笔记时停止上一个监听              | 同上                                      |
-| REG-016 | 自动保存默认去抖 1200ms               | `src/ui/editor/useAutosave.test.ts`       |
-| REG-017 | 文件监听默认轮询 1500ms               | `src/adapters/tauri/file-watcher.test.ts` |
-| REG-018 | 点阵大纲只收顶层标题，与 mdast 同口径 | `src/kernel/outline.test.ts`              |
-| REG-019 | 翻译段落分块、围栏不送模型、单块重试  | `src/kernel/translate.test.ts`            |
-| REG-020 | 发布阶段结果只属于持锁事务            | `src/services/publish-pipeline.test.ts`   |
-| REG-021 | 短文不可滚动保留点阵点击高亮          | `src/ui/reading/ArticleOutline.test.tsx`  |
-| REG-022 | 新建笔记生成手写保真基线并回填        | `src/services/workspace-store.test.ts`    |
-| REG-023 | 基线生成失败不新建笔记并给出原因      | `src/services/workspace-store.test.ts`    |
+| 编号    | 场景                                        | 测试                                      |
+| ------- | ------------------------------------------- | ----------------------------------------- |
+| REG-001 | 新建笔记后编辑并保存                        | `src/services/workspace-store.test.ts`    |
+| REG-002 | 外部修改后保存进入冲突，强制覆盖恢复        | 同上                                      |
+| REG-003 | 搜索匹配正文且保持打开笔记                  | 同上                                      |
+| REG-004 | 切换笔记前保存未保存修改                    | 同上                                      |
+| REG-005 | 重新加载磁盘版本并清除冲突                  | 同上                                      |
+| REG-006 | 状态修改可保存                              | 同上                                      |
+| REG-007 | 读取失败进入错误态                          | 同上                                      |
+| REG-008 | 打开不存在笔记不改变状态                    | 同上                                      |
+| REG-009 | 创建/覆盖失败保留错误信息                   | 同上                                      |
+| REG-010 | 冲突时另存副本                              | 同上                                      |
+| REG-011 | 保存后新建 store 重新加载内容一致           | 同上                                      |
+| REG-012 | 外部修改且无本地改动时自动重载              | 同上                                      |
+| REG-013 | 外部修改且本地有改动时进入冲突              | 同上                                      |
+| REG-014 | 自身保存不触发外部冲突                      | 同上                                      |
+| REG-015 | 切换笔记时停止上一个监听                    | 同上                                      |
+| REG-016 | 自动保存默认去抖 1200ms                     | `src/ui/editor/useAutosave.test.ts`       |
+| REG-017 | 文件监听默认轮询 1500ms                     | `src/adapters/tauri/file-watcher.test.ts` |
+| REG-018 | 点阵大纲只收顶层标题，与 mdast 同口径       | `src/kernel/outline.test.ts`              |
+| REG-019 | 翻译段落分块、围栏与 URL 不送模型、单块重试 | `src/kernel/translate.test.ts`            |
+| REG-020 | 发布阶段结果只属于持锁事务                  | `src/services/publish-pipeline.test.ts`   |
+| REG-021 | 短文不可滚动保留点阵点击高亮                | `src/ui/reading/ArticleOutline.test.tsx`  |
+| REG-022 | 新建笔记生成手写保真基线并回填              | `src/services/workspace-store.test.ts`    |
+| REG-023 | 基线生成失败不新建笔记并给出原因            | `src/services/workspace-store.test.ts`    |
 
 | 编号      | 场景                                  | 测试                                |
 | --------- | ------------------------------------- | ----------------------------------- |

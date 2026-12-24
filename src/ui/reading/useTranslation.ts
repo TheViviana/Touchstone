@@ -38,10 +38,12 @@ export function useTranslation({
   const [state, setState] = useState<TranslationState | null>(null);
   const token = useRef(0);
   const textRef = useRef(text);
+  const noteIdRef = useRef(noteId);
   const serviceRef = useRef(service);
   const noticeRef = useRef(onNotice);
   const startedRef = useRef(onStarted);
   textRef.current = text;
+  noteIdRef.current = noteId;
   serviceRef.current = service;
   noticeRef.current = onNotice;
   startedRef.current = onStarted;
@@ -70,6 +72,7 @@ export function useTranslation({
         text: textRef.current,
         mode: settings.mode,
         targetLang: settings.targetLang,
+        noteId: noteIdRef.current ?? undefined,
         handlers: {
           onSegment: (segment) => {
             if (token.current !== run) return;
@@ -82,6 +85,14 @@ export function useTranslation({
           onProgress: (progress) => {
             if (token.current !== run) return;
             setState((previous) => (previous === null ? previous : { ...previous, progress }));
+          },
+          onSaved: () => {
+            if (token.current !== run) return;
+            noticeRef.current?.('译文已保存');
+          },
+          onCacheHit: (reused) => {
+            if (token.current !== run) return;
+            noticeRef.current?.(`已复用 ${reused} 段缓存译文`);
           },
         },
       })

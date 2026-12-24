@@ -5,8 +5,10 @@ import {
   TRANSLATE_LANGUAGES,
   buildTranslatePrompt,
   isTranslateLanguage,
+  maskTranslateUrls,
   planTranslateChunks,
   planTranslateParagraphs,
+  restoreTranslateUrls,
   splitLongTranslateText,
   splitTranslateParagraphs,
   translatableParagraphs,
@@ -159,5 +161,61 @@ describe('翻译提示词与语言', () => {
       '将下面的内容翻译为英文，只输出译文，不要解释、不要添加标题：\n\nHello',
     );
     expect(buildTranslatePrompt('Hello', '  ')).toContain(`翻译为${DEFAULT_TRANSLATE_LANGUAGE}`);
+  });
+});
+
+describe('翻译 URL 过滤', () => {
+  test('行内 URL 换成占位符，译文还原回原 URL', () => {
+    const masked = maskTranslateUrls('详见 https://example.com/docs/a?x=1 的说明');
+    expect(masked).toEqual({
+      text: '详见 [[URL0]] 的说明',
+      urls: ['https://example.com/docs/a?x=1'],
+    });
+    expect(restoreTranslateUrls('See [[URL0]] for details', masked.urls)).toBe(
+      'See https://example.com/docs/a?x=1 for details',
+    );
+    expect(masked.text).not.toContain('example.com');
+  });
+
+  test('Markdown 链接只遮 URL、保留链接文字；多个 URL 顺序编号且不吞句末标点', () => {
+    const masked = maskTranslateUrls(
+      '先看[文档](https://example.com/a)，再看 https://example.org/b。',
+    );
+    expect(masked.text).toBe('先看[文档]([[URL0]])，再看 [[URL1]]。');
+    expect(masked.urls).toEqual(['https://example.com/a', 'https://example.org/b']);
+  });
+
+  test('URL 自带括号时保留成对括号，只去掉 Markdown 链接的定界右括号', () => {
+    expect(maskTranslateUrls('https://en.wikipedia.org/wiki/Foo_(bar)')).toEqual({
+      text: '[[URL0]]',
+      urls: ['https://en.wikipedia.org/wiki/Foo_(bar)'],
+    });
+    expect(maskTranslateUrls('[维基](https://en.wikipedia.org/wiki/Foo_(bar))')).toEqual({
+      text: '[维基]([[URL0]])',
+      urls: ['https://en.wikipedia.org/wiki/Foo_(bar)'],
+    });
+  });
+
+  test('还原占位符容忍空白、大小写与全角方括号；未知占位符原样保留', () => {
+    expect(
+      restoreTranslateUrls('链接 [[ URL 0 ]] 和 ［［url1］］ 与 [[URL9]]', [
+        'https://a.test/',
+        'https://b.test/',
+      ]),
+    ).toBe('链接 https://a.test/ 和 https://b.test/ 与 [[URL9]]');
+    expect(restoreTranslateUrls('没有占位符', ['https://a.test/'])).toBe('没有占位符');
+  });
+
+  test('纯 URL 段落不送翻译，含 URL 的正文段落仍可翻译', () => {
+    const text =
+      'https://example.com/only\n\n<https://example.org/auto>\n\n见 https://example.net/x 的说明。';
+    const paragraphs = planTranslateParagraphs(text);
+    expect(paragraphs.map((paragraph) => paragraph.translatable)).toEqual([false, false, true]);
+    expect(translatableParagraphs(text).map((paragraph) => paragraph.text)).toEqual([
+      '见 https://example.net/x 的说明。',
+    ]);
+    expect(planTranslateChunks(translatableParagraphs(text))).toEqual([
+      { index: 2, text: '见 https://example.net/x 的说明。' },
+    ]);
   });
 });

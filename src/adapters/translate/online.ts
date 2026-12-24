@@ -6,7 +6,12 @@
  * 不设段数与整篇字数上限——长文按段落自然拆成多次请求，不会因篇幅拒绝翻译。
  * MyMemory 源语言用 `Autodetect`（`auto` 会返回错误文案）。
  */
-import { TouchstoneError, planTranslateParagraphs } from '@kernel';
+import {
+  TouchstoneError,
+  maskTranslateUrls,
+  planTranslateParagraphs,
+  restoreTranslateUrls,
+} from '@kernel';
 import type { OnlineTranslatePort, TranslateProgress, TranslateStreamHandlers } from '@ports';
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -119,17 +124,22 @@ export interface PlannedSegment {
   readonly source: string;
 }
 
-/** 整篇文本 → 对照翻译段；代码/公式围栏不送联网翻译，超长段落切块后仍共享原段落序号。 */
+/** 整篇文本 → 对照翻译段；代码/公式围栏与纯 URL 段不送联网翻译，超长段落切块后仍共享原段落序号。 */
 export function planSegments(text: string): readonly PlannedSegment[] {
   const planned: PlannedSegment[] = [];
   for (const paragraph of planTranslateParagraphs(text)) {
     if (!paragraph.translatable) continue;
-    if (Array.from(paragraph.text).length <= GOOGLE_CHUNK_CHARS) {
+    // 先遮住 URL 再按句切块，避免切句标点落在 URL 内部把链接截断。
+    const masked = maskTranslateUrls(paragraph.text);
+    if (Array.from(masked.text).length <= GOOGLE_CHUNK_CHARS) {
       planned.push({ paragraphIndex: paragraph.index, source: paragraph.text });
       continue;
     }
-    for (const piece of splitChunks(paragraph.text, GOOGLE_CHUNK_CHARS)) {
-      planned.push({ paragraphIndex: paragraph.index, source: piece });
+    for (const piece of splitChunks(masked.text, GOOGLE_CHUNK_CHARS)) {
+      planned.push({
+        paragraphIndex: paragraph.index,
+        source: restoreTranslateUrls(piece, masked.urls),
+      });
     }
   }
   return planned;
@@ -268,14 +278,20 @@ export function createOnlineTranslate(options: OnlineTranslateOptions = {}): Onl
     code: string,
     signal?: AbortSignal,
   ): Promise<SegmentOutput> {
+    // URL 不送外部翻译服务：发送前用 `[[URLn]]` 占位，返回后原位还原。
+    const masked = maskTranslateUrls(source);
     if (provider === 'google') {
-      const text = await googleTranslate(source, code, signal);
+      const raw = await googleTranslate(masked.text, code, signal);
+      const text = restoreTranslateUrls(raw, masked.urls);
       return { provider, pieces: [{ source, text }], fullText: text };
     }
     const pieces: TranslatedPiece[] = [];
-    for (const part of splitChunks(source, MYMEMORY_CHUNK_CHARS)) {
-      const text = await myMemoryTranslate(part, code, signal);
-      pieces.push({ source: part, text });
+    for (const part of splitChunks(masked.text, MYMEMORY_CHUNK_CHARS)) {
+      const raw = await myMemoryTranslate(part, code, signal);
+      pieces.push({
+        source: restoreTranslateUrls(part, masked.urls),
+        text: restoreTranslateUrls(raw, masked.urls),
+      });
     }
     return {
       provider,

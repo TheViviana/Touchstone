@@ -1,0 +1,200 @@
+/**
+ * AI 写作服务：提示词包校验/保存，生成结果只返回提案（不直接写笔记），
+ * 每次生成在 `.touchstone/generations/<id>.json` 记录模型、提示词哈希、耗时与 token 估算。
+ */
+import {
+  TouchstoneError,
+  contentHashOf,
+  estimateGenerationTokens,
+  parsePromptPackYaml,
+  renderPromptMessages,
+  renderPromptPackYaml,
+  toTouchstoneError,
+  validatePromptPackYaml,
+} from '@kernel';
+import type { GenerationRecord, PromptPack, PromptPackValidation } from '@kernel';
+import type {
+  Clock,
+  GenerationStore,
+  IdGenerator,
+  PromptPackStore,
+  SecretStore,
+  WritingModelPort,
+} from '@ports';
+
+export interface WritingServiceDeps {
+  readonly packs: PromptPackStore;
+  readonly model: WritingModelPort;
+  readonly generations: GenerationStore;
+  /** 桌面端钥匙串：生成前确认 oMLX API Key 已保存（ADR 0030）。 */
+  readonly secrets?: SecretStore;
+  readonly clock?: Clock;
+  readonly ids?: IdGenerator;
+  /** 耗时计时源；测试注入递增时钟，默认 `Date.now`。 */
+  readonly nowMs?: () => number;
+}
+
+export interface WritingPackSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly version: number;
+  readonly valid: boolean;
+}
+
+export interface SavedPromptPack {
+  readonly pack: PromptPack;
+  readonly yaml: string;
+}
+
+export interface WritingProposal {
+  readonly original: string;
+  readonly proposal: string;
+  readonly record: GenerationRecord;
+}
+
+export interface GenerateWritingArgs {
+  readonly noteId: string;
+  readonly body: string;
+  readonly packId: string;
+  readonly instruction?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface WritingService {
+  listPacks(): Promise<WritingPackSummary[]>;
+  loadPack(id: string): Promise<string | null>;
+  /** 纯校验，供编辑区实时反馈；不写盘、不抛错。 */
+  validatePack(yaml: string): PromptPackValidation;
+  /** 校验通过后按规范格式保存，返回规范化 YAML 供编辑区替换。 */
+  savePack(yaml: string): Promise<SavedPromptPack>;
+  /** 生成改写提案：不写正文、不写记录以外的文件；接受写入由界面在确认后调用。 */
+  generate(args: GenerateWritingArgs): Promise<WritingProposal>;
+  generations(): Promise<GenerationRecord[]>;
+}
+
+function summarize(id: string, yaml: string): WritingPackSummary {
+  const result = validatePromptPackYaml(yaml);
+  if (result.ok && result.pack !== null) {
+    return {
+      id: result.pack.id,
+      name: result.pack.name,
+      description: result.pack.description,
+      version: result.pack.version,
+      valid: true,
+    };
+  }
+  return { id, name: id, description: 'YAML 校验未通过，请打开修正', version: 0, valid: false };
+}
+
+function modelError(error: unknown): TouchstoneError {
+  const mapped = toTouchstoneError(error, 'LLM_UNAVAILABLE');
+  if (mapped.code === 'LLM_AUTH_FAILED') {
+    return mapped.message.includes('尚未配置')
+      ? mapped
+      : new TouchstoneError('LLM_AUTH_FAILED', 'oMLX 鉴权失败：请检查设置中的 API Key 后重试');
+  }
+  return mapped;
+}
+
+export function createWritingService(deps: WritingServiceDeps): WritingService {
+  const clock = deps.clock ?? { now: () => new Date().toISOString() };
+  const ids = deps.ids ?? { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
+  const nowMs = deps.nowMs ?? (() => Date.now());
+
+  return {
+    async listPacks() {
+      const packIds = await deps.packs.listIds();
+      const summaries: WritingPackSummary[] = [];
+      for (const id of [...new Set(packIds)].sort()) {
+        const yaml = await deps.packs.load(id);
+        if (yaml === null) continue;
+        summaries.push(summarize(id, yaml));
+      }
+      return summaries;
+    },
+
+    async loadPack(id) {
+      return deps.packs.load(id);
+    },
+
+    validatePack(yaml) {
+      return validatePromptPackYaml(yaml);
+    },
+
+    async savePack(yaml) {
+      const pack = parsePromptPackYaml(yaml);
+      const canonical = renderPromptPackYaml(pack);
+      await deps.packs.save(pack.id, canonical);
+      return { pack, yaml: canonical };
+    },
+
+    async generate(args) {
+      if (args.noteId.trim() === '') {
+        throw new TouchstoneError('STATE_INVALID', '缺少笔记 id，无法记录本次生成');
+      }
+      const yaml = await deps.packs.load(args.packId);
+      if (yaml === null) {
+        throw new TouchstoneError('STATE_INVALID', `提示词包不存在：${args.packId}`);
+      }
+      const pack = parsePromptPackYaml(yaml);
+      const messages = renderPromptMessages(pack, args.body, args.instruction ?? '');
+      if (deps.secrets) {
+        let configured: boolean;
+        try {
+          configured = await deps.secrets.hasLlmKey();
+        } catch (error) {
+          throw toTouchstoneError(error, 'LLM_AUTH_FAILED');
+        }
+        if (!configured) {
+          throw new TouchstoneError(
+            'LLM_AUTH_FAILED',
+            '尚未配置 oMLX API Key，请先在左下角「设置 → 模型与密钥」中保存',
+          );
+        }
+      }
+      const promptText = `${messages.system}\n\n${messages.user}`;
+      const promptHash = await contentHashOf(promptText);
+      const startedAt = nowMs();
+      let generated;
+      try {
+        generated = await deps.model.generate({
+          system: messages.system,
+          user: messages.user,
+          ...(pack.model !== undefined ? { model: pack.model } : {}),
+          ...(pack.temperature !== undefined ? { temperature: pack.temperature } : {}),
+          ...(args.signal !== undefined ? { signal: args.signal } : {}),
+        });
+      } catch (error) {
+        throw modelError(error);
+      }
+      const proposal = generated.content.trim();
+      if (proposal === '') {
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'AI 未返回改写内容，请重试');
+      }
+      const durationMs = Math.max(0, Math.round(nowMs() - startedAt));
+      const model = generated.model.trim() || pack.model || 'default';
+      const record: GenerationRecord = {
+        version: 1,
+        id: ids.next('gen'),
+        noteId: args.noteId,
+        packId: pack.id,
+        model,
+        promptHash,
+        durationMs,
+        tokenEstimate: estimateGenerationTokens(promptText, proposal),
+        createdAt: clock.now(),
+      };
+      try {
+        await deps.generations.save(record);
+      } catch (error) {
+        throw toTouchstoneError(error, 'STATE_INVALID');
+      }
+      return { original: args.body, proposal, record };
+    },
+
+    async generations() {
+      return deps.generations.list();
+    },
+  };
+}

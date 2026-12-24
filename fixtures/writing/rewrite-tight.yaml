@@ -1,0 +1,13 @@
+id: rewrite-tight
+name: 精简改写
+description: 保留原意与 Markdown 结构，删去重复表达。
+version: 1
+model: fixture-qwen
+temperature: 0.2
+system: |-
+  你是一名严谨的编辑。不得编造事实，保留数字、引用与 Markdown 结构，只改写表达。
+user_template: |-
+  写作要求：{{instruction}}
+  请改写下面的正文，只输出改写后的完整 Markdown，不要解释。
+
+  {{content}}

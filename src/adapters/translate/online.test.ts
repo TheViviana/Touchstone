@@ -231,3 +231,61 @@ test('空文本与不支持的语言都被拦截', async () => {
     online.translate('甲。', '世界语', { onSegment: () => undefined }),
   ).rejects.toMatchObject({ message: '不支持的目标语言' });
 });
+
+test('联网翻译发送前遮住 URL，返回后还原，纯 URL 段落不发请求', async () => {
+  const queries: string[] = [];
+  const fetch = vi.fn(async (input: string) => {
+    const query = new URL(input).searchParams.get('q') ?? '';
+    queries.push(query);
+    return json(googleBody(`译:${query}`));
+  });
+  const online = createOnlineTranslate({ fetch, retryDelayMs: 0 });
+  const segments: Array<{ index: number; source: string; text: string }> = [];
+  const output = await online.translate(
+    'https://example.com/only\n\n参见 [文档](https://example.com/docs) 与 https://example.org/a。',
+    '中文',
+    { onSegment: (segment) => segments.push(segment) },
+  );
+
+  expect(queries.length).toBeGreaterThanOrEqual(1);
+  expect(queries.every((query) => !query.includes('http'))).toBe(true);
+  expect(segments).toEqual([
+    {
+      index: 1,
+      source: '参见 [文档](https://example.com/docs) 与 https://example.org/a。',
+      text: '译:参见 [文档](https://example.com/docs) 与 https://example.org/a。',
+    },
+  ]);
+  expect(output).toBe('译:参见 [文档](https://example.com/docs) 与 https://example.org/a。');
+});
+
+test('MyMemory 回退线路同样遮住 URL，分块切句不会切进 URL', async () => {
+  const queries: string[] = [];
+  const fetch = vi.fn(async (input: string) => {
+    if (input.startsWith('https://translate.googleapis.com')) throw new Error('offline');
+    const query = new URL(input).searchParams.get('q') ?? '';
+    queries.push(query);
+    return json(memoryBody(`忆:${query}`));
+  });
+  const online = createOnlineTranslate({ fetch, retryDelayMs: 0 });
+  const segments: Array<{ index: number; text: string }> = [];
+  const source = `${'很长的句子。'.repeat(100)}参见 https://example.com/a.b?x=1 的说明。`;
+  await online.translate(source, '英文', {
+    onSegment: (segment) => segments.push({ index: segment.index, text: segment.text }),
+  });
+
+  expect(queries.length).toBeGreaterThan(1);
+  expect(queries.every((query) => !query.includes('http'))).toBe(true);
+  expect(segments.map((segment) => segment.text).join('')).toContain('https://example.com/a.b?x=1');
+});
+
+test('纯 URL 文本没有可翻译内容时报错', async () => {
+  const fetch = vi.fn(async () => json(googleBody('x')));
+  const online = createOnlineTranslate({ fetch, retryDelayMs: 0 });
+  await expect(
+    online.translate('https://example.com/only\n\n<https://example.org/auto>', '中文', {
+      onSegment: () => undefined,
+    }),
+  ).rejects.toMatchObject({ message: '没有可翻译的内容' });
+  expect(fetch).not.toHaveBeenCalled();
+});

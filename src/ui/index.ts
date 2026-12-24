@@ -18,3 +18,5 @@ export { CitationCard } from './ask/CitationCard';
 export type { CitationCardProps } from './ask/CitationCard';
 export { PublishPanel } from './publish/PublishPanel';
 export type { PublishPanelProps } from './publish/PublishPanel';
+export { WritingPanel } from './write/WritingPanel';
+export type { WritingPanelProps } from './write/WritingPanel';

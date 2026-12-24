@@ -18,6 +18,7 @@ const LAYOUT: &[&str] = &[
     ".touchstone/trash",
     ".touchstone/locks",
     ".touchstone/cache/translation",
+    ".touchstone/generations",
 ];
 
 pub fn workspace_root() -> Result<PathBuf, AppError> {
@@ -133,6 +134,7 @@ mod tests {
         ensure_layout(root.path()).unwrap();
         assert!(root.path().join("library").is_dir());
         assert!(root.path().join(".touchstone/trash").is_dir());
+        assert!(root.path().join(".touchstone/generations").is_dir());
     }
 
     #[test]

@@ -322,3 +322,44 @@ test('等待钥匙串状态时取消翻译，不再继续调用模型', async ()
   await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
   expect(chat.translate).not.toHaveBeenCalled();
 });
+
+test('AI 模式发送前遮住 URL，译文返回后还原，source 仍是原文', async () => {
+  const calls: string[] = [];
+  const chat = chatPort(async (text) => {
+    calls.push(text);
+    return `译:${text}`;
+  });
+  const service = createTranslateService({ online: onlinePort(), chat });
+  const segments: Array<{ index: number; source: string; text: string }> = [];
+  const original = '参见 [文档](https://example.com/docs) 与 https://example.org/a。';
+  await service.start({
+    text: original,
+    mode: 'ai',
+    targetLang: '英文',
+    handlers: {
+      onSegment: (segment) => segments.push(segment),
+    },
+  });
+  expect(calls).toEqual(['参见 [文档]([[URL0]]) 与 [[URL1]]。']);
+  expect(segments).toEqual([{ index: 0, source: original, text: `译:${original}` }]);
+});
+
+test('AI 模式跳过纯 URL 段落，后续段落仍按原序号回填', async () => {
+  const calls: string[] = [];
+  const chat = chatPort(async (text) => {
+    calls.push(text);
+    return `译:${text}`;
+  });
+  const service = createTranslateService({ online: onlinePort(), chat });
+  const segments: Array<{ index: number; text: string }> = [];
+  await service.start({
+    text: 'https://example.com/only\n\n正文提到 https://example.org/x。',
+    mode: 'ai',
+    targetLang: '英文',
+    handlers: {
+      onSegment: (segment) => segments.push({ index: segment.index, text: segment.text }),
+    },
+  });
+  expect(calls).toEqual(['正文提到 [[URL0]]。']);
+  expect(segments).toEqual([{ index: 1, text: '译:正文提到 https://example.org/x。' }]);
+});

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { WorkspaceStore, WorkspaceSnapshot } from '@services';
-import type { PublishPipeline, TranslateService } from '@services';
+import type { PublishPipeline, TranslateService, WritingService } from '@services';
 import { WorkspaceView } from './WorkspaceView';
 
 const captured: {
@@ -11,6 +11,7 @@ const captured: {
   stage?: Record<string, unknown>;
   rail?: Record<string, unknown>;
   palette?: { open: boolean };
+  writing?: Record<string, unknown>;
 } = {};
 
 vi.mock('./notes/NoteList', () => ({
@@ -67,6 +68,23 @@ vi.mock('./rail/ReviewRail', () => ({
 
 vi.mock('./publish/PublishPanel', () => ({
   PublishPanel: () => <div data-testid="publish-panel">publish-panel</div>,
+}));
+
+vi.mock('./write/WritingPanel', () => ({
+  WritingPanel: (props: Record<string, unknown>) => {
+    captured.writing = props;
+    return (
+      <div data-testid="writing-panel">
+        <button onClick={() => (props.onAccept as (text: string) => void)('模型改写')}>
+          accept-writing
+        </button>
+        <button onClick={() => (props.onClose as () => void)()}>close-writing</button>
+        <button onClick={() => (props.onNotice as (message: string) => void)('写作通知')}>
+          notice-writing
+        </button>
+      </div>
+    );
+  },
 }));
 
 vi.mock('./staging/BaselinePanel', () => ({
@@ -164,6 +182,7 @@ beforeEach(() => {
   captured.noteList = undefined;
   captured.stage = undefined;
   captured.rail = undefined;
+  captured.writing = undefined;
   palette.open = false;
   autosave.status = 'idle';
   vi.restoreAllMocks();
@@ -241,7 +260,7 @@ test('冲突横幅的三个操作各自调用对应 store 方法', async () => {
   expect(store.overwrite).toHaveBeenCalled();
 });
 
-test('注入清洗、发布与翻译入口时渲染对应区域', async () => {
+test('注入清洗、发布、翻译与写作入口时渲染对应区域', async () => {
   const { store } = fakeStore({
     active: sample({ cleaning: { mode: 'fidelity', report: '报告', coverage: 0.9 } }),
   });
@@ -251,12 +270,42 @@ test('注入清洗、发布与翻译入口时渲染对应区域', async () => {
     records: vi.fn(async () => []),
   };
   const translate: TranslateService = { start: vi.fn(async () => {}), cancel: vi.fn() };
+  const writing = {
+    listPacks: vi.fn(async () => []),
+    loadPack: vi.fn(async () => null),
+    validatePack: vi.fn(),
+    savePack: vi.fn(),
+    generate: vi.fn(),
+    generations: vi.fn(async () => []),
+  } as unknown as WritingService;
   const cleaning = { measure: vi.fn(), promote: vi.fn() } as never;
-  renderView(store, { publish: pipeline, translate, cleaning });
+  renderView(store, { publish: pipeline, translate, writing, cleaning });
   expect(screen.getByTestId('publish-panel')).toBeInTheDocument();
   expect(screen.getByTestId('baseline-panel')).toBeInTheDocument();
   await waitFor(() => expect(pipeline.records).toHaveBeenCalled());
   expect(screen.getByRole('button', { name: '翻译正文' })).toBeEnabled();
+
+  const toggle = screen.getByRole('button', { name: 'AI 写作' });
+  expect(screen.queryByTestId('writing-panel')).not.toBeInTheDocument();
+  await userEvent.click(toggle);
+  expect(screen.getByTestId('writing-panel')).toBeInTheDocument();
+  expect(captured.writing?.noteId).toBe('n1');
+
+  await userEvent.click(screen.getByRole('button', { name: 'accept-writing' }));
+  expect(store.updateBody).toHaveBeenCalledWith('模型改写');
+  await waitFor(() => expect(store.save).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByText('已接受生成内容并写入正文')).toBeInTheDocument());
+
+  vi.mocked(store.save).mockResolvedValueOnce(false);
+  await userEvent.click(screen.getByRole('button', { name: 'accept-writing' }));
+  await waitFor(() =>
+    expect(screen.getByText('已接受内容，但保存失败，请检查磁盘状态')).toBeInTheDocument(),
+  );
+
+  await userEvent.click(screen.getByRole('button', { name: 'notice-writing' }));
+  expect(screen.getByText('写作通知')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'close-writing' }));
+  expect(screen.queryByTestId('writing-panel')).not.toBeInTheDocument();
 });
 
 test('发布记录读取失败时清空发布标记而不影响页面', async () => {
