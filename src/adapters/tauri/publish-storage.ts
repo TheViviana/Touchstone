@@ -23,11 +23,9 @@ export function createTauriPublishStorage(options: { fs: FsPort }): PublishStora
       return temp;
     },
 
-    /** 无 rename 原语时用「读 → 原子写目标 → 源移入 trash」保持目标文件不出现半截内容。 */
+    /** 原生原子移动：目标旧内容由 Rust 备份进 trash，临时文件直接成为正式文件，不再复制第三份。 */
     async rename(from, to) {
-      const contents = await fs.readText(from);
-      await fs.writeAtomic(to, contents);
-      await fs.moveToTrash(from);
+      await fs.moveFile(from, to);
     },
 
     async remove(path) {

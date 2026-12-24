@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { releaseVerdict } from './gates/rag-history.mjs';
+import { answerReleaseVerdict, releaseVerdict } from './gates/rag-history.mjs';
 import { coverageGuard } from './gates/baseline.mjs';
 
 const root = process.cwd();
@@ -54,15 +54,24 @@ for (const warning of guard.warnings) {
 }
 problems.push(...guard.problems);
 
-// 两条独立断言：① 最近一次"通过"必须达标；② 最新一条必须 passed，否则要有三字段齐全的豁免。
-const history = readJsonl('docs/baselines/rag-regression-history.jsonl');
-const verdict = releaseVerdict(history, { final });
-for (const item of verdict.waived) {
-  process.stdout.write(
-    `release-check: WAIVED ${item.waivedAt} → 至 ${item.waivedUntil} by=${item.waivedBy} ${item.waivedReason}（status=${item.status ?? 'passed'}, retCov=${item.retCov}）\n`,
-  );
+// 两条独立断言：① 最近一次"通过"必须达标；② 最新一条必须 passed，否则要有五字段齐全的豁免。
+for (const [label, relative, judge] of [
+  ['RAG 回归', 'docs/baselines/rag-regression-history.jsonl', releaseVerdict],
+  ['答案级评测', 'docs/baselines/rag-answer-history.jsonl', answerReleaseVerdict],
+]) {
+  const history = readJsonl(relative);
+  const verdict = judge(history, { final });
+  for (const item of verdict.waived) {
+    const metric =
+      label === 'RAG 回归'
+        ? `retCov=${item.retCov}`
+        : `accuracy=${item.accuracy} citationHitRate=${item.citationHitRate}`;
+    process.stdout.write(
+      `release-check: WAIVED ${label} ${item.waivedAt} → 至 ${item.waivedUntil} by=${item.waivedBy} ${item.waivedReason}（status=${item.status ?? 'passed'}, ${metric}）\n`,
+    );
+  }
+  problems.push(...verdict.problems);
 }
-problems.push(...verdict.problems);
 
 if (final) {
   const releaseNotes = join(root, 'docs/releases', `${pkg.version}.md`);

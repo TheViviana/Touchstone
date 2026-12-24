@@ -3,14 +3,14 @@ import type { Importer } from '@ports';
 import type { PdfLinkAnnotation, PdfPageInput, PdfRule, PdfTextItem } from './pdf-layout';
 import { buildPdfMarkdown } from './pdf-layout';
 
-export interface PdfRawPage {
+interface PdfRawPage {
   getTextContent(): Promise<{ items: readonly unknown[] }>;
   getOperatorList?(): Promise<{ fnArray: readonly number[]; argsArray: readonly unknown[][] }>;
   getAnnotations?(): Promise<readonly unknown[]>;
 }
 
 /** pdfjs 的算子编号随版本变化，由加载器把真实编号注入，布局层只认这几个名字。 */
-export interface PdfOpCodes {
+interface PdfOpCodes {
   constructPath: number;
   rectangle: number;
   image: number;
@@ -172,7 +172,7 @@ interface OpSummary {
 }
 
 /** 读算子列表：规则线取 `constructPath`，图片按 `paintImageXObject`/`paintJpegXObject` 计数。 */
-export function summarizeOps(
+function summarizeOps(
   list: { fnArray: readonly number[]; argsArray: readonly unknown[][] },
   codes: PdfOpCodes | undefined,
 ): OpSummary {

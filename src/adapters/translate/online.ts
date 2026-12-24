@@ -9,7 +9,7 @@
 import { TouchstoneError, planTranslateParagraphs } from '@kernel';
 import type { OnlineTranslatePort, TranslateProgress, TranslateStreamHandlers } from '@ports';
 
-export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface OnlineTranslateOptions {
   fetch?: FetchLike;

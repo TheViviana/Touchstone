@@ -8,6 +8,7 @@
   "coverage": {
     "kernelServicesMinPct": 90,
     "overallMinPct": 80,
+    "branchMinPct": 80,
     "maxDropPoints": 0.5,
     "lineMaxDropPoints": 0,
     "rustMaxDropPoints": 0
@@ -22,7 +23,9 @@
   },
   "rag": {
     "items": 31,
-    "retrievalMin": 0.95
+    "retrievalMin": 0.95,
+    "answerMin": 0.8,
+    "citationHitMin": 0.85
   },
   "publishTimeoutSeconds": 180
 }

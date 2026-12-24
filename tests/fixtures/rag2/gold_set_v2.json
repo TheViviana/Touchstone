@@ -4,7 +4,7 @@
   "created": "2026-12-19",
   "updated": "2026-12-20",
   "index_snapshot": {
-   "path": "/Users/zero/RAG2/output/tools/bridge_chunks.jsonl",
+   "path": "RAG2/output/tools/bridge_chunks.jsonl",
    "chunks": 2440,
    "sha256_16": "2a8b676913db2bbe"
   },

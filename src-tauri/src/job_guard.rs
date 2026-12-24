@@ -9,9 +9,6 @@ use crate::error::AppError;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-/// 与 `src/adapters/tauri/app-config.ts` 的 `LEGACY_ENDPOINTS.ragToolsDir` 保持一致：
-/// 配置留空时前端会回落到这个旧默认值，守卫必须接受同一条路径，否则真机发布会全部被拒。
-pub const LEGACY_RAG_TOOLS_DIR: &str = "/Users/zero/RAG2/output/tools";
 /// 唯一允许执行的重建脚本名。
 pub const SCRIPT_NAME: &str = "index_build.py";
 /// 工作区内固定三处：发布目录、索引文件、清单文件。
@@ -54,14 +51,10 @@ fn allowed_interpreters(config: &AppConfig) -> [&str; 2] {
     }
 }
 
-/// 前端实际使用的脚本目录：配置优先，留空回落旧默认值。
-fn tools_dir(config: &AppConfig) -> &str {
+/// 前端实际使用的脚本目录：只认配置（可被运行时 `TOUCHSTONE_RAG_TOOLS` 覆盖）；留空即未配置，守卫直接拒绝。
+fn tools_dir(config: &AppConfig) -> Option<&str> {
     let configured = config.rag_tools_dir.trim();
-    if configured.is_empty() {
-        LEGACY_RAG_TOOLS_DIR
-    } else {
-        configured
-    }
+    (!configured.is_empty()).then_some(configured)
 }
 
 /// 校验「索引重建」固定形态；通过则调用方可以放心 `jobs::run_program`。
@@ -95,7 +88,12 @@ pub fn validate_run_job(
     }
 
     let root_path = normalize(root).ok_or_else(|| invalid("工作区根路径无法规范化"))?;
-    let tools = normalize(Path::new(tools_dir(config)))
+    let configured_tools = tools_dir(config).ok_or_else(|| {
+        invalid(
+            "未配置 RAG2 工具目录：请在 config.toml 设置 rag_tools_dir，或设置环境变量 TOUCHSTONE_RAG_TOOLS",
+        )
+    })?;
+    let tools = normalize(Path::new(configured_tools))
         .ok_or_else(|| invalid("索引重建脚本目录无法规范化"))?;
 
     let script_path = normalize(Path::new(script))
@@ -292,33 +290,24 @@ mod tests {
     }
 
     #[test]
-    fn empty_tools_dir_falls_back_to_legacy_path_and_rejects_others() {
+    fn empty_tools_dir_is_rejected_without_any_fallback_path() {
         let fixture = Fixture::new();
         let mut config = fixture.config.clone();
         config.rag_tools_dir = String::new();
-        // 脚本目录留空 → 只认旧默认目录；测试里的临时脚本目录必须被拒。
-        assert_eq!(
-            validate_run_job(fixture.root.path(), "python3", &fixture.args(), &config)
-                .unwrap_err()
-                .code,
-            "STATE_INVALID"
-        );
-        let legacy = vec![
-            format!("{LEGACY_RAG_TOOLS_DIR}/{SCRIPT_NAME}"),
-            "--docs-dir".to_string(),
-            format!("{}/{}", fixture.root.path().to_string_lossy(), DOCS_DIR),
-            "--out".to_string(),
-            format!("{}/{}", fixture.root.path().to_string_lossy(), INDEX_FILE),
-            "--manifest".to_string(),
-            format!(
-                "{}/{}.manifest.json",
-                fixture.root.path().to_string_lossy(),
-                INDEX_FILE
-            ),
-        ];
-        // 旧默认目录不存在时也算「不匹配」——守卫不猜、不放行不存在的脚本。
-        // 契约只校验 argv 形态（存在性由真正执行时的错误暴露），因此这里恒为 Ok；
-        // 本机恰好存在该目录与 CI 不存在该目录都必须是 Ok，否则测试会随环境漂移。
-        validate_run_job(fixture.root.path(), "python3", &legacy, &config).unwrap();
+        let error =
+            validate_run_job(fixture.root.path(), "python3", &fixture.args(), &config).unwrap_err();
+        assert_eq!(error.code, "STATE_INVALID");
+        assert!(error.message.contains("rag_tools_dir"));
+        assert!(error.message.contains("TOUCHSTONE_RAG_TOOLS"));
+    }
+
+    #[test]
+    fn rejects_empty_tools_dir_with_actionable_message() {
+        let mut fixture = Fixture::new();
+        fixture.config.rag_tools_dir = "   ".to_string();
+        let error = fixture.validate("python3", &fixture.args()).unwrap_err();
+        assert_eq!(error.code, "STATE_INVALID");
+        assert!(error.message.contains("rag_tools_dir"));
+        assert!(error.message.contains("TOUCHSTONE_RAG_TOOLS"));
     }
 }

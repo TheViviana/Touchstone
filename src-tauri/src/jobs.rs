@@ -6,10 +6,16 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 
+mod prune;
+pub use prune::prune;
+
 const KINDS: &[&str] = &["import", "rebuild", "publish", "translate", "panorama"];
 const COLUMNS: &str = "id, kind, status, input_json, output_json, error, started_at, finished_at";
 const DEFAULT_LIMIT: u32 = 20;
 const MAX_LIMIT: u32 = 100;
+/// 任务记录保留策略（ADR 0009 修订）：条数与天数双上限，启动时清掉超限行与对应 jsonl。
+pub const RETENTION_DAYS: i64 = 30;
+pub const MAX_RETAINED_JOBS: usize = 200;
 
 /// 任务记录：id 与时间由 Rust 生成；`input`/`output` 在库里存 JSON 文本，对外是对象。
 /// 没有 `queued`，状态机见 `docs/adr/0009-job-queue.md`。
@@ -515,5 +521,53 @@ mod tests {
                 .code,
             "STATE_INVALID"
         );
+    }
+    #[test]
+    fn prune_removes_expired_and_over_limit_rows_and_logs() {
+        let root = setup();
+        let expired = enqueue(root.path(), "import", "{}").unwrap();
+        finish(root.path(), &expired.id, "succeeded", Some("{}"), None).unwrap();
+        {
+            let connection = connection(root.path()).unwrap();
+            connection
+                .execute(
+                    "UPDATE jobs SET started_at = '2020-01-01T00:00:00+08:00', finished_at = '2020-01-01T00:00:00+08:00' WHERE id = ?1",
+                    params![expired.id],
+                )
+                .unwrap();
+        }
+        let first = enqueue(root.path(), "import", "{}").unwrap();
+        let second = enqueue(root.path(), "rebuild", "{}").unwrap();
+        let third = enqueue(root.path(), "publish", "{}").unwrap();
+
+        let removed = prune(root.path(), RETENTION_DAYS, 2).unwrap();
+
+        assert_eq!(removed, 2);
+        assert!(status_of(root.path(), &expired.id).unwrap().is_none());
+        assert!(status_of(root.path(), &first.id).unwrap().is_none());
+        assert!(!log_path(root.path(), &expired.id).exists());
+        assert!(!log_path(root.path(), &first.id).exists());
+        assert!(status_of(root.path(), &second.id).unwrap().is_some());
+        assert!(status_of(root.path(), &third.id).unwrap().is_some());
+        assert!(log_path(root.path(), &third.id).exists());
+        assert_eq!(list(root.path(), None).unwrap().len(), 2);
+        assert_eq!(prune(root.path(), RETENTION_DAYS, 2).unwrap(), 0);
+    }
+
+    #[test]
+    fn prune_removes_orphan_jsonl_files_without_touching_active_logs() {
+        let root = setup();
+        let active = enqueue(root.path(), "import", "{}").unwrap();
+        let orphan = log_path(root.path(), "job-orphan");
+        fs::write(&orphan, "{}\n").unwrap();
+
+        assert_eq!(
+            prune(root.path(), RETENTION_DAYS, MAX_RETAINED_JOBS).unwrap(),
+            0
+        );
+
+        assert!(!orphan.exists());
+        assert!(log_path(root.path(), &active.id).exists());
+        assert!(status_of(root.path(), &active.id).unwrap().is_some());
     }
 }

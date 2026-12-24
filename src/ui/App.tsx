@@ -9,7 +9,10 @@ import { useCollapsible } from './shell/useCollapsible';
 import { useTheme } from './shell/useTheme';
 import { WorkspaceView, type WorkspaceViewProps } from './WorkspaceView';
 
-export interface AppProps extends Omit<WorkspaceViewProps, 'sidebar' | 'rail' | 'palette'> {
+export interface AppProps extends Omit<
+  WorkspaceViewProps,
+  'sidebar' | 'rail' | 'palette' | 'theme' | 'onToggleTheme'
+> {
   /** 组合根注入的问答服务；未注入时对话视图显示未接入提示。 */
   ask?: AskService;
   /** 组合根注入的任务队列；注入后在顶栏右侧提供最近任务浮层。 */
@@ -97,6 +100,8 @@ export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppPro
             sidebar={sidebar}
             rail={rail}
             palette={palette}
+            theme={theme}
+            onToggleTheme={toggleTheme}
             onJobsChanged={() => setJobsRefresh((value) => value + 1)}
           />
         )}
@@ -114,5 +119,3 @@ export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppPro
     </div>
   );
 }
-
-export default App;

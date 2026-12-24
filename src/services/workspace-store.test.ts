@@ -46,6 +46,54 @@ test('删除笔记移入回收站并从列表移除', async () => {
 });
 
 test('已发布笔记不能直接删除，给出可操作原因', async () => {
+  // 发布状态来自 publish-log（不回写 frontmatter），rag 字段保持空白也必须被拦截。
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: async () => [{ noteId: 'n1', status: 'published' }],
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(false);
+
+  expect(store.getSnapshot().error).toContain('先撤回发布');
+  expect(await repository.list()).toHaveLength(1);
+});
+
+test('撤回发布后的笔记可以删除', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: async () => [{ noteId: 'n1', status: 'withdrawn' }],
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(true);
+  expect(await repository.list()).toEqual([]);
+});
+
+test('读取发布记录失败时拒绝删除，避免产生孤儿文档', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: async () => {
+      throw new TouchstoneError('STATE_INVALID', 'publish-log 损坏');
+    },
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(false);
+  expect(store.getSnapshot().error).toContain('无法确认发布状态');
+  expect(await repository.list()).toHaveLength(1);
+});
+
+test('另存副本不继承原笔记的发布身份', async () => {
   const published = sample({
     rag: {
       docId: 'kb-1',
@@ -58,11 +106,18 @@ test('已发布笔记不能直接删除，给出可操作原因', async () => {
   const repository = createMemoryNoteRepository([published], clock);
   const store = createWorkspaceStore({ repository, clock, ids });
   await store.load();
+  await store.open('n1');
 
-  await expect(store.remove('n1')).resolves.toBe(false);
+  await store.saveCopy();
 
-  expect(store.getSnapshot().error).toContain('先撤回发布');
-  expect(await repository.list()).toHaveLength(1);
+  expect(store.getSnapshot().active?.rag).toEqual({
+    docId: null,
+    publishedTitle: null,
+    publishedAt: null,
+    contentHash: null,
+    workspace: 'rag2',
+  });
+  expect((await repository.read('note-1')).rag.docId).toBeNull();
 });
 
 test('REG-001 新建笔记后可编辑并保存到仓库', async () => {
@@ -320,7 +375,7 @@ test('REG-011 保存后新建 store 重新加载内容一致', async () => {
   expect(second.getSnapshot().active?.body).toBe('关闭前正文');
 });
 
-test('REG-016 新建笔记生成手写保真基线并回填 cleaning', async () => {
+test('REG-022 新建笔记生成手写保真基线并回填 cleaning', async () => {
   const repository = createMemoryNoteRepository([], clock);
   const record = vi.fn().mockResolvedValue({
     path: '.touchstone/coverage/note-1.json',
@@ -342,7 +397,7 @@ test('REG-016 新建笔记生成手写保真基线并回填 cleaning', async () 
   expect(store.getSnapshot().active?.cleaning.report).toBe('.touchstone/coverage/note-1.json');
 });
 
-test('REG-017 基线生成失败时不新建笔记并给出原因', async () => {
+test('REG-023 基线生成失败时不新建笔记并给出原因', async () => {
   const repository = createMemoryNoteRepository([], clock);
   const record = vi.fn().mockRejectedValue(new TouchstoneError('WORKSPACE_INVALID', '磁盘只读'));
   const store = createWorkspaceStore({ repository, clock, ids, baseline: { record } });

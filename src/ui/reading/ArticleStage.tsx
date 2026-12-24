@@ -32,7 +32,7 @@ export function editorLineTop(view: EditorView, line: number): number {
   return view.documentTop + view.lineBlockAt(view.state.doc.line(clamped).from).top;
 }
 
-export interface ArticleNote {
+interface ArticleNote {
   id: string;
   title: string;
 }

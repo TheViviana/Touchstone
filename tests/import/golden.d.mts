@@ -13,8 +13,6 @@ export interface GoldenComparison {
   actualLine?: string | null;
 }
 
-export function normalizeGolden(text: string): string;
-
 export function firstDifference(actualText: string, expectedText: string): GoldenDifference | null;
 
 export function compareGolden(input: {

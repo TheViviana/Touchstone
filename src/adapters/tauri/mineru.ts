@@ -11,7 +11,7 @@ import {
 import type { FsPort, InvokeFn } from './fs';
 
 export const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
-export const MINERU_DEFAULT_TIMEOUT_MS = 600_000;
+const MINERU_DEFAULT_TIMEOUT_MS = 600_000;
 /** 引擎产物目录最多两层；这里仍设上限，避免异常输出把界面拖死。 */
 const MAX_LISTED_FILES = 1_000;
 

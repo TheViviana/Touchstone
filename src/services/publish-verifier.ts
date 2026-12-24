@@ -152,7 +152,26 @@ export interface RollbackPublishDeps extends RestoreDeps {
 }
 
 /**
- * 完整回滚：恢复旧文档与旧记录 → 重建 → 重载 → 按旧标题校验。
+ * 回滚后 `/docs` 的期望值：文档是否该出现只看旧文档字节有没有被放回（`previousBody`），
+ * 不能只看有没有旧记录——撤回后的记录仍在（status=withdrawn），但文档已移出，回滚也不会放回。
+ */
+function rollbackExpectation(
+  deps: RestoreDeps,
+): Pick<VerifyIndexDeps, 'expectedTitle' | 'expected'> {
+  if (deps.previousBody !== null) {
+    // 旧文档已放回；没有旧记录时（无主文档文件被放回）旧标题未知，只校验漂移。
+    return deps.previousLog
+      ? { expectedTitle: deps.previousLog.publishedTitle, expected: 'present' }
+      : {};
+  }
+  return {
+    expectedTitle: deps.previousLog?.publishedTitle ?? deps.record.publishedTitle,
+    expected: 'absent',
+  };
+}
+
+/**
+ * 完整回滚：恢复旧文档与旧记录 → 重建 → 重载 → 按回滚后的旧状态校验。
  * 任一步失败都标记不一致并抛 RAG_ROLLBACK_FAILED（`Prompt.md` 6.6）。
  */
 export async function rollbackPublish(deps: RollbackPublishDeps): Promise<void> {
@@ -162,9 +181,7 @@ export async function rollbackPublish(deps: RollbackPublishDeps): Promise<void> 
     await reloadIndex(deps.maintenance);
     await verifyIndex({
       maintenance: deps.maintenance,
-      // 有旧记录时旧文档已被放回，标题应当仍在 /docs；首次发布回滚后该标题必须消失。
-      expectedTitle: deps.previousLog?.publishedTitle ?? deps.record.publishedTitle,
-      expected: deps.previousLog ? 'present' : 'absent',
+      ...rollbackExpectation(deps),
     });
   } catch (error) {
     await markInconsistent(deps, error);

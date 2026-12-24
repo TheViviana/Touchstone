@@ -46,7 +46,7 @@ test('配置与 Vite 变量都缺省时回落到审计前的旧默认值', () =>
   expect(resolveServiceEndpoints(undefined, {})).toEqual({
     ragUrl: LEGACY_ENDPOINTS.ragUrl,
     llmUrl: LEGACY_ENDPOINTS.llmUrl,
-    ragToolsDir: LEGACY_ENDPOINTS.ragToolsDir,
+    ragToolsDir: '',
     ragPython: LEGACY_ENDPOINTS.ragPython,
   });
 });
@@ -59,7 +59,7 @@ test('空白串与非法类型视为未配置，继续往下一层回落', () =>
 
   expect(endpoints.ragUrl).toBe('http://127.0.0.1:9201');
   expect(endpoints.llmUrl).toBe(LEGACY_ENDPOINTS.llmUrl);
-  expect(endpoints.ragToolsDir).toBe(LEGACY_ENDPOINTS.ragToolsDir);
+  expect(endpoints.ragToolsDir).toBe('');
   expect(endpoints.ragPython).toBe(LEGACY_ENDPOINTS.ragPython);
 });
 

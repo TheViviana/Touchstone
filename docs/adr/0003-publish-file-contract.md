@@ -30,7 +30,6 @@ RAG2 的 `index_build.py` 直接读取 AnythingLLM 的 `custom-documents`，重�
 
 ## 参考
 
-- `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 第七节 7.3–7.4、第九节 9.3
 - `Prompt.md` 第六节 6.5
 
 ## 修订 · 2026-12-23 · 准入改为「reviewed / published」，`content_hash` 不再是准入门槛
@@ -50,3 +49,12 @@ RAG2 的 `index_build.py` 直接读取 AnythingLLM 的 `custom-documents`，重�
   - 撤回前记录旧 `publish-log` 与旧文档字节；撤回后重建失败只做文件级恢复、不 reload（R7）；重载或校验失败走完整回滚（恢复 → 重建 → 重载 → 按旧标题校验仍在 `/docs`）。
   - 恢复阶段失败调用 `publisher.rollback(record)` 把记录标 `failed` 并抛 `RAG_ROLLBACK_FAILED`，阻断后续发布，等待人工处置。
 - 影响：撤回失败不再留下半撤回状态；新增 W1–W3 三条回归用例（`src/services/publish-verifier.test.ts`）。正文第 16 行的「任一步」现在同时覆盖发布与撤回。
+
+## 修订 · 2026-12-24 · 发布态唯一真源是 publish-log，笔记 frontmatter 不承载发布态
+
+- 问题：早期口径把 `Note.status = 'published'` 与 `Note.rag.docId` 当作"已发布"标志，但真实发布管线（`src/main.tsx`）只写 `publish-log` 与 `custom-documents`，从不回写笔记 frontmatter；`WorkspaceView` 的删除守卫据此判断导致"已发布笔记必须先撤回再删除"永远不触发，`saveCopy` 还会把原笔记的 `rag` 身份原样复制给副本。
+- 决策（收口为一份状态机）：
+  - 发布态以 `publish-log/<docId>.json` 的 `status`（`published` / `withdrawn` / `failed`）为唯一真源；界面、删除守卫、撤回入口、引用反查（`lookupByPublishedTitle` 只认 `published`）都只读这份记录。删除守卫在记录为 `published` 或 `failed` 时拒绝删除（后者提示先处置不一致），读不到记录时按 fail-closed 拒绝；另外存副本时重置副本的 `rag` 身份。
+  - 笔记 frontmatter 的 `status` 只表达审核流：`draft` → `cleaned`/`reviewed` 由导入闸门与提质服务推进，任何生产代码不写 `published`/`withdrawn`；`NOTE_STATUSES` 中的这两个值与 `rag.*` 字段保留为历史数据兼容（旧工作区可读、schema 不收紧），不参与发布准入（准入仍见 2026-12-23 修订：`reviewed`/`published` 可发）、撤回、删除与回跳判定。`rag.workspace` 仍用于派生 `docId` 的命名空间。
+  - 矩阵由 `src/services/publish-state-matrix.test.ts` 锁定：笔记状态 × 准入、记录状态 × 撤回、记录状态 × 标题反查、记录状态 × 删除守卫；装配级由 `tests/wiring/publish-wiring.test.ts` 锁定（真实 pipeline + store + ask 组装，删除守卫读同一份 publish-log）。
+- 影响：不迁移、不改 schema；历史笔记里残留的 `status='published'` 或 `rag.docId` 只作为普通字段保留，不再影响行为。

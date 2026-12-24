@@ -234,22 +234,6 @@ test('标签筛选、视图切换与大纲开关都作用于界面', async () =>
   expect(screen.queryAllByRole('navigation', { name: '文章大纲' })).toHaveLength(0);
 });
 
-test('顶栏可切换主题并落到根节点属性', async () => {
-  const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
-  await store.load();
-  render(<App store={store} />);
-
-  const toggle = screen.getByRole('button', { name: '切换主题' });
-  const before = document.documentElement.dataset.theme;
-  await userEvent.click(toggle);
-
-  expect(document.documentElement.dataset.theme).not.toBe(before);
-  expect(window.localStorage.getItem('touchstone.theme')).toBe(
-    document.documentElement.dataset.theme,
-  );
-});
-
 test('任务队列收进标题栏浮层，点开后展示最近任务与失败原因', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });

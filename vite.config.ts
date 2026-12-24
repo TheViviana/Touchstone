@@ -1,6 +1,14 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+
+// 覆盖率阈值单一来源：与 docs/06-TESTING.md、docs/02-MODULES.md 引用的配置对齐，避免写死两份。
+const coverageGates = (
+  JSON.parse(readFileSync(new URL('./config/quality-gates.json', import.meta.url), 'utf8')) as {
+    coverage: { kernelServicesMinPct: number; overallMinPct: number; branchMinPct: number };
+  }
+).coverage;
 
 const alias = {
   '@kernel': fileURLToPath(new URL('./src/kernel/index.ts', import.meta.url)),
@@ -33,15 +41,31 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx'],
       thresholds: {
-        lines: 80,
+        lines: coverageGates.overallMinPct,
         functions: 80,
         statements: 80,
-        branches: 60,
+        branches: coverageGates.branchMinPct,
         'src/kernel/**': {
-          lines: 90,
+          lines: coverageGates.kernelServicesMinPct,
+          branches: coverageGates.branchMinPct,
         },
         'src/services/**': {
-          lines: 90,
+          lines: coverageGates.kernelServicesMinPct,
+          branches: coverageGates.branchMinPct,
+        },
+        'src/adapters/**': {
+          lines: coverageGates.kernelServicesMinPct,
+          branches: coverageGates.branchMinPct,
+        },
+        'src/ui/**': {
+          lines: coverageGates.kernelServicesMinPct,
+          branches: coverageGates.branchMinPct,
+        },
+        'src/adapters/importers/pdf.ts': {
+          lines: 85,
+        },
+        'src/ui/WorkspaceView.tsx': {
+          lines: 85,
         },
       },
     },

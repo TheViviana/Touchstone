@@ -40,4 +40,6 @@ export interface CitationTarget {
 /** 引用回跳的定位器：旧标题也要能映射回同一笔记（改名重发后的旧答案）。 */
 export interface CitationLocator {
   locate(publishedTitle: string): Promise<CitationTarget | null>;
+  /** 可选批量定位：一次问答有 N 条引用时只扫一遍发布日志与笔记列表（F7）。 */
+  locateMany?(publishedTitles: string[]): Promise<Array<CitationTarget | null>>;
 }

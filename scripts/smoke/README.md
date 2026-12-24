@@ -12,14 +12,14 @@
 
 ## 依赖
 
-| 依赖                 | 说明                                                                           |
-| -------------------- | ------------------------------------------------------------------------------ |
-| Python 3 + RAG2 工具 | 默认 `/Users/zero/RAG2/output/tools`，需含 `index_build.py` 与 `rag_bridge.py` |
-| oMLX（可选）         | 可用时生成带向量的索引；不可用时降级为 BM25                                    |
+| 依赖                 | 说明                                                                              |
+| -------------------- | --------------------------------------------------------------------------------- |
+| Python 3 + RAG2 工具 | 必须显式设置 `TOUCHSTONE_RAG_TOOLS`，目录需含 `index_build.py` 与 `rag_bridge.py` |
+| oMLX（可选）         | 可用时生成带向量的索引；不可用时降级为 BM25                                       |
 
 环境变量：
 
-- `TOUCHSTONE_RAG_TOOLS`：RAG2 工具目录，默认 `/Users/zero/RAG2/output/tools`。
+- `TOUCHSTONE_RAG_TOOLS`：RAG2 工具目录，必填（不再内置个人机器路径）。
 - `TOUCHSTONE_PYTHON`：Python 解释器，默认 `python3`。
 - `TOUCHSTONE_LLM_URL`：oMLX 地址，默认 `http://127.0.0.1:8000/v1`，只用于探测。
 - `OMLX_API_KEY`：探测请求携带的密钥，默认 `0000`。

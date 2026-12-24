@@ -1,6 +1,13 @@
 import type { Note, NoteStatus, Verdict } from '@kernel';
 import { searchNotes, toTouchstoneError } from '@kernel';
-import type { Clock, FileWatcher, IdGenerator, NoteIssue, NoteRepository } from '@ports';
+import type {
+  Clock,
+  FileWatcher,
+  IdGenerator,
+  NoteIssue,
+  NoteRepository,
+  PublishRecord,
+} from '@ports';
 import type { ManualBaseline } from './clean-service';
 
 export interface WorkspaceSnapshot {
@@ -42,6 +49,11 @@ export interface WorkspaceDeps {
   watcher?: FileWatcher;
   /** 新建手写笔记时生成保真基线；未注入时笔记没有基线，进入审核会被闸门拒绝。 */
   baseline?: ManualBaseline;
+  /**
+   * 发布记录只读来源（与发布链路同一份 publish-log）：删除前据此判断是否已发布。
+   * 发布状态以 publish-log 为准、不回写笔记 frontmatter；未注入时不做发布态拦截。
+   */
+  publishRecords?: () => Promise<readonly Pick<PublishRecord, 'noteId' | 'status'>[]>;
 }
 
 function clone(note: Note): Note {
@@ -295,9 +307,32 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           ? snapshot.active
           : snapshot.notes.find((note) => note.id === id);
       if (!target) return false;
-      if (target.rag.docId) {
-        set({ error: '已发布笔记需先撤回发布再删除', message: '删除失败' });
-        return false;
+      if (deps.publishRecords) {
+        let records: readonly Pick<PublishRecord, 'noteId' | 'status'>[];
+        try {
+          records = await deps.publishRecords();
+        } catch (error) {
+          // 读不到发布记录就无法确认是否会造成孤儿文档：宁可拒绝删除。
+          set({
+            error: `无法确认发布状态，已取消删除：${toTouchstoneError(error).message}`,
+            message: '删除失败',
+          });
+          return false;
+        }
+        const blocking = records.find(
+          (record) =>
+            record.noteId === id && (record.status === 'published' || record.status === 'failed'),
+        );
+        if (blocking) {
+          set({
+            error:
+              blocking.status === 'published'
+                ? '已发布笔记需先撤回发布再删除'
+                : '发布记录处于不一致状态，需先处置后再删除',
+            message: '删除失败',
+          });
+          return false;
+        }
       }
       try {
         const trash = await deps.repository.remove(id);
@@ -331,6 +366,14 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         title: `${active.title}（副本）`,
         createdAt: now,
         updatedAt: now,
+        // 副本是新笔记：不继承原笔记的发布身份，否则会被误当成已发布文档。
+        rag: {
+          docId: null,
+          publishedTitle: null,
+          publishedAt: null,
+          contentHash: null,
+          workspace: active.rag.workspace,
+        },
       };
       try {
         const result = await deps.repository.write(copy);

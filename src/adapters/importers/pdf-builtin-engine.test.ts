@@ -50,3 +50,34 @@ test('内置引擎永远可用，版本与解析器一致', async () => {
   expect(engine.id).toBe('builtin');
   expect(await engine.isAvailable()).toEqual({ available: true, version: '2.0.0' });
 });
+
+test('导入器缺失版本与缺口字段时回落到解析器版本与空数组', async () => {
+  const importer: Importer = {
+    kind: 'pdf',
+    supports: () => true,
+    import: async () => ({
+      title: '无版本',
+      markdown: '正文',
+      source: {
+        chars: 2,
+        headings: 0,
+        links: 0,
+        images: 0,
+        tables: 0,
+        tableRows: 0,
+        tableCells: 0,
+        footnotes: 0,
+      },
+      assets: [],
+      warnings: [],
+      parser: { id: 'pdf', version: '' },
+    }),
+  };
+
+  const engine = createBuiltinPdfEngine(importer);
+  const result = await engine.parse({ path: 'a.pdf', sha256: 'sha' });
+
+  expect(result.engine).toEqual({ id: 'builtin', version: '2.0.0' });
+  expect(result.limitations).toEqual([]);
+  expect(result.unmeasured).toEqual([]);
+});

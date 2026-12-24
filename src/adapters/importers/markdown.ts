@@ -80,7 +80,7 @@ function fallbackTitle(path: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-export function markdownTitle(markdown: string, fallback: string): string {
+function markdownTitle(markdown: string, fallback: string): string {
   for (const line of markdown.split('\n')) {
     const match = /^#{1,6}\s+(.+)$/.exec(line);
     if (match) return (match[1] ?? '').trim();

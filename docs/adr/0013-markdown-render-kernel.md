@@ -1,4 +1,4 @@
-# 0013 Markdown 解析与渲染内核采用 micromark + mdast
+# ADR 0013 · Markdown 解析与渲染内核采用 micromark + mdast
 
 - 状态：已接受
 - 日期：2026-12-22

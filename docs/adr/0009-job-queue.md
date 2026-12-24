@@ -34,3 +34,9 @@
 - `src/kernel/job.test.ts`、`src/adapters/memory/jobs.test.ts`、`src/adapters/tauri/jobs.test.ts` 覆盖状态机、去重收尾、未知 id 与 limit 截断。
 - `src-tauri/src/jobs.rs` 内置测试覆盖：插入行、收尾更新行、日志两行、未知 id、重复收尾、`list` 倒序与 limit 截断。
 - `src/services/import-service.test.ts` 覆盖导入成功、失败、去重三条路径都留下任务记录。
+
+## 修订 · 2026-12-24 · 任务记录保留上限（CL-122，F10）
+
+- 原「日志只追加，不重写」不变，但不再无限增长：启动时 `jobs::prune` 删除早于 30 天或超最新 200 条的任务行，并同步移除 `.touchstone/jobs/<job-id>.jsonl`（`RETENTION_DAYS = 30`、`MAX_RETAINED_JOBS = 200`）。
+- 清理失败只记日志、不阻断启动；`list` 的默认 20 / 上限 100 查询语义不变。
+- 验证：`src-tauri/src/jobs.rs` 新增 `prune_removes_expired_and_over_limit_rows_and_logs`。

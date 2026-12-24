@@ -4,7 +4,7 @@ import { TouchstoneError } from '@kernel';
 import type { ImportRecord, ImportStore, RetainedOriginal } from '@ports';
 import { sha256Hex } from '../sha256';
 
-export type MemoryFile = string | Uint8Array;
+type MemoryFile = string | Uint8Array;
 
 export interface MemoryImportStoreOptions {
   sources?: Record<string, MemoryFile>;

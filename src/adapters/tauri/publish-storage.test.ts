@@ -14,6 +14,7 @@ function fakeFs(overrides: Partial<FsPort> = {}): FsPort {
     writeBytes: vi.fn(async () => ({ hash: 'h', bytes: 1 })),
     list: vi.fn(async (): Promise<FsEntry[]> => []),
     stat: vi.fn(async (path: string) => statOf(path, false)),
+    moveFile: vi.fn(async () => true),
     moveToTrash: vi.fn(async () => '.touchstone/trash/x'),
     hashFile: vi.fn(async () => 'h'),
     ...overrides,
@@ -25,19 +26,25 @@ test('缺文件读取返回 null，不把缺失当错误', async () => {
   await expect(storage.read('custom-documents/kb-a.json')).resolves.toBeNull();
 });
 
-test('写临时文件后 rename 把内容落到目标并清理临时文件', async () => {
+test('写临时文件后用原生原子移动落到目标，不再复制读回或把临时文件移进 trash', async () => {
   const files = new Map<string, string>([['custom-documents/kb-a.json', '{"v":1}']]);
-  const fs = fakeFs({
-    readText: vi.fn(async (path: string) => {
-      const text = files.get(path);
-      if (text === undefined) throw new Error(`missing ${path}`);
-      return text;
-    }),
-    writeAtomic: vi.fn(async (path: string, contents: string) => {
-      files.set(path, contents);
-      return { hash: 'h', bytes: contents.length };
-    }),
+  const writeAtomic = vi.fn(async (path: string, contents: string) => {
+    files.set(path, contents);
+    return { hash: 'h', bytes: contents.length };
   });
+  const readText = vi.fn(async (path: string) => {
+    const text = files.get(path);
+    if (text === undefined) throw new Error(`missing ${path}`);
+    return text;
+  });
+  const moveFile = vi.fn(async (from: string, to: string) => {
+    const contents = files.get(from);
+    if (contents === undefined) throw new Error(`missing ${from}`);
+    files.delete(from);
+    files.set(to, contents);
+    return true;
+  });
+  const fs = fakeFs({ writeAtomic, readText, moveFile });
   const storage = createTauriPublishStorage({ fs });
 
   const temp = await storage.writeTemp('custom-documents/kb-a.json', '{"v":2}');
@@ -45,7 +52,11 @@ test('写临时文件后 rename 把内容落到目标并清理临时文件', asy
   await storage.rename(temp, 'custom-documents/kb-a.json');
 
   expect(files.get('custom-documents/kb-a.json')).toBe('{"v":2}');
-  expect(fs.moveToTrash).toHaveBeenCalledWith(temp);
+  expect(files.has(temp)).toBe(false);
+  expect(writeAtomic).toHaveBeenCalledTimes(1);
+  expect(readText).not.toHaveBeenCalled();
+  expect(moveFile).toHaveBeenCalledWith(temp, 'custom-documents/kb-a.json');
+  expect(fs.moveToTrash).not.toHaveBeenCalled();
 });
 
 test('remove 对缺失文件幂等，存在的文件移入 trash', async () => {

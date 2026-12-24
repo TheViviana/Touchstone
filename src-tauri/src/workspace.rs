@@ -38,6 +38,21 @@ pub fn ensure_layout(root: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+/// 启动时清掉上次进程异常退出遗留的临时目录（MinerU 转换与解压产物）。
+/// 只删真实目录，不跟随符号链接；失败只影响磁盘占用，不阻断启动。
+pub fn prune_tmp(root: &Path) -> Result<bool, AppError> {
+    let tmp = root.join(".touchstone/tmp");
+    match fs::symlink_metadata(&tmp) {
+        Ok(meta) if meta.is_dir() => {
+            fs::remove_dir_all(&tmp)?;
+            Ok(true)
+        }
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
     if relative.trim().is_empty() {
         return Err(AppError::new("FILE_ESCAPE", "路径为空"));
@@ -118,5 +133,32 @@ mod tests {
         ensure_layout(root.path()).unwrap();
         assert!(root.path().join("library").is_dir());
         assert!(root.path().join(".touchstone/trash").is_dir());
+    }
+
+    #[test]
+    fn prune_tmp_removes_leftover_tmp_only() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let leftover = root.path().join(".touchstone/tmp/mineru/job-1");
+        fs::create_dir_all(&leftover).unwrap();
+        fs::write(leftover.join("out.md"), "partial").unwrap();
+        fs::write(root.path().join("library/keep.md"), "keep").unwrap();
+
+        assert!(prune_tmp(root.path()).unwrap());
+        assert!(!root.path().join(".touchstone/tmp").exists());
+        assert!(root.path().join("library/keep.md").is_file());
+        assert!(!prune_tmp(root.path()).unwrap());
+    }
+
+    #[test]
+    fn prune_tmp_does_not_follow_symlink() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let outside = tempdir().unwrap();
+        fs::write(outside.path().join("keep.txt"), "keep").unwrap();
+        symlink(outside.path(), root.path().join(".touchstone/tmp")).unwrap();
+
+        assert!(!prune_tmp(root.path()).unwrap());
+        assert!(outside.path().join("keep.txt").is_file());
     }
 }

@@ -76,6 +76,16 @@ pub async fn fs_stat(path: String) -> Result<Value, AppError> {
 }
 
 #[tauri::command(async)]
+pub async fn fs_move_file(from: String, to: String) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = workspace::workspace_root()?;
+        fs_ops::move_file(&root, &from, &to).map(|()| true)
+    })
+    .await
+    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
+
+#[tauri::command(async)]
 pub async fn fs_move_to_trash(path: String) -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = workspace::workspace_root()?;

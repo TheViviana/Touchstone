@@ -15,15 +15,29 @@ export interface PublishPreflightDeps {
 
 /**
  * 固定顺序的第 1 步：先拿发布锁，再执行后续预检与写入（R13）。
- * 锁被占用时 `acquire` 抛 STATE_INVALID，任何写入都还没发生；`finally` 保证释放。
+ * 锁被占用时 `acquire` 抛 STATE_INVALID，任何写入都还没发生；无论成功失败都释放。
+ * 释放失败不覆盖 `run` 的原始结果/异常：业务失败优先交给调用方定位，成功时释放失败照常上抛。
  */
 export async function withPublishLock<T>(lock: PublishLock, run: () => Promise<T>): Promise<T> {
   const lease: PublishLease = await lock.acquire();
+  let result: T | undefined;
+  let failed = false;
+  let failure: unknown;
   try {
-    return await run();
-  } finally {
-    await lease.release();
+    result = await run();
+  } catch (error) {
+    failed = true;
+    failure = error;
   }
+
+  try {
+    await lease.release();
+  } catch (error) {
+    if (!failed) throw error;
+    throw failure;
+  }
+  if (failed) throw failure;
+  return result as T;
 }
 
 /**

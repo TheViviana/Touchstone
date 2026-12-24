@@ -31,4 +31,10 @@
 ## 参考
 
 - `Plan.md` M0 验收“SQLite 迁移可重复执行；`schema_migrations` 有记录；空库可启动并写入最小元数据”
-- `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 6.4
+- `Prompt.md` 第五节 5.4
+
+## 修订 · 2026-12-24 · schema_version 与 app_version 跟随当前构建（CL-095）
+
+- 背景：早期实现按「首次写入后不改」处理全部三项种子，但应用升级后 `schema_version` 与 `app_version` 若保留首次值，界面会显示旧版本、排障也会误判库结构版本。
+- 决定：`schema_version` 与 `app_version` 在每次 `db::migrate` 时用 `INSERT ... ON CONFLICT(key) DO UPDATE SET value = excluded.value` 覆盖为当前构建值（`src-tauri/src/db.rs` 的 `seed_minimal_metadata`）；`workspace_initialized_at` 仍用 `INSERT OR IGNORE`，只写首次初始化时间，后续迁移不得改写。
+- 影响：上面「决策」表中 `app_version` 的「首次创建该库的应用版本」表述与「使用 `INSERT OR IGNORE`」约束对 `schema_version`、`app_version` 两项失效，以本节为准；三项种子键与「用户偏好、路径与密钥不入库」约束不变。

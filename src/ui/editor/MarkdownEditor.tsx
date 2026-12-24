@@ -37,15 +37,16 @@ export function MarkdownEditor({
   notesRef.current = notes;
   const attachRef = useRef(onAttachImage);
   attachRef.current = onAttachImage;
+  const initialValueRef = useRef(value);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const attach = onAttachImage
+    const attach = attachRef.current
       ? (file: File) => attachRef.current?.(file) ?? Promise.resolve(null)
       : undefined;
     const state = EditorState.create({
-      doc: value,
+      doc: initialValueRef.current,
       extensions: [
         lineNumbers(),
         history(),

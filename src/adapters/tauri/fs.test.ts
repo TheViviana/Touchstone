@@ -70,6 +70,7 @@ test('读写列统一转发到对应 IPC 命令并带回结果', async () => {
       return [{ name: 'a.md', path: 'library/a.md', kind: 'file', size: 3 }];
     if (command === 'fs_stat')
       return { exists: true, isFile: true, isDir: false, size: 3, path: 'library/a.md' };
+    if (command === 'fs_move_file') return true;
     if (command === 'fs_move_to_trash') return '.touchstone/trash/a.md';
     if (command === 'hash_file') return 'abc';
     return { hash: 'h', bytes: 3 };
@@ -83,6 +84,11 @@ test('读写列统一转发到对应 IPC 命令并带回结果', async () => {
   });
   expect((await fs.list('library')).length).toBe(1);
   expect((await fs.stat('library/a.md')).isFile).toBe(true);
+  expect(await fs.moveFile('library/a.md.tmp', 'library/a.md')).toBe(true);
+  expect(invoke).toHaveBeenCalledWith('fs_move_file', {
+    from: 'library/a.md.tmp',
+    to: 'library/a.md',
+  });
   expect(await fs.moveToTrash('library/a.md')).toBe('.touchstone/trash/a.md');
   expect(await fs.hashFile('library/a.md')).toBe('abc');
 });

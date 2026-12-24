@@ -1,6 +1,6 @@
 const CRLF = /\r\n/g;
 
-export function normalizeGolden(text) {
+function normalizeGolden(text) {
   return String(text).replace(CRLF, '\n');
 }
 

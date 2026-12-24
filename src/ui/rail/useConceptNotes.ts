@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
-export const CONCEPT_STORAGE_PREFIX = 'touchstone.concepts.v1.';
+const CONCEPT_STORAGE_PREFIX = 'touchstone.concepts.v1.';
 
 export interface ConceptNotesState {
   notes: Record<string, string>;
@@ -18,7 +18,7 @@ export type ConceptStorage = Pick<Storage, 'getItem' | 'setItem'>;
 type Reader = Pick<ConceptStorage, 'getItem'>;
 type Writer = Pick<ConceptStorage, 'setItem'>;
 
-export function conceptStorageKey(noteId: string): string {
+function conceptStorageKey(noteId: string): string {
   return `${CONCEPT_STORAGE_PREFIX}${noteId}`;
 }
 

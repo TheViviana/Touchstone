@@ -108,7 +108,7 @@ test('没有标题时不渲染点阵', () => {
   expect(container.querySelector('.outline-zone')).toBeNull();
 });
 
-test('阅读态内容不足一屏时，点击高亮不会被滚动重算覆盖', async () => {
+test('REG-021 阅读态内容不足一屏时，点击高亮不会被滚动重算覆盖', async () => {
   // jsdom 的 rAF 不会自行回调，落到宏任务才能跑到滚动重算那一步。
   const raf = vi
     .spyOn(window, 'requestAnimationFrame')

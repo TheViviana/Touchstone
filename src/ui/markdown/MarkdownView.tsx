@@ -150,5 +150,3 @@ export function MarkdownView({
     </article>
   );
 }
-
-export default MarkdownView;

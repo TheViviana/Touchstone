@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 import { TaskMenu } from './TaskMenu';
 import type { Theme } from './useTheme';
 
-export interface PanelToggle {
+interface PanelToggle {
   collapsed: boolean;
   toggle(): void;
 }

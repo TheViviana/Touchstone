@@ -244,38 +244,57 @@ pub fn candidate_bins(
     bins
 }
 
+fn read_head(path: &Path) -> String {
+    use std::io::Read;
+    let mut buffer = Vec::new();
+    let _ = fs::File::open(path).and_then(|file| file.take(4096).read_to_end(&mut buffer));
+    String::from_utf8_lossy(&buffer).into_owned()
+}
+
+/// stdout/stderr 落临时文件而不是管道：管道写满缓冲区后子进程会阻塞，
+/// 而父进程在等它退出，超过 64 KB 的版本输出就会拖到 10s 超时（与 jobs.rs 同口径）。
 fn run_version(path: &Path) -> Result<String, String> {
+    let stamp = uuid::Uuid::new_v4();
+    let out_path = std::env::temp_dir().join(format!("touchstone-mineru-{stamp}.out"));
+    let err_path = std::env::temp_dir().join(format!("touchstone-mineru-{stamp}.err"));
+    let stdout_file =
+        fs::File::create(&out_path).map_err(|error| format!("无法创建临时文件：{error}"))?;
+    let stderr_file =
+        fs::File::create(&err_path).map_err(|error| format!("无法创建临时文件：{error}"))?;
     let mut child = Command::new(path)
         .args(VERSION_ARGS)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(Stdio::from(stdout_file))
+        .stderr(Stdio::from(stderr_file))
         .spawn()
-        .map_err(|error| format!("无法启动：{error}"))?;
+        .map_err(|error| {
+            let _ = fs::remove_file(&out_path);
+            let _ = fs::remove_file(&err_path);
+            format!("无法启动：{error}")
+        })?;
 
     let deadline = Instant::now() + Duration::from_millis(PROBE_TIMEOUT_MS);
-    loop {
+    let outcome = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(_)) => break Ok(()),
             Ok(None) => {
                 if Instant::now() >= deadline {
                     kill_tree(&mut child);
-                    return Err("探测版本超时".to_string());
+                    break Err("探测版本超时".to_string());
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
-            Err(error) => return Err(error.to_string()),
+            Err(error) => {
+                kill_tree(&mut child);
+                break Err(error.to_string());
+            }
         }
-    }
+    };
 
-    let output = child
-        .wait_with_output()
-        .map_err(|error| error.to_string())?;
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let text = format!("{}\n{}", read_head(&out_path), read_head(&err_path));
+    let _ = fs::remove_file(&out_path);
+    let _ = fs::remove_file(&err_path);
+    outcome?;
     // 版本输出只留前 200 字：探测结果不需要更多，也不把引擎日志带回界面。
     Ok(text.trim().chars().take(200).collect())
 }

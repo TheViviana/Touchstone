@@ -27,7 +27,7 @@ export interface PdfLinkAnnotation {
 }
 
 /** 一页的归一化布局：文本项、规则线、链接注释与内嵌图片数（不含 pdfjs 类型）。 */
-export interface PdfPageLayout {
+interface PdfPageLayout {
   items: PdfTextItem[];
   rules: PdfRule[];
   links: PdfLinkAnnotation[];

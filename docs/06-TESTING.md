@@ -2,19 +2,22 @@
 
 ## 一、测试分层
 
-| 层            | 位置                                 | 工具                      | 是否进 CI                                                                                                                                                                       |
-| ------------- | ------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel 纯函数 | `src/kernel/*.test.ts`               | Vitest                    | 是                                                                                                                                                                              |
-| services 用例 | `src/services/*.test.ts`             | Vitest + 内存适配器       | 是                                                                                                                                                                              |
-| adapters      | `src/adapters/**/*.test.ts`          | Vitest + 临时目录/假 HTTP | 是                                                                                                                                                                              |
-| 门禁脚本      | `scripts/gates/*.test.mjs`           | `node --test`             | 是                                                                                                                                                                              |
-| 契约          | `tests/contract/*.test.mjs`          | `node --test`             | 是                                                                                                                                                                              |
-| 导入金样      | `fixtures/import/` + `tests/import/` | Node                      | 是（`pnpm test:import`：源夹具与 `expected/*.md` 的完整性、哈希锁定、口径断言；逐字对比由导入器测试调用 `tests/import/golden.mjs`；8 个复杂夹具在导入器测试内做结构不下降断言） |
-| UI            | `src/ui/**/*.test.tsx`               | Testing Library           | 是                                                                                                                                                                              |
-| E2E           | `e2e/*.spec.ts`                      | Playwright + 假宿主       | 是（M1 起；仅浏览器内内存适配器，Tauri IPC 出口豁免到 M3，见 `Plan.md` M2 手工烟雾口径）                                                                                        |
-| 隔离烟雾      | 临时工作区 + 8011 隔离桥             | Node                      | M3 接入；不提供绿色占位                                                                                                                                                         |
-| Rust          | `src-tauri/**`                       | `cargo test`              | 是（src-tauri 存在时）                                                                                                                                                          |
-| Rust 覆盖率   | `src-tauri/**`                       | `cargo llvm-cov`          | 是（`gate:rust-coverage`）                                                                                                                                                      |
+| 层               | 位置                                            | 工具                          | 是否进 CI                                                                                                                                                                       |
+| ---------------- | ----------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| kernel 纯函数    | `src/kernel/*.test.ts`                          | Vitest                        | 是                                                                                                                                                                              |
+| services 用例    | `src/services/*.test.ts`                        | Vitest + 内存适配器           | 是                                                                                                                                                                              |
+| adapters         | `src/adapters/**/*.test.ts`                     | Vitest + 临时目录/假 HTTP     | 是                                                                                                                                                                              |
+| 门禁脚本         | `scripts/gates/*.test.mjs`                      | `node --test`                 | 是                                                                                                                                                                              |
+| 契约             | `tests/contract/*.test.mjs`                     | `node --test`                 | 是                                                                                                                                                                              |
+| 导入金样         | `fixtures/import/` + `tests/import/`            | Node                          | 是（`pnpm test:import`：源夹具与 `expected/*.md` 的完整性、哈希锁定、口径断言；逐字对比由导入器测试调用 `tests/import/golden.mjs`；8 个复杂夹具在导入器测试内做结构不下降断言） |
+| UI               | `src/ui/**/*.test.tsx`                          | Testing Library               | 是                                                                                                                                                                              |
+| 装配级契约       | `tests/wiring/*.test.{ts,tsx}`                  | Vitest + 假桥/假 LLM          | 是（发布装配链路与隔离烟雾 `isolated-smoke.test.ts`：对 HTTP 假 RAG 桥与假 LLM，临时文档目录，不碰 8010）                                                                       |
+| 性质测试         | `tests/property/*.test.ts`                      | Vitest + 固定种子随机         | 是（解析器不抛错、文本不丢不超限、Markdown 结构确定、HTML 表格转换不炸）                                                                                                        |
+| 视觉快照         | `e2e/visual.spec.ts`                            | Playwright `toHaveScreenshot` | 本机是；CI 跳过（平台字体渲染差异，CI 下用例提前 return），基线仅维护 darwin                                                                                                    |
+| E2E              | `e2e/*.spec.ts`                                 | Playwright + 假宿主           | 是（仅浏览器内内存适配器，Tauri IPC 出口由装配级契约/隔离烟雾与 `gate:ipc` 补位；见 `Plan.md` M2 验收表）                                                                       |
+| 隔离烟雾（手动） | `scripts/test-smoke-isolated.mjs` + 8011 隔离桥 | Node                          | 否（依赖本机 RAG2 工具路径，属人工烟雾；CI 由 `tests/wiring/isolated-smoke.test.ts` 的假桥版本兜底）                                                                            |
+| Rust             | `src-tauri/**`                                  | `cargo test`                  | 是（src-tauri 存在时）                                                                                                                                                          |
+| Rust 覆盖率      | `src-tauri/**`                                  | `cargo llvm-cov`              | 是（`gate:rust-coverage`）                                                                                                                                                      |
 
 ## 二、缺陷必须回填为回归用例
 
@@ -28,14 +31,14 @@
 
 - 发现不稳定用例，先在本机重复运行：`pnpm vitest run <file> --repeat=10`。
 - 确认不稳定后，登记到 `docs/flaky.md`：用例、失败率、根因、负责人、到期日。
-- 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。
+- 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。`pnpm gate:flaky` 自动扫描 `src/`、`tests/`、`e2e/` 中的 `test.skip/only/fixme/todo/fails`/`xtest`/`xit`/`xdescribe`，未修复且登记已过期报 `FLAKY_EXPIRED`；新增跳过必须先在 `docs/flaky.md` 登记并写明到期日。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
 - 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前文件数与用例数不写进文档——以 `pnpm test:unit` / `pnpm test:coverage` / `pnpm gate:test-count` 的真实输出为准（手抄必然漂移）。
 
 ## 四、覆盖率
 
-- kernel 与 services 行覆盖率 ≥ 90%，整体 ≥ 80%。
+- kernel、services、adapters、ui 行覆盖率 ≥ 90%，整体 ≥ 80%；各层与整体分支覆盖率 ≥ 80%（`coverage.branchMinPct`，防止分支低位靠均值掩盖）；`src/adapters/importers/pdf.ts`、`src/ui/WorkspaceView.tsx` 单独行下限 85%（均配置在 `vite.config.ts` 的 `coverage.thresholds`）。
 - 差量门：阈值唯一真源是 `Prompt.md` 第七节；实现读 `config/quality-gates.json` 的 `coverage.lineMaxDropPoints`（行，0）与 `coverage.maxDropPoints`（语句/函数/分支，0.5），取舍与反绕过见 ADR 0010。三处（本节 / ADR 0010 / config）对"行 0 容差、其余 0.5pp"必须一致。
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
@@ -67,9 +70,12 @@
 
 ## 六之二、`pnpm check` 的边界
 
-- `pnpm check` 覆盖 19 步（format / lint / typecheck / 6 个门禁 / 门禁用例 / 单测 / 用例数 / 导入 / 契约 / RAG 离线 / build / bundle / baseline / `release:check` / Rust），其中 `release:check` 按日常口径跑（版本同源、发布说明存在、覆盖率不低于基线、最近一次 RAG 与豁免判定），不再是"发布前另跑"；`gate:baseline` 在 build 之后跑，把 `Prompt.md` 第七节的数字与 `docs/baselines/*.json`、`dist/` 体积、源码用例声明数逐项比对，任一项不符输出 `BASELINE_DRIFT` 并退出 1；体积一项按规格值的 1%（CSS 2%，且不低于 2048 B / 0.06 kB）留容差，用来吸收 macOS 与 Linux 构建产物几 KB 的差异，几十 KB 级的"规格整列过期"仍会被拦住。
+- 门禁顺序的单一来源是 `scripts/check.mjs`：`pnpm check` 跑全部 web 步骤 + `check:rust`；CI quality job 跑 `node scripts/check.mjs --ci`（用 `test:coverage` 取代 `test:unit`，避免同一套单测跑两遍，另加 `gate:coverage-delta`，不含 Rust，Rust 由独立 job 跑）；`node scripts/check.mjs --rust-only` 只跑 Rust。
+- web 步骤：format / lint（typescript-eslint type-aware + react-hooks）/ typecheck / `gate:versions` / `gate:deps` / `gate:file-size` / `gate:docs` / `gate:license` / `gate:adr` / `gate:changelog` / `gate:flaky` / `gate:ipc` / `gate:reg` / `test:gates` /（本地 `test:unit`；`--ci` 时 `test:coverage`、`gate:coverage-delta`）/ `gate:test-count` / `test:import` / `test:contract` / `test:rag-regression` / build / `gate:bundle-size` / `gate:baseline` / `release:check`，最后 `check:rust`。其中 `release:check` 按日常口径跑（版本同源、发布说明存在、覆盖率不低于基线、最近一次 RAG/答案级评测与豁免判定），不再是"发布前另跑"；`gate:baseline` 在 build 之后跑，把 `Prompt.md` 第七节的数字与 `docs/baselines/*.json`、`dist/` 体积、源码用例声明数逐项比对，任一项不符输出 `BASELINE_DRIFT` 并退出 1；体积一项按规格值的 1%（CSS 2%，且不低于 2048 B / 0.06 kB）留容差，用来吸收 macOS 与 Linux 构建产物几 KB 的差异，几十 KB 级的"规格整列过期"仍会被拦住。
 - `release:check` 的覆盖率断言不再静默：缺少 `coverage/coverage-summary.json` 时日常口径打印 `release-check: WARN`，`--release` 口径直接阻断。
-- **不包含**：`test:coverage`、`gate:coverage-delta`、`test:e2e`、`gate:rust-coverage`。这四条属发布级门禁，发布前必须按 `docs/07-RELEASE.md §二` 单独跑；CI 的 quality 与 rust job 会跑 coverage 三项，E2E 由独立 job 跑。
+- **`pnpm check` 不包含**：`test:e2e`、`gate:rust-coverage`、`test:rag-regression --live`、`test:answer-eval --live`。这些属发布级或需真实桥的检查，发布前按 `docs/07-RELEASE.md §二` 单独跑；CI quality job 通过 `--ci` 已覆盖 JS 覆盖率三项，E2E 由独立 job 跑（视觉快照在 CI 跳过）。
+- 答案级评测：`pnpm test:answer-eval` 离线校验金标 schema 与判分逻辑；`--live` 需要 RAG 桥 8010，指标 `rag.answerMin=0.8`（答案组满足率）、`citationHitMin=0.85`（引用命中率），阈值在 `config/quality-gates.json`，报告写 `reports/rag-answer-eval.json` 并追加 `docs/baselines/rag-answer-history.jsonl`（每行带 `status` 与阈值）；`release:check` 与检索历史对称判定：最近一次 passed 必须达标，最新一条失败需五字段豁免。
+- 触发矩阵：`pnpm trigger:matrix`（`scripts/trigger-matrix.mjs`）按 `docs/08-RAG-REGRESSION.md §七` 把 `git diff --name-only HEAD` 与未跟踪文件映射为必须重跑的命令；支持 `--base <ref>`、`--files a,b` 与 `--dispatch`。本地仅提示；PR 的 CI `dispatch` job 用 `--dispatch` 强制分派 `quality` / `rust` / `e2e`，未命中规则回退全量。
 - 不得用"`pnpm check` 全绿"宣称"可发布"：`release:check:final`（含 ChangeLog 版本串与更严口径）仍需单独跑。
 
 ## 七、测试隔离
@@ -80,16 +86,4 @@
 
 ## 八、里程碑验收判定命令
 
-M2 的四条准入标准只认命令结论，不认"看起来没问题"。M2 开工前按下表记录真实状态，不允许写成绿色占位：
-
-| `Plan.md` M2 验收标准   | 判定命令                                                                                                                        | 判定逻辑                                                                                                                                                                                                   | 当前状态                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 四格式金样逐字一致      | 导入器测试调用 `tests/import/golden.mjs` 的 `compareGolden()`（Task 8–10 落地）                                                 | 逐行比较，差异打印行号与两侧内容；`pnpm test:import` 锁定 `expected/*.md` 哈希                                                                                                                             | Markdown/PDF/HTML/EPUB 已逐字通过（Task 8–10）                                      |
-| `fidelity`/`clean` 阈值 | `pnpm vitest run src/kernel/coverage.test.ts src/services/staging-service.test.ts`                                              | `judgeCoverage()` 严格按 `Prompt.md` 6.3 阈值表判定                                                                                                                                                        | 已实现（CL-020 判定、CL-022 闸门）                                                  |
-| 被删块可查看可逐块恢复  | `pnpm vitest run src/ui/staging/CoverageReport.test.tsx`                                                                        | 断言 `removedBlocks` 的 `sourceOffset`/`text`/`reason` 与恢复按钮状态                                                                                                                                      | 已实现（HTML 导入器记账；确认/恢复经 `staging-service` 写回报告与暂存正文，CL-025） |
-| 手写笔记保真基线需确认  | `pnpm vitest run src/services/clean-service.test.ts src/ui/staging/BaselinePanel.test.tsx`                                      | 断言 `origin === 'manual'`、`ratios.chars === 1`、未确认时"进入审核"禁用                                                                                                                                   | 已实现（CL-023）                                                                    |
-| 复杂夹具结构不下降      | `pnpm test:import`；`pnpm vitest run src/adapters/importers/html.test.ts src/adapters/importers/pdf.test.ts`                    | 8 个复杂夹具逐项断言 `tables`/`tableRows`/`tableCells`/`links`/`images` 源与输出不下降                                                                                                                     | 已实现（CL-045）                                                                    |
-| 导入失败可恢复          | `pnpm vitest run src/services/staging-service.test.ts src/ui/staging/StagingPanel.test.tsx`                                     | `list`/`acknowledge`/`remeasure`/`retransform`/`discard` 全链路；空理由抛 `STATE_INVALID`                                                                                                                  | 已实现（CL-045）                                                                    |
-| PDF 引擎三档选择        | `pnpm vitest run src/services/pdf-engine-import.test.ts src/services/import-service.test.ts`                                    | `builtin` 不碰外部进程；`auto` 回退必须写 warning；`mineru` 不可用或失败报 `IMPORT_PARSE_FAILED`；`parser` 与报告 `engine` 记版本与档位                                                                    | 已实现（CL-048/CL-049；默认仍 `builtin`，需在配置里显式切档）                       |
-| MinerU 进程桥           | `pnpm vitest run src/adapters/tauri/mineru.test.ts src/adapters/tauri/pdf-engines.test.ts`；`cd src-tauri && cargo test mineru` | argv 白名单外一律拒绝（只认 `parse … --format zip`）；只读 `inbox/originals/`、只写 `.touchstone/tmp/mineru/<job>/`；解压只解临时目录内的 zip 且拒绝符号链接；超时杀进程组并清理；配置读到前保持 `builtin` | 已实现（CL-049/CL-051，实测 MinerU 4.4.6）                                          |
-| 块级交叉校验            | `pnpm vitest run src/kernel/coverage-blocks.test.ts src/adapters/importers/mineru`                                              | 块统计与 `countMarkdown` 不一致写 `warnings` + `limitations`；表格无结构、图片无资产记 `unreachable`；越界路径抛 `FILE_ESCAPE`                                                                             | 已实现（CL-048）                                                                    |
+各里程碑验收判定表随里程碑维护，M2 的验收判定表已搬回 `Plan.md` 的 M2 小节（避免测试文档与里程碑文档两处漂移）。其他里程碑的判定命令写在各自 `Plan.md` 小节与当前 `docs/reviews/` 评审记录里；验收结论必须来自真实命令输出，不得写成绿色占位。

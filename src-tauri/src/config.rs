@@ -16,7 +16,7 @@ pub struct AppConfig {
     /// MinerU 可执行文件绝对路径；空串表示按 PATH 探测。
     #[serde(default)]
     pub mineru_bin: String,
-    /// 索引重建脚本（index_build.py）所在目录；空串表示由前端回落到旧默认值。
+    /// 索引重建脚本（index_build.py）所在目录；空串表示未配置，发布重建时由守卫提示配置。
     #[serde(default)]
     pub rag_tools_dir: String,
     /// 调用索引重建的 Python 解释器；默认 python3。
@@ -88,7 +88,7 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
          pdf_engine = {}\n\
          # MinerU 可执行文件绝对路径；留空表示按 PATH 探测 mineru-kit / mineru。\n\
          mineru_bin = {}\n\
-         # 索引重建脚本 index_build.py 所在目录；留空表示回落到应用内置的旧默认值。\n\
+         # 索引重建脚本 index_build.py 所在目录；留空表示未配置，发布重建会提示设置 rag_tools_dir 或 TOUCHSTONE_RAG_TOOLS。\n\
          rag_tools_dir = {}\n\
          # 调用索引重建的 Python 解释器；默认 python3。\n\
          rag_python = {}\n",

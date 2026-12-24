@@ -14,7 +14,7 @@ import type { CSSProperties, RefObject, WheelEvent as ReactWheelEvent } from 're
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ArticleOutlineItem } from '@kernel';
 
-export type OutlineSurface = 'edit' | 'read';
+type OutlineSurface = 'edit' | 'read';
 
 const SCROLLER_SELECTOR = '.cm-scroller';
 /** 阅读线：标题顶部越过滚动容器顶部 32px 即视为当前章节。 */

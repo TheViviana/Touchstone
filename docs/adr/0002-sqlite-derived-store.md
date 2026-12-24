@@ -29,5 +29,4 @@
 
 ## 参考
 
-- `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 第六节
 - `Prompt.md` 第五节 5.1、5.4

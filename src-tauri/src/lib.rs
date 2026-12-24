@@ -3,6 +3,7 @@ mod config;
 mod db;
 mod error;
 mod fs_ops;
+mod http_egress;
 mod job_guard;
 mod jobs;
 mod mineru;
@@ -16,6 +17,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .manage(http_egress::EgressState::default())
         .setup(|_app| {
             let root = workspace::workspace_root()?;
             workspace::ensure_layout(&root)?;
@@ -23,6 +25,14 @@ pub fn run() {
             // 回收站只保留 30 天（ADR 0027）。清理失败只影响磁盘占用，不拦启动。
             if let Err(error) = trash::prune(&root) {
                 eprintln!("回收站清理跳过：{error}");
+            }
+            // 任务记录与 jsonl 按天数与条数双上限清理（ADR 0009 修订）。
+            if let Err(error) = jobs::prune(&root, jobs::RETENTION_DAYS, jobs::MAX_RETAINED_JOBS) {
+                eprintln!("任务记录清理跳过：{error}");
+            }
+            // 上次进程崩溃遗留的临时转换目录在启动时清掉。
+            if let Err(error) = workspace::prune_tmp(&root) {
+                eprintln!("临时目录清理跳过：{error}");
             }
             Ok(())
         })
@@ -37,6 +47,7 @@ pub fn run() {
             commands::fs::fs_list,
             commands::fs::fs_ensure_dir,
             commands::fs::fs_stat,
+            commands::fs::fs_move_file,
             commands::fs::fs_move_to_trash,
             commands::fs::hash_file,
             commands::fs::publish_lock_acquire,
@@ -53,6 +64,12 @@ pub fn run() {
             commands::mineru::mineru_run,
             commands::mineru::mineru_cleanup,
             commands::mineru::mineru_extract,
+            commands::http::rag_http,
+            commands::http::rag_ask_stream,
+            commands::http::llm_http,
+            commands::http::llm_chat_stream,
+            commands::http::translate_http,
+            commands::http::http_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("砚启动失败");

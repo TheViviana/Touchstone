@@ -51,3 +51,17 @@ test('普通段落回车交给默认行为', () => {
   expect(continueListCommand(view)).toBe(false);
   expect(dispatch).not.toHaveBeenCalled();
 });
+
+test('选区非空时回车不续写列表', () => {
+  const value = '1. 第一步';
+  const { view, dispatch } = fakeView(value, 0, 3, value.length);
+  expect(continueListCommand(view)).toBe(false);
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+test('光标不在行尾时回车不续写列表', () => {
+  const value = '1. 第一步';
+  const { view, dispatch } = fakeView(value, 2, 2, value.length);
+  expect(continueListCommand(view)).toBe(false);
+  expect(dispatch).not.toHaveBeenCalled();
+});

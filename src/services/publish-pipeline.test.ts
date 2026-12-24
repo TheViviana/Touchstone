@@ -277,7 +277,7 @@ test('records 返回发布记录视图，状态文案一致', async () => {
   expect(publishStatusLabel('failed')).toBe('不一致');
 });
 
-test('并发调用不串改进行中事务的阶段结果：排队失败的第二调用不会清空第一次的 steps', async () => {
+test('REG-020 并发调用不串改进行中事务的阶段结果：排队失败的第二调用不会清空第一次的 steps', async () => {
   let releaseRebuild: () => void = () => {};
   let markRebuildStarted: () => void = () => {};
   const rebuildStarted = new Promise<void>((resolve) => {

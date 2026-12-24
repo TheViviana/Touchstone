@@ -388,3 +388,63 @@ test('stream 拒绝空问题，不触碰桥', async () => {
   await expect(ask.stream('   ')).rejects.toMatchObject({ code: 'STATE_INVALID' });
   expect(streamAsk).not.toHaveBeenCalled();
 });
+
+test('locateMany 一次扫描定位多条引用，重复标题与缺失记录各归其位', async () => {
+  const list = vi.fn(async () => [
+    recordOf({ noteId: 'note-a' }),
+    recordOf({
+      noteId: 'note-b',
+      publishedTitle: '砚/备份/备份策略-v2.md',
+      previousPublishedTitles: ['砚/备份/备份策略-v1.md'],
+      contentHash: 'hash-b',
+    }),
+  ]);
+  const read = vi.fn(async (id: string) => {
+    if (id === 'note-a') return note();
+    if (id === 'note-b') return note({ id: 'note-b', title: '备份策略 v2' });
+    throw new Error(`笔记不存在：${id}`);
+  });
+  const locator = createNoteCitationLocator({
+    notes: {
+      list: async () => [{ id: 'note-a' }, { id: 'note-b' }],
+      read,
+    },
+    log: { read: async () => null, list },
+  });
+
+  await expect(
+    locator.locateMany?.(['砚/备份/备份策略-v1.md', TITLE, TITLE, '不存在']),
+  ).resolves.toEqual([
+    { noteId: 'note-b', contentHash: 'hash-b' },
+    { noteId: 'note-a', contentHash: 'hash-at-publish' },
+    { noteId: 'note-a', contentHash: 'hash-at-publish' },
+    null,
+  ]);
+  expect(list).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+test('ask 优先用 locateMany 且同一笔记多引用只读一次正文', async () => {
+  const locateMany = vi.fn(async () => [
+    { noteId: 'note-a', contentHash: 'hash-at-publish' },
+    { noteId: 'note-a', contentHash: 'hash-at-publish' },
+  ]);
+  const locate = vi.fn(async () => null);
+  const readNote = vi.fn(async () => note());
+  const ask = createAskService({
+    rag: rag([
+      { doc: TITLE, text: '这是' },
+      { doc: TITLE, text: '原始正文。' },
+    ]),
+    locator: { locate, locateMany },
+    notes: { read: readNote },
+    clock,
+  });
+
+  const message = await ask.ask('备份怎么做');
+
+  expect(message.citations).toHaveLength(2);
+  expect(locateMany).toHaveBeenCalledWith([TITLE, TITLE]);
+  expect(locate).not.toHaveBeenCalled();
+  expect(readNote).toHaveBeenCalledTimes(1);
+});

@@ -34,10 +34,10 @@ export interface MineruEngineDeps {
 }
 
 export const MINERU_TIMEOUT_MS = 600_000;
-export const MINERU_FALLBACK_VERSION = '2.0.0';
-export const MINERU_ORIGINALS_PREFIX = 'inbox/originals/';
-export const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
-export const MINERU_TELEMETRY_ENV = 'MINERU_TELEMETRY_DISABLED';
+const MINERU_FALLBACK_VERSION = '2.0.0';
+const MINERU_ORIGINALS_PREFIX = 'inbox/originals/';
+const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
+const MINERU_TELEMETRY_ENV = 'MINERU_TELEMETRY_DISABLED';
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp)$/i;
 const ARCHIVE_EXT = /\.zip$/i;

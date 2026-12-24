@@ -14,13 +14,20 @@ export function createTauriFileWatcher(options: TauriFileWatcherOptions): FileWa
       const path = `library/${noteId}.md`;
       let baseline = await fs.hashFile(path).catch(() => null);
       let stopped = false;
+      let inFlight = false;
       const timer = setInterval(() => {
+        // 上一次哈希读取未收尾时跳过本轮，避免慢磁盘下回调堆积、重复触发冲突。
+        if (stopped || inFlight) return;
+        inFlight = true;
         void (async () => {
-          if (stopped) return;
-          const next = await fs.hashFile(path).catch(() => null);
-          if (next === null) return;
-          if (baseline !== null && next !== baseline) onChange();
-          baseline = next;
+          try {
+            const next = await fs.hashFile(path).catch(() => null);
+            if (stopped || next === null) return;
+            if (baseline !== null && next !== baseline) onChange();
+            baseline = next;
+          } finally {
+            inFlight = false;
+          }
         })();
       }, intervalMs);
 

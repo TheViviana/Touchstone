@@ -10,6 +10,7 @@ import type {
   CitationStreamHandlers,
   CitationTarget,
   PublishLog,
+  PublishRecord,
 } from '@ports';
 
 /**
@@ -83,17 +84,29 @@ function fromDocument(document: CitationDocument): AskCitation {
   };
 }
 
+type StoredNote = Promise<Note | null>;
+
+function noteLoader(deps: AskServiceDeps, cache: Map<string, StoredNote>) {
+  return (id: string): StoredNote => {
+    let pending = cache.get(id);
+    if (!pending) {
+      pending = deps.notes.read(id).catch(() => null);
+      cache.set(id, pending);
+    }
+    return pending;
+  };
+}
+
 /** 笔记没了（撤回/删除）不阻断整条回答：按历史文档处理，答案仍然可读。 */
-async function resolveCitation(deps: AskServiceDeps, citation: AskCitation): Promise<AskCitation> {
-  const target = await deps.locator.locate(citation.doc);
+async function resolveCitation(
+  citation: AskCitation,
+  target: CitationTarget | null,
+  loadNote: (id: string) => StoredNote,
+): Promise<AskCitation> {
   if (!target) return markHistoricalDocument(citation);
 
-  let note: Note;
-  try {
-    note = await deps.notes.read(target.noteId);
-  } catch {
-    return markHistoricalDocument(citation);
-  }
+  const note = await loadNote(target.noteId);
+  if (!note) return markHistoricalDocument(citation);
 
   const stale =
     target.contentHash !== null && (await contentHashOf(note.body)) !== target.contentHash;
@@ -111,7 +124,16 @@ function createAskService(deps: AskServiceDeps): AskService {
   const clock = deps.clock ?? { now: () => new Date().toISOString() };
 
   async function collect(answer: CitationAnswer): Promise<AskCitation[]> {
-    return Promise.all(answer.citations.map((item) => resolveCitation(deps, fromDocument(item))));
+    const documents = answer.citations.map(fromDocument);
+    const targets = deps.locator.locateMany
+      ? await deps.locator.locateMany(documents.map((item) => item.doc))
+      : await Promise.all(documents.map((item) => deps.locator.locate(item.doc)));
+    const loadNote = noteLoader(deps, new Map());
+    return Promise.all(
+      documents.map((document, index) =>
+        resolveCitation(document, targets[index] ?? null, loadNote),
+      ),
+    );
   }
 
   async function finish(question: string, answer: CitationAnswer): Promise<AskMessage> {
@@ -170,34 +192,83 @@ export interface NoteCitationLocatorDeps {
  * `contentHash` 取发布记录里的哈希（发布时冻结），因此正文改动后能稳定判出「基于旧版本」。
  */
 export function createNoteCitationLocator(deps: NoteCitationLocatorDeps): CitationLocator {
+  async function locateOne(publishedTitle: string): Promise<CitationTarget | null> {
+    const record = (await deps.log.list()).find(
+      (item) =>
+        item.publishedTitle === publishedTitle ||
+        item.previousPublishedTitles.includes(publishedTitle),
+    );
+    if (record) {
+      try {
+        await deps.notes.read(record.noteId);
+        return { noteId: record.noteId, contentHash: record.contentHash };
+      } catch {
+        return null;
+      }
+    }
+
+    for (const meta of await deps.notes.list()) {
+      let note: Note;
+      try {
+        note = await deps.notes.read(meta.id);
+      } catch {
+        continue;
+      }
+      if (createPublishIdentity(note).publishedTitle === publishedTitle) {
+        return { noteId: note.id, contentHash: note.rag.contentHash };
+      }
+    }
+    return null;
+  }
+
   return {
-    async locate(publishedTitle): Promise<CitationTarget | null> {
-      const record = (await deps.log.list()).find(
-        (item) =>
-          item.publishedTitle === publishedTitle ||
-          item.previousPublishedTitles.includes(publishedTitle),
-      );
-      if (record) {
-        try {
-          await deps.notes.read(record.noteId);
-          return { noteId: record.noteId, contentHash: record.contentHash };
-        } catch {
-          return null;
+    locate: locateOne,
+    async locateMany(publishedTitles): Promise<Array<CitationTarget | null>> {
+      if (publishedTitles.length === 0) return [];
+      const log = await deps.log.list();
+      const recordByTitle = new Map<string, PublishRecord>();
+      for (const record of log) {
+        for (const title of [record.publishedTitle, ...record.previousPublishedTitles]) {
+          if (!recordByTitle.has(title)) recordByTitle.set(title, record);
         }
       }
 
-      for (const meta of await deps.notes.list()) {
-        let note: Note;
-        try {
-          note = await deps.notes.read(meta.id);
-        } catch {
-          continue;
+      const targets = new Map<string, CitationTarget | null>();
+      const readCache = new Map<string, Promise<Note | null>>();
+      const readNote = (id: string): Promise<Note | null> => {
+        let pending = readCache.get(id);
+        if (!pending) {
+          pending = deps.notes.read(id).catch(() => null);
+          readCache.set(id, pending);
         }
-        if (createPublishIdentity(note).publishedTitle === publishedTitle) {
-          return { noteId: note.id, contentHash: note.rag.contentHash };
+        return pending;
+      };
+      for (const title of publishedTitles) {
+        if (targets.has(title)) continue;
+        const record = recordByTitle.get(title);
+        if (record) {
+          const note = await readNote(record.noteId);
+          targets.set(
+            title,
+            note ? { noteId: record.noteId, contentHash: record.contentHash } : null,
+          );
         }
       }
-      return null;
+
+      const missing = publishedTitles.filter((title) => !targets.has(title));
+      if (missing.length > 0) {
+        const identities = new Map<string, CitationTarget>();
+        for (const meta of await deps.notes.list()) {
+          const note = await readNote(meta.id);
+          if (!note) continue;
+          const identity = createPublishIdentity(note).publishedTitle;
+          if (!identities.has(identity)) {
+            identities.set(identity, { noteId: note.id, contentHash: note.rag.contentHash });
+          }
+        }
+        for (const title of missing) targets.set(title, identities.get(title) ?? null);
+      }
+      return publishedTitles.map((title) => targets.get(title) ?? null);
     },
   };
 }

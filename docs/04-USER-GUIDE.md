@@ -64,7 +64,7 @@ M2 只读写本地 Markdown 与导入文件，不依赖这些服务；发布（�
 4. 成功后详情区显示「重建完成 / 重载完成 / drift=false / 文档命中 /docs」，左侧列表标记「RAG 已发布」。
 5. 撤回发布：文档移出知识库（进入 `.touchstone/trash/`）并重建、重载、确认 `/docs` 消失；原文仍留在 `library/`。
 6. 发布锁文件在 `.touchstone/locks/publish.lock`（独占创建、含 PID、10 分钟未释放视为陈旧），不写 `library/` 或 `custom-documents`。
-7. 重建命令与索引路径：默认 `python3 <RAG2>/index_build.py --docs-dir <工作区>/custom-documents --out <工作区>/.touchstone/rag/chunks.jsonl --manifest …`；工具目录可用构建环境变量 `VITE_TOUCHSTONE_RAG_TOOLS` 覆盖，Python 用 `VITE_TOUCHSTONE_PYTHON` 覆盖。桥必须按同一 `chunks.jsonl` 启动，否则 `/health` 会报漂移。
+7. 重建命令与索引路径：默认 `python3 <RAG2>/index_build.py --docs-dir <工作区>/custom-documents --out <工作区>/.touchstone/rag/chunks.jsonl --manifest …`；工具目录在 `config.toml` 的 `rag_tools_dir` 配置（或用运行时环境变量 `TOUCHSTONE_RAG_TOOLS` 覆盖），Python 用 `rag_python`（或运行时 `TOUCHSTONE_PYTHON`）覆盖；`VITE_*` 只影响前端预览，不会传给 Rust 守卫，只设它会被 `job_guard` 以 `STATE_INVALID` 拒绝。桥必须按同一 `chunks.jsonl` 启动，否则 `/health` 会报漂移。
 
 ## 六、对话与引用（M3 / M3.1）
 

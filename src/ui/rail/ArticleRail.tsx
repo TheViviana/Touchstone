@@ -11,7 +11,7 @@ import { useDeferredValue, useMemo } from 'react';
 import { ConceptsPanel } from './ConceptsPanel';
 import { LocalGraphPanel } from './LocalGraphPanel';
 
-export interface ArticleRailNote {
+interface ArticleRailNote {
   id: string;
   title: string;
   body: string;

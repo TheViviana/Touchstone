@@ -18,6 +18,7 @@ const fs: FsPort = {
   writeBytes: async () => ({ hash: '', bytes: 0 }),
   list: async () => [],
   stat: async (path) => ({ exists: false, isFile: false, isDir: false, size: 0, path }),
+  moveFile: async () => true,
   moveToTrash: async () => '',
   hashFile: async () => '',
 };

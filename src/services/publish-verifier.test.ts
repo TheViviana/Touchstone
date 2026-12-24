@@ -107,12 +107,15 @@ interface FakeMaintenanceOptions {
   health?: Partial<MaintenanceHealth>;
   /** 只在第一次 health 调用时返回 drift=true，用于验证"回滚自身能校验通过"。 */
   driftOnce?: boolean;
-  docs?: MaintenanceDoc[];
   /** 只在第一次 docs 调用时用这份清单（模拟发布后索引里没出现该文档）。 */
   docsOnce?: MaintenanceDoc[];
   reloaded?: boolean;
   /** 只在第一次 reload 返回 false，用于验证撤回失败后回滚自身的重载能通过。 */
   reloadFailsOnce?: boolean;
+  /** 指定第几次（1 基）reload 返回 false，用于让中途某次发布事务失败。 */
+  reloadFailAt?: number[];
+  /** 按 docs 调用序号（0 基）返回清单，用于模拟撤回后文档消失、重发后又出现。 */
+  docs?: MaintenanceDoc[] | ((callIndex: number) => MaintenanceDoc[]);
   onRebuild?: () => void;
 }
 
@@ -136,7 +139,11 @@ function fakeMaintenance(options: FakeMaintenanceOptions = {}) {
     },
     async reload() {
       calls.push('reload');
-      if (options.reloadFailsOnce && calls.filter((call) => call === 'reload').length === 1) {
+      const reloadCount = calls.filter((call) => call === 'reload').length;
+      if (
+        (options.reloadFailsOnce && reloadCount === 1) ||
+        (options.reloadFailAt?.includes(reloadCount) ?? false)
+      ) {
         return { reloaded: false, loadedFp: 'fp-old' };
       }
       return { reloaded: options.reloaded ?? true, loadedFp: 'fp-new' };
@@ -150,8 +157,9 @@ function fakeMaintenance(options: FakeMaintenanceOptions = {}) {
     },
     async docs() {
       calls.push('docs');
-      const first = calls.filter((call) => call === 'docs').length === 1;
-      if (first && options.docsOnce) return options.docsOnce;
+      const docsCount = calls.filter((call) => call === 'docs').length;
+      if (docsCount === 1 && options.docsOnce) return options.docsOnce;
+      if (typeof options.docs === 'function') return options.docs(docsCount - 1);
       return options.docs ?? [{ title: TITLE, chunks: 3 }];
     },
   };
@@ -399,4 +407,51 @@ test('reloadIndex 在 reloaded=false 时抛 RAG_PUBLISH_FAILED，成功时返回
     reloaded: true,
     loadedFp: 'fp-new',
   });
+});
+
+test('撤回后可以重新发布：记录回到 published，文档与 /docs 按新标题恢复', async () => {
+  const nextTitle = '砚/方法/备份策略 v2.md';
+  const { verifier, publisher, storage, docPath } = setup({
+    docs: (index) =>
+      index === 0
+        ? [{ title: TITLE, chunks: 3 }]
+        : index === 1
+          ? []
+          : [{ title: nextTitle, chunks: 3 }],
+  });
+
+  await verifier.publish(note());
+  const withdrawn = await verifier.withdraw(note().id);
+  expect(withdrawn.status).toBe('withdrawn');
+
+  const record = await verifier.publish(
+    note({ title: '备份策略 v2', body: '# 备份策略 v2\n\n新正文。\n' }),
+  );
+
+  expect(record.status).toBe('published');
+  expect(record.publishedTitle).toBe(nextTitle);
+  expect(record.previousPublishedTitles).toContain(TITLE);
+  expect(storage.files.get(docPath)?.text).toContain('新正文');
+  expect((await publisher.read(record.docId))?.status).toBe('published');
+});
+
+test('撤回后重新发布失败（重载失败）：回滚保留 withdrawn 记录并抛原始错误码，不标记不一致', async () => {
+  const { verifier, publisher, storage } = setup({
+    // 第 1 次 /docs 有文档（首次发布校验）；撤回与回滚时文档都已移出。
+    docs: (index) => (index === 0 ? [{ title: TITLE, chunks: 3 }] : []),
+    // 第 1 次 reload 属于首次发布，第 2 次属于撤回，第 3 次属于重新发布（让它失败）。
+    reloadFailAt: [3],
+  });
+
+  const first = await verifier.publish(note());
+  expect((await verifier.withdraw(note().id)).status).toBe('withdrawn');
+
+  await expect(verifier.publish(note({ body: '# NEW\n\n新正文。\n' }))).rejects.toMatchObject({
+    code: 'RAG_PUBLISH_FAILED',
+  });
+
+  const after = await publisher.read(first.docId);
+  expect(after?.status).toBe('withdrawn');
+  expect(await storage.list('custom-documents')).toEqual([]);
+  expect(await storage.list('.touchstone/publish-log')).toHaveLength(1);
 });

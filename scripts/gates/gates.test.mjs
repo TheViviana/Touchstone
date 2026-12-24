@@ -2,21 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkAssets, missingAssetKinds } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
-import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency } from './deps.mjs';
+import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency, importsOf } from './deps.mjs';
 import { checkDocPurity, checkLayerPlaceholders, checkThresholdText } from './docs.mjs';
 import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
 import { compareTestCounts, staticTestCount } from './test-count.mjs';
 import { checkVersionSources, readCargoPackageVersion } from './versions.mjs';
-import {
-  historyEntry,
-  latestPassed,
-  releaseVerdict,
-  waiverComplete,
-  waiverStatus,
-} from './rag-history.mjs';
-
 const MATRIX_DOCS = [
   '| ↓依赖→   | kernel | ports | adapters | services | ui  | theme |',
   '| -------- | ------ | ----- | -------- | -------- | --- | ----- |',
@@ -250,158 +242,6 @@ test('行覆盖率任何下降都红，语句/函数/分支保留 0.5pp 容差',
   assert.deepEqual(compareCoverage({ ...baseline, branches: 76.8 }, baseline), []);
 });
 
-test('RAG 历史行按阈值自动标记 passed / failed', () => {
-  const base = {
-    at: '2026-12-22T00:00:00Z',
-    items: 31,
-    scoreable: 23,
-    threshold: 0.95,
-    misses: [],
-  };
-  assert.equal(historyEntry({ ...base, retCov: 0.96 }).status, 'passed');
-  assert.equal(historyEntry({ ...base, retCov: 0.5, misses: ['F08'] }).status, 'failed');
-});
-
-test('release-check 只取最近一次通过，失败行不占据最近一次', () => {
-  const rows = [
-    historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
-    historyEntry({
-      at: 't1',
-      retCov: 0.5,
-      items: 31,
-      scoreable: 23,
-      threshold: 0.95,
-      misses: ['F08'],
-    }),
-  ];
-  assert.equal(rows.at(-1).status, 'failed');
-  assert.equal(latestPassed(rows)?.at, 't0');
-});
-
-test('无 status 的旧行按 retCov 判定；全失败时返回 null', () => {
-  assert.equal(latestPassed([{ at: 'legacy', retCov: 0.96, threshold: 0.95 }])?.at, 'legacy');
-  assert.equal(latestPassed([{ at: 'legacy', retCov: 0.5, threshold: 0.95 }]), null);
-  assert.equal(latestPassed([]), null);
-});
-
-test('最新一条失败且无豁免时阻断发布', () => {
-  const rows = [
-    historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
-    historyEntry({
-      at: 't1',
-      retCov: 0.5,
-      items: 31,
-      scoreable: 23,
-      threshold: 0.95,
-      misses: ['F08'],
-    }),
-  ];
-  const verdict = releaseVerdict(rows);
-  assert.equal(verdict.waived.length, 0);
-  assert.equal(verdict.problems.length, 1);
-  assert.match(verdict.problems[0], /未达标/);
-});
-
-const NOW = new Date('2026-12-22T12:00:00+08:00');
-
-function failedRow(extra = {}) {
-  return {
-    ...historyEntry({
-      at: 't1',
-      retCov: 0.5,
-      items: 31,
-      scoreable: 23,
-      threshold: 0.95,
-      misses: [],
-    }),
-    ...extra,
-  };
-}
-
-test('最新一条失败但豁免五字段齐全且未过期时放行并高亮', () => {
-  const rows = [
-    historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
-    failedRow({
-      waived: true,
-      waivedReason: '8010 未启动',
-      waivedAt: '2026-12-22T10:00:00+08:00',
-      waivedUntil: '2026-12-29T10:00:00+08:00',
-      waivedBy: 'zero',
-    }),
-  ];
-  const verdict = releaseVerdict(rows, { now: NOW });
-  assert.equal(verdict.problems.length, 0);
-  assert.equal(verdict.waived.length, 1);
-  assert.equal(
-    waiverComplete({
-      waived: true,
-      waivedReason: 'x',
-      waivedAt: 'y',
-      waivedUntil: '2026-12-29T10:00:00+08:00',
-      waivedBy: 'zero',
-    }),
-    true,
-  );
-  assert.equal(
-    waiverComplete({
-      waived: true,
-      waivedReason: 'x',
-      waivedAt: 'y',
-      waivedUntil: '2026-12-29T10:00:00+08:00',
-    }),
-    false,
-  );
-});
-
-test('豁免过期后自动阻断', () => {
-  const rows = [
-    historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
-    failedRow({
-      waived: true,
-      waivedReason: '8010 未启动',
-      waivedAt: '2026-12-20T10:00:00+08:00',
-      waivedUntil: '2026-12-21T10:00:00+08:00',
-      waivedBy: 'zero',
-    }),
-  ];
-  assert.equal(waiverStatus(rows[1], NOW), 'expired');
-  const verdict = releaseVerdict(rows, { now: NOW });
-  assert.equal(verdict.waived.length, 0);
-  assert.equal(verdict.problems.length, 1);
-  assert.match(verdict.problems[0], /已于 2026-12-21T10:00:00\+08:00 过期/);
-});
-
-test('waivedUntil 无法解析时阻断', () => {
-  const rows = [
-    failedRow({
-      waived: true,
-      waivedReason: 'x',
-      waivedAt: 'y',
-      waivedUntil: 'not-a-date',
-      waivedBy: 'zero',
-    }),
-  ];
-  assert.equal(waiverStatus(rows[0], NOW), 'invalid-date');
-  assert.match(releaseVerdict(rows, { now: NOW }).problems[0], /无法解析/);
-});
-
-test('豁免缺字段仍视为未豁免并阻断', () => {
-  const rows = [
-    {
-      ...historyEntry({
-        at: 't1',
-        retCov: 0.5,
-        items: 31,
-        scoreable: 23,
-        threshold: 0.95,
-        misses: [],
-      }),
-      waived: true,
-    },
-  ];
-  assert.equal(releaseVerdict(rows).problems.length, 1);
-});
-
 test('Rust 覆盖率报错必须自证差异（4 位精度 + 差值）', () => {
   const [message] = compareRustCoverage({ lines: 72.712 }, { lines: 72.7126 });
   assert.match(message, /72\.7120%/);
@@ -412,6 +252,18 @@ test('Rust 覆盖率报错必须自证差异（4 位精度 + 差值）', () => {
 test('Rust 行覆盖率任何下降都红（与 JS 同规则）', () => {
   assert.equal(compareRustCoverage({ lines: 72.71 }, { lines: 72.7127 }).length, 1);
   assert.equal(compareRustCoverage({ lines: 72.7127 }, { lines: 72.7127 }).length, 0);
+});
+
+test('Rust 覆盖率按 4 位截断同精度比较：实测与截断基线相等不误报，真下降仍报非零差值', () => {
+  // 回归：CL-115 把实测 77.722567% 四舍五入成 77.7226% 当基线，导致门禁必红并报「差 0pp」。
+  assert.deepEqual(compareRustCoverage({ lines: 77.72256728778468 }, { lines: 77.7225 }), []);
+  // 浮点边界：72.71 * 10000 = 727099.9999999999，直接 floor 会掉成 72.7099。
+  assert.deepEqual(compareRustCoverage({ lines: 72.71 }, { lines: 72.71 }), []);
+  const [message] = compareRustCoverage({ lines: 77.72254 }, { lines: 77.7226 });
+  assert.match(message, /77\.7225%/);
+  assert.match(message, /77\.7226%/);
+  assert.match(message, /-0\.0001pp/);
+  assert.match(message, /实测原值 77\.722540%/);
 });
 
 test('601 行文件必须被拒绝', () => {
@@ -571,4 +423,22 @@ test('规格缺少代码阈值时必须被拒绝', () => {
     'ragItems',
     'publishTimeoutSeconds',
   ]);
+});
+
+test('层边界：ui/services 不得引入 node:*，副作用 import 也必须被扫描', () => {
+  assert.deepEqual(importsOf("import 'node:fs';\nimport fs from 'node:fs';\n"), [
+    'node:fs',
+    'node:fs',
+  ]);
+  assert.deepEqual(
+    checkLayerImports([
+      { path: 'src/ui/App.tsx', imports: ['node:fs'] },
+      { path: 'src/services/ask-service.ts', imports: ['node:path'] },
+      { path: 'src/adapters/tauri/fs.ts', imports: ['node:fs'] },
+    ]).map((item) => `${item.path}:${item.specifier}:${item.rule}`),
+    [
+      'src/ui/App.tsx:node:fs:ui!->external',
+      'src/services/ask-service.ts:node:path:services!->external',
+    ],
+  );
 });

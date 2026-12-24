@@ -1,6 +1,6 @@
-export type DiffLineKind = 'add' | 'remove' | 'context' | 'gap';
+type DiffLineKind = 'add' | 'remove' | 'context' | 'gap';
 
-export interface DiffLine {
+interface DiffLine {
   kind: DiffLineKind;
   text: string;
 }

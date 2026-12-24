@@ -129,3 +129,94 @@ test('解析失败映射为 IMPORT_PARSE_FAILED，读取失败不吞错误码', 
     }).import({ path: 'inbox/originals/a.epub', sha256: 'sha', originalPath: '/tmp/a.epub' }),
   ).rejects.toMatchObject({ code: 'IMPORT_PARSE_FAILED' });
 });
+
+test('无 h1 时保留原 h2 标题，正文缺 body 的章节跳过，缺省 innerHTML 之外的资源地址告警', async () => {
+  const book: EpubBook = {
+    title: '  ',
+    chapters: [
+      { href: 'empty.xhtml', url: '/OEBPS/empty.xhtml' },
+      { href: 'doc.xhtml', url: '/OEBPS/text/doc.xhtml' },
+    ],
+    async load(url) {
+      if (url.endsWith('empty.xhtml'))
+        return { body: null, documentElement: null } as unknown as Document;
+      return new DOMParser().parseFromString(
+        '<html><body><h2>原有标题</h2>' +
+          '<p><img src="../images/r.png" /></p>' +
+          '<p><img src="data:image/png;base64,***" /></p>' +
+          '<p><img src="https://cdn.example.com/x.png" /></p>' +
+          '<p><img src="missing.png" /></p>' +
+          '<p><img /></p></body></html>',
+        'text/html',
+      );
+    },
+    async readBinary(url) {
+      if (url.endsWith('missing.png')) throw new Error('io');
+      return new Uint8Array([1, 2]);
+    },
+  };
+  const result = await createEpubImporter({
+    readBytes: async () => new Uint8Array(),
+    openBook: async () => book,
+  }).import({
+    path: 'inbox/originals/.epub',
+    sha256: 'sha',
+    originalPath: 'inbox/originals/.epub',
+  });
+
+  expect(result.title).toBe('原有标题');
+  expect(result.markdown).toContain('## 原有标题');
+  expect(result.markdown).toContain('![](image-1.png)');
+  expect(result.markdown).toContain('https://cdn.example.com/x.png');
+  expect(result.assets).toHaveLength(1);
+  expect(result.warnings).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('内联图片无法解码'),
+      expect.stringContaining('图片无法读取'),
+      expect.stringContaining('图片缺少可用地址'),
+    ]),
+  );
+});
+
+test('无可用标题且文件无后缀时退回文件名本身', async () => {
+  const result = await createEpubImporter({
+    readBytes: async () => new Uint8Array(),
+    openBook: async () => ({
+      title: '',
+      chapters: [{ href: 'ch.xhtml', url: '/ch.xhtml' }],
+      async load() {
+        return new DOMParser().parseFromString(
+          '<html><body><p>正文</p></body></html>',
+          'text/html',
+        );
+      },
+      async readBinary() {
+        return null;
+      },
+    }),
+  }).import({
+    path: 'inbox/originals/无后缀文件',
+    sha256: 'sha',
+    originalPath: 'inbox/originals/无后缀文件',
+  });
+
+  expect(result.title).toBe('无后缀文件');
+});
+
+test('章节读取失败映射为 IMPORT_PARSE_FAILED', async () => {
+  await expect(
+    createEpubImporter({
+      readBytes: async () => new Uint8Array(),
+      openBook: async () => ({
+        title: '书',
+        chapters: [{ href: 'ch.xhtml', url: '/ch.xhtml' }],
+        async load() {
+          throw new Error('broken chapter');
+        },
+        async readBinary() {
+          return null;
+        },
+      }),
+    }).import({ path: 'a.epub', sha256: 'sha', originalPath: 'a.epub' }),
+  ).rejects.toMatchObject({ code: 'IMPORT_PARSE_FAILED' });
+});

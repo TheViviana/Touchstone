@@ -5,7 +5,7 @@
 
 ## 背景
 
-M2 需要把 PDF / HTML / EPUB / Markdown 转换为可审核 Markdown。`Prompt.md` 要求新增运行时依赖必须先立 ADR；`docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 已给出选型方向，但没有记录许可、懒加载与夹具策略。
+M2 需要把 PDF / HTML / EPUB / Markdown 转换为可审核 Markdown。`Prompt.md` 要求新增运行时依赖必须先立 ADR；`Prompt.md` 第六节 6.3 与 ADR 0012 已给出选型方向，但没有记录许可、懒加载与夹具策略。
 
 ## 决策
 

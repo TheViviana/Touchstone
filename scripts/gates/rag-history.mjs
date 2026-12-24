@@ -15,6 +15,34 @@ export function historyEntry({ at, retCov, items, scoreable, threshold, misses, 
   };
 }
 
+/** 答案级评测历史行：准确率与引用命中率都达标才算 passed，阈值一并落盘便于回放。 */
+export function answerHistoryEntry({
+  at,
+  items,
+  correct,
+  accuracy,
+  citationHitRate,
+  accuracyThreshold = 0.8,
+  citationThreshold = 0.85,
+  misses,
+  status,
+}) {
+  const passed =
+    Number(accuracy) >= Number(accuracyThreshold) &&
+    Number(citationHitRate) >= Number(citationThreshold);
+  return {
+    at,
+    items,
+    correct,
+    accuracy,
+    citationHitRate,
+    accuracyThreshold,
+    citationThreshold,
+    misses,
+    status: status ?? (passed ? 'passed' : 'failed'),
+  };
+}
+
 export function latestPassed(history = []) {
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const entry = history[index] ?? {};
@@ -75,6 +103,71 @@ export function releaseVerdict(history = [], { final = false, now = new Date() }
   if (latestStatus !== 'passed') {
     const state = waiverStatus(latest ?? {}, now);
     const head = `最近一次 RAG 回归未达标（status=${latestStatus}, retCov=${latest?.retCov ?? 'n/a'}）`;
+    if (state === 'active') {
+      waived.push(latest);
+    } else if (state === 'expired') {
+      problems.push(
+        `${head}，豁免已于 ${latest?.waivedUntil} 过期（waivedReason=${latest?.waivedReason}）`,
+      );
+    } else if (state === 'invalid-date') {
+      problems.push(`${head}，豁免的 waivedUntil 无法解析：${latest?.waivedUntil}`);
+    } else {
+      problems.push(
+        `${head}，且没有五字段齐全的豁免（waived/waivedReason/waivedAt/waivedUntil/waivedBy）`,
+      );
+    }
+  }
+
+  return { problems, waived, latest, passed };
+}
+
+function answerEntryPassed(entry) {
+  const accuracyThreshold = Number(entry?.accuracyThreshold ?? 0.8);
+  const citationThreshold = Number(entry?.citationThreshold ?? 0.85);
+  const meets =
+    Number(entry?.accuracy) >= accuracyThreshold &&
+    Number(entry?.citationHitRate) >= citationThreshold;
+  if (entry?.status === undefined) return meets;
+  return entry.status === 'passed';
+}
+
+/**
+ * 答案级评测发布判定：与检索历史对称——最近一次 passed 必须达标，最新一条不是 passed
+ * 时必须有五字段齐全且未过期的豁免。旧行没有 status/阈值时按默认阈值 0.8/0.85 回放。
+ */
+export function answerReleaseVerdict(history = [], { final = false, now = new Date() } = {}) {
+  const problems = [];
+  const waived = [];
+  const latest = history.at(-1) ?? null;
+  let passed = null;
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    if (answerEntryPassed(history[index])) {
+      passed = history[index];
+      break;
+    }
+  }
+
+  if (passed) {
+    const accuracyThreshold = Number(passed.accuracyThreshold ?? 0.8);
+    const citationThreshold = Number(passed.citationThreshold ?? 0.85);
+    if (
+      !(Number(passed.accuracy) >= accuracyThreshold) ||
+      !(Number(passed.citationHitRate) >= citationThreshold)
+    ) {
+      problems.push(
+        `最近一次通过的答案级评测未达标 accuracy=${passed.accuracy} citationHitRate=${passed.citationHitRate}（阈值 ${accuracyThreshold}/${citationThreshold}）`,
+      );
+    }
+  } else if (final) {
+    problems.push(
+      '缺少通过的答案级 live 记录（docs/baselines/rag-answer-history.jsonl），请先跑 pnpm test:answer-eval --live',
+    );
+  }
+
+  const latestPassed = latest === null ? true : answerEntryPassed(latest);
+  if (!latestPassed) {
+    const state = waiverStatus(latest ?? {}, now);
+    const head = `最近一次答案级评测未达标（status=${latest?.status ?? 'failed'}, accuracy=${latest?.accuracy ?? 'n/a'}, citationHitRate=${latest?.citationHitRate ?? 'n/a'}）`;
     if (state === 'active') {
       waived.push(latest);
     } else if (state === 'expired') {

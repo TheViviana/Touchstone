@@ -1,9 +1,9 @@
 import type { Note } from '@kernel';
-import { docIdFor } from '@kernel';
+import { docIdFor, TouchstoneError } from '@kernel';
 import type { MaintenanceHealth, PublishStorage, RagMaintenance } from '@ports';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createMemoryPublishLock } from '../../adapters/memory/publish-lock';
 import { createMemoryPublishStorage } from '../../adapters/memory/publish-storage';
 import { createAnythingLlmPublisher } from '../../adapters/publishers/anythingllm';
@@ -179,4 +179,118 @@ test('未审核笔记禁用发布并给出可操作提示', () => {
 
   expect(screen.getByTestId('publish-action')).toBeDisabled();
   expect(screen.getByText('需先审核通过（reviewed）才能发布')).toBeInTheDocument();
+});
+
+function outcomeStub(
+  overrides: {
+    action?: 'publish' | 'withdraw';
+    steps?: Record<string, unknown>;
+    status?: 'published' | 'withdrawn' | 'inconsistent';
+  } = {},
+) {
+  return {
+    action: overrides.action ?? 'publish',
+    record: {
+      noteId: 'note-01J8',
+      docId: 'doc-1',
+      docUuid: 'uuid-1',
+      docPath: 'custom-documents/doc-1.json',
+      publishedTitle: TITLE,
+      previousPublishedTitles: [],
+      contentHash: 'hash',
+      publishedAt: '2026-12-23T09:00:00',
+      status: overrides.status ?? 'published',
+    },
+    steps: { rebuild: null, reload: null, verify: null, ...overrides.steps },
+  };
+}
+
+function stubPipeline(overrides: Partial<PublishPipeline> = {}): PublishPipeline {
+  return {
+    records: async () => [],
+    publish: async () => outcomeStub() as never,
+    withdraw: async () => outcomeStub({ action: 'withdraw', status: 'withdrawn' }) as never,
+    ...overrides,
+  };
+}
+
+test('记录读取失败时显示未发布；onChanged 在成功后触发；无指纹摘要', async () => {
+  const onChanged = vi.fn();
+  const pipeline = stubPipeline({
+    records: async () => {
+      throw new Error('log unreadable');
+    },
+    publish: async () =>
+      outcomeStub({ steps: { reload: { reloaded: true, loadedFp: '' } } }) as never,
+  });
+
+  render(<PublishPanel pipeline={pipeline} note={note()} onChanged={onChanged} />);
+  expect(screen.getByTestId('publish-status')).toHaveTextContent('RAG：未发布');
+
+  await userEvent.click(screen.getByTestId('publish-action'));
+  const success = await screen.findByTestId('publish-success');
+  expect(success).toHaveTextContent('发布成功：');
+  expect(success).toHaveTextContent('重载完成');
+  expect(success).not.toHaveTextContent('指纹');
+  expect(onChanged).toHaveBeenCalledTimes(1);
+});
+
+test('成功摘要覆盖撤回、drift=true、无指纹、无步骤；已发布记录允许撤回且只取当前笔记', async () => {
+  const record = outcomeStub({ status: 'published' }).record;
+  const withdraw = vi
+    .fn()
+    .mockResolvedValueOnce(
+      outcomeStub({
+        action: 'withdraw',
+        status: 'withdrawn',
+        steps: {
+          rebuild: { exitCode: 0 },
+          reload: { reloaded: true, loadedFp: '' },
+          verify: { drift: true, chunks: 2 },
+        },
+      }),
+    )
+    .mockResolvedValueOnce(outcomeStub({ action: 'withdraw', status: 'withdrawn' }));
+  const pipeline = stubPipeline({
+    records: async () => [{ ...record, noteId: 'other-note' }, record] as never,
+    withdraw: withdraw as never,
+  });
+
+  render(<PublishPanel pipeline={pipeline} note={note()} />);
+  await screen.findByText(/已发布/);
+
+  await userEvent.click(screen.getByTestId('withdraw-action'));
+  const first = await screen.findByTestId('publish-success');
+  expect(first).toHaveTextContent('撤回成功');
+  expect(first).toHaveTextContent('重建完成（退出码 0）');
+  expect(first).toHaveTextContent('重载完成');
+  expect(first).not.toHaveTextContent('指纹');
+  expect(first).toHaveTextContent('drift=true');
+  expect(first).toHaveTextContent('已确认移出 /docs');
+
+  await userEvent.click(screen.getByTestId('withdraw-action'));
+  const second = await screen.findByTestId('publish-success');
+  expect(second).toHaveTextContent('撤回成功：');
+});
+
+test.each([
+  ['LLM_UNAVAILABLE', 'oMLX 暂不可用'],
+  ['LLM_AUTH_FAILED', 'oMLX 鉴权失败：请检查 API Key'],
+  ['RAG_ROLLBACK_FAILED', '回滚失败，知识库已标记为不一致'],
+  ['RAG_VERIFY_FAILED', '发布校验未通过'],
+  ['STATE_INVALID', '操作被拒绝'],
+  ['UNKNOWN_CODE', '请查看任务日志与 RAG 桥状态后重试'],
+])('失败码 %s 映射为可操作中文文案', async (code, expected) => {
+  const pipeline = stubPipeline({
+    publish: async () => {
+      throw new TouchstoneError(code as never, '原始失败');
+    },
+  });
+
+  render(<PublishPanel pipeline={pipeline} note={note()} />);
+  await userEvent.click(screen.getByTestId('publish-action'));
+
+  const alert = await screen.findByTestId('publish-error');
+  expect(alert).toHaveTextContent(`失败码 ${code}`);
+  expect(alert).toHaveTextContent(expected);
 });

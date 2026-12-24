@@ -24,3 +24,10 @@ test('非法公式不抛错，仍渲染 KaTeX 的错误提示', async () => {
   await waitFor(() => expect(container.querySelector('.md-math')).not.toBeNull());
   expect(container.querySelector('.md-math-fallback')).toBeNull();
 });
+
+test('异步加载完成前卸载不会触发状态更新告警', async () => {
+  const { container, unmount } = render(<MathNode value="x_{\mathrm{unmount}}" />);
+  expect(container.querySelector('.md-math-fallback')).not.toBeNull();
+  unmount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});

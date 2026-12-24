@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { expect, test } from 'vitest';
 
 const root = process.cwd();
@@ -39,8 +39,6 @@ test('打包登记四套图标，且磁盘上都有对应文件', () => {
   }
 });
 
-const URL_LITERAL = /https?:\/\/[^\s'"`)\]>]+/g;
-
 function sourceFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -53,57 +51,60 @@ function sourceFiles(dir: string): string[] {
   return files;
 }
 
-/**
- * 源码里写死的外部网络源：注释行不算，`.invalid` 是 RFC 2606 保留占位域名（EPUB 相对链接解析基准），不会发包。
- * WebView 的 `connect-src` 是构建期写死的静态字符串，源码新增外网地址却没登记进 CSP，桌面端请求会被直接拦掉。
- */
-function externalOrigins(): string[] {
-  const origins = new Set<string>();
-  for (const file of sourceFiles(join(root, 'src'))) {
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('//') || trimmed.startsWith('*')) continue;
-      for (const match of trimmed.matchAll(URL_LITERAL)) {
-        let url: URL;
-        try {
-          url = new URL(match[0].replace(/[.,;:]+$/, ''));
-        } catch {
-          continue;
-        }
-        if (url.hostname.endsWith('.invalid')) continue;
-        origins.add(url.origin);
-      }
-    }
-  }
-  return [...origins].sort();
-}
+/** 浏览器预览（无 Tauri 宿主）保留的原生 fetch 回落：只有三个 HTTP 适配器允许出现。 */
+const FETCH_FALLBACK_ALLOWED = new Set([
+  'src/adapters/rag/rag2.ts',
+  'src/adapters/llm/omlx.ts',
+  'src/adapters/translate/online.ts',
+]);
 
-function connectSources(csp: string): string[] {
+function connectDirective(csp: string): string[] {
   const directive = csp
     .split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith('connect-src '));
-  if (directive === undefined) return [];
-  return directive
-    .split(/\s+/)
-    .slice(1)
-    .map((token) => {
-      try {
-        return new URL(token).origin;
-      } catch {
-        return token;
-      }
-    });
+  return directive === undefined ? [] : directive.split(/\s+/).slice(1);
 }
 
-test('CSP connect-src 覆盖源码写死的外部网络源，联网翻译两个端点必须在列', () => {
+/**
+ * 桌面端出网整体下沉 Rust（ADR 0028）：`connect-src` 只留 IPC 自身的两种形态，
+ * 不再给可配置的 `rag_url` / `llm_url` 或翻译端点在 CSP 里开洞。
+ */
+test('CSP connect-src 收敛为 IPC 自身，WebView 不再直连外部 HTTP', () => {
   const csp: string = config.app.security.csp;
   expect(typeof csp).toBe('string');
   expect(csp).toContain("default-src 'self'");
-  const allowed = connectSources(csp);
-  expect(allowed).toContain('https://translate.googleapis.com');
-  expect(allowed).toContain('https://api.mymemory.translated.net');
-  const origins = externalOrigins();
-  expect(origins.length).toBeGreaterThan(0);
-  for (const origin of origins) expect(allowed).toContain(origin);
+  expect(connectDirective(csp)).toEqual(["'self'", 'ipc:', 'http://ipc.localhost']);
+});
+
+test('WebView 源码不直接调用 fetch，只有三个适配器保留浏览器预览回落', () => {
+  const violations: string[] = [];
+  for (const file of sourceFiles(join(root, 'src'))) {
+    const rel = relative(root, file).split(sep).join('/');
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*')) continue;
+      const directCall = /(?:^|[^.\w])fetch\s*\(/.test(trimmed);
+      const globalFetch = /\b(?:globalThis|window)\.fetch\b/.test(trimmed);
+      if ((directCall || globalFetch) && !FETCH_FALLBACK_ALLOWED.has(rel)) {
+        violations.push(`${rel}: ${trimmed}`);
+      }
+    }
+  }
+  expect(violations).toEqual([]);
+});
+
+test('组合根工厂在桌面端装配 Rust HTTP 桥，浏览器分支保留原生 fetch', () => {
+  const compose = readFileSync(join(root, 'src/compose.ts'), 'utf8');
+  expect(compose).toContain('isTauri ? createTauriHttpFetch({ invoke }) : undefined');
+  expect(readFileSync(join(root, 'src/main.tsx'), 'utf8')).toContain('await composeApp({');
+});
+
+test('组合根关键装配不缺失：删除守卫注入 publishRecords，三个网络适配器共用 fetchOptions', () => {
+  const compose = readFileSync(join(root, 'src/compose.ts'), 'utf8');
+  expect(compose).toContain('publishRecords: () => publisher.list()');
+  expect(compose).toContain('createRag2Adapter({ baseUrl: endpoints.ragUrl, ...fetchOptions })');
+  expect(compose).toContain('createOmlxAdapter({ baseUrl: endpoints.llmUrl, ...fetchOptions })');
+  expect(compose).toContain('createOnlineTranslate(fetchOptions)');
+  expect(compose).toContain('createTranslateChat({ baseUrl: endpoints.llmUrl, ...fetchOptions })');
 });

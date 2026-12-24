@@ -117,6 +117,18 @@ export function planTranslateParagraphs(text: string): readonly TranslateParagra
       buffer.push({ line, number });
       return;
     }
+    // 单行 `$$...$$` 公式块：整行独立成段且不送翻译，避免模型改写公式。
+    if (trimmed.length > 4 && trimmed.startsWith('$$') && trimmed.endsWith('$$')) {
+      flush();
+      paragraphs.push({
+        index: paragraphs.length,
+        startLine: number,
+        endLine: number,
+        text: trimmed,
+        translatable: false,
+      });
+      return;
+    }
     if (trimmed === '') {
       flush();
       return;

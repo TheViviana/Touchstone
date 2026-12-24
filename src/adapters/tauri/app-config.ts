@@ -34,7 +34,8 @@ export interface ServiceEndpoints {
 export const LEGACY_ENDPOINTS: Readonly<ServiceEndpoints> = {
   ragUrl: 'http://127.0.0.1:8010',
   llmUrl: 'http://127.0.0.1:8000',
-  ragToolsDir: '/Users/zero/RAG2/output/tools',
+  // 不内置个人机器路径：未配置时留空，由 Rust `run_job` 守卫给出配置提示（F9）。
+  ragToolsDir: '',
   ragPython: 'python3',
 };
 

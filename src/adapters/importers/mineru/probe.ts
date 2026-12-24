@@ -4,7 +4,7 @@
  * 每个候选都跑固定 argv 的 `--version`，版本超出窗口即视为不可用（ADR 0012）。
  */
 
-export interface MineruRunInput {
+interface MineruRunInput {
   bin: string;
   args: readonly string[];
   cwd?: string;
@@ -12,7 +12,7 @@ export interface MineruRunInput {
   timeoutMs?: number;
 }
 
-export interface MineruRunResult {
+interface MineruRunResult {
   code: number;
   stdout: string;
   stderr: string;
@@ -38,12 +38,12 @@ export interface MineruProbeResult {
 
 export const MINERU_BIN_ENV = 'TOUCHSTONE_MINERU_BIN';
 /** 只认 `mineru-kit`：`mineru parse` 依赖本地常驻服务，不满足"可选、可回退"的接入方式。 */
-export const MINERU_CANDIDATE_NAMES = ['mineru-kit'] as const;
+const MINERU_CANDIDATE_NAMES = ['mineru-kit'] as const;
 export const MINERU_VERSION_MIN_MAJOR = 1;
 /** 实测 4.4.6 的 `parse --format zip` 产物与我们的解析口径一致。 */
 export const MINERU_VERSION_MAX_MAJOR = 4;
 export const MINERU_PROBE_TIMEOUT_MS = 10_000;
-export const MINERU_VERSION_ARGS = ['--version'] as const;
+const MINERU_VERSION_ARGS = ['--version'] as const;
 
 export function parseMineruVersion(text: string): string | null {
   const match = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(text);

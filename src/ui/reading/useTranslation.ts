@@ -4,7 +4,7 @@ import type { TranslateSegment, TranslateService } from '@services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadTranslateSettings } from './translate-settings';
 
-export type TranslationStatus = 'streaming' | 'done' | 'error' | 'cancelled';
+type TranslationStatus = 'streaming' | 'done' | 'error' | 'cancelled';
 
 export interface TranslationState {
   readonly status: TranslationStatus;

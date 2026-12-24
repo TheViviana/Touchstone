@@ -15,6 +15,8 @@ export { LEGACY_ENDPOINTS, resolveServiceEndpoints } from './tauri/app-config';
 export type { AppConfigPayload, ServiceEndpoints, ViteEndpointsEnv } from './tauri/app-config';
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
+export { createTauriHttpFetch } from './tauri/http-bridge';
+export type { TauriHttpBridgeOptions } from './tauri/http-bridge';
 export { createMemoryNoteRepository } from './memory/note-repository';
 export { createMemoryImportStore } from './memory/import-store';
 export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/import-store';

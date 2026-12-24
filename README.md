@@ -7,9 +7,10 @@
 - 规格：[Prompt.md](./Prompt.md)
 - 里程碑：[Plan.md](./Plan.md)
 - 执行：[Implement.md](./Implement.md)
-- 设计：[docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md](./docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md)
-- 任务计划：[docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md](./docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md)
-- 变更记录：[docs/ChangeLog.md](./docs/ChangeLog.md)
+- 文档地图：[docs/00-INDEX.md](./docs/00-INDEX.md)
+- 编码代理入口：[AGENTS.md](./AGENTS.md)
+- 排障手册：[docs/10-TROUBLESHOOTING.md](./docs/10-TROUBLESHOOTING.md)
+- 变更记录：[docs/ChangeLog.md](./docs/ChangeLog.md)（历史编号索引在 `docs/changelog/`）
 
 ## 工程
 
@@ -42,6 +43,6 @@ pnpm test:import          # 导入夹具完整性、哈希锁定与四格式金�
 pnpm gate:rust-coverage   # Rust 行覆盖率相对基线校验
 ```
 
-提交前检查由 `.githooks/pre-commit` 承担（`pnpm install` 自动安装）：只跑格式化、lint、类型与两个秒级门禁，完整门禁仍是 `pnpm check`。
+提交前检查由 `.githooks/pre-commit`（格式化、lint、类型与两个秒级门禁）与 `.githooks/commit-msg`（提交信息格式）承担，`pnpm install` 自动安装；完整门禁仍是 `pnpm check`，CI quality 跑 `node scripts/check.mjs --ci`。
 
 许可：[LICENSE](./LICENSE)（PolyForm Noncommercial 1.0.0）

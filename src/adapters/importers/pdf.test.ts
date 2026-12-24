@@ -131,3 +131,105 @@ test('没有 Worker 全局（Node 测试环境）时不设置端口', async () =
   expect(createWorker).not.toHaveBeenCalled();
   expect(host.workerPort).toBeNull();
 });
+
+test('算子列表：矩形与折线规则线、图片计数、链接注释挂到所在文本项', async () => {
+  const codes = { constructPath: 1, rectangle: 2, image: 3, jpeg: 4 };
+  const doc: PdfDocument = {
+    numPages: 1,
+    ops: codes,
+    async getPage() {
+      return {
+        async getTextContent() {
+          return {
+            items: [
+              item('Title', 18, 10, 700),
+              item('Body text long enough for a page of layout.', 12, 10, 660),
+              null,
+              { str: 5 },
+              { str: 'no transform' },
+            ],
+          };
+        },
+        async getAnnotations() {
+          return [
+            null,
+            { subtype: 'Widget' },
+            { subtype: 'Link', url: '   ', rect: [0, 0, 10, 10] },
+            { subtype: 'Link', url: 'https://example.com/a b(c)', rect: [12, 698, 6, 706] },
+          ];
+        },
+        async getOperatorList() {
+          return {
+            fnArray: [codes.constructPath, codes.constructPath, codes.image, codes.jpeg, 99],
+            argsArray: [
+              [[codes.rectangle], [10, 20, 100, 30]],
+              [
+                [codes.constructPath, codes.constructPath],
+                [0, 0, 50, 50, 100, 0],
+              ],
+              [],
+              [],
+              [],
+            ],
+          };
+        },
+      };
+    },
+  };
+  const result = await createPdfImporter({
+    readBytes: async () => new Uint8Array(),
+    getDocument: async () => doc,
+  }).import({ path: 'inbox/a.pdf', sha256: 's', originalPath: '/dir/doc' });
+
+  expect(result.markdown).toContain('[Title](https://example.com/a%20b%28c%29)');
+  expect(result.source.links).toBe(1);
+  expect(result.source.images).toBe(2);
+  expect(result.warnings.join('\n')).toContain('内嵌图片 2 张');
+  expect(result.limitations?.some((item) => item.metric === 'images')).toBe(true);
+  expect(result.title).toBe('Title');
+});
+
+test('无算子编码或算子参数残缺时不抛错', async () => {
+  const noOps: PdfDocument = {
+    numPages: 1,
+    async getPage() {
+      return {
+        async getTextContent() {
+          return { items: [item('Only text, no ops list, still long enough.', 12, 0, 700)] };
+        },
+      };
+    },
+  };
+  const plain = await createPdfImporter({
+    readBytes: async () => new Uint8Array(),
+    getDocument: async () => noOps,
+  }).import({ path: 'a.pdf', sha256: 's', originalPath: 'a' });
+  expect(plain.markdown).toContain('Only text, no ops list');
+
+  const codes = { constructPath: 1, rectangle: 2, image: 3, jpeg: 4 };
+  const broken: PdfDocument = {
+    numPages: 1,
+    ops: codes,
+    async getPage() {
+      return {
+        async getTextContent() {
+          return { items: [item('Broken ops arguments still render text fine.', 12, 0, 700)] };
+        },
+        async getAnnotations() {
+          return [{ subtype: 'Link', url: 'https://example.com' }];
+        },
+        async getOperatorList() {
+          return {
+            fnArray: [codes.constructPath, codes.constructPath, codes.constructPath],
+            argsArray: [[], [[codes.rectangle], [0, 0, 0, 0]], [[codes.rectangle], [0, 0]], [7]],
+          };
+        },
+      };
+    },
+  };
+  const result = await createPdfImporter({
+    readBytes: async () => new Uint8Array(),
+    getDocument: async () => broken,
+  }).import({ path: 'a.pdf', sha256: 's', originalPath: 'a' });
+  expect(result.markdown).toContain('Broken ops arguments');
+});

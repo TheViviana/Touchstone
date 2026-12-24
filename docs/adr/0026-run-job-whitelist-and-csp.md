@@ -27,7 +27,7 @@
 ```
 
 - 解释器：`config.rag_python`（默认 `python3`）或字面量 `python3`；其余（`/bin/sh`、`/usr/bin/python3`、`python`）一律拒。
-- 脚本：规范化后必须等于 `rag_tools_dir/index_build.py`；`rag_tools_dir` 配置留空时回落到旧默认 `/Users/zero/RAG2/output/tools`（与 `src/adapters/tauri/app-config.ts` 的 `LEGACY_ENDPOINTS.ragToolsDir` 同源，改一处必须同时改另一处）。
+- 脚本：规范化后必须等于 `rag_tools_dir/index_build.py`；`rag_tools_dir` 必须由配置显式提供（2026-12-24 修订：不再回落到个人路径旧默认值）。
 - 三处工作区路径：规范化后必须**等于**工作区内的固定位置（不是「以…开头」）；`--out` 指向工作区外、`..` 穿越、绝对路径逃逸都拒。
 - 参数段数必须恰为 7，顺序必须恰为 `--docs-dir` / `--out` / `--manifest`。
 - 任何不匹配返回 `STATE_INVALID`，不降级、不猜测、不「只警告」。
@@ -110,3 +110,15 @@ object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 - 决定：`connect-src` 增加上述两个 origin（只到 origin，不放开 `https:` 通配）；不改「静态 CSP」这一前提，也不加 `unsafe-eval`。
 - 防再犯：`tests/config/tauri-config.test.ts` 新增契约测试——扫描 `src/**` 非测试文件里的 `http(s)://` 字面量（跳过注释行与 RFC 2606 `.invalid` 占位域），要求每个 origin 都出现在 `connect-src`；联网翻译两个端点单独断言在列。
 - 影响：以后新增任何外网地址（新的翻译源、更新检查等）若没登记进 CSP，`pnpm test:unit` 直接红；`rag_url` / `llm_url` 改端口的约束不变。
+
+## 修订 · 2026-12-24 · 「地址可配置时 CSP 必须同步」约束由 ADR 0028 取代（方案已定，尚未实施）
+
+- 问题：本 ADR「关键约束」承认「改端口必须同时改 `tauri.conf.json` 并重建」，但实际使用中改 `rag_url` / `llm_url` 后请求被 WebView 按 CSP 拦掉，前端只报「无法连接 RAG / oMLX 不可用」，用户难以定位（`docs/reviews/2026-12-24-audit.md` #2）。
+- 决定：采纳 ADR 0028——外部 HTTP 请求整体下沉 Rust 受约束命令，`connect-src` 收敛为 `'self' ipc: http://ipc.localhost`，本 ADR 关于「CSP 必须与可配置地址同步」的约束随之失效；`run_job` 白名单、其余 CSP 项（`script-src 'self'`、`style-src 'unsafe-inline'`、`img-src`、`object-src 'none'` 等）继续有效。
+- 实施状态：已实施（CL-120，ADR 0028）——`tauri.conf.json` 的 `connect-src` 已收敛为 `'self' ipc: http://ipc.localhost`，上面 CL-107 列出的外部端点仅作历史记录；`run_job` 白名单与其余 CSP 项不变。
+
+## 修订 · 2026-12-24 · 移除个人路径 legacy 默认（CL-122，F9）
+
+- 原决策中 `rag_tools_dir` 留空回落到个人路径旧默认值的条款作废：`config.rs` 仍以空串表示未配置，`job_guard::validate_run_job` 直接返回 `STATE_INVALID` 并提示在 `config.toml` 设置 `rag_tools_dir` 或环境变量 `TOUCHSTONE_RAG_TOOLS`。
+- `src/adapters/tauri/app-config.ts` 的 `LEGACY_ENDPOINTS.ragToolsDir` 改为空串，不再内置个人机器路径；`scripts/test-smoke-isolated.mjs` 同样要求显式设置 `TOUCHSTONE_RAG_TOOLS`。
+- 白名单校验顺序与固定 argv 契约不变；仅默认值来源改变。

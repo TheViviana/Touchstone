@@ -27,7 +27,7 @@ export interface OmlxAdapter {
   probe(): Promise<void>;
 }
 
-export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface OmlxOptions {
   baseUrl: string;

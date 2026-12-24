@@ -7,7 +7,7 @@ import { convertTable } from './html-table';
  * 统一 HTML→Markdown 口径：ATX 标题、`- ` 无序列表、围栏代码块、GFM 表格。
  * 与 `fixtures/import/README.md` 的金样口径一致；HTML 与 EPUB 导入器共用。
  */
-export function createMarkdownConverter(
+function createMarkdownConverter(
   issues: ConvertIssues = { warnings: [], limitations: [] },
 ): TurndownService {
   const service = new TurndownService({

@@ -14,7 +14,7 @@ import { join } from 'node:path';
 const PORT = 8011;
 const PROD_PORT = 8010;
 const HOST = '127.0.0.1';
-const TOOLS = process.env.TOUCHSTONE_RAG_TOOLS ?? '/Users/zero/RAG2/output/tools';
+const TOOLS = process.env.TOUCHSTONE_RAG_TOOLS ?? '';
 const PYTHON = process.env.TOUCHSTONE_PYTHON ?? 'python3';
 const LLM_URL = (process.env.TOUCHSTONE_LLM_URL ?? 'http://127.0.0.1:8000/v1').replace(/\/$/, '');
 
@@ -31,6 +31,11 @@ function assertIsolated() {
   const configured = process.env.TOUCHSTONE_RAG_URL ?? '';
   if (configured.includes(`:${PROD_PORT}`)) {
     throw new Error(`TOUCHSTONE_RAG_URL 指向生产端口 ${PROD_PORT}，隔离烟雾拒绝运行`);
+  }
+  if (!TOOLS.trim()) {
+    throw new Error(
+      '未配置 TOUCHSTONE_RAG_TOOLS：请指向 RAG2 工具目录（需含 index_build.py 与 rag_bridge.py）',
+    );
   }
   if (!existsSync(join(TOOLS, 'index_build.py')) || !existsSync(join(TOOLS, 'rag_bridge.py'))) {
     throw new Error(`RAG2 工具目录缺少 index_build.py / rag_bridge.py：${TOOLS}`);

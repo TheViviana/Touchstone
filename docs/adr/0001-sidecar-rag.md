@@ -30,5 +30,4 @@ AnythingLLM 与 RAG2 作为独立进程运行，砚只通过 HTTP 与文件契�
 
 ## 参考
 
-- `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 第四节、第九节
 - `Prompt.md` 第六节 6.4

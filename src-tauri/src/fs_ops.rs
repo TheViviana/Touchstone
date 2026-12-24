@@ -170,6 +170,36 @@ pub fn stat(root: &Path, relative: &str) -> Result<serde_json::Value, AppError> 
     }
 }
 
+/// 原子移动普通文件：目标已存在时先把旧目标备份进 trash，再用同一文件系统的 `rename`
+/// 覆盖目标。发布链路的 temp → 正式文件走这里后，不再经 read/write 复制，也不会把
+/// temp 再移入 trash 造成短时三份同内容副本。
+pub fn move_file(root: &Path, from: &str, to: &str) -> Result<(), AppError> {
+    ensure_layout(root)?;
+    let source = resolve_inside(root, from)?;
+    let destination = resolve_inside(root, to)?;
+    if !source.is_file() {
+        return Err(AppError::new(
+            "STATE_INVALID",
+            format!("文件不存在：{from}"),
+        ));
+    }
+    if destination.is_dir() {
+        return Err(AppError::new(
+            "STATE_INVALID",
+            format!("目标不是普通文件：{to}"),
+        ));
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if destination.exists() {
+        let old = fs::read(&destination)?;
+        backup(root, to, &old)?;
+    }
+    fs::rename(&source, &destination)?;
+    Ok(())
+}
+
 pub fn move_to_trash(root: &Path, relative: &str) -> Result<String, AppError> {
     ensure_layout(root)?;
     let path = resolve_inside(root, relative)?;
@@ -500,5 +530,48 @@ mod tests {
         ensure_layout(root.path()).unwrap();
         let error = store_original(root.path(), "/missing/note.md", "md").unwrap_err();
         assert_eq!(error.code, "STATE_INVALID");
+    }
+    #[test]
+    fn move_file_replaces_target_and_backs_up_old_content_once() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        write_atomic(root.path(), "custom-documents/a.json", "old").unwrap();
+        write_atomic(root.path(), "custom-documents/a.json.tmp-1", "new").unwrap();
+
+        move_file(
+            root.path(),
+            "custom-documents/a.json.tmp-1",
+            "custom-documents/a.json",
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_text(root.path(), "custom-documents/a.json").unwrap(),
+            "new"
+        );
+        assert!(!root.path().join("custom-documents/a.json.tmp-1").exists());
+        let trash_root = root.path().join(".touchstone/trash");
+        let mut backups = 0;
+        for entry in fs::read_dir(trash_root).unwrap() {
+            if entry
+                .unwrap()
+                .path()
+                .join("custom-documents/a.json")
+                .exists()
+            {
+                backups += 1;
+            }
+        }
+        assert_eq!(backups, 1);
+        assert_eq!(
+            move_file(
+                root.path(),
+                "custom-documents/missing.json",
+                "custom-documents/b.json"
+            )
+            .unwrap_err()
+            .code,
+            "STATE_INVALID"
+        );
     }
 }

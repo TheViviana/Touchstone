@@ -28,8 +28,9 @@
 
 ## 三、本地提交钩子
 
-- 钩子文件在 `.githooks/`，由 `pnpm install`（`prepare` 脚本）把 `core.hooksPath` 指向它；换机器后跑一次 `pnpm install` 即可，也可单独执行 `node scripts/install-hooks.mjs`。
+- 钩子文件在 `.githooks/`，由 `pnpm install`（`prepare` 脚本）把 `core.hooksPath` 指向它；换机器后跑一次 `pnpm install` 即可，也可单独执行 `node scripts/install-hooks.mjs`（会检查 `pre-commit` 与 `commit-msg` 两个钩子是否可执行）。
 - `pre-commit` 只跑秒级、确定性检查：`format:check`、`lint`、`typecheck`、`gate:versions`、`gate:file-size`；完整门禁（含测试、构建、Rust）仍由 `pnpm check` 与 CI 负责。
+- `commit-msg` 按第二节校验提交信息格式（`^(feat|fix|docs|test|refactor|chore|perf|build|ci)(\([^)]+\))?: .+`），放行 `Merge`/`Revert`/`fixup!`/`squash!`；格式不合规直接拒绝提交。
 - 钩子失败必须改代码，禁止用 `--no-verify` 跳过；确需临时跳过的情形要在 PR 里写明原因。
 
 ## 四、评审
@@ -42,7 +43,7 @@
 - 回归范围：新增/修改的测试用例；缺陷修复必须附回归用例。
 - 文档同步：`docs/ChangeLog.md` 条目、相关 ADR 或规格变更。
 
-评审留痕以里程碑为单位（2026-12-21 起）：本仓库是个人项目，线性直推 `main`，不强制 PR。因此每个里程碑验收时必须写一份 `docs/reviews/<日期>-<里程碑>-review.md`，至少包含：评审人、范围、发现、处置、验证、结论。已有记录：`2026-12-20-baseline-review.md`（M0 基线）、`2026-12-21-m2-review.md`（M2，含 M1 复盘）、`2026-12-22-audit.md`（M1.5 收口后的全量审计与修复方案）、`2026-12-23-m3-review.md`（M3/M3.1，含 F1–F8 审计修复的处置与验证）；M4 起沿用。若将来改为多人协作或接受外部 PR，再恢复"每 PR 一份评审记录"并启用分支保护。
+评审留痕以里程碑为单位（2026-12-21 起）：本仓库是个人项目，线性直推 `main`，不强制 PR。因此每个里程碑验收时必须写一份 `docs/reviews/<日期>-<里程碑>-review.md`，至少包含：评审人、范围、发现、处置、验证、结论。当前保留 `2026-12-24-audit.md`（全量审计与整改）；更早里程碑的评审记录已随文档清理移除，历史结论见 `docs/ChangeLog.md` 与 git 历史。M4 起沿用。若将来改为多人协作或接受外部 PR，再恢复"每 PR 一份评审记录"并启用分支保护。
 
 ## 五、合并前检查
 
@@ -51,6 +52,6 @@
 - [ ] 覆盖率不低于基线（`pnpm test:coverage && pnpm gate:coverage-delta`）
 - [ ] 文档与代码一致，`pnpm gate:docs` 通过
 - [ ] 没有越层依赖，`pnpm gate:deps` 通过
-- [ ] 版本三处一致（`package.json`、`src-tauri/tauri.conf.json`、`docs/releases/<version>.md`），`pnpm gate:versions` 通过
+- [ ] 版本四处一致（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`docs/releases/<version>.md`），`pnpm gate:versions` 通过
 - [ ] `docs/ChangeLog.md` 有对应条目
-- [ ] 提交信息符合本规范
+- [ ] 提交信息符合本规范（`commit-msg` 钩子自动校验）

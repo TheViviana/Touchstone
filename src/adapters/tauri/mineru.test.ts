@@ -52,6 +52,9 @@ function fakeFs(tree: Record<string, FakeNode>): FsPort {
         path,
       };
     },
+    async moveFile() {
+      return true;
+    },
     async moveToTrash() {
       return '';
     },

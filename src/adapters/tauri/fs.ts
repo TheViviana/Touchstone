@@ -29,6 +29,8 @@ export interface FsPort {
   list(path: string): Promise<FsEntry[]>;
   /** 文件不存在时返回 exists=false，不抛错（新建笔记依赖此语义）。 */
   stat(path: string): Promise<FsStat>;
+  /** 原子移动/替换普通文件；目标旧内容由 Rust 备份进 trash。 */
+  moveFile(from: string, to: string): Promise<boolean>;
   moveToTrash(path: string): Promise<string>;
   hashFile(path: string): Promise<string>;
 }
@@ -88,6 +90,12 @@ export function createTauriFs(invoke: InvokeFn = tauriInvoke as unknown as Invok
     async stat(path) {
       assertRelative(path);
       return call<FsStat>('fs_stat', { path });
+    },
+
+    async moveFile(from, to) {
+      assertRelative(from);
+      assertRelative(to);
+      return call<boolean>('fs_move_file', { from, to });
     },
 
     async moveToTrash(path) {

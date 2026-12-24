@@ -35,11 +35,11 @@ import { TranslateControls } from './reading/TranslateControls';
 import { useTranslation } from './reading/useTranslation';
 import type { CollapsiblePanel } from './shell/useCollapsible';
 import { Icon } from './shell/Icon';
-import { useTheme } from './shell/useTheme';
+import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
 import { STATUS_LABEL, VERDICT_LABEL, VIEW_KEY, initialView } from './workspace-meta';
 
-export interface PaletteControl {
+interface PaletteControl {
   open: boolean;
   toggle(): void;
   close(): void;
@@ -67,6 +67,9 @@ export interface WorkspaceViewProps {
   translate?: TranslateService;
   /** 命令面板开关由应用壳（顶栏按钮与 ⌘K）持有，工作台只消费。 */
   palette: PaletteControl;
+  /** 主题由应用壳唯一持有：顶栏按钮与命令面板共用同一份状态。 */
+  theme: Theme;
+  onToggleTheme: () => void;
   /** 左右两翼折叠状态由应用壳（顶栏按钮）持有，工作台只消费。 */
   sidebar: CollapsiblePanel;
   rail: CollapsiblePanel;
@@ -86,6 +89,8 @@ export function WorkspaceView({
   picker,
   sidebar,
   rail,
+  theme,
+  onToggleTheme,
 }: WorkspaceViewProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [publishTick, setPublishTick] = useState(0);
@@ -97,7 +102,6 @@ export function WorkspaceView({
   const [notice, setNotice] = useState('');
   const [returnStack, setReturnStack] = useState<string[]>([]);
   const splitScrollRef = useRef<HTMLDivElement | null>(null);
-  const [, toggleTheme] = useTheme();
 
   const active = snapshot.active;
   const body = active?.body ?? '';
@@ -125,13 +129,12 @@ export function WorkspaceView({
     [deferredNotes],
   );
 
-  const notes = useMemo(() => {
-    const searched = store.search();
-    if (!tagFilter) return searched;
-    return searched.filter(
-      (note) => note.tags.includes(tagFilter) || extractInlineTags(note.body).includes(tagFilter),
-    );
-  }, [store, snapshot.query, snapshot.notes, tagFilter]);
+  const searched = store.search();
+  const notes = tagFilter
+    ? searched.filter(
+        (note) => note.tags.includes(tagFilter) || extractInlineTags(note.body).includes(tagFilter),
+      )
+    : searched;
 
   const stats = noteStats(
     snapshot.notes.map((note) => (note.id === active?.id && active ? active : note)),
@@ -159,6 +162,9 @@ export function WorkspaceView({
     }
   }, [viewMode]);
 
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -170,7 +176,7 @@ export function WorkspaceView({
       }
       if (modifier && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        palette.toggle();
+        paletteRef.current.toggle();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -290,7 +296,13 @@ export function WorkspaceView({
         icon: 'check',
         run: () => void store.save(),
       },
-      { id: 'theme', title: '切换主题', icon: 'sun', run: toggleTheme },
+      {
+        id: 'theme',
+        title: '切换主题',
+        hint: theme === 'light' ? '浅色 → 深色' : '深色 → 浅色',
+        icon: 'sun',
+        run: onToggleTheme,
+      },
       {
         id: 'view',
         title: '切换分栏预览',
@@ -319,7 +331,7 @@ export function WorkspaceView({
       });
     }
     return list;
-  }, [copyWikiLink, createNote, openFresh, snapshot.notes, store, toggleTheme]);
+  }, [copyWikiLink, createNote, onToggleTheme, openFresh, snapshot.notes, store, theme]);
 
   return (
     <div
@@ -345,7 +357,7 @@ export function WorkspaceView({
 
       <main className="editor" aria-label="编辑区">
         {snapshot.status === 'loading' && <p className="empty-hint">正在读取工作区…</p>}
-        {snapshot.status === 'error' && (
+        {snapshot.error && (
           <p className="error-banner" role="alert">
             {snapshot.error}
           </p>
@@ -559,5 +571,3 @@ export function WorkspaceView({
     </div>
   );
 }
-
-export default WorkspaceView;

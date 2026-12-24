@@ -3,7 +3,7 @@ import type { PublishStatus } from '@services';
 import { publishStatusLabel } from '@services';
 import { Icon } from '../shell/Icon';
 
-export interface NoteListTag {
+interface NoteListTag {
   tag: string;
   count: number;
 }

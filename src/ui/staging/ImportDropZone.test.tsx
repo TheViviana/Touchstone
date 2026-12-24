@@ -139,3 +139,103 @@ test('打开文件框失败时提示改用拖入', async () => {
 
   expect(await screen.findByText(/打开文件选择框失败/)).toBeInTheDocument();
 });
+
+test('pathsFromFiles 过滤空值、非对象与空白路径', async () => {
+  const { pathsFromFiles } = await import('./ImportDropZone');
+  expect(pathsFromFiles(null)).toEqual([]);
+  expect(pathsFromFiles(undefined)).toEqual([]);
+  expect(
+    pathsFromFiles([
+      null,
+      'raw',
+      42,
+      { path: '  ' },
+      { path: '/tmp/a.md' },
+      { path: undefined },
+      { path: '/tmp/b.pdf' },
+    ]),
+  ).toEqual(['/tmp/a.md', '/tmp/b.pdf']);
+});
+
+test('原生拖放：空路径提示、禁用时悬停不高亮、订阅失败不影响使用', async () => {
+  let handlers: FileDropHandlers | null = null;
+  const subscribe = vi.fn(async (next: FileDropHandlers) => {
+    handlers = next;
+    return () => undefined;
+  });
+  const onImport = vi.fn();
+  const { rerender } = render(<ImportDropZone onImport={onImport} subscribe={subscribe} />);
+  await waitFor(() => expect(subscribe).toHaveBeenCalled());
+
+  act(() => handlers?.onDrop([]));
+  expect(await screen.findByText('未取得文件路径，请重新选择文件')).toBeInTheDocument();
+
+  rerender(<ImportDropZone onImport={onImport} subscribe={subscribe} disabled />);
+  act(() => handlers?.onEnter?.(['/tmp/a.md']));
+  expect(screen.getByTestId('import-dropzone').className).not.toContain('import-dropzone--over');
+
+  rerender(
+    <ImportDropZone
+      onImport={vi.fn()}
+      subscribe={vi.fn(async () => Promise.reject(new Error('denied')))}
+    />,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.getByTestId('import-dropzone')).toBeInTheDocument();
+});
+
+test('订阅在卸载后才完成时立即解绑，不再保留监听', async () => {
+  let resolveSubscribe: ((off: () => void) => void) | null = null;
+  const off = vi.fn();
+  const subscribe = vi.fn(
+    () =>
+      new Promise<() => void>((resolve) => {
+        resolveSubscribe = resolve;
+      }),
+  );
+  const { unmount } = render(<ImportDropZone onImport={vi.fn()} subscribe={subscribe} />);
+  unmount();
+
+  await act(async () => {
+    resolveSubscribe?.(off);
+    await Promise.resolve();
+  });
+  expect(off).toHaveBeenCalledTimes(1);
+});
+
+test('HTML5 拖拽悬停高亮、离开取消高亮，禁用时不高亮', () => {
+  const { rerender } = render(<ImportDropZone onImport={vi.fn()} />);
+  const zone = screen.getByTestId('import-dropzone');
+
+  fireEvent.dragOver(zone);
+  expect(zone.className).toContain('import-dropzone--over');
+  fireEvent.dragLeave(zone);
+  expect(zone.className).not.toContain('import-dropzone--over');
+
+  rerender(<ImportDropZone onImport={vi.fn()} disabled />);
+  fireEvent.dragOver(zone);
+  expect(zone.className).not.toContain('import-dropzone--over');
+});
+
+test('键盘 Enter/Space 触发选择，其他按键忽略；禁用时点击不打开文件框', async () => {
+  const picker = pickerStub(['/tmp/a.md']);
+  const { rerender } = render(<ImportDropZone onImport={vi.fn()} picker={picker} />);
+  const zone = screen.getByTestId('import-dropzone');
+
+  fireEvent.keyDown(zone, { key: 'a' });
+  expect(picker.pick).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(zone, { key: 'Enter' });
+  await waitFor(() => expect(picker.pick).toHaveBeenCalledTimes(1));
+
+  picker.pick.mockClear();
+  fireEvent.keyDown(zone, { key: ' ' });
+  await waitFor(() => expect(picker.pick).toHaveBeenCalledTimes(1));
+
+  rerender(<ImportDropZone onImport={vi.fn()} picker={picker} disabled />);
+  picker.pick.mockClear();
+  await userEvent.click(zone);
+  expect(picker.pick).not.toHaveBeenCalled();
+});

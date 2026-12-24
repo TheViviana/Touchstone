@@ -13,7 +13,7 @@ import {
 } from './translate';
 
 describe('翻译分段', () => {
-  test('按空行分段并保留段内单换行与源行号', () => {
+  test('REG-019 按空行分段并保留段内单换行与源行号', () => {
     const text = '第一段第一行\n第一段第二行。\n\n第二段！\n\n\n\n第三段；';
     expect(splitTranslateParagraphs(text)).toEqual([
       '第一段第一行\n第一段第二行。',
@@ -52,6 +52,19 @@ describe('翻译分段', () => {
     expect(planTranslateParagraphs(math).map((paragraph) => paragraph.translatable)).toEqual([
       false,
       true,
+    ]);
+  });
+
+  test('单行 $$...$$ 公式整行独立成段且不送翻译', () => {
+    const text = '能量公式：\n\n$$E = mc^2$$\n\n公式后段落。';
+    expect(planTranslateParagraphs(text)).toEqual([
+      { index: 0, startLine: 1, endLine: 1, text: '能量公式：', translatable: true },
+      { index: 1, startLine: 3, endLine: 3, text: '$$E = mc^2$$', translatable: false },
+      { index: 2, startLine: 5, endLine: 5, text: '公式后段落。', translatable: true },
+    ]);
+    expect(translatableParagraphs(text).map((paragraph) => paragraph.text)).toEqual([
+      '能量公式：',
+      '公式后段落。',
     ]);
   });
 

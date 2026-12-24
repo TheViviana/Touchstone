@@ -51,6 +51,13 @@ function fakeFs(): FsPort {
         path,
       };
     },
+    async moveFile(from, to) {
+      const value = files.get(from);
+      if (value === undefined) throw new TouchstoneError('STATE_INVALID', from);
+      files.delete(from);
+      files.set(to, value);
+      return true;
+    },
     async moveToTrash(path) {
       files.delete(path);
       return `.touchstone/trash/${path}`;

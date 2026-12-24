@@ -1,0 +1,405 @@
+import type { Note } from '@kernel';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { WorkspaceStore, WorkspaceSnapshot } from '@services';
+import type { PublishPipeline, TranslateService } from '@services';
+import { WorkspaceView } from './WorkspaceView';
+
+const captured: {
+  noteList?: Record<string, unknown>;
+  stage?: Record<string, unknown>;
+  rail?: Record<string, unknown>;
+  palette?: { open: boolean };
+} = {};
+
+vi.mock('./notes/NoteList', () => ({
+  NoteList: (props: Record<string, unknown>) => {
+    captured.noteList = props;
+    return (
+      <div data-testid="note-list">
+        <button onClick={() => (props.onTag as (tag: string) => void)('备份')}>tag-backup</button>
+      </div>
+    );
+  },
+}));
+
+vi.mock('./reading/ArticleStage', () => ({
+  ArticleStage: (props: Record<string, unknown>) => {
+    captured.stage = props;
+    return (
+      <div data-testid="stage">
+        <button onClick={() => (props.onOpenWiki as (t: string) => void)('另一篇')}>
+          open-wiki-2
+        </button>
+        <button onClick={() => (props.onOpenWiki as (t: string) => void)('不存在')}>
+          open-missing-wiki
+        </button>
+        <button onClick={() => (props.onOpenTag as (t: string) => void)('备份')}>stage-tag</button>
+        <button onClick={() => (props.onBodyChange as (v: string) => void)('新正文')}>
+          change-body
+        </button>
+        <button onClick={() => (props.onSave as () => void)()}>stage-save</button>
+        <button onClick={() => (props.onScrollRatio as (r: number) => void)(0.5)}>scroll</button>
+      </div>
+    );
+  },
+}));
+
+vi.mock('./rail/ReviewRail', () => ({
+  ReviewRail: (props: Record<string, unknown>) => {
+    captured.rail = props;
+    const article = props.article as {
+      onOpenNote(id: string): void;
+      onOpenTag(tag: string): void;
+      onBack(): void;
+    } | null;
+    return (
+      <div data-testid="rail">
+        <button onClick={() => article?.onOpenNote('n2')}>open-n2</button>
+        <button onClick={() => article?.onOpenTag('备份')}>rail-tag</button>
+        <button onClick={() => article?.onBack()}>rail-back</button>
+        <button onClick={() => (props.onImported as () => void)()}>rail-imported</button>
+      </div>
+    );
+  },
+}));
+
+vi.mock('./publish/PublishPanel', () => ({
+  PublishPanel: () => <div data-testid="publish-panel">publish-panel</div>,
+}));
+
+vi.mock('./staging/BaselinePanel', () => ({
+  BaselinePanel: () => <div data-testid="baseline-panel">baseline-panel</div>,
+}));
+
+const autosave = { status: 'idle' as 'idle' | 'saving' | 'error' };
+vi.mock('./editor/useAutosave', () => ({
+  useAutosave: () => ({ status: autosave.status, saveNow: vi.fn(async () => true) }),
+}));
+
+function sample(overrides: Partial<Note> = {}): Note {
+  return {
+    id: 'n1',
+    title: '备份策略',
+    status: 'draft',
+    verdict: 'open',
+    tags: ['备份'],
+    source: { kind: 'manual', path: '', sha256: '', importedAt: 'now' },
+    cleaning: { mode: 'fidelity', report: null, coverage: null },
+    rag: {
+      docId: null,
+      publishedTitle: null,
+      publishedAt: null,
+      contentHash: null,
+      workspace: 'rag2',
+    },
+    createdAt: 'now',
+    updatedAt: 'now',
+    body: '正文内容',
+    ...overrides,
+  };
+}
+
+function fakeStore(snapshot: Partial<WorkspaceSnapshot> = {}) {
+  let current: WorkspaceSnapshot = {
+    status: 'ready',
+    notes: [sample()],
+    active: sample(),
+    query: '',
+    dirty: false,
+    conflict: false,
+    message: '已保存',
+    error: null,
+    issues: [],
+    ...snapshot,
+  };
+  const store = {
+    subscribe: vi.fn(() => () => {}),
+    getSnapshot: vi.fn(() => current),
+    load: vi.fn(async () => {}),
+    open: vi.fn(async () => {}),
+    create: vi.fn(async () => {}),
+    updateTitle: vi.fn(),
+    updateBody: vi.fn(),
+    setVerdict: vi.fn(),
+    setStatus: vi.fn(),
+    setQuery: vi.fn(),
+    remove: vi.fn(async () => true),
+    save: vi.fn(async () => true),
+    saveCopy: vi.fn(async () => {}),
+    overwrite: vi.fn(async () => {}),
+    reloadActive: vi.fn(async () => {}),
+    search: vi.fn(() => current.notes),
+  } satisfies WorkspaceStore;
+  return {
+    store,
+    setSnapshot(patch: Partial<WorkspaceSnapshot>) {
+      current = { ...current, ...patch };
+    },
+  };
+}
+
+const panel = { collapsed: false, toggle: vi.fn() };
+const palette = { open: false, toggle: vi.fn(), close: vi.fn() };
+
+function renderView(
+  store: WorkspaceStore,
+  props: Partial<Parameters<typeof WorkspaceView>[0]> = {},
+) {
+  return render(
+    <WorkspaceView
+      store={store}
+      palette={palette}
+      theme="light"
+      onToggleTheme={vi.fn()}
+      sidebar={panel}
+      rail={panel}
+      {...props}
+    />,
+  );
+}
+
+beforeEach(() => {
+  captured.noteList = undefined;
+  captured.stage = undefined;
+  captured.rail = undefined;
+  palette.open = false;
+  autosave.status = 'idle';
+  vi.restoreAllMocks();
+});
+
+test('加载中、错误与空态展示，并可新建笔记', async () => {
+  const loading = fakeStore({ status: 'loading', active: null, notes: [] });
+  const { unmount } = renderView(loading.store);
+  expect(screen.getByText('正在读取工作区…')).toBeInTheDocument();
+  unmount();
+
+  const errored = fakeStore({ status: 'error', active: null, notes: [], error: '磁盘不可写' });
+  renderView(errored.store);
+  expect(screen.getByRole('alert')).toHaveTextContent('磁盘不可写');
+  await userEvent.click(screen.getByRole('button', { name: '新建笔记' }));
+  expect(errored.store.create).toHaveBeenCalled();
+});
+
+test('标题、状态、结论与删除确认都走 store，取消不删除', async () => {
+  const { store } = fakeStore();
+  renderView(store);
+
+  await userEvent.type(screen.getByLabelText('笔记标题'), 'X');
+  expect(store.updateTitle).toHaveBeenCalled();
+  await userEvent.selectOptions(screen.getByLabelText('笔记状态'), 'cleaned');
+  expect(store.setStatus).toHaveBeenCalledWith('cleaned');
+  await userEvent.click(screen.getByRole('button', { name: '支持' }));
+  expect(store.setVerdict).toHaveBeenCalledWith('supported');
+
+  await userEvent.click(screen.getByTestId('delete-note'));
+  await userEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(store.remove).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('delete-confirm')).not.toBeInTheDocument();
+});
+
+test('已入库笔记状态锁定，不渲染状态下拉框', () => {
+  const locked = fakeStore({ active: sample({ status: 'reviewed' }) });
+  renderView(locked.store);
+  expect(screen.getByTestId('status-locked')).toBeInTheDocument();
+  expect(screen.queryByLabelText('笔记状态')).not.toBeInTheDocument();
+});
+
+test('自动保存状态与提示文案按优先级展示', async () => {
+  autosave.status = 'saving';
+  const { store, setSnapshot } = fakeStore();
+  const { unmount } = renderView(store);
+  expect(screen.getByText('自动保存中…')).toBeInTheDocument();
+  unmount();
+
+  autosave.status = 'error';
+  const errorView = renderView(fakeStore().store);
+  expect(screen.getByText('自动保存失败')).toBeInTheDocument();
+  errorView.unmount();
+
+  autosave.status = 'idle';
+  const dirty = fakeStore({ dirty: true, message: '已保存' });
+  const dirtyView = renderView(dirty.store);
+  expect(screen.getByText('未保存 · 将自动保存')).toBeInTheDocument();
+  dirtyView.unmount();
+
+  setSnapshot({ dirty: false, message: '已同步' });
+  renderView(store);
+  expect(screen.getByText('已同步')).toBeInTheDocument();
+});
+
+test('冲突横幅的三个操作各自调用对应 store 方法', async () => {
+  const { store } = fakeStore({ conflict: true });
+  renderView(store);
+  expect(screen.getByText(/磁盘文件已被外部修改/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '放弃本地' }));
+  await userEvent.click(screen.getByRole('button', { name: '另存副本' }));
+  await userEvent.click(screen.getByRole('button', { name: '强制覆盖' }));
+  expect(store.reloadActive).toHaveBeenCalled();
+  expect(store.saveCopy).toHaveBeenCalled();
+  expect(store.overwrite).toHaveBeenCalled();
+});
+
+test('注入清洗、发布与翻译入口时渲染对应区域', async () => {
+  const { store } = fakeStore({
+    active: sample({ cleaning: { mode: 'fidelity', report: '报告', coverage: 0.9 } }),
+  });
+  const pipeline: PublishPipeline = {
+    publish: vi.fn(),
+    withdraw: vi.fn(),
+    records: vi.fn(async () => []),
+  };
+  const translate: TranslateService = { start: vi.fn(async () => {}), cancel: vi.fn() };
+  const cleaning = { measure: vi.fn(), promote: vi.fn() } as never;
+  renderView(store, { publish: pipeline, translate, cleaning });
+  expect(screen.getByTestId('publish-panel')).toBeInTheDocument();
+  expect(screen.getByTestId('baseline-panel')).toBeInTheDocument();
+  await waitFor(() => expect(pipeline.records).toHaveBeenCalled());
+  expect(screen.getByRole('button', { name: '翻译正文' })).toBeEnabled();
+});
+
+test('发布记录读取失败时清空发布标记而不影响页面', async () => {
+  const { store } = fakeStore();
+  const pipeline: PublishPipeline = {
+    publish: vi.fn(),
+    withdraw: vi.fn(),
+    records: vi.fn(async () => {
+      throw new Error('读取失败');
+    }),
+  };
+  renderView(store, { publish: pipeline });
+  await waitFor(() => expect(pipeline.records).toHaveBeenCalled());
+  expect((captured.noteList?.publishStatus as Record<string, string>) ?? {}).toEqual({});
+});
+
+test('发布记录成功时下发给列表标记', async () => {
+  const { store } = fakeStore();
+  const pipeline: PublishPipeline = {
+    publish: vi.fn(),
+    withdraw: vi.fn(),
+    records: vi.fn(async () => [{ noteId: 'n1', status: 'published' }] as never),
+  };
+  renderView(store, { publish: pipeline });
+  await waitFor(() => expect(captured.noteList?.publishStatus).toEqual({ n1: 'published' }));
+});
+
+test('站内跳转、返回栈与未找到笔记提示', async () => {
+  const { store } = fakeStore({ notes: [sample(), sample({ id: 'n2', title: '另一篇' })] });
+  renderView(store);
+
+  await userEvent.click(screen.getByRole('button', { name: 'rail-back' }));
+  expect(store.open).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'open-wiki-2' }));
+  expect(store.open).toHaveBeenCalledWith('n2');
+  const article = captured.rail?.article as { backTitle: string };
+  expect(article.backTitle).toBe('备份策略');
+
+  await userEvent.click(screen.getByRole('button', { name: 'rail-back' }));
+  expect(store.open).toHaveBeenCalledWith('n1');
+
+  await userEvent.click(screen.getByRole('button', { name: 'open-missing-wiki' }));
+  expect(screen.getByText('未找到笔记「不存在」')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'rail-tag' }));
+  expect(captured.noteList?.tagFilter).toBe('备份');
+  await userEvent.click(screen.getByRole('button', { name: 'change-body' }));
+  expect(store.updateBody).toHaveBeenCalledWith('新正文');
+  await userEvent.click(screen.getByRole('button', { name: 'stage-save' }));
+  expect(store.save).toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'rail-imported' }));
+});
+
+test('顶部栏按钮：视图模式、大纲、保存与删除确认', async () => {
+  const { store } = fakeStore({ dirty: true });
+  renderView(store);
+  await userEvent.click(screen.getByRole('button', { name: '分栏模式' }));
+  await userEvent.click(screen.getByRole('button', { name: '编辑模式' }));
+  await userEvent.click(screen.getByRole('button', { name: '切换大纲' }));
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(store.save).toHaveBeenCalled();
+  expect(captured.stage?.showOutline).toBe(false);
+
+  await userEvent.click(screen.getByTestId('delete-note'));
+  await userEvent.click(screen.getByTestId('delete-confirm-yes'));
+  expect(store.remove).toHaveBeenCalledWith('n1');
+});
+
+test('快捷键 Mod-S 保存、Mod-K 切换命令面板', () => {
+  const { store } = fakeStore();
+  renderView(store);
+  fireEvent.keyDown(window, { key: 's', metaKey: true });
+  expect(store.save).toHaveBeenCalled();
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  expect(palette.toggle).toHaveBeenCalled();
+  fireEvent.keyDown(window, { key: 'k', metaKey: true, defaultPrevented: true });
+});
+
+test('标签筛选按正文内联标签过滤笔记列表', async () => {
+  const { store } = fakeStore({
+    notes: [sample(), sample({ id: 'n2', title: '无标签', tags: [], body: '#未收录标签' })],
+  });
+  renderView(store);
+  await userEvent.click(screen.getByRole('button', { name: 'tag-backup' }));
+  expect((captured.noteList?.tagFilter as string) ?? null).toBe('备份');
+  expect((captured.noteList?.notes as Note[]).map((n) => n.id)).toEqual(['n1']);
+});
+
+test('命令面板动作：新建、保存、切主题、切分栏、切大纲、复制双链、打开笔记', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const onToggleTheme = vi.fn();
+  const { store } = fakeStore({ notes: [sample(), sample({ id: 'n2', title: '' })] });
+  const open = () => {
+    palette.open = true;
+    return renderView(store, { onToggleTheme });
+  };
+
+  let view = open();
+  expect(screen.getByRole('dialog', { name: '命令面板' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /新建笔记/ }));
+  expect(store.create).toHaveBeenCalled();
+  view.unmount();
+
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: /保存当前笔记/ }));
+  expect(store.save).toHaveBeenCalled();
+  view.unmount();
+
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: /切换主题/ }));
+  expect(onToggleTheme).toHaveBeenCalled();
+  view.unmount();
+
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: /切换分栏预览/ }));
+  expect(captured.stage).toBeDefined();
+  view.unmount();
+
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: /显示\/隐藏大纲/ }));
+  expect(captured.stage?.showOutline).toBe(false);
+  view.unmount();
+
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: /复制当前笔记双链/ }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('[[备份策略]]'));
+  view.unmount();
+
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: '打开：未命名笔记' }));
+  expect(store.open).toHaveBeenCalledWith('n2');
+  view.unmount();
+
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: '打开：备份策略' }));
+  expect(store.open).toHaveBeenCalledWith('n1');
+  view.unmount();
+
+  writeText.mockRejectedValueOnce(new Error('denied'));
+  view = open();
+  await userEvent.click(screen.getByRole('button', { name: /复制当前笔记双链/ }));
+  await waitFor(() => expect(screen.getByText('复制失败')).toBeInTheDocument());
+  view.unmount();
+});

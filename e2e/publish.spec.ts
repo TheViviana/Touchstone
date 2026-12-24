@@ -133,6 +133,12 @@ test('导入 → 审核 → 发布 → 重建/重载/无漂移/文档命中 → 
   await expect(page.getByTestId('publish-status')).toContainText(`已发布（${DOC_TITLE}）`);
   await expect(page.getByTestId('note-publish').filter({ hasText: 'RAG 已发布' })).toBeVisible();
 
+  // 已发布笔记的删除守卫：发布态以 publish-log 为准，直接删除被拒并给出可操作原因。
+  await page.getByTestId('delete-note').click();
+  await page.getByTestId('delete-confirm-yes').click();
+  await expect(page.getByText('已发布笔记需先撤回发布再删除')).toBeVisible();
+  await expect(page.getByTestId('note-row').filter({ hasText: '备份手册' })).toBeVisible();
+
   // 提问：切到独立对话视图，流式答案收尾后给出引用，点「打开笔记」回工作台。
   await page.getByTestId('nav-chat').click();
   await page.getByLabel('向知识库提问').fill('备份怎么做？');
@@ -152,4 +158,9 @@ test('导入 → 审核 → 发布 → 重建/重载/无漂移/文档命中 → 
   await expect(page.getByTestId('publish-status')).toContainText('已撤回');
   await expect(page.getByTestId('note-publish').filter({ hasText: 'RAG 已撤回' })).toBeVisible();
   await expect(page.locator('.cm-content')).toContainText('每周做一次全量备份');
+
+  // 撤回后不再被发布态拦截：真实装配下可以删除。
+  await page.getByTestId('delete-note').click();
+  await page.getByTestId('delete-confirm-yes').click();
+  await expect(page.getByTestId('note-row')).toHaveCount(0);
 });

@@ -31,5 +31,4 @@
 
 ## 参考
 
-- `docs/superpowers/specs/2026-12-20-touchstone-workbench-design.md` 第五节 5.4
-- `docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md` Task 7
+- `Prompt.md` 第九节 9.7

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export type AutosaveStatus = 'idle' | 'dirty' | 'saving' | 'conflict' | 'error';
+type AutosaveStatus = 'idle' | 'dirty' | 'saving' | 'conflict' | 'error';
 
 export interface AutosaveOptions {
   value: string;

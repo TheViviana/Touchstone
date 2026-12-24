@@ -109,3 +109,35 @@ test('withPublishLock 先取锁再执行，异常也会释放', async () => {
   // 锁已释放，可再次获取。
   await expect(withPublishLock(lock, async () => 'ok')).resolves.toBe('ok');
 });
+
+test('withPublishLock 释放失败不覆盖业务异常', async () => {
+  const lock = {
+    async acquire() {
+      return {
+        async release() {
+          throw new Error('释放锁失败');
+        },
+      };
+    },
+  };
+
+  await expect(
+    withPublishLock(lock, async () => {
+      throw new TouchstoneError('RAG_PUBLISH_FAILED', '原始发布失败');
+    }),
+  ).rejects.toMatchObject({ code: 'RAG_PUBLISH_FAILED', message: '原始发布失败' });
+});
+
+test('withPublishLock 成功时释放失败会如实上抛', async () => {
+  const lock = {
+    async acquire() {
+      return {
+        async release() {
+          throw new Error('释放锁失败');
+        },
+      };
+    },
+  };
+
+  await expect(withPublishLock(lock, async () => 'ok')).rejects.toThrow('释放锁失败');
+});

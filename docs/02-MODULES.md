@@ -15,7 +15,7 @@
 
 非层位置：
 
-- `src/main.tsx`：组合根，唯一允许同时 import `adapters`、`services`、`ui` 的文件。
+- `src/main.tsx` 与 `src/compose.ts`：组合根（`main.tsx` 只做宿主探测与挂载，`compose.ts` 的 `composeApp` 工厂负责装配），唯一允许同时 import `adapters`、`services`、`ui` 的位置。
 - `src/test/`：测试夹具与 setup，不受层规则约束。
 - `src-tauri/`：Rust 宿主，独立依赖图，由 `gate:deps` 的 Rust 规则约束。
 
@@ -29,6 +29,25 @@ ui ──→ services ──→ ports ──→ kernel
  └──→ kernel      adapters ──→ ports / kernel
                      ▲
              main.tsx（组合根）
+```
+
+架构图（六层依赖 + 发布链路 + RAG 交互，文字版）：
+
+```text
+                 ┌──────────────────────────── main.tsx（组合根）────────────────────────────┐
+                 │ 组装 adapters → services → ui，注入 store / pipeline / translate / theme  │
+                 └────────────────────────────────────────────────────────────────────────────┘
+   ui (React) ──store/pipeline──▶ services ──ports──▶ ports(接口) ◀──实现── adapters
+        │                            │                     │                    │
+        └──render/theme tokens       └──kernel rules       └──types             ├─ Tauri 文件/数据库/监听
+                                                                                 ├─ HTTP RAG/oMLX 适配器
+                                                                                 └─ 导入器(pdf/html/epub/markdown)
+
+发布链路：Note ─▶ PublishService/PublishPipeline（预检 /health+oMLX → 写 custom-documents → 重建索引 → 重载 → 校验 /docs）
+          ─▶ PublishLog（唯一发布态真源）+ PublishVerifier（失败回滚保持旧版）
+          ─▶ RAG 桥 /ask 流式回答 ─▶ CitationLocator 按 noteId 回跳笔记
+
+RAG 交互：发布/撤回只经 RAG 端口；检索/问答走 HTTP 适配器；真实写入仅隔离桥 8011 + 临时目录，生产 8010 只读。
 ```
 
 依赖矩阵（行 = 发起依赖，列 = 被依赖）：
@@ -54,6 +73,7 @@ ui ──→ services ──→ ports ──→ kernel
 6. **adapters 只做 IO 翻译**：不判断 verdict 文案、不算统计、不决定能否发布。
 7. **theme 独立**：不依赖 kernel/services。
 8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口与错误映射；Keychain 属 M4（未实现，接入前先立 ADR）。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
+9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `translate_http`，ADR 0028），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。
 
 ## 四、强制方式
 
@@ -74,6 +94,7 @@ ui ──→ services ──→ ports ──→ kernel
 
 - 源码单文件不超过 600 行；超过必须拆分。
 - 每层只有 `index.ts` 作为公开出口；内部文件不对外暴露。
-- kernel 与 services 的行覆盖率不低于 90%，整体不低于 80%。
+- kernel、services、adapters、ui 的行覆盖率均不低于 90%，整体不低于 80%；各层与整体分支覆盖率不低于 80%；`pdf.ts` 与 `WorkspaceView.tsx` 不低于 85%（`vite.config.ts` 阈值，分支下限见 `config/quality-gates.json`）。
+- 门禁覆盖：`pnpm gate:deps`、`gate:ipc`（Tauri 命令注册与前端调用一致）、`gate:adr`、`gate:changelog`、`gate:flaky`。
 - 适配器测试优先使用临时目录与假 HTTP 服务，不访问真实端口。
 - 新增不可逆决策时，在 `docs/adr/` 补一份 ADR，并更新本文的依赖矩阵或禁令。

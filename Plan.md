@@ -3,12 +3,12 @@
 > **用途**：把 `Prompt.md` 拆成一圈一圈能做完、能验证的里程碑，并为每个里程碑写好验收标准与验证命令。
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
-> **最后更新**：2026-12-23
+> **最后更新**：2026-12-24
 > **当前状态**：M0 地基、M1 Markdown 核心（2026-12-20）、M2 导入与清洗（Task 8–11，CL-019～CL-025）、M1.5 Markdown 阅读与编辑内核（CL-052/CL-054）、M3 发布与 RAG 闭环（Task 12–16，CL-066～CL-073）与 M3.1 三视图/对话视图 P0+P1（CL-074/CL-075）、界面密度优化（CL-076）、视觉体系优化（CL-077）与右栏全高审核台/卡片化（CL-078）已验收；发布/撤回、问答流式与导入→发布→提问→撤回 E2E 全绿，§8.4 全绑；知识库视图与会话持久化在后续阶段。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
-**任务级计划**：M0–M3 的逐任务步骤见 [`docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md`](./docs/superpowers/plans/2026-12-20-touchstone-m0-m3.md)。本文件不复制任务步骤，只定里程碑边界与验收。M4/M5 在 M3 验收后另立任务计划。
+**任务级计划**：已完成里程碑的步骤见 git 历史与 `docs/ChangeLog.md`；本文件只定里程碑边界与验收，后续任务按当前里程碑范围拆解并在 ChangeLog 留痕。
 
 ---
 
@@ -41,7 +41,7 @@
 | M1.5 | Markdown 阅读与编辑内核         | ✅   | `Prompt.md` 三·G1/G2、8.2.1            | ADR 0013、CL-052/054                     |
 | M3   | 发布与 RAG 闭环（首个可用版本） | ✅   | `Prompt.md` 三·G4/G5、九·9.2–9.6、8.4  | Task 12–14                               |
 | M3.1 | 界面信息架构与对话视图（P0+P1） | ✅   | `Prompt.md` 9.7、ADR 0015–0018         | Task 1–8（本轮完成）                     |
-| M4   | 翻译与 AI 写作                  | 🟡   | `Prompt.md` 三·G6、8.5                 | 进行中：对照翻译已交付（CL-098/101/108） |
+| M4   | 翻译与 AI 写作                  | 🔄   | `Prompt.md` 三·G6、8.5                 | 进行中：对照翻译已交付（CL-098/101/108） |
 | M5   | 全景、模块与诊断                | ⬜   | `Prompt.md` 三·G7、8.5                 | M3 后另立                                |
 
 ---
@@ -214,6 +214,24 @@ E2E 出口口径（写入 M2 评估）：`e2e/*.spec.ts` 只跑 `vite preview` +
 
 ---
 
+**M2 验收判定命令（原 `docs/06-TESTING.md §八`，2026-12-24 搬回本处）**
+
+M2 的四条准入标准只认命令结论，不认"看起来没问题"：
+
+| `Plan.md` M2 验收标准   | 判定命令                                                                                                                        | 判定逻辑                                                                                                                                                                                                   | 当前状态                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 四格式金样逐字一致      | 导入器测试调用 `tests/import/golden.mjs` 的 `compareGolden()`（Task 8–10 落地）                                                 | 逐行比较，差异打印行号与两侧内容；`pnpm test:import` 锁定 `expected/*.md` 哈希                                                                                                                             | Markdown/PDF/HTML/EPUB 已逐字通过（Task 8–10）                                      |
+| `fidelity`/`clean` 阈值 | `pnpm vitest run src/kernel/coverage.test.ts src/services/staging-service.test.ts`                                              | `judgeCoverage()` 严格按 `Prompt.md` 6.3 阈值表判定                                                                                                                                                        | 已实现（CL-020 判定、CL-022 闸门）                                                  |
+| 被删块可查看可逐块恢复  | `pnpm vitest run src/ui/staging/CoverageReport.test.tsx`                                                                        | 断言 `removedBlocks` 的 `sourceOffset`/`text`/`reason` 与恢复按钮状态                                                                                                                                      | 已实现（HTML 导入器记账；确认/恢复经 `staging-service` 写回报告与暂存正文，CL-025） |
+| 手写笔记保真基线需确认  | `pnpm vitest run src/services/clean-service.test.ts src/ui/staging/BaselinePanel.test.tsx`                                      | 断言 `origin === 'manual'`、`ratios.chars === 1`、未确认时"进入审核"禁用                                                                                                                                   | 已实现（CL-023）                                                                    |
+| 复杂夹具结构不下降      | `pnpm test:import`；`pnpm vitest run src/adapters/importers/html.test.ts src/adapters/importers/pdf.test.ts`                    | 8 个复杂夹具逐项断言 `tables`/`tableRows`/`tableCells`/`links`/`images` 源与输出不下降                                                                                                                     | 已实现（CL-045）                                                                    |
+| 导入失败可恢复          | `pnpm vitest run src/services/staging-service.test.ts src/ui/staging/StagingPanel.test.tsx`                                     | `list`/`acknowledge`/`remeasure`/`retransform`/`discard` 全链路；空理由抛 `STATE_INVALID`                                                                                                                  | 已实现（CL-045）                                                                    |
+| PDF 引擎三档选择        | `pnpm vitest run src/services/pdf-engine-import.test.ts src/services/import-service.test.ts`                                    | `builtin` 不碰外部进程；`auto` 回退必须写 warning；`mineru` 不可用或失败报 `IMPORT_PARSE_FAILED`；`parser` 与报告 `engine` 记版本与档位                                                                    | 已实现（CL-048/CL-049；默认仍 `builtin`，需在配置里显式切档）                       |
+| MinerU 进程桥           | `pnpm vitest run src/adapters/tauri/mineru.test.ts src/adapters/tauri/pdf-engines.test.ts`；`cd src-tauri && cargo test mineru` | argv 白名单外一律拒绝（只认 `parse … --format zip`）；只读 `inbox/originals/`、只写 `.touchstone/tmp/mineru/<job>/`；解压只解临时目录内的 zip 且拒绝符号链接；超时杀进程组并清理；配置读到前保持 `builtin` | 已实现（CL-049/CL-051，实测 MinerU 4.4.6）                                          |
+| 块级交叉校验            | `pnpm vitest run src/kernel/coverage-blocks.test.ts src/adapters/importers/mineru`                                              | 块统计与 `countMarkdown` 不一致写 `warnings` + `limitations`；表格无结构、图片无资产记 `unreachable`；越界路径抛 `FILE_ESCAPE`                                                                             | 已实现（CL-048）                                                                    |
+
+---
+
 ## M1.5 · Markdown 阅读与编辑内核 ✅
 
 **目标**：把阅读区从手写解析器换成 CommonMark + GFM + 项目方言，补齐大纲、双链、反链、标签、命令面板与图片/公式/高亮；编辑仍是源码 + 分栏，不改落盘契约。
@@ -347,12 +365,10 @@ pnpm gate:docs
 | 2026-12-23 | 工作台密度优化。知识库列表压到「标题 + 状态 · 结论」两行、左右侧栏可折叠、任务日志改为标题栏浮层、待审核改为与原件行级差异预览。`pnpm test:coverage` 596 passed（85 文件）；覆盖率 93.59% 行 / 91.00% 语句 / 91.91% 函数 / 79.62% 分支；JS gzip 1242562 B、CSS gzip 14972 B；`pnpm check` 全绿；`playwright test` 9 passed                                                                                                                              | CL-076         |
 | 2026-12-23 | 视觉体系优化。按钮/徽章/输入框统一 6px、面板/浮层 12px，元信息统一 12px，三档表面与发丝高光，列表 hover/active/focus 与折叠态竖排标签。`pnpm test:coverage` 598 passed（85 文件）；覆盖率 93.60% 行 / 91.01% 语句 / 91.91% 函数 / 79.63% 分支；JS gzip 1242642 B、CSS gzip 15394 B；`pnpm check` 全绿；`playwright test` 9 passed                                                                                                                       | CL-077         |
 | 2026-12-23 | 右栏全高审核台与 Ember2 卡片化。右栏改为单张全高卡，头部 +「待审核 / 阅读预览」分段；无笔记时只保留待审核并占满全高，打开笔记默认阅读，导入自动切回待审核；三块内容区改为 12px 卡片 + 8px 间隙，宽度 248/320；右栏拆到 `ReviewRail` 以守住单文件 600 行门禁。`pnpm test:coverage` 602 passed（85 文件）；覆盖率 93.69% 行 / 91.12% 语句 / 92.30% 函数 / 79.77% 分支；`pnpm check` 全绿；`playwright test` 9 passed；CSS gzip 15632 B、JS gzip 1242994 B | CL-078         |
-| 2026-12-23 | 视觉体系优化。按 gemini-frontend-design-pro 的 FRONTEND-SPEC 统一 concentric_6_12 圆角、元信息 12px、hairline 顶缘高光、折叠态竖排标签与 160–200ms 微动效；导入完成提示不再悬挂。`pnpm test:coverage` 598 passed（85 文件）；覆盖率 93.60% 行 / 91.01% 语句 / 91.91% 函数 / 79.63% 分支；`pnpm check` 全绿；`playwright test` 9 passed；CSS gzip 15394 B、JS gzip 1242642 B                                                                             | CL-077         |
-| 2026-12-23 | 界面密度优化。知识库列表压到两行、左右侧栏可折叠并持久化、任务日志迁入标题栏浮层、阅读区空态移除、待审核预览改为与原件对比的差异视图（二进制原件退化为覆盖报告说明）。`pnpm test:coverage` 596 passed（85 文件）；覆盖率 93.59% 行 / 91.00% 语句 / 91.91% 函数 / 79.62% 分支；`pnpm check` 全绿；CSS gzip 14972 B、JS gzip 1242562 B                                                                                                                    | CL-076         |
 
 ---
 
-## M4 · 翻译与 AI 写作 🟡（进行中）
+## M4 · 翻译与 AI 写作 🔄（进行中）
 
 **目标**：在不覆盖原文的前提下，提供分块翻译、提示词包与 AI 写作。
 
@@ -421,7 +437,7 @@ pnpm gate:docs
 
 ## 三、里程碑粒度规则与反例
 
-**粒度规则**：一个里程碑内的任务必须能在一轮循环里完成并验证；任务级步骤以 `docs/superpowers/plans/` 为准。出现以下情况立即停：
+**粒度规则**：一个里程碑内的任务必须能在一轮循环里完成并验证；任务步骤按当前里程碑验收标准拆解并记录验证。出现以下情况立即停：
 
 - 需要改 `Prompt.md` 的目标、非目标、阈值或契约；
 - 需要新增运行时依赖但没有 ADR；

@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 const deny = (patterns) => ({
@@ -36,15 +37,18 @@ const layerRules = [
     rules: deny([
       { group: ['@adapters', '@ui', '@theme'], message: 'services 只认 kernel + ports。' },
       {
-        group: ['react', 'react-dom', '@tauri-apps/*'],
-        message: 'services 不得直接接触 UI 或宿主。',
+        group: ['react', 'react-dom', '@tauri-apps/*', 'node:*'],
+        message: 'services 不得直接接触 UI、宿主或 Node 内置模块。',
       },
     ]),
   },
   {
     files: ['src/ui/**/*.{ts,tsx}'],
     rules: deny([
-      { group: ['@adapters', '@ports', '@tauri-apps/*'], message: 'ui 只认 services 暴露的契约。' },
+      {
+        group: ['@adapters', '@ports', '@tauri-apps/*', 'node:*'],
+        message: 'ui 只认 services 暴露的契约，不得读文件或碰宿主。',
+      },
     ]),
   },
   {
@@ -66,6 +70,24 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  {
+    // type-aware 规则需要 TypeScript 项目信息；e2e 不在 tsconfig include 内，单独保持非 type-aware。
+    files: ['src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}', 'vite.config.ts'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error',
     },
   },
   ...layerRules,

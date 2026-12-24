@@ -1,38 +1,41 @@
 # ADR 索引
 
-> 决策记录按编号排列；状态以各文件头部为准，正文在实现变化后以文末「修订」节为准。新增 ADR 顺延编号（下一位 0028），并在本表登记。
+> 决策记录按编号排列；状态以各文件头部为准，正文在实现变化后以文末「修订」节为准。新增 ADR 顺延编号（下一位 0029），并在本表登记。
 
-| 编号                                                      | 标题                                                   | 状态   |
-| --------------------------------------------------------- | ------------------------------------------------------ | ------ |
-| [ADR 0001](./0001-sidecar-rag.md)                         | RAG 采用旁路集成                                       | 已接受 |
-| [ADR 0002](./0002-sqlite-derived-store.md)                | Markdown 是唯一真相，SQLite 是派生库                   | 已接受 |
-| [ADR 0003](./0003-publish-file-contract.md)               | 发布走 AnythingLLM 文件契约，不直接写向量库            | 已接受 |
-| [ADR 0004](./0004-editor-codemirror6.md)                  | 编辑器采用 CodeMirror 6                                | 已接受 |
-| [ADR 0005](./0005-no-global-state-library.md)             | 不引入全局状态库                                       | 已接受 |
-| [ADR 0006](./0006-minimal-metadata.md)                    | 空库最小元数据口径                                     | 已接受 |
-| [ADR 0007](./0007-window-state.md)                        | 窗口尺寸与位置持久化                                   | 已接受 |
-| [ADR 0008](./0008-import-parser-stack.md)                 | 导入解析栈与导入夹具                                   | 已接受 |
-| [ADR 0009](./0009-job-queue.md)                           | 任务队列：即时执行、单次收尾、jsonl 留痕               | 已接受 |
-| [ADR 0010](./0010-coverage-ratchet.md)                    | 覆盖率门禁：行覆盖率单向棘轮，其余指标保留噪声容差     | 已接受 |
-| [ADR 0011](./0011-import-gate-recoverable.md)             | 导入闸门：识别与转换优先，确认只做兜底                 | 已实施 |
-| [ADR 0012](./0012-external-pdf-engine.md)                 | PDF 解析引擎：内置兜底 + 可选外部 MinerU（进程隔离）   | 实施中 |
-| [0013](./0013-markdown-render-kernel.md)                  | 0013 Markdown 解析与渲染内核采用 micromark + mdast     | 已接受 |
-| [ADR 0014](./0014-ask-streaming.md)                       | 问答走桥的 SSE 流式契约，旧桥回退为一次性 JSON         | 已接受 |
-| [ADR 0015](./0015-ui-information-architecture.md)         | 界面信息架构：三视图、左侧图标导航与独立对话视图       | 已接受 |
-| [ADR 0016](./0016-workbench-density.md)                   | 工作台界面密度：可折叠侧栏、任务浮层与差异预览         | 已接受 |
-| [ADR 0017](./0017-workbench-visual-system.md)             | 工作台视觉体系：concentric 6/12、12px 元信息与微动效   | 已接受 |
-| [ADR 0018](./0018-full-height-review-rail.md)             | 右栏全高审核台与 Ember2 卡片化构图                     | 已接受 |
-| [ADR 0019](./0019-light-orange-card-grid.md)              | 工作台视觉改版 v0.2：橙强调、浅色默认与 6px 卡片缝     | 已接受 |
-| [ADR 0020](./0020-workbench-interaction-consolidation.md) | 工作台交互收口：顶栏按钮、系统文件选择与可折叠覆盖报告 | 已接受 |
-| [ADR 0021](./0021-second-round-interaction-polish.md)     | 第二轮交互收口：左下角设置、会话分组与正文编辑浮窗     | 已接受 |
-| [ADR 0022](./0022-app-icon-inkstone-seal.md)              | 应用图标：砚字印                                       | 已接受 |
-| [ADR 0023](./0023-translation-and-article-outline.md)     | 对照翻译与文章内点阵大纲                               | 已接受 |
-| [ADR 0024](./0024-article-link-rail.md)                   | 右栏从阅读预览改为文章关联栏                           | 已接受 |
-| [ADR 0025](./0025-unbounded-translation.md)               | 长文翻译不设段数与字数上限                             | 已接受 |
-| [ADR 0026](./0026-run-job-whitelist-and-csp.md)           | run_job 命令白名单与最小 CSP                           | 已接受 |
-| [ADR 0027](./0027-trash-retention.md)                     | 回收站保留 30 天，启动时清理                           | 已接受 |
+| 编号                                                      | 标题                                                         | 状态   |
+| --------------------------------------------------------- | ------------------------------------------------------------ | ------ |
+| [ADR 0001](./0001-sidecar-rag.md)                         | RAG 采用旁路集成                                             | 已接受 |
+| [ADR 0002](./0002-sqlite-derived-store.md)                | Markdown 是唯一真相，SQLite 是派生库                         | 已接受 |
+| [ADR 0003](./0003-publish-file-contract.md)               | 发布走 AnythingLLM 文件契约，不直接写向量库                  | 已接受 |
+| [ADR 0004](./0004-editor-codemirror6.md)                  | 编辑器采用 CodeMirror 6                                      | 已接受 |
+| [ADR 0005](./0005-no-global-state-library.md)             | 不引入全局状态库                                             | 已接受 |
+| [ADR 0006](./0006-minimal-metadata.md)                    | 空库最小元数据口径                                           | 已接受 |
+| [ADR 0007](./0007-window-state.md)                        | 窗口尺寸与位置持久化                                         | 已接受 |
+| [ADR 0008](./0008-import-parser-stack.md)                 | 导入解析栈与导入夹具                                         | 已接受 |
+| [ADR 0009](./0009-job-queue.md)                           | 任务队列：即时执行、单次收尾、jsonl 留痕                     | 已接受 |
+| [ADR 0010](./0010-coverage-ratchet.md)                    | 覆盖率门禁：行覆盖率单向棘轮，其余指标保留噪声容差           | 已接受 |
+| [ADR 0011](./0011-import-gate-recoverable.md)             | 导入闸门：识别与转换优先，确认只做兜底                       | 已实施 |
+| [ADR 0012](./0012-external-pdf-engine.md)                 | PDF 解析引擎：内置兜底 + 可选外部 MinerU（进程隔离）         | 实施中 |
+| [0013](./0013-markdown-render-kernel.md)                  | Markdown 解析与渲染内核采用 micromark + mdast                | 已接受 |
+| [ADR 0014](./0014-ask-streaming.md)                       | 问答走桥的 SSE 流式契约，旧桥回退为一次性 JSON               | 已接受 |
+| [ADR 0015](./0015-ui-information-architecture.md)         | 界面信息架构：三视图、左侧图标导航与独立对话视图             | 已接受 |
+| [ADR 0016](./0016-workbench-density.md)                   | 工作台界面密度：可折叠侧栏、任务浮层与差异预览               | 已接受 |
+| [ADR 0017](./0017-workbench-visual-system.md)             | 工作台视觉体系：concentric 6/12、12px 元信息与微动效         | 已接受 |
+| [ADR 0018](./0018-full-height-review-rail.md)             | 右栏全高审核台与 Ember2 卡片化构图                           | 已接受 |
+| [ADR 0019](./0019-light-orange-card-grid.md)              | 工作台视觉改版 v0.2：橙强调、浅色默认与 6px 卡片缝           | 已接受 |
+| [ADR 0020](./0020-workbench-interaction-consolidation.md) | 工作台交互收口：顶栏按钮、系统文件选择与可折叠覆盖报告       | 已接受 |
+| [ADR 0021](./0021-second-round-interaction-polish.md)     | 第二轮交互收口：左下角设置、会话分组与正文编辑浮窗           | 已接受 |
+| [ADR 0022](./0022-app-icon-inkstone-seal.md)              | 应用图标：砚字印                                             | 已接受 |
+| [ADR 0023](./0023-translation-and-article-outline.md)     | 对照翻译与文章内点阵大纲                                     | 已接受 |
+| [ADR 0024](./0024-article-link-rail.md)                   | 右栏从阅读预览改为文章关联栏                                 | 已接受 |
+| [ADR 0025](./0025-unbounded-translation.md)               | 长文翻译不设段数与字数上限                                   | 已接受 |
+| [ADR 0026](./0026-run-job-whitelist-and-csp.md)           | run_job 命令白名单与最小 CSP                                 | 已接受 |
+| [ADR 0027](./0027-trash-retention.md)                     | 回收站保留 30 天，启动时清理                                 | 已接受 |
+| [ADR 0028](./0028-http-egress-in-rust.md)                 | 外部 HTTP 请求下沉 Rust：网络出口收口与 CSP 收敛             | 已实施 |
+| [ADR 0029](./0029-quality-gate-hardening.md)              | 质量门加固：分支下限、type-aware lint、Cargo 锁定与 REG 门禁 | 已实施 |
 
 ## 已被修订取代的条款
 
 - ADR 0023：译文卡片装饰（CL-101）与右栏大纲列表（CL-099）已由正文与文末修订取代。
-- ADR 0026：CSP `connect-src` 已补联网翻译两个端点（CL-107）。
+- ADR 0026：CSP `connect-src` 已补联网翻译两个端点（CL-107）；「地址可配置时 CSP 必须同步」约束由 ADR 0028 取代，已由 CL-120 实施（`connect-src` 现仅 IPC 自身）；`rag_tools_dir` 个人路径 legacy 默认由 2026-12-24 修订移除（CL-122）。
+- ADR 0003：发布态改以 `publish-log` 为唯一真源，笔记 `status='published/withdrawn'` 与 `rag.*` 字段仅作历史兼容（CL-112）。

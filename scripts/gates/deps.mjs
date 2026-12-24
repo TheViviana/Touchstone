@@ -25,8 +25,8 @@ const EXTERNAL_DENY = {
   kernel: /^(react|react-dom|@tauri-apps\/|node:)/,
   ports: /^(react|react-dom|@tauri-apps\/|node:)/,
   adapters: /^$/,
-  services: /^(react|react-dom|@tauri-apps\/)/,
-  ui: /^@tauri-apps\//,
+  services: /^(react|react-dom|@tauri-apps\/|node:)/,
+  ui: /^(@tauri-apps\/|node:)/,
   theme: /^$/,
 };
 
@@ -175,12 +175,12 @@ function isExempt(filePath) {
 }
 
 const IMPORT_PATTERN =
-  /(?:import|export)[^'"]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+  /(?:import|export)[^'"]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"]/g;
 
 export function importsOf(text) {
   const found = [];
   for (const match of text.matchAll(IMPORT_PATTERN)) {
-    found.push(match[1] ?? match[2]);
+    found.push(match[1] ?? match[2] ?? match[3]);
   }
   return found;
 }

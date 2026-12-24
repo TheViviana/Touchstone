@@ -72,6 +72,13 @@ function fakeFs(initial: Record<string, string> = {}) {
         path,
       };
     },
+    async moveFile(from, to) {
+      const contents = files.get(from);
+      if (contents === undefined) throw new Error(`missing: ${from}`);
+      files.delete(from);
+      files.set(to, contents);
+      return true;
+    },
     async moveToTrash(path) {
       files.delete(path);
       return path;

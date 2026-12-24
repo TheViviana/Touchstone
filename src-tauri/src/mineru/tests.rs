@@ -250,3 +250,19 @@ fn extract_writes_into_job_dir_and_rejects_symlink_escape() {
     .unwrap_err();
     assert_eq!(error.code, "FILE_ESCAPE");
 }
+
+#[test]
+fn probe_does_not_hang_on_large_output() {
+    let root = workspace_root();
+    let bin = fake_bin(
+        root.path(),
+        "awk 'BEGIN { for (i = 0; i < 20000; i++) print \"mineru-kit 2.1.0 padding padding padding\" }'",
+    );
+    let started = Instant::now();
+
+    let found = probe_bins(&[bin]);
+
+    assert!(found.found);
+    assert!(found.version_output.unwrap().contains("2.1.0"));
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
