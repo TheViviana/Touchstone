@@ -94,3 +94,45 @@ test('模型加载失败展示原因；无设置服务时触发器禁用；保�
   await userEvent.click(screen.getAllByTestId('chat-model-option')[1]!);
   await waitFor(() => expect(second.getByText('config denied')).toBeInTheDocument());
 });
+
+test('模型列表获取失败时仍可手动输入模型名并保存', async () => {
+  const service = settings({
+    listLlmModels: vi.fn(async () => {
+      throw new Error('models 404');
+    }),
+  });
+  const onChange = vi.fn();
+  render(<ModelPicker settings={service} value="" onChange={onChange} />);
+  await userEvent.click(screen.getByTestId('chat-model-picker'));
+  await screen.findByText('models 404');
+  await userEvent.click(screen.getByTestId('chat-model-manual-toggle'));
+  await userEvent.type(screen.getByLabelText('手动输入模型名'), '  manual-model  ');
+  await userEvent.click(screen.getByTestId('chat-model-manual-submit'));
+  expect(onChange).toHaveBeenCalledWith('manual-model');
+  await waitFor(() =>
+    expect(service.saveConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ llmModel: 'manual-model' }),
+    ),
+  );
+});
+
+test('模型切换器可打开设置并再次选择当前手动模型', async () => {
+  const service = settings();
+  const onChange = vi.fn();
+  const opened = vi.fn();
+  window.addEventListener('touchstone:open-settings', opened);
+  render(<ModelPicker settings={service} value="manual-model" onChange={onChange} />);
+  await userEvent.click(screen.getByTestId('chat-model-picker'));
+  const options = await screen.findAllByTestId('chat-model-option');
+  const manualOption = options.find((option) =>
+    option.textContent?.includes('manual-model（手动指定）'),
+  );
+  expect(manualOption).toBeDefined();
+  await userEvent.click(manualOption!);
+  expect(onChange).toHaveBeenCalledWith('manual-model');
+
+  await userEvent.click(screen.getByTestId('chat-model-picker'));
+  await userEvent.click(screen.getByLabelText('管理模型'));
+  expect(opened).toHaveBeenCalledTimes(1);
+  window.removeEventListener('touchstone:open-settings', opened);
+});

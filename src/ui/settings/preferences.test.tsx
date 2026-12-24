@@ -15,7 +15,13 @@ import {
   useAppearancePreferences,
   useEditorPreferences,
 } from './preferences';
-import { loadRagTopK, saveRagTopK } from './rag-prefs';
+import {
+  loadDirectoryTagMode,
+  loadRagTopK,
+  saveDirectoryTagMode,
+  saveRagTopK,
+  subscribeRagPrefs,
+} from './rag-prefs';
 import { requestOpenSettings, subscribeOpenSettings, type SettingsPage } from './settings-events';
 import { SettingsShortcut } from './SettingsShortcut';
 
@@ -253,6 +259,33 @@ test('RAG 召回条数默认 8，保存时夹在 1–20 并写入本地存储；
   });
   expect(loadRagTopK(throwing)).toBe(8);
   expect(saveRagTopK(5, throwing)).toBe(5);
+});
+
+test('目录自动标签默认末级，可保存完整路径并通知订阅者；坏存储回退默认', () => {
+  expect(loadDirectoryTagMode()).toBe('leaf');
+  let notified = 0;
+  const unsubscribe = subscribeRagPrefs(() => {
+    notified += 1;
+  });
+  expect(saveDirectoryTagMode('full')).toBe('full');
+  expect(loadDirectoryTagMode()).toBe('full');
+  expect(notified).toBe(1);
+  expect(saveDirectoryTagMode('leaf')).toBe('leaf');
+  expect(notified).toBe(2);
+  unsubscribe();
+  saveDirectoryTagMode('full');
+  expect(notified).toBe(2);
+  window.localStorage.setItem('touchstone.rag.directoryTagMode', 'bogus');
+  expect(loadDirectoryTagMode()).toBe('leaf');
+  const throwing = memoryStorage();
+  vi.spyOn(throwing, 'getItem').mockImplementation(() => {
+    throw new Error('denied');
+  });
+  vi.spyOn(throwing, 'setItem').mockImplementation(() => {
+    throw new Error('denied');
+  });
+  expect(loadDirectoryTagMode(throwing)).toBe('leaf');
+  expect(saveDirectoryTagMode('full', throwing)).toBe('full');
 });
 
 test('设置打开事件能把指定页面带给订阅者，退订后不再响应', () => {

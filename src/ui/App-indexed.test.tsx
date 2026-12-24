@@ -2,10 +2,14 @@ import { createMemoryNoteRepository } from '@adapters';
 import type { Note } from '@kernel';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import type { KnowledgeService } from '@services';
 import { createWorkspaceStore } from '@services';
 import { App } from './App';
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
 
 const clock = { now: () => '2026-12-24T00:00:00.000Z' };
 const ids = { next: (prefix: string) => `${prefix}-1` };
@@ -16,7 +20,7 @@ function note(overrides: Partial<Note> = {}): Note {
     title: '02-ProGit/01-起步.md',
     status: 'published',
     verdict: 'supported',
-    tags: [],
+    tags: ['Git', '运维'],
     source: { kind: 'markdown', path: '', sha256: '', importedAt: clock.now() },
     cleaning: { mode: 'fidelity', report: '', coverage: 1 },
     rag: {
@@ -56,6 +60,10 @@ test('点击知识库已索引文档跳到工作台对应笔记，缺失文档�
 
   render(<App store={store} knowledge={knowledge} />);
 
+  expect(await screen.findByText('Git')).toBeInTheDocument();
+  // 默认按主标签分组：笔记只出现一次，第二个标签作为可筛选角标。
+  expect(screen.getAllByText('02-ProGit/01-起步.md')).toHaveLength(1);
+  expect(screen.getByTestId('knowledge-doc-tag-chip')).toHaveTextContent('#运维');
   const target = await screen.findByRole('button', { name: '02-ProGit/01-起步.md' });
   await userEvent.click(target);
 

@@ -335,6 +335,39 @@ test('没有发布记录时退回笔记当前发布身份', async () => {
   });
 });
 
+test('历史同步文档按 rag.publishedTitle / 原标题回跳，不误判为历史文档', async () => {
+  const synced = note({
+    id: 'note-sync',
+    title: '02-ProGit/04-服务器上的-Git.md',
+    tags: [],
+    rag: {
+      ...note().rag,
+      docId: 'kb-sync',
+      publishedTitle: '02-ProGit/04-服务器上的-Git.md',
+    },
+  });
+  const locator = createNoteCitationLocator({
+    notes: repositoryOf([synced]),
+    log: { read: async () => null, list: async () => [] },
+  });
+
+  await expect(locator.locate('02-ProGit/04-服务器上的-Git.md')).resolves.toEqual({
+    noteId: 'note-sync',
+    contentHash: null,
+  });
+  await expect(locator.locate('02-ProGit/04-服务器上的-Git')).resolves.toEqual({
+    noteId: 'note-sync',
+    contentHash: null,
+  });
+  await expect(
+    locator.locateMany?.(['02-ProGit/04-服务器上的-Git.md', 'kb-sync', '缺失.md']),
+  ).resolves.toEqual([
+    { noteId: 'note-sync', contentHash: null },
+    { noteId: 'note-sync', contentHash: null },
+    null,
+  ]);
+});
+
 test('stream 逐段回调增量，收尾返回完整消息与引用', async () => {
   const deltas: string[] = [];
   const source: CitationSource = {

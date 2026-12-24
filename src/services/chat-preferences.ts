@@ -1,9 +1,18 @@
-/** 对话生成偏好（对齐 AnythingLLM 的 Chat Settings / LLM Preference 中可落地的四项）。 */
+/**
+ * 对话生成偏好：对齐 AnythingLLM 工作区设置的 Chat Settings / LLM Preference，
+ * 只迁移本机 RAG2 + OpenAI 兼容模型架构能实际消费的字段。
+ */
 export interface ChatPreferences {
   temperature: number;
   maxTokens: number;
   topK: number;
   systemPrompt: string;
+  /** AnythingLLM Workspace → Chat Settings → Similarity Threshold（默认 0.25）。 */
+  similarityThreshold: number;
+  /** AnythingLLM Workspace → Chat Settings → Chat History（默认 20 条；RAG2 桥固定截取最近 6 条）。 */
+  historyTurns: number;
+  /** AnythingLLM Workspace → Chat Settings → Query Refusal Response；留空使用内置文案。 */
+  refusalResponse: string;
 }
 
 export const DEFAULT_CHAT_PREFERENCES: ChatPreferences = {
@@ -11,7 +20,12 @@ export const DEFAULT_CHAT_PREFERENCES: ChatPreferences = {
   maxTokens: 1024,
   topK: 8,
   systemPrompt: '',
+  similarityThreshold: 0.25,
+  historyTurns: 20,
+  refusalResponse: '资料中未提及该问题的确切依据。',
 };
+
+export const DEFAULT_REFUSAL_RESPONSE = DEFAULT_CHAT_PREFERENCES.refusalResponse;
 
 const KEY = 'touchstone.chat.preferences';
 const MIN_TEMPERATURE = 0;
@@ -20,6 +34,10 @@ const MIN_TOKENS = 64;
 const MAX_TOKENS = 8192;
 const MIN_TOPK = 1;
 const MAX_TOPK = 20;
+const MIN_SIMILARITY = 0;
+const MAX_SIMILARITY = 1;
+const MIN_HISTORY = 2;
+const MAX_HISTORY = 20;
 
 function clamp(value: unknown, fallback: number, min: number, max: number): number {
   const parsed = typeof value === 'number' ? value : Number(value);
@@ -43,6 +61,21 @@ export function sanitizeChatPreferences(
     topK: Math.round(clamp(input?.topK, DEFAULT_CHAT_PREFERENCES.topK, MIN_TOPK, MAX_TOPK)),
     systemPrompt:
       typeof input?.systemPrompt === 'string' ? input.systemPrompt.trim().slice(0, 4000) : '',
+    similarityThreshold: Number(
+      clamp(
+        input?.similarityThreshold,
+        DEFAULT_CHAT_PREFERENCES.similarityThreshold,
+        MIN_SIMILARITY,
+        MAX_SIMILARITY,
+      ).toFixed(3),
+    ),
+    historyTurns: Math.round(
+      clamp(input?.historyTurns, DEFAULT_CHAT_PREFERENCES.historyTurns, MIN_HISTORY, MAX_HISTORY),
+    ),
+    refusalResponse:
+      typeof input?.refusalResponse === 'string'
+        ? input.refusalResponse.trim().slice(0, 1000)
+        : DEFAULT_CHAT_PREFERENCES.refusalResponse,
   };
 }
 

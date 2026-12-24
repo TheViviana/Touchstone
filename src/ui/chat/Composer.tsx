@@ -124,8 +124,8 @@ export interface CitationChipsProps {
 }
 
 /**
- * 回答底部的来源区（AnythingLLM 形制）：左侧「来源」，右侧圆形数字徽标。
- * 点选后高亮右侧边栏对应引用卡片，不直接跳页面；回跳由侧栏标题/章节入口完成。
+ * 回答底部的来源区（AnythingLLM 形制）：左侧「来源」，右侧圆形文档图标按钮。
+ * 编号只保留在正文行内徽标中，底部不显示数字；点选后定位右侧对应引用并高亮。
  */
 export function CitationChips({ citations, selectedIndex, onSelect }: CitationChipsProps) {
   if (citations.length === 0) return null;
@@ -137,13 +137,14 @@ export function CitationChips({ citations, selectedIndex, onSelect }: CitationCh
           <button
             key={`${citation.doc}-${citation.chunkId ?? ''}-${index}`}
             type="button"
-            className="citation-badge"
+            className="citation-doc-chip"
             aria-label={`引用 ${index + 1}：${citation.doc}`}
+            title={`引用 ${index + 1}：${citation.doc}`}
             aria-pressed={selectedIndex === index}
             data-testid="citation-chip"
             onClick={() => onSelect(index)}
           >
-            {index + 1}
+            <Icon name="file-text" size={14} />
           </button>
         ))}
       </div>

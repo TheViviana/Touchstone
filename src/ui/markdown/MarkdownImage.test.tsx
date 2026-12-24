@@ -34,6 +34,7 @@ test('工作区图片解析中显示占位，成功后渲染并可开合灯箱',
 
   await userEvent.click(screen.getByRole('button', { name: '查看图片：拓扑' }));
   expect(screen.getByRole('dialog', { name: '拓扑' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: '拓扑' }).parentElement).toBe(document.body);
 
   fireEvent.keyDown(window, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

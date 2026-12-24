@@ -117,6 +117,9 @@ test('拖入文件后列出待审核条目并显示覆盖报告与正文', async
   expect((screen.getByLabelText('暂存正文') as HTMLTextAreaElement).value).toContain(
     '每周全量备份。',
   );
+  expect(screen.getByRole('dialog', { name: '编辑暂存正文' }).parentElement?.parentElement).toBe(
+    document.body,
+  );
   await userEvent.click(screen.getByTestId('close-draft-editor'));
   expect(screen.queryByLabelText('暂存正文')).not.toBeInTheDocument();
 });

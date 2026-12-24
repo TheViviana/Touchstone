@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Note } from '@kernel';
 import type { PublishStatus } from '@services';
 import { publishStatusLabel } from '@services';
@@ -40,6 +41,69 @@ const VERDICT_LABEL: Record<string, string> = {
   refuted: '证伪',
   open: '待验证',
 };
+
+const TAG_PREVIEW_COUNT = 8;
+
+interface TagFilterProps {
+  tags: NoteListTag[];
+  tagFilter: string | null;
+  onTag: (tag: string | null) => void;
+}
+
+/** 标签筛选：默认展示前 8 个，超出可展开全部；选中的标签始终可见。 */
+function TagFilter({ tags, tagFilter, onTag }: TagFilterProps) {
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = tags.length > TAG_PREVIEW_COUNT;
+  const collapsedTags = tags.slice(0, TAG_PREVIEW_COUNT);
+  const selected = tagFilter ? tags.find((tag) => tag.tag === tagFilter) : undefined;
+  const visibleTags =
+    !collapsible || expanded
+      ? tags
+      : selected && !collapsedTags.includes(selected)
+        ? [...collapsedTags, selected]
+        : collapsedTags;
+
+  return (
+    <section className="tag-filter" aria-label="标签筛选">
+      <div className="tag-filter__head">
+        <span className="tag-filter__title">标签</span>
+        {collapsible && (
+          <button
+            type="button"
+            className="tag-filter__toggle"
+            aria-expanded={expanded}
+            aria-controls="note-tag-chips"
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? '收起标签' : `展开全部 ${tags.length} 个标签`}
+          </button>
+        )}
+      </div>
+      <div className="tag-filter__chips" id="note-tag-chips">
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={tagFilter === null}
+          onClick={() => onTag(null)}
+        >
+          全部
+        </button>
+        {visibleTags.map((tag) => (
+          <button
+            key={tag.tag}
+            type="button"
+            className="chip"
+            aria-pressed={tagFilter === tag.tag}
+            onClick={() => onTag(tagFilter === tag.tag ? null : tag.tag)}
+          >
+            #{tag.tag}
+            <span className="tag-filter__count">{tag.count}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function NoteList({
   notes,
@@ -98,31 +162,8 @@ export function NoteList({
           <span className="stat__label">待验证</span>
         </div>
       </div>
-      {tags.length > 0 && (
-        <div className="tag-filter" aria-label="标签筛选">
-          <button
-            type="button"
-            className="chip"
-            aria-pressed={tagFilter === null}
-            onClick={() => onTag(null)}
-          >
-            全部
-          </button>
-          {tags.slice(0, 12).map((tag) => (
-            <button
-              key={tag.tag}
-              type="button"
-              className="chip"
-              aria-pressed={tagFilter === tag.tag}
-              onClick={() => onTag(tagFilter === tag.tag ? null : tag.tag)}
-            >
-              #{tag.tag}
-              <span className="tag-filter__count">{tag.count}</span>
-            </button>
-          ))}
-        </div>
-      )}
       <div className="sidebar-scroll">
+        {tags.length > 0 && <TagFilter tags={tags} tagFilter={tagFilter} onTag={onTag} />}
         {issues.length > 0 && (
           <div className="error-banner" role="alert" data-testid="note-issues">
             <p>以下笔记无法解析，已跳过（不静默修复）：</p>

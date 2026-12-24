@@ -11,6 +11,7 @@ import type {
 import { createChatSessionStore } from '@services';
 import { ChatView } from './chat/ChatView';
 import { KnowledgeView } from './knowledge/KnowledgeView';
+import { findNoteForDocument, tagsForIndexedDocument } from './knowledge/doc-tags';
 import { navigate, useAppRoute } from './router';
 import { LeftNav } from './shell/LeftNav';
 import { TitleBar } from './shell/TitleBar';
@@ -92,13 +93,7 @@ export function App({
   const statusMessage = notice || (route === 'chat' ? '答案与引用来自 RAG 桥' : '自动保存已开启');
 
   function openIndexedDocument(doc: string): void {
-    const normalized = doc.trim().replace(/\.md$/i, '');
-    const note = snapshot.notes.find((item) => {
-      const titles = [item.title, item.rag.publishedTitle ?? '']
-        .map((value) => value.trim().replace(/\.md$/i, ''))
-        .filter((value) => value !== '');
-      return titles.includes(normalized) || item.rag.docId === doc.trim();
-    });
+    const note = findNoteForDocument(snapshot.notes, doc);
     if (!note) {
       setNotice(`未找到已索引文档「${doc}」对应的笔记，请先在工作区同步索引`);
       return;
@@ -156,6 +151,7 @@ export function App({
             knowledge={knowledge}
             panorama={panorama}
             onOpenDocument={openIndexedDocument}
+            tagsForDocument={(doc) => tagsForIndexedDocument(snapshot.notes, doc)}
           />
         ) : route === 'knowledge' ? (
           <section className="route-placeholder" aria-label="知识库">

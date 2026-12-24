@@ -26,7 +26,7 @@ function noteTarget(citation: AskCitation): string | null {
   return citation.historical ? null : citation.noteId;
 }
 
-/** 引用检查器：默认展示当前回答的全部引用；标题/章节可直接回跳笔记。 */
+/** 引用检查器：默认展示当前回答的全部引用；点击卡片任意处或标题/章节可直接回跳原文。 */
 export function CitationInspector({
   citation,
   citations,
@@ -71,10 +71,16 @@ export function CitationInspector({
                 ref={(node) => {
                   itemRefs.current[index] = node;
                 }}
-                className={`citation-inspector__item${active ? ' citation-inspector__item--active' : ''}`}
+                className={`citation-inspector__item${active ? ' citation-inspector__item--active' : ''}${
+                  target ? ' citation-inspector__item--clickable' : ''
+                }`}
                 data-testid="citation-item"
                 data-active={active ? 'true' : 'false'}
                 aria-current={active ? 'true' : undefined}
+                title={target ? '点击打开原文笔记' : undefined}
+                onClick={() => {
+                  if (target) onOpenNote(target);
+                }}
               >
                 <div className="citation-inspector__item-head">
                   <span className="citation-badge citation-badge--static" aria-hidden="true">
@@ -85,8 +91,11 @@ export function CitationInspector({
                       type="button"
                       className="citation-inspector__title-button"
                       data-testid="citation-title-button"
-                      title="打开对应笔记"
-                      onClick={() => onOpenNote(target)}
+                      title="打开原文笔记"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onOpenNote(target);
+                      }}
                     >
                       {item.doc}
                     </button>
@@ -104,8 +113,11 @@ export function CitationInspector({
                             type="button"
                             className="citation-inspector__section-button"
                             data-testid="citation-section-button"
-                            title="打开对应笔记"
-                            onClick={() => onOpenNote(target)}
+                            title="打开原文笔记"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onOpenNote(target);
+                            }}
                           >
                             {item.section}
                           </button>
@@ -127,9 +139,12 @@ export function CitationInspector({
                     type="button"
                     className="button citation-inspector__open"
                     data-testid="citation-open"
-                    onClick={() => onOpenNote(item.noteId!)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onOpenNote(item.noteId!);
+                    }}
                   >
-                    打开笔记
+                    打开原文
                   </button>
                 )}
                 {item.stale && (

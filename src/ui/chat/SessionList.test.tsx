@@ -1,5 +1,6 @@
 import type { ChatSession } from '@services';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { SessionList, groupSessions } from './SessionList';
 
@@ -81,4 +82,76 @@ test('hidden 为真时整列不渲染内容，供顶栏左栏按钮收起', () =
     />,
   );
   expect(screen.getByLabelText('对话历史')).not.toBeVisible();
+});
+
+test('可新建自定义分组，并把会话标题拖入分组或拖回未分组', async () => {
+  const onCreateGroup = vi.fn();
+  const onMoveSession = vi.fn();
+  const today = new Date();
+  today.setHours(9, 0, 0, 0);
+  render(
+    <SessionList
+      sessions={[session('a', today.toISOString())]}
+      groups={[
+        { id: 'g1', name: '运维', createdAt: today.toISOString() },
+        { id: 'g2', name: '空分组', createdAt: today.toISOString() },
+      ]}
+      activeId="a"
+      onCreate={() => undefined}
+      onSelect={() => undefined}
+      onRemove={() => undefined}
+      onCreateGroup={onCreateGroup}
+      onMoveSession={onMoveSession}
+    />,
+  );
+
+  await userEvent.click(screen.getByTestId('chat-new-group'));
+  await userEvent.type(screen.getByLabelText('分组名称'), '  学习  ');
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByTestId('chat-group-form')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('chat-new-group'));
+  await userEvent.type(screen.getByLabelText('分组名称'), '  学习  ');
+  await userEvent.click(screen.getByTestId('chat-group-create-submit'));
+  expect(onCreateGroup).toHaveBeenCalledWith('学习');
+  expect(screen.queryByTestId('chat-group-form')).not.toBeInTheDocument();
+
+  const item = screen.getByTestId('chat-session-item');
+  const folder = screen.getAllByTestId('chat-folder')[0]!;
+  const dataTransfer = {
+    effectAllowed: '',
+    dropEffect: '',
+    setData: vi.fn(),
+    getData: () => 'a',
+  };
+  fireEvent.dragStart(item, { dataTransfer });
+  fireEvent.dragOver(folder, { dataTransfer });
+  fireEvent.dragEnd(item);
+  fireEvent.dragStart(item, { dataTransfer });
+  fireEvent.drop(folder, { dataTransfer });
+  expect(onMoveSession).toHaveBeenCalledWith('a', 'g1');
+
+  const timeGroup = screen.getByText('今天').closest('details')!;
+  fireEvent.dragStart(item, { dataTransfer });
+  fireEvent.dragOver(timeGroup, { dataTransfer });
+  fireEvent.drop(timeGroup, { dataTransfer });
+  expect(onMoveSession).toHaveBeenLastCalledWith('a', null);
+});
+
+test('删除自定义分组入口回传分组 id，且空分组给出拖放提示', async () => {
+  const onRemoveGroup = vi.fn();
+  render(
+    <SessionList
+      sessions={[]}
+      groups={[{ id: 'g1', name: '运维', createdAt: '2026-12-24T00:00:00.000Z' }]}
+      activeId={null}
+      onCreate={() => undefined}
+      onSelect={() => undefined}
+      onRemove={() => undefined}
+      onRemoveGroup={onRemoveGroup}
+      onMoveSession={() => undefined}
+    />,
+  );
+  expect(screen.getByText('拖动对话标题到这里')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('chat-group-delete'));
+  expect(onRemoveGroup).toHaveBeenCalledWith('g1');
 });

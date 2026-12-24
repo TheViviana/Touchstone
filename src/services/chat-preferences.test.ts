@@ -15,17 +15,40 @@ afterEach(() => {
 
 test('生成偏好规范化范围并读写本机存储', () => {
   expect(
-    sanitizeChatPreferences({ temperature: 9, maxTokens: 1, topK: 99, systemPrompt: '  x  ' }),
+    sanitizeChatPreferences({
+      temperature: 9,
+      maxTokens: 1,
+      topK: 99,
+      systemPrompt: '  x  ',
+      similarityThreshold: 9,
+      historyTurns: 99,
+      refusalResponse: '  请说明资料不足  ',
+    }),
   ).toEqual({
     temperature: 2,
     maxTokens: 64,
     topK: 20,
     systemPrompt: 'x',
+    similarityThreshold: 1,
+    historyTurns: 20,
+    refusalResponse: '请说明资料不足',
+  });
+  expect(
+    sanitizeChatPreferences({
+      similarityThreshold: -1,
+      historyTurns: 0,
+      refusalResponse: 1 as unknown as string,
+    }),
+  ).toMatchObject({
+    similarityThreshold: 0,
+    historyTurns: 2,
+    refusalResponse: DEFAULT_CHAT_PREFERENCES.refusalResponse,
   });
   expect(
     sanitizeChatPreferences({ temperature: Number.NaN, maxTokens: 'abc' as unknown as number }),
   ).toEqual(DEFAULT_CHAT_PREFERENCES);
   const saved = saveChatPreferences({
+    ...DEFAULT_CHAT_PREFERENCES,
     temperature: 0.7,
     maxTokens: 2048,
     topK: 12,

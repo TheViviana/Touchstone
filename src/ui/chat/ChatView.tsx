@@ -7,7 +7,7 @@ import {
   type SettingsService,
 } from '@services';
 import type { CollapsiblePanel } from '../shell/useCollapsible';
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CitationInspector } from './CitationInspector';
 import { ModelPicker } from './ModelPicker';
 import { Composer } from './Composer';
@@ -46,7 +46,7 @@ export function conversationHistory(messages: readonly ChatMessage[]): ChatHisto
     const content = (message.answer?.answer ?? message.text).trim();
     if (content !== '') turns.push({ role: 'assistant', content });
   }
-  return turns.slice(-6);
+  return turns.slice(-20);
 }
 
 /** 从会话快照里读当前流式文本，追加时不需要把全文放在 React 状态里。 */
@@ -110,7 +110,8 @@ export function ChatView({
         answer,
       });
       setSelectedMessageId(assistantId);
-      setActiveCitationIndex(answer.citations.length > 0 ? 0 : null);
+      // 右侧默认列出全部引用，但不高亮任何一条；由用户点击行内/底部引用后再变色定位。
+      setActiveCitationIndex(null);
     } catch (error) {
       if (controller.signal.aborted) {
         sessions.patch(sessionId, assistantId, { status: 'stopped' });
@@ -191,6 +192,24 @@ export function ChatView({
     setActiveCitationIndex(index);
   }
 
+  // 引用高亮是临时定位态：点击页面任意非引用触发处（含消息区、侧栏和空白）即取消，
+  // 直到再次点击行内徽标或底部文档图标才恢复。pointerdown 先清除，随后点击引用会重新置亮。
+  useEffect(() => {
+    if (activeCitationIndex === null) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('[data-testid="citation-chip"], [data-testid="citation-inline"]')
+      ) {
+        return;
+      }
+      setActiveCitationIndex(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [activeCitationIndex]);
+
   const messages = active?.messages ?? [];
   const lastAnswered = [...messages]
     .reverse()
@@ -198,13 +217,8 @@ export function ChatView({
   const inspectedMessage =
     messages.find((message) => message.id === selectedMessageId && message.answer) ?? lastAnswered;
   const inspectedCitations = inspectedMessage?.answer?.citations ?? [];
-  const inspectedIndex = inspectedMessage
-    ? selectedMessageId === inspectedMessage.id
-      ? activeCitationIndex
-      : inspectedCitations.length > 0
-        ? 0
-        : null
-    : null;
+  const inspectedIndex =
+    inspectedMessage && selectedMessageId === inspectedMessage.id ? activeCitationIndex : null;
   const chatClass = [
     'chat',
     rail?.collapsed ? 'chat--rail-hidden' : '',
@@ -218,6 +232,7 @@ export function ChatView({
       <SessionList
         hidden={sidebar?.collapsed}
         sessions={snapshot.sessions}
+        groups={snapshot.groups}
         activeId={snapshot.activeId}
         onCreate={() => {
           resetInspector();
@@ -231,6 +246,9 @@ export function ChatView({
           resetInspector();
           sessions.remove(id);
         }}
+        onCreateGroup={sessions.createGroup}
+        onRemoveGroup={sessions.removeGroup}
+        onMoveSession={sessions.moveSession}
       />
       <div className="chat-main">
         <header className="chat-head">
@@ -251,6 +269,7 @@ export function ChatView({
           activeMessageId={inspectedMessage?.id ?? null}
           activeCitationIndex={inspectedIndex}
           onSelectCitation={selectCitation}
+          onClearCitation={() => setActiveCitationIndex(null)}
           onOpenExternal={onOpenExternal}
           onStop={stop}
           onRegenerate={regenerate}

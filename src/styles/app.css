@@ -51,6 +51,7 @@
 }
 
 .settings-modal {
+  position: relative;
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
   width: min(880px, 100%);
@@ -67,6 +68,11 @@
   -webkit-backdrop-filter: var(--pop-blur);
   animation: pop-in var(--dur) var(--ease);
   user-select: text;
+}
+
+html[data-material='on'] .settings-modal {
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-window), var(--glass-panel-shadow);
 }
 
 .settings-nav {
@@ -1283,14 +1289,53 @@ textarea.input {
 .tag-filter {
   display: flex;
   flex: none;
-  gap: 4px;
-  padding: 0 12px 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--line);
 }
 
-.tag-filter::-webkit-scrollbar {
-  display: none;
+.tag-filter__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tag-filter__title {
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-weight: 500;
+}
+
+.tag-filter__toggle {
+  flex: none;
+  height: 20px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  transition: var(--transition-ui);
+}
+
+.tag-filter__toggle:hover {
+  background: var(--hover);
+}
+
+.tag-filter__toggle:focus-visible {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 1px;
+}
+
+.tag-filter__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
 }
 
 .tag-filter__count {
@@ -2612,7 +2657,7 @@ textarea.input {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: var(--scrim);
+  background: var(--glass-scrim);
 }
 
 .editor-modal__panel {
@@ -3376,7 +3421,7 @@ textarea.editor-modal__body {
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: var(--scrim);
+  background: var(--glass-scrim);
   animation: fade-in var(--dur) var(--ease);
 }
 
@@ -3515,7 +3560,7 @@ textarea.editor-modal__body {
   align-items: flex-start;
   justify-content: center;
   padding: max(16px, 9vh) 20px 20px;
-  background: var(--scrim);
+  background: var(--glass-scrim);
   animation: fade-in var(--dur) var(--ease);
 }
 
@@ -3684,6 +3729,64 @@ textarea.editor-modal__body {
   font-variant-numeric: tabular-nums lining-nums;
   opacity: 0.8;
 }
+.chat-group__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-group--drop {
+  outline: 1px dashed var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+}
+.chat-group__empty {
+  margin: 0;
+  padding: 4px 8px 6px 22px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+.chat-folder__tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 6px 2px 22px;
+}
+.chat-folder__delete {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+.chat-folder__delete:hover {
+  color: var(--danger, #b3261e);
+}
+.chat-sessions__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chat-group-create {
+  display: flex;
+  gap: 4px;
+  padding: 0 4px;
+}
+.chat-group-create .input {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-h);
+  font-size: var(--fs-12);
+}
+.chat-group-create .button {
+  flex: none;
+  height: var(--ctl-h);
+  padding: 0 8px;
+  font-size: var(--fs-12);
+}
 
 .chat-sessions,
 .chat-main,
@@ -3728,6 +3831,23 @@ textarea.editor-modal__body {
   display: flex;
   align-items: center;
   gap: 2px;
+  border-radius: var(--r-ctl);
+}
+.chat-sessions__item--dragging {
+  opacity: 0.45;
+}
+.chat-sessions__grip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  color: var(--text-tertiary);
+  opacity: 0.55;
+  cursor: grab;
+}
+.chat-sessions__grip:hover {
+  opacity: 1;
 }
 
 .chat-sessions__select {
@@ -4318,6 +4438,22 @@ textarea.editor-modal__body {
   color: var(--text-primary);
   font-weight: 600;
 }
+.knowledge-hit__doc-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+.knowledge-hit__doc-button:hover,
+.knowledge-hit__doc-button:focus-visible {
+  color: var(--accent);
+}
 
 .knowledge-hit__id,
 .knowledge-hit__score {
@@ -4753,6 +4889,10 @@ textarea.editor-modal__body {
   position: relative;
   z-index: 1;
 }
+/* 顶栏浮层（最近任务）必须高于主体内容：顶栏自身形成独立层叠上下文并压住 app-body。 */
+.app-titlebar {
+  z-index: var(--z-topbar);
+}
 .liquid-backdrop {
   position: fixed;
   inset: 0;
@@ -4760,12 +4900,14 @@ textarea.editor-modal__body {
   overflow: hidden;
   pointer-events: none;
 }
+/* 动态背景组件/配色/运动不变；玻璃开启时只把画布 CSS 模糊降到 1px，
+   让“窗口内部磨砂、窗口缝隙清晰”的景深对比由窗口 backdrop-filter 承担。 */
 .liquid-backdrop .fluid-backdrop {
   display: block;
   width: 100%;
   height: 100%;
-  filter: blur(10px) saturate(1.2);
-  transform: scale(1.06);
+  filter: blur(1px) saturate(1.18);
+  transform: scale(1.03);
 }
 html[data-material='on'] body {
   background: transparent;
@@ -4776,11 +4918,98 @@ html[data-material='on'] .app-shell {
 html[data-material='on'] .app-titlebar,
 html[data-material='on'] .app-statusbar {
   background: var(--glass-card-bg);
-  -webkit-backdrop-filter: var(--pop-blur);
-  backdrop-filter: var(--pop-blur);
 }
 
-/* ---------- 回答引用：AnythingLLM 形制来源区 + 圆形红色编号徽标 ---------- */
+/* 材质开启：窗口级面板成为真实磨砂玻璃板。
+   固定弹层（设置/暂存编辑/图片灯箱）已 Portal 到 body，窗口不再包含 fixed 后代，
+   因此可以安全使用 backdrop-filter，不会劫持弹层定位。 */
+html[data-material='on'] .app-titlebar,
+html[data-material='on'] .app-statusbar,
+html[data-material='on'] .left-nav,
+html[data-material='on'] .sidebar,
+html[data-material='on'] .editor,
+html[data-material='on'] .rail,
+html[data-material='on'] .chat-sessions,
+html[data-material='on'] .chat-main,
+html[data-material='on'] .citation-inspector,
+html[data-material='on'] .knowledge-view,
+html[data-material='on'] .route-placeholder,
+html[data-material='on'] .panorama-panel,
+html[data-material='on'] .editor-modal__panel {
+  position: relative;
+  background-image: var(--glass-panel-sheen);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-panel-shadow);
+  backdrop-filter: var(--glass-panel-blur);
+  -webkit-backdrop-filter: var(--glass-panel-blur);
+}
+
+/* 渐变玻璃边缘：左上强高光 → 透明 → 右下主题色折光，模拟参考图的玻璃厚度与折射边。 */
+html[data-material='on'] .app-titlebar::after,
+html[data-material='on'] .app-statusbar::after,
+html[data-material='on'] .left-nav::after,
+html[data-material='on'] .sidebar::after,
+html[data-material='on'] .editor::after,
+html[data-material='on'] .rail::after,
+html[data-material='on'] .chat-sessions::after,
+html[data-material='on'] .chat-main::after,
+html[data-material='on'] .citation-inspector::after,
+html[data-material='on'] .knowledge-view::after,
+html[data-material='on'] .route-placeholder::after,
+html[data-material='on'] .panorama-panel::after,
+html[data-material='on'] .editor-modal__panel::after,
+html[data-material='on'] .settings-modal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--glass-rim-gradient);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* 面板内嵌卡片：半透底 + 轻一层背景模糊 + 高光与描边，形成层叠玻璃而不是实心块。 */
+html[data-material='on'] .inner-card,
+html[data-material='on'] .stat,
+html[data-material='on'] .settings-card:not(.settings-card--note),
+html[data-material='on'] .settings-editor-preview,
+html[data-material='on'] .rail-link,
+html[data-material='on'] .concept,
+html[data-material='on'] .import-dropzone,
+html[data-material='on'] .staging-item,
+html[data-material='on'] .staging-diff,
+html[data-material='on'] .coverage-card,
+html[data-material='on'] .coverage-block,
+html[data-material='on'] .job-log__item,
+html[data-material='on'] .chat-composer__input,
+html[data-material='on'] .citation-inspector__item,
+html[data-material='on'] .citation-card,
+html[data-material='on'] .knowledge-stat,
+html[data-material='on'] .knowledge-hit,
+html[data-material='on'] .knowledge-doc-group,
+html[data-material='on'] .knowledge-verify-result,
+html[data-material='on'] .writing-panel,
+html[data-material='on'] .panorama-node,
+html[data-material='on'] .panorama-inference,
+html[data-material='on'] .panorama-edge,
+html[data-material='on'] .panorama-doc__body {
+  background-image: var(--glass-inner-sheen);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-inner-shadow);
+  backdrop-filter: var(--glass-inner-blur);
+  -webkit-backdrop-filter: var(--glass-inner-blur);
+}
+
+/* ---------- 回答引用：AnythingLLM 形制来源区（文档图标）+ 圆形红色编号徽标 ---------- */
 :root {
   --citation-badge-bg: #f9e9e6;
   --citation-badge-fg: #a92a20;
@@ -4794,12 +5023,16 @@ html[data-theme='dark'] {
   --citation-badge-border: rgba(255, 143, 131, 0.34);
 }
 .chat-message__sources {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  align-self: flex-start;
+  gap: 8px;
+  width: fit-content;
   margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  padding: 4px 10px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
 }
 .chat-message__sources-label {
   flex: none;
@@ -4815,17 +5048,17 @@ html[data-theme='dark'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 1px solid var(--citation-badge-border);
   border-radius: 999px;
   background: var(--citation-badge-bg);
   box-shadow:
-    0 0 0 2px var(--citation-badge-ring),
+    0 0 0 1.5px var(--citation-badge-ring),
     0 1px 3px rgba(0, 0, 0, 0.12);
   color: var(--citation-badge-fg);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -4853,21 +5086,52 @@ html[data-theme='dark'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   margin: 0 1px;
   padding: 0;
   border: 1px solid var(--citation-badge-border);
   border-radius: 999px;
   background: var(--citation-badge-bg);
-  box-shadow: 0 0 0 1.5px var(--citation-badge-ring);
+  box-shadow: 0 0 0 1px var(--citation-badge-ring);
   color: var(--citation-badge-fg);
   font: inherit;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
   line-height: 1;
   vertical-align: 0.08em;
   cursor: pointer;
+}
+.citation-doc-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    transform var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.citation-doc-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.citation-doc-chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow:
+    0 0 0 2px var(--surface-1),
+    0 0 0 4px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 .citation-inspector__count {
   margin-left: 6px;
@@ -4895,6 +5159,13 @@ html[data-theme='dark'] {
     border-color var(--dur) var(--ease),
     background var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
+}
+.citation-inspector__item--clickable {
+  cursor: pointer;
+}
+.citation-inspector__item--clickable:hover {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--surface-2) 82%, var(--accent-soft));
 }
 .citation-inspector__item--active {
   border-color: var(--citation-badge-fg);
@@ -4945,30 +5216,111 @@ html[data-theme='dark'] {
   font-size: var(--fs-12);
 }
 
-/* ---------- 知识库已索引文档：按目录折叠分组、点击回跳笔记 ---------- */
+/* ---------- 知识库已索引文档：主标签/全部标签分组、搜索筛选与折叠 ---------- */
 .knowledge-docs {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.knowledge-doc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.knowledge-doc-search {
+  flex: 1 1 180px;
+  min-width: 140px;
+  max-width: 320px;
+}
+.knowledge-doc-views {
+  display: inline-flex;
+  gap: 4px;
+}
+.knowledge-doc-view-btn[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.knowledge-doc-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--r-inner);
+  background: var(--accent-soft);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+.knowledge-doc-filter__tag {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.knowledge-docs__empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-12);
+  text-align: center;
 }
 .knowledge-doc-group {
   border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--surface-2);
 }
+.knowledge-doc-group--directory {
+  border-style: dashed;
+}
 .knowledge-doc-group__summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
   padding: 8px 10px;
+  border: 0;
+  background: none;
   color: var(--text-primary);
+  font: inherit;
   font-size: var(--fs-12);
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
-  list-style-position: inside;
+}
+.knowledge-doc-group__summary:hover,
+.knowledge-doc-group__summary:focus-visible {
+  color: var(--accent);
+}
+.knowledge-doc-group__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.knowledge-doc-group__chevron {
+  flex: none;
+  width: 10px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+.knowledge-doc-group__tag {
+  flex: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+.knowledge-doc-group--directory .knowledge-doc-group__icon {
+  flex: none;
+  color: var(--text-secondary);
+}
+.knowledge-doc-group--none .knowledge-doc-group__tag {
+  color: var(--text-tertiary);
 }
 .knowledge-doc-group__count {
+  flex: none;
   color: var(--text-tertiary);
   font-size: var(--fs-11);
   font-weight: 500;
@@ -4977,16 +5329,24 @@ html[data-theme='dark'] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 6px;
+  margin: 0;
   padding: 0 10px 10px;
+  list-style: none;
 }
 .knowledge-doc-item {
-  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
   background: var(--surface-1);
 }
 .knowledge-doc-item__name {
   display: block;
   width: 100%;
-  padding: 5px 8px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--text-primary);
@@ -4999,6 +5359,29 @@ html[data-theme='dark'] {
 .knowledge-doc-item__name:hover,
 .knowledge-doc-item__name:focus-visible {
   color: var(--accent);
+}
+.knowledge-doc-item__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.knowledge-doc-tag-chip {
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-11);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.knowledge-doc-tag-chip:hover,
+.knowledge-doc-tag-chip:focus-visible,
+.knowledge-doc-tag-chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 /* ---------- 对话页模型选择器（AnythingLLM 形制） ---------- */
@@ -5058,8 +5441,10 @@ html[data-theme='dark'] {
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: var(--r-inner);
-  background: var(--surface-1);
+  background: var(--pop-bg);
   box-shadow: var(--shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.2));
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
 }
 .model-picker__head {
   display: flex;
@@ -5108,6 +5493,44 @@ html[data-theme='dark'] {
   padding: 6px 8px;
   color: var(--text-tertiary);
   font-size: var(--fs-11);
+}
+.model-picker__manual-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.model-picker__manual-toggle {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+.model-picker__manual-toggle:hover {
+  background: var(--accent-soft);
+}
+.model-picker__manual {
+  display: flex;
+  gap: 4px;
+}
+.model-picker__manual .input {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-h);
+  font-size: var(--fs-12);
+}
+.model-picker__manual .button {
+  flex: none;
+  height: var(--ctl-h);
+  padding: 0 8px;
+  font-size: var(--fs-12);
 }
 .model-picker__error {
   position: absolute;

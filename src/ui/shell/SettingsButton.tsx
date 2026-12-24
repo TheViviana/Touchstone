@@ -5,6 +5,7 @@ import type {
   SettingsService,
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { subscribeOpenSettings, type SettingsPage } from '../settings/settings-events';
 import { Icon } from './Icon';
@@ -91,17 +92,20 @@ export function SettingsButton({
       >
         <Icon name="sliders" size={18} />
       </button>
-      {open ? (
-        <SettingsDialog
-          page={page}
-          onPageChange={changePage}
-          onClose={close}
-          settings={settings}
-          diagnostics={diagnostics}
-          knowledge={knowledge}
-          ragAdmin={ragAdmin}
-        />
-      ) : null}
+      {open
+        ? createPortal(
+            <SettingsDialog
+              page={page}
+              onPageChange={changePage}
+              onClose={close}
+              settings={settings}
+              diagnostics={diagnostics}
+              knowledge={knowledge}
+              ragAdmin={ragAdmin}
+            />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

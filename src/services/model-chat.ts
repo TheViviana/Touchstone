@@ -7,7 +7,7 @@ import type {
   CitationSource,
   CitationStreamHandlers,
 } from '@ports';
-import type { ChatPreferences } from './chat-preferences';
+import { DEFAULT_CHAT_PREFERENCES, type ChatPreferences } from './chat-preferences';
 
 export interface DirectModelMessage {
   role: 'system' | 'user' | 'assistant';
@@ -49,6 +49,7 @@ interface RetrievalPort {
       chunk_id: string;
       text: string;
       section?: string;
+      score?: number;
       rr_score?: number;
     }>
   >;
@@ -111,7 +112,7 @@ function buildMessages(
   const turns: DirectModelMessage[] = [
     { role: 'system', content: `${system}\n\n参考资料：\n${sourceContext(hits)}` },
   ];
-  for (const turn of (history ?? []).slice(-6)) {
+  for (const turn of (history ?? []).slice(-prefs.historyTurns)) {
     if (turn.content.trim() !== '') {
       turns.push({ role: turn.role, content: turn.content.trim().slice(0, 300) });
     }
@@ -139,11 +140,16 @@ export function createModelAwareCitationSource(
       chunk_id: string;
       text: string;
       section?: string;
+      score?: number;
       rr_score?: number;
     }>
   > {
     const prefs = deps.prefs();
-    return retrieval.search!(question, { topK: prefs.topK, expand: true });
+    const hits = await retrieval.search!(question, { topK: prefs.topK, expand: true });
+    // 桥未提供 score 时不误删命中；有分数时按 AnythingLLM 的相似度阈值过滤。
+    return hits.filter(
+      (hit) => typeof hit.score !== 'number' || hit.score >= prefs.similarityThreshold,
+    );
   }
 
   async function directAsk(
@@ -154,10 +160,13 @@ export function createModelAwareCitationSource(
     onDelta?: (text: string) => void,
   ): Promise<CitationAnswer> {
     const hits = await retrieve(question);
-    if (hits.length === 0) {
-      return { answer: '资料中未提及该问题的确切依据。', citations: [] };
-    }
     const prefs = deps.prefs();
+    if (hits.length === 0) {
+      return {
+        answer: prefs.refusalResponse.trim() || DEFAULT_CHAT_PREFERENCES.refusalResponse,
+        citations: [],
+      };
+    }
     const messages = buildMessages(question, hits, history, prefs);
     let answer = '';
     const options = {

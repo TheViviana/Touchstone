@@ -85,6 +85,7 @@ export { MAX_LLM_KEY_BYTES, createSettingsService, normalizeLlmKey } from './set
 export type { LlmKeyStatus, SettingsService, SettingsServiceDeps } from './settings-service';
 export type { AppConfigValues } from '@ports';
 export type {
+  ChatGroup,
   ChatMessage,
   ChatMessageStatus,
   ChatSession,

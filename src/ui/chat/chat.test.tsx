@@ -2,7 +2,7 @@ import { createMemoryNoteRepository } from '@adapters';
 import type { Note } from '@kernel';
 import type { AskCitation, AskMessage, AskService, ChatSessionStore } from '@services';
 import { createChatSessionStore, createWorkspaceStore } from '@services';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App';
@@ -486,13 +486,35 @@ test('回答底部按来源形制展示全部引用，行内引用序号点击�
   await ask();
   await screen.findByText(/先看结论/);
   expect(screen.getByText('来源')).toBeInTheDocument();
-  expect(screen.getAllByTestId('citation-chip')).toHaveLength(2);
-  // 不必点击，右侧已列出全部引用并默认高亮第一条。
+  const chips = screen.getAllByTestId('citation-chip');
+  expect(chips).toHaveLength(2);
+  // 底部来源只显示文档图标，不显示数字序号；编号保留在行内徽标里。
+  expect(chips[0]).toHaveTextContent('');
+  expect(chips[0]).toHaveAttribute('aria-label', '引用 1：第一文档.md');
+  // 不必点击，右侧已列出全部引用，但默认不高亮任何一条。
   expect(screen.getAllByTestId('citation-item')).toHaveLength(2);
+  expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'false');
+  expect(screen.getAllByTestId('citation-item')[1]).toHaveAttribute('data-active', 'false');
+
+  await userEvent.click(chips[1]!);
+  expect(screen.getAllByTestId('citation-item')[1]).toHaveAttribute('data-active', 'true');
+  expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'false');
+
+  // 高亮状态下直接点击另一条引用：pointerdown 不拦截引用触发元素，click 后切换定位到新引用。
+  await userEvent.click(screen.getAllByTestId('citation-inline')[0]!);
+  expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'true');
+  expect(screen.getAllByTestId('citation-item')[1]).toHaveAttribute('data-active', 'false');
+
+  // 点击消息区空白处清除高亮，直到再次点击行内引用才重新定位。
+  await userEvent.click(screen.getByTestId('chat-messages'));
+  expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'false');
+  expect(screen.getAllByTestId('citation-item')[1]).toHaveAttribute('data-active', 'false');
+
+  await userEvent.click(screen.getAllByTestId('citation-inline')[0]!);
   expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'true');
 
-  await userEvent.click(screen.getAllByTestId('citation-chip')[1]!);
-  expect(screen.getAllByTestId('citation-item')[1]).toHaveAttribute('data-active', 'true');
+  // 点击文档容器（非 Element 目标）同样安全清除，不会因为找不到 closest 抛错。
+  fireEvent.pointerDown(document);
   expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'false');
 
   await userEvent.click(screen.getAllByTestId('citation-inline')[0]!);
@@ -502,4 +524,6 @@ test('回答底部按来源形制展示全部引用，行内引用序号点击�
   expect(onOpenNote).toHaveBeenCalledWith('note-2');
   await userEvent.click(screen.getAllByTestId('citation-section-button')[0]!);
   expect(onOpenNote).toHaveBeenCalledWith('note-1');
+  await userEvent.click(screen.getAllByTestId('citation-item')[1]!);
+  expect(onOpenNote).toHaveBeenLastCalledWith('note-2');
 });

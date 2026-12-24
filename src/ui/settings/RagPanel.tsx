@@ -4,7 +4,9 @@ import {
   DEFAULT_RAG_TOPK,
   MAX_RAG_TOPK,
   MIN_RAG_TOPK,
+  loadDirectoryTagMode,
   loadRagTopK,
+  saveDirectoryTagMode,
   saveRagTopK,
 } from './rag-prefs';
 import type { ConfigFormState } from './useConfigForm';
@@ -34,6 +36,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [topK, setTopK] = useState(() => String(loadRagTopK()));
+  const [directoryTagMode, setDirectoryTagMode] = useState(() => loadDirectoryTagMode());
   const values = config.values;
 
   async function testConnection(): Promise<void> {
@@ -343,24 +346,44 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">检索偏好</h3>
-          <p className="settings-card__desc">知识库每次检索都会读取这里的默认召回条数。</p>
+          <h3 className="settings-card__title">检索与知识库展示偏好</h3>
+          <p className="settings-card__desc">
+            知识库每次检索都会读取默认召回条数；没有显式标签的文章按目录自动分组。
+          </p>
         </div>
-        <label className="settings-field settings-field--narrow">
-          <span>
-            默认召回条数（{MIN_RAG_TOPK}–{MAX_RAG_TOPK}）
-          </span>
-          <input
-            className="input"
-            type="number"
-            min={MIN_RAG_TOPK}
-            max={MAX_RAG_TOPK}
-            aria-label="默认召回条数"
-            value={topK}
-            onChange={(event) => changeTopK(event.target.value)}
-            onBlur={commitTopK}
-          />
-        </label>
+        <div className="settings-form-grid">
+          <label className="settings-field settings-field--narrow">
+            <span>
+              默认召回条数（{MIN_RAG_TOPK}–{MAX_RAG_TOPK}）
+            </span>
+            <input
+              className="input"
+              type="number"
+              min={MIN_RAG_TOPK}
+              max={MAX_RAG_TOPK}
+              aria-label="默认召回条数"
+              value={topK}
+              onChange={(event) => changeTopK(event.target.value)}
+              onBlur={commitTopK}
+            />
+          </label>
+          <label className="settings-field settings-field--narrow">
+            <span>目录自动标签</span>
+            <select
+              className="input"
+              aria-label="目录自动标签"
+              value={directoryTagMode}
+              onChange={(event) =>
+                setDirectoryTagMode(
+                  saveDirectoryTagMode(event.target.value === 'full' ? 'full' : 'leaf'),
+                )
+              }
+            >
+              <option value="leaf">末级目录（推荐）</option>
+              <option value="full">完整目录路径</option>
+            </select>
+          </label>
+        </div>
       </section>
     </div>
   );

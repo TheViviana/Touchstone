@@ -1,8 +1,13 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, within, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import type { KnowledgeService } from '@services';
+import { saveDirectoryTagMode } from '../settings/rag-prefs';
 import { KnowledgeView } from './KnowledgeView';
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
 
 const VERIFY_OK = {
   query: 'rebase',
@@ -244,7 +249,7 @@ test('注入全景服务后可通过「项目全景」按钮展开面板', async
   expect(screen.queryByTestId('panorama-panel')).not.toBeInTheDocument();
 });
 
-test('已索引文档按目录分组折叠展示（不截断 50 篇），点击文档名触发回跳', async () => {
+test('已索引文档按标签分组折叠展示（不截断 50 篇），点击文档名触发回跳', async () => {
   const docs = Array.from({ length: 60 }, (_, index) =>
     index < 40 ? `课程/第${String(index + 1).padStart(2, '0')}课.md` : `资料-${index}.md`,
   );
@@ -261,9 +266,161 @@ test('已索引文档按目录分组折叠展示（不截断 50 篇），点击�
   expect(groups).toHaveLength(2);
   expect(groups[0]).toHaveTextContent('课程');
   expect(groups[0]).toHaveTextContent('40 篇');
-  expect(groups[1]).toHaveTextContent('未分组');
+  expect(groups[1]).toHaveTextContent('未标记');
   expect(screen.getByTestId('knowledge-docs')).not.toHaveTextContent('仅显示前');
 
   await userEvent.click(screen.getAllByTestId('knowledge-doc')[0]!.querySelector('button')!);
   expect(onOpenDocument).toHaveBeenCalledWith('课程/第01课.md');
+});
+
+test('按主标签分组：显式首标签优先、其余标签作为可筛选角标，目录默认取末级', async () => {
+  const docs = ['git.md', '运维/备份.md', '运维/数据库/恢复.md', '零散.md'];
+  const tagsForDocument = (doc: string) => (doc === 'git.md' ? ['Git', '#运维', 'git'] : []);
+  render(
+    <KnowledgeView
+      knowledge={service({ documents: async () => docs })}
+      tagsForDocument={tagsForDocument}
+    />,
+  );
+  await waitFor(() => expect(screen.getByTestId('knowledge-docs')).toHaveTextContent('4 篇'));
+
+  const groups = screen.getAllByTestId('knowledge-doc-group');
+  expect(groups.map((group) => group.getAttribute('data-source'))).toEqual([
+    'explicit',
+    'directory',
+    'directory',
+    'none',
+  ]);
+  expect(
+    groups.map((group) => within(group).getByTestId('knowledge-doc-group-name').textContent),
+  ).toEqual(['Git', '数据库', '运维', '未标记']);
+  expect(
+    groups.map((group) => within(group).getByTestId('knowledge-doc-group-count').textContent),
+  ).toEqual(['1 篇', '1 篇', '1 篇', '1 篇']);
+  expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(4);
+  expect(screen.getAllByText('git.md')).toHaveLength(1);
+  expect(screen.getByTestId('knowledge-doc-tag-chip')).toHaveTextContent('#运维');
+  expect(screen.queryByTestId('knowledge-doc-filter')).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByTestId('knowledge-doc-tag-chip'));
+  expect(screen.getByTestId('knowledge-doc-filter')).toHaveTextContent('当前标签：#运维');
+  expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(2);
+  expect(screen.getByText('git.md')).toBeInTheDocument();
+  expect(screen.getByText('运维/备份.md')).toBeInTheDocument();
+  expect(screen.queryByText('运维/数据库/恢复.md')).not.toBeInTheDocument();
+  expect(screen.getByTestId('knowledge-docs')).toHaveTextContent('匹配 2 篇');
+
+  await userEvent.click(screen.getByLabelText('清除标签筛选'));
+  expect(screen.queryByTestId('knowledge-doc-filter')).not.toBeInTheDocument();
+  expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(4);
+});
+
+test('可切换按全部标签浏览：同一篇按全部显式标签重复出现，并记住分组视角', async () => {
+  const docs = ['git.md', '运维/备份.md', '零散.md'];
+  const tagsForDocument = (doc: string) => (doc === 'git.md' ? ['Git', '运维'] : []);
+  render(
+    <KnowledgeView
+      knowledge={service({ documents: async () => docs })}
+      tagsForDocument={tagsForDocument}
+    />,
+  );
+  await waitFor(() => expect(screen.getByTestId('knowledge-docs')).toHaveTextContent('3 篇'));
+  expect(screen.getByTestId('knowledge-doc-view-primary')).toHaveAttribute('aria-pressed', 'true');
+
+  await userEvent.click(screen.getByTestId('knowledge-doc-view-all'));
+  expect(screen.getByTestId('knowledge-doc-view-all')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('knowledge-doc-view-primary')).toHaveAttribute('aria-pressed', 'false');
+  expect(window.localStorage.getItem('touchstone.knowledge.view')).toBe('all');
+  expect(screen.getAllByText('git.md')).toHaveLength(2);
+  expect(screen.queryByTestId('knowledge-doc-tag-chip')).not.toBeInTheDocument();
+  const ops = screen
+    .getAllByTestId('knowledge-doc-group')
+    .find((group) => within(group).getByTestId('knowledge-doc-group-name').textContent === '运维')!;
+  expect(within(ops).getByTestId('knowledge-doc-group-count')).toHaveTextContent('2 篇');
+  expect(within(ops).getByText('git.md')).toBeInTheDocument();
+  expect(within(ops).getByText('运维/备份.md')).toBeInTheDocument();
+});
+
+test('按文档名或标签搜索，无结果给出空提示，清空后恢复全部分组', async () => {
+  const docs = ['git.md', '运维/备份.md', '运维/数据库/恢复.md', '零散.md'];
+  const tagsForDocument = (doc: string) => (doc === 'git.md' ? ['Git', '运维'] : []);
+  render(
+    <KnowledgeView
+      knowledge={service({ documents: async () => docs })}
+      tagsForDocument={tagsForDocument}
+    />,
+  );
+  await waitFor(() => expect(screen.getByTestId('knowledge-docs')).toHaveTextContent('4 篇'));
+
+  const search = screen.getByLabelText('搜索已索引文档');
+  await userEvent.type(search, '数据库/恢复');
+  expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(1);
+  expect(screen.getByText('运维/数据库/恢复.md')).toBeInTheDocument();
+  expect(screen.getByTestId('knowledge-docs')).toHaveTextContent('匹配 1 篇');
+
+  await userEvent.clear(search);
+  await userEvent.type(search, '不存在');
+  expect(screen.getByTestId('knowledge-docs-empty')).toHaveTextContent('没有匹配「不存在」');
+  expect(screen.queryAllByTestId('knowledge-doc-group')).toHaveLength(0);
+
+  await userEvent.clear(search);
+  expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(4);
+});
+
+test('分组超过 4 个时默认只展开前 3 组，支持全部展开/收起并持久化折叠状态', async () => {
+  const docs = ['A/1.md', 'B/2.md', 'C/3.md', 'D/4.md', 'E/5.md'];
+  const first = render(<KnowledgeView knowledge={service({ documents: async () => docs })} />);
+  await waitFor(() => expect(screen.getAllByTestId('knowledge-doc-group')).toHaveLength(5));
+  const summaries = () =>
+    screen
+      .getAllByTestId('knowledge-doc-group')
+      .map((group) => group.querySelector<HTMLButtonElement>('.knowledge-doc-group__summary')!);
+  expect(summaries().map((button) => button.getAttribute('aria-expanded'))).toEqual([
+    'true',
+    'true',
+    'true',
+    'false',
+    'false',
+  ]);
+  expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(3);
+  expect(screen.queryByText('D/4.md')).not.toBeInTheDocument();
+
+  await userEvent.click(summaries()[3]!);
+  expect(summaries()[3]!.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('D/4.md')).toBeInTheDocument();
+  expect(window.localStorage.getItem('touchstone.knowledge.groups.v1')).toContain(
+    '"primary:directory:D":true',
+  );
+
+  await userEvent.click(screen.getByTestId('knowledge-doc-collapse-all'));
+  expect(summaries().every((button) => button.getAttribute('aria-expanded') === 'false')).toBe(
+    true,
+  );
+  expect(screen.queryAllByTestId('knowledge-doc')).toHaveLength(0);
+
+  await userEvent.click(screen.getByTestId('knowledge-doc-expand-all'));
+  expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(5);
+  await userEvent.click(summaries()[0]!);
+  expect(summaries()[0]!.getAttribute('aria-expanded')).toBe('false');
+
+  first.unmount();
+  render(<KnowledgeView knowledge={service({ documents: async () => docs })} />);
+  await waitFor(() => expect(screen.getAllByTestId('knowledge-doc-group')).toHaveLength(5));
+  expect(summaries()[0]!.getAttribute('aria-expanded')).toBe('false');
+  expect(summaries()[4]!.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('RAG 设置切换目录自动标签规则后，知识库无需刷新即可重算分组', async () => {
+  render(
+    <KnowledgeView knowledge={service({ documents: async () => ['课程/计算机网络/传输层.md'] })} />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId('knowledge-doc-group-name')).toHaveTextContent('计算机网络'),
+  );
+
+  act(() => {
+    saveDirectoryTagMode('full');
+  });
+  expect(screen.getByTestId('knowledge-doc-group-name')).toHaveTextContent('课程/计算机网络');
+  expect(window.localStorage.getItem('touchstone.rag.directoryTagMode')).toBe('full');
 });

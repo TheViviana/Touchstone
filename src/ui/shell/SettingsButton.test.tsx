@@ -135,6 +135,7 @@ test('设置入口打开居中模态窗口：默认外观页，可切换分组�
   await userEvent.click(trigger);
   const dialog = screen.getByRole('dialog', { name: '设置' });
   expect(dialog).toHaveTextContent('外观与窗口');
+  expect(screen.getByTestId('settings-overlay').parentElement).toBe(document.body);
   expect(within(dialog).getByRole('radio', { name: '浅色' })).toHaveAttribute(
     'aria-checked',
     'true',

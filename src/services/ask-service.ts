@@ -191,8 +191,35 @@ export interface NoteCitationLocatorDeps {
   log: PublishLog;
 }
 
+/** 引用标题归一化：去掉首尾空白、统一斜杠并忽略 `.md` 后缀，兼容历史导入文档标题。 */
+function citationKeys(value: string): string[] {
+  const trimmed = value.trim().replace(/\\/g, '/');
+  if (trimmed === '') return [];
+  const normalized = trimmed.replace(/\.md$/i, '');
+  return normalized !== trimmed ? [trimmed, normalized] : [trimmed];
+}
+
+/** 笔记可被 RAG 引用标题命中的身份：发布身份、历史发布标题、笔记标题与 docId。 */
+function noteCitationKeys(note: Note): string[] {
+  const byDerived = createPublishIdentity(note);
+  const values = [
+    byDerived.publishedTitle,
+    note.rag.publishedTitle ?? '',
+    note.title,
+    note.rag.docId ?? '',
+  ];
+  return [...new Set(values.flatMap(citationKeys))];
+}
+
+function noteMatchesCitation(note: Note, publishedTitle: string): boolean {
+  const wanted = new Set(citationKeys(publishedTitle));
+  if (wanted.size === 0) return false;
+  return noteCitationKeys(note).some((key) => wanted.has(key));
+}
+
 /**
  * 生产用引用定位器：先按 publish-log 的当前/历史标题匹配，再按笔记当前发布身份兜底。
+ * 同步进工作区的历史导入文档没有 publish-log，需按 `rag.publishedTitle` / 原标题回跳。
  * `contentHash` 取发布记录里的哈希（发布时冻结），因此正文改动后能稳定判出「基于旧版本」。
  */
 export function createNoteCitationLocator(deps: NoteCitationLocatorDeps): CitationLocator {
@@ -218,7 +245,7 @@ export function createNoteCitationLocator(deps: NoteCitationLocatorDeps): Citati
       } catch {
         continue;
       }
-      if (createPublishIdentity(note).publishedTitle === publishedTitle) {
+      if (noteMatchesCitation(note, publishedTitle)) {
         return { noteId: note.id, contentHash: note.rag.contentHash };
       }
     }
@@ -265,12 +292,16 @@ export function createNoteCitationLocator(deps: NoteCitationLocatorDeps): Citati
         for (const meta of await deps.notes.list()) {
           const note = await readNote(meta.id);
           if (!note) continue;
-          const identity = createPublishIdentity(note).publishedTitle;
-          if (!identities.has(identity)) {
-            identities.set(identity, { noteId: note.id, contentHash: note.rag.contentHash });
+          const target: CitationTarget = { noteId: note.id, contentHash: note.rag.contentHash };
+          for (const key of noteCitationKeys(note)) {
+            if (!identities.has(key)) identities.set(key, target);
           }
         }
-        for (const title of missing) targets.set(title, identities.get(title) ?? null);
+        for (const title of missing) {
+          const keys = citationKeys(title);
+          const match = keys.map((key) => identities.get(key)).find((item) => item !== undefined);
+          targets.set(title, match ?? null);
+        }
       }
       return publishedTitles.map((title) => targets.get(title) ?? null);
     },

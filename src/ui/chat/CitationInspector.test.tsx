@@ -57,3 +57,27 @@ test('可跳转引用展示重排分，片段未定位时标注原文缺失', ()
   fireEvent.click(screen.getByTestId('citation-open'));
   expect(onOpenNote).toHaveBeenCalledWith('note-1');
 });
+
+test('点击右侧引用卡片任意区域都能直接打开原文笔记', () => {
+  const onOpenNote = vi.fn();
+  render(
+    <CitationInspector
+      citation={{
+        doc: '历史同步文档.md',
+        chunkId: 'c-2',
+        section: '章节',
+        text: '原文片段',
+        noteId: 'note-sync',
+        historical: false,
+        stale: false,
+        snippet: { start: 0, end: 4 },
+      }}
+      onOpenNote={onOpenNote}
+    />,
+  );
+
+  fireEvent.click(screen.getByTestId('citation-item'));
+  expect(onOpenNote).toHaveBeenCalledWith('note-sync');
+  fireEvent.click(screen.getByTestId('citation-open'));
+  expect(onOpenNote).toHaveBeenCalledTimes(2);
+});

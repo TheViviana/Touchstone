@@ -8,10 +8,21 @@ function ragFake() {
     ask: vi.fn(async () => ({ answer: '桥回答', citations })),
     streamAsk: vi.fn(async () => ({ answer: '桥流式', citations })),
     feedback: vi.fn(async () => undefined),
-    search: vi.fn(async () => [
-      { doc: 'a.md', chunk_id: 'c1', text: '原文一', section: '一', rr_score: 0.9 },
-      { doc: 'b.md', chunk_id: 'c2', text: '原文二', rr_score: 0.8 },
-    ]),
+    search: vi.fn(
+      async (): Promise<
+        Array<{
+          doc: string;
+          chunk_id: string;
+          text: string;
+          section?: string;
+          score?: number;
+          rr_score?: number;
+        }>
+      > => [
+        { doc: 'a.md', chunk_id: 'c1', text: '原文一', section: '一', rr_score: 0.9 },
+        { doc: 'b.md', chunk_id: 'c2', text: '原文二', rr_score: 0.8 },
+      ],
+    ),
   };
 }
 
@@ -85,4 +96,47 @@ test('RAG 未提供检索能力时构造报错；无流式能力时不暴露 str
     prefs: () => ({ ...DEFAULT_CHAT_PREFERENCES }),
   });
   expect(source.streamAsk).toBeUndefined();
+});
+
+test('相似度阈值过滤低分命中，对话历史轮数与拒答文案可配置', async () => {
+  const rag = ragFake();
+  rag.search.mockResolvedValueOnce([
+    { doc: 'high.md', chunk_id: 'c1', text: '高分片段', score: 0.9 },
+    { doc: 'low.md', chunk_id: 'c2', text: '低分片段', score: 0.1 },
+  ]);
+  const chat = vi.fn<
+    (options: {
+      messages: Array<{ role: string; content: string }>;
+    }) => Promise<{ content: string }>
+  >(async () => ({ content: '只引用 [1]' }));
+  const model = { chat, async *stream() {} };
+  const history = [
+    { role: 'user' as const, content: '第一轮' },
+    { role: 'assistant' as const, content: '答一' },
+    { role: 'user' as const, content: '第二轮' },
+  ];
+  const source = createModelAwareCitationSource({
+    rag,
+    model,
+    prefs: () => ({
+      ...DEFAULT_CHAT_PREFERENCES,
+      similarityThreshold: 0.5,
+      historyTurns: 2,
+      refusalResponse: '资料不足，无法回答。',
+    }),
+  });
+
+  const direct = await source.ask('问题', { model: 'm', history });
+  expect(direct.citations.map((item) => item.doc)).toEqual(['high.md']);
+  const messages = chat.mock.calls[0]?.[0].messages ?? [];
+  expect(messages.filter((item) => item.role !== 'system').map((item) => item.content)).toEqual([
+    '答一',
+    '第二轮',
+    '问题',
+  ]);
+
+  rag.search.mockResolvedValueOnce([{ doc: 'low.md', chunk_id: 'c2', text: '低分', score: 0.1 }]);
+  const refused = await source.ask('无资料', { model: 'm' });
+  expect(refused.answer).toBe('资料不足，无法回答。');
+  expect(refused.citations).toEqual([]);
 });

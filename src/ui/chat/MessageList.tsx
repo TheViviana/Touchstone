@@ -12,6 +12,8 @@ export interface MessageListProps {
   activeMessageId: string | null;
   activeCitationIndex: number | null;
   onSelectCitation(messageId: string, index: number): void;
+  /** 点击消息区空白处清除引用高亮，直到再次点击某个引用。 */
+  onClearCitation(): void;
   onOpenExternal?: (url: string) => void;
   onStop(): void;
   onRegenerate(message: ChatMessage): void;
@@ -25,6 +27,7 @@ export function MessageList({
   activeMessageId,
   activeCitationIndex,
   onSelectCitation,
+  onClearCitation,
   onOpenExternal,
   onStop,
   onRegenerate,
@@ -48,7 +51,22 @@ export function MessageList({
   }
 
   return (
-    <section className="chat-messages" aria-label="对话消息" data-testid="chat-messages">
+    <section
+      className="chat-messages"
+      aria-label="对话消息"
+      data-testid="chat-messages"
+      onClick={(event) => {
+        const target = event.target as HTMLElement | null;
+        if (
+          target?.closest(
+            '[data-testid="citation-chip"], [data-testid="citation-inline"], [data-testid="citation-item"]',
+          )
+        ) {
+          return;
+        }
+        onClearCitation();
+      }}
+    >
       {messages.map((message) =>
         message.role === 'user' ? (
           <article

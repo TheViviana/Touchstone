@@ -1,5 +1,6 @@
 import type { AppConfigValues, SettingsService } from '@services';
 import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { detectModelProvider } from '../settings/model-providers';
 import { requestOpenSettings } from '../settings/settings-events';
 
@@ -13,7 +14,7 @@ export interface ModelPickerProps {
 
 /**
  * 对话页模型切换器（AnythingLLM 形制）：按钮弹出当前提供商的可用模型列表，
- * 选项来自 `/v1/models` 自动发现；不要求手动输入模型名，提供「管理模型」入口。
+ * 选项优先来自 `/v1/models` 自动发现；发现失败或服务不返回列表时仍可手动输入模型名。
  */
 export function ModelPicker({ settings, value, onChange, disabled }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
@@ -22,6 +23,8 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
   const [providerLabel, setProviderLabel] = useState('当前模型服务');
   const [config, setConfig] = useState<AppConfigValues | null>(null);
   const [message, setMessage] = useState('');
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualModel, setManualModel] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -61,9 +64,12 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
     };
   }, [settings]);
 
-  async function choose(model: string): Promise<void> {
+  async function choose(rawModel: string): Promise<void> {
+    const model = rawModel.trim();
     onChange(model);
     setOpen(false);
+    setManualOpen(false);
+    setManualModel(model);
     setMessage('');
     if (!settings) return;
     try {
@@ -73,6 +79,12 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '保存模型选择失败');
     }
+  }
+
+  function submitManual(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (manualModel.trim() === '') return;
+    void choose(manualModel);
   }
 
   return (
@@ -132,6 +144,19 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
               {message || '未发现可选模型，可在设置里检查服务地址与 API Key'}
             </p>
           ) : null}
+          {value && !models.includes(value) ? (
+            <button
+              type="button"
+              role="option"
+              aria-selected
+              className="model-picker__option model-picker__option--active"
+              data-testid="chat-model-option"
+              onClick={() => void choose(value)}
+            >
+              <span>{value}（手动指定）</span>
+              <span aria-hidden="true">✓</span>
+            </button>
+          ) : null}
           {models.map((model) => (
             <button
               key={model}
@@ -147,6 +172,40 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
             </button>
           ))}
           {message && models.length > 0 ? <p className="model-picker__hint">{message}</p> : null}
+          <div className="model-picker__manual-block">
+            <button
+              type="button"
+              className="model-picker__manual-toggle"
+              aria-expanded={manualOpen}
+              data-testid="chat-model-manual-toggle"
+              onClick={() => {
+                if (!manualOpen) setManualModel(value);
+                setManualOpen(!manualOpen);
+              }}
+            >
+              {manualOpen ? '收起手动输入' : '手动输入模型名…'}
+            </button>
+            {manualOpen ? (
+              <form className="model-picker__manual" onSubmit={submitManual}>
+                <input
+                  className="input"
+                  aria-label="手动输入模型名"
+                  data-testid="chat-model-manual-input"
+                  placeholder="例如 Qwen3.5-9B-OptiQ-4bit"
+                  value={manualModel}
+                  onChange={(event) => setManualModel(event.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="button button--accent"
+                  data-testid="chat-model-manual-submit"
+                  disabled={manualModel.trim() === ''}
+                >
+                  使用
+                </button>
+              </form>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>

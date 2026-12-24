@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PanoramaPanel } from '../panorama/PanoramaPanel';
 import { SettingsShortcut } from '../settings/SettingsShortcut';
 import { loadRagTopK } from '../settings/rag-prefs';
+import { KnowledgeDocsSection } from './KnowledgeDocsSection';
 
 export interface KnowledgeViewProps {
   knowledge: KnowledgeService;
@@ -16,25 +17,8 @@ export interface KnowledgeViewProps {
   panorama?: PanoramaService;
   /** 点击已索引文档名时切回工作台打开对应笔记（组合根负责定位与切换路由）。 */
   onOpenDocument?: (doc: string) => void;
-}
-
-export interface KnowledgeDocGroup {
-  group: string;
-  docs: string[];
-}
-
-/** 已索引文档按路径分组：`目录/文件` 归入目录，没有目录的归入「未分组」。 */
-export function groupKnowledgeDocuments(docs: readonly string[]): KnowledgeDocGroup[] {
-  const groups = new Map<string, string[]>();
-  for (const doc of docs) {
-    const normalized = doc.replace(/\\/g, '/');
-    const slash = normalized.lastIndexOf('/');
-    const group = slash > 0 ? normalized.slice(0, slash) : '未分组';
-    const bucket = groups.get(group);
-    if (bucket) bucket.push(doc);
-    else groups.set(group, [doc]);
-  }
-  return [...groups.entries()].map(([group, items]) => ({ group, docs: items }));
+  /** 解析索引文档对应的笔记标签；未返回标签时按路径目录自动生成标签分组。 */
+  tagsForDocument?: (doc: string) => readonly string[];
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -56,7 +40,12 @@ function verdictLabel(verdict: string): string {
  * 知识库只读视图：索引健康、已索引文档与 `POST /search` 原文检索。
  * 不触发生成、不写索引；检索结果只展示桥返回的命中字段，缺分数保持「—」。
  */
-export function KnowledgeView({ knowledge, panorama, onOpenDocument }: KnowledgeViewProps) {
+export function KnowledgeView({
+  knowledge,
+  panorama,
+  onOpenDocument,
+  tagsForDocument,
+}: KnowledgeViewProps) {
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
   const [docs, setDocs] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -131,8 +120,6 @@ export function KnowledgeView({ knowledge, panorama, onOpenDocument }: Knowledge
       setVerifying(false);
     }
   }
-
-  const docGroups = docs ? groupKnowledgeDocuments(docs) : [];
 
   return (
     <section className="knowledge-view" aria-label="知识库" data-testid="knowledge-view">
@@ -258,7 +245,18 @@ export function KnowledgeView({ knowledge, panorama, onOpenDocument }: Knowledge
                 data-testid="knowledge-hit"
               >
                 <div className="knowledge-hit__meta">
-                  <span className="knowledge-hit__doc">{hit.doc}</span>
+                  {onOpenDocument ? (
+                    <button
+                      type="button"
+                      className="knowledge-hit__doc knowledge-hit__doc-button"
+                      title="打开对应笔记原文"
+                      onClick={() => onOpenDocument(hit.doc)}
+                    >
+                      {hit.doc}
+                    </button>
+                  ) : (
+                    <span className="knowledge-hit__doc">{hit.doc}</span>
+                  )}
                   {hit.section ? (
                     <span className="knowledge-hit__section">{hit.section}</span>
                   ) : null}
@@ -364,39 +362,11 @@ export function KnowledgeView({ knowledge, panorama, onOpenDocument }: Knowledge
         )}
       </form>
 
-      <div className="knowledge-docs" data-testid="knowledge-docs">
-        <p className="knowledge-docs__summary">
-          已索引文档：{docs ? docs.length : '—'} 篇
-          {docs && docs.length > 0 ? ' · 按目录分组，点击文件名打开笔记阅读或修改' : ''}
-        </p>
-        {docGroups.map((entry) => (
-          <details
-            key={entry.group}
-            className="knowledge-doc-group"
-            data-testid="knowledge-doc-group"
-            open
-          >
-            <summary className="knowledge-doc-group__summary">
-              <span>{entry.group}</span>
-              <span className="knowledge-doc-group__count">{entry.docs.length} 篇</span>
-            </summary>
-            <ul className="knowledge-doc-list">
-              {entry.docs.map((doc) => (
-                <li key={doc} className="knowledge-doc-item" data-testid="knowledge-doc">
-                  <button
-                    type="button"
-                    className="knowledge-doc-item__name"
-                    title="在笔记中打开"
-                    onClick={() => onOpenDocument?.(doc)}
-                  >
-                    {doc}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ))}
-      </div>
+      <KnowledgeDocsSection
+        docs={docs}
+        tagsForDocument={tagsForDocument}
+        onOpenDocument={onOpenDocument}
+      />
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface MarkdownImageProps {
   src: string;
@@ -110,19 +111,21 @@ export function MarkdownImage({ src, alt = '', title, resolveAsset }: MarkdownIm
       >
         <img src={url} alt={alt} title={title} loading="lazy" />
       </button>
-      {zoomed && (
-        <div className="md-lightbox" role="dialog" aria-modal="true" aria-label={label}>
-          <button
-            type="button"
-            className="md-lightbox__close"
-            onClick={() => setZoomed(false)}
-            aria-label="关闭图片"
-          >
-            关闭
-          </button>
-          <img src={url} alt={alt} title={title} />
-        </div>
-      )}
+      {zoomed &&
+        createPortal(
+          <div className="md-lightbox" role="dialog" aria-modal="true" aria-label={label}>
+            <button
+              type="button"
+              className="md-lightbox__close"
+              onClick={() => setZoomed(false)}
+              aria-label="关闭图片"
+            >
+              关闭
+            </button>
+            <img src={url} alt={alt} title={title} />
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

@@ -23,10 +23,20 @@ export interface ChatSession {
   createdAt: string;
   updatedAt: string;
   messages: ChatMessage[];
+  /** 自定义分组 id；null 或未设置表示仍在按时间分组的默认列表里。 */
+  groupId?: string | null;
+}
+
+/** 用户自定义的对话分组（文件夹）：可新建、重命名、删除，会话可拖入/拖出。 */
+export interface ChatGroup {
+  id: string;
+  name: string;
+  createdAt: string;
 }
 
 export interface ChatSnapshot {
   sessions: ChatSession[];
+  groups: ChatGroup[];
   activeId: string | null;
 }
 
@@ -37,6 +47,10 @@ export interface ChatSessionStore {
   select(id: string): void;
   remove(id: string): void;
   rename(id: string, title: string): void;
+  createGroup(name: string): string;
+  renameGroup(id: string, name: string): void;
+  removeGroup(id: string): void;
+  moveSession(sessionId: string, groupId: string | null): void;
   append(sessionId: string, message: ChatMessage): void;
   patch(sessionId: string, messageId: string, patch: Partial<ChatMessage>): void;
 }
@@ -47,7 +61,7 @@ export interface ChatSessionStore {
  */
 export function createChatSessionStore(deps: { clock: Clock; ids: IdGenerator }): ChatSessionStore {
   const listeners = new Set<() => void>();
-  let state: ChatSnapshot = { sessions: [], activeId: null };
+  let state: ChatSnapshot = { sessions: [], groups: [], activeId: null };
 
   function commit(next: ChatSnapshot) {
     state = next;
@@ -80,7 +94,7 @@ export function createChatSessionStore(deps: { clock: Clock; ids: IdGenerator })
         updatedAt: now,
         messages: [],
       };
-      commit({ sessions: [...state.sessions, session], activeId: session.id });
+      commit({ ...state, sessions: [...state.sessions, session], activeId: session.id });
       return session.id;
     },
 
@@ -93,12 +107,54 @@ export function createChatSessionStore(deps: { clock: Clock; ids: IdGenerator })
       const sessions = state.sessions.filter((session) => session.id !== id);
       const activeId =
         state.activeId === id ? (sessions[sessions.length - 1]?.id ?? null) : state.activeId;
-      commit({ sessions, activeId });
+      commit({ ...state, sessions, activeId });
     },
 
     rename(id, title) {
       if (title.trim().length === 0) return;
       updateSession(id, (session) => ({ ...session, title: title.trim() }));
+    },
+
+    createGroup(name) {
+      const trimmed = name.trim();
+      if (trimmed === '') return '';
+      const existing = state.groups.find((group) => group.name === trimmed);
+      if (existing) return existing.id;
+      const group: ChatGroup = {
+        id: deps.ids.next('group'),
+        name: trimmed,
+        createdAt: deps.clock.now(),
+      };
+      commit({ ...state, groups: [...state.groups, group] });
+      return group.id;
+    },
+
+    renameGroup(id, name) {
+      const trimmed = name.trim();
+      if (trimmed === '') return;
+      commit({
+        ...state,
+        groups: state.groups.map((group) =>
+          group.id === id ? { ...group, name: trimmed } : group,
+        ),
+      });
+    },
+
+    removeGroup(id) {
+      if (!state.groups.some((group) => group.id === id)) return;
+      commit({
+        ...state,
+        groups: state.groups.filter((group) => group.id !== id),
+        sessions: state.sessions.map((session) =>
+          session.groupId === id ? { ...session, groupId: null } : session,
+        ),
+      });
+    },
+
+    moveSession(sessionId, groupId) {
+      if (!state.sessions.some((session) => session.id === sessionId)) return;
+      if (groupId !== null && !state.groups.some((group) => group.id === groupId)) return;
+      updateSession(sessionId, (session) => ({ ...session, groupId }));
     },
 
     append(sessionId, message) {

@@ -99,7 +99,8 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
         <div className="settings-card__head">
           <h3 className="settings-card__title">模型服务与对话模型</h3>
           <p className="settings-card__desc">
-            像 AnythingLLM 一样先选提供商，再自动列出模型；支持本地服务与其他 OpenAI 兼容 API。
+            像 AnythingLLM 一样先选提供商，再自动列出模型；支持本地服务、其他 OpenAI 兼容 API
+            与手动填写模型名。
           </p>
         </div>
         {settings && values ? (
@@ -146,7 +147,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               />
             </label>
             <label className="settings-field settings-field--wide">
-              <span>对话模型（自动发现，不手填；可在对话页随时切换）</span>
+              <span>对话模型（自动发现或手动填写；可在对话页随时切换）</span>
               <select
                 className="input input--select"
                 aria-label="模型"
@@ -166,7 +167,23 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                 ))}
               </select>
               <small className="settings-hint">
-                点击「获取可用模型」会自动选中推荐模型，之后仍可手动切换。
+                点击「获取可用模型」会自动选中推荐模型；服务返回 404
+                或列表缺少目标模型时，可在下方手动填写。
+              </small>
+            </label>
+            <label className="settings-field settings-field--wide">
+              <span>手动指定模型名（覆盖上方下拉选择，留空表示自动选择）</span>
+              <input
+                className="input"
+                aria-label="手动指定模型名"
+                data-testid="model-manual-input"
+                placeholder="例如 Qwen3.5-9B-OptiQ-4bit 或 deepseek-chat"
+                value={values.llmModel}
+                disabled={config.saving}
+                onChange={(event) => config.update({ llmModel: event.target.value })}
+              />
+              <small className="settings-hint">
+                手动值会随「保存模型配置」写入 config.toml，并立即出现在对话页的模型切换器中。
               </small>
             </label>
           </div>
@@ -286,7 +303,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
         <div className="settings-card__head">
           <h3 className="settings-card__title">对话生成参数</h3>
           <p className="settings-card__desc">
-            AnythingLLM 风格默认最优值；切换对话页模型后生效，可随时手动修改。
+            AnythingLLM 工作区 Chat Settings 的默认最优值；直连模型时立即生效，可随时手动修改。
           </p>
         </div>
         <div className="settings-form-grid">
@@ -328,6 +345,32 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               onChange={(event) => chatPrefs.setTopK(Number(event.target.value))}
             />
           </label>
+          <label className="settings-field">
+            <span>检索相似度阈值（0–1，AnythingLLM 默认 0.25）</span>
+            <input
+              className="input"
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              aria-label="检索相似度阈值"
+              value={chatPrefs.draft.similarityThreshold}
+              onChange={(event) => chatPrefs.setSimilarityThreshold(Number(event.target.value))}
+            />
+          </label>
+          <label className="settings-field">
+            <span>对话历史轮数（2–20；RAG2 桥最多读取最近 6 条）</span>
+            <input
+              className="input"
+              type="number"
+              min={2}
+              max={20}
+              step={1}
+              aria-label="对话历史轮数"
+              value={chatPrefs.draft.historyTurns}
+              onChange={(event) => chatPrefs.setHistoryTurns(Number(event.target.value))}
+            />
+          </label>
           <label className="settings-field settings-field--wide">
             <span>系统提示词（留空使用内置知识库约束）</span>
             <textarea
@@ -337,6 +380,16 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               placeholder="例如：回答尽量简洁，先给结论，再引用原文"
               value={chatPrefs.draft.systemPrompt}
               onChange={(event) => chatPrefs.setSystemPrompt(event.target.value)}
+            />
+          </label>
+          <label className="settings-field settings-field--wide">
+            <span>检索不足时的拒答文案（留空恢复默认）</span>
+            <input
+              className="input"
+              aria-label="拒答文案"
+              placeholder="资料中未提及该问题的确切依据。"
+              value={chatPrefs.draft.refusalResponse}
+              onChange={(event) => chatPrefs.setRefusalResponse(event.target.value)}
             />
           </label>
         </div>

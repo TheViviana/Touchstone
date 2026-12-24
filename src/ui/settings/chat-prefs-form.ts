@@ -15,6 +15,9 @@ export interface ChatPrefsFormState {
   setMaxTokens(value: number): void;
   setTopK(value: number): void;
   setSystemPrompt(value: string): void;
+  setSimilarityThreshold(value: number): void;
+  setHistoryTurns(value: number): void;
+  setRefusalResponse(value: string): void;
   save(): void;
   reset(): void;
 }
@@ -28,7 +31,10 @@ export function useChatPrefsForm(): ChatPrefsFormState {
     draft.temperature !== prefs.temperature ||
     draft.maxTokens !== prefs.maxTokens ||
     draft.topK !== prefs.topK ||
-    draft.systemPrompt !== prefs.systemPrompt;
+    draft.systemPrompt !== prefs.systemPrompt ||
+    draft.similarityThreshold !== prefs.similarityThreshold ||
+    draft.historyTurns !== prefs.historyTurns ||
+    draft.refusalResponse !== prefs.refusalResponse;
 
   return {
     prefs,
@@ -39,6 +45,11 @@ export function useChatPrefsForm(): ChatPrefsFormState {
     setMaxTokens: (maxTokens) => setDraft((current) => ({ ...current, maxTokens })),
     setTopK: (topK) => setDraft((current) => ({ ...current, topK })),
     setSystemPrompt: (systemPrompt) => setDraft((current) => ({ ...current, systemPrompt })),
+    setSimilarityThreshold: (similarityThreshold) =>
+      setDraft((current) => ({ ...current, similarityThreshold })),
+    setHistoryTurns: (historyTurns) => setDraft((current) => ({ ...current, historyTurns })),
+    setRefusalResponse: (refusalResponse) =>
+      setDraft((current) => ({ ...current, refusalResponse })),
     save() {
       const saved = saveChatPreferences(draft);
       setPrefs(saved);

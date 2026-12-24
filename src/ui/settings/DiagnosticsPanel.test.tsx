@@ -165,6 +165,24 @@ test('模型提供商与模型：自动发现问题并按推荐默认选中，�
   );
 });
 
+test('模型设置支持手动填写模型名并随保存写入配置', async () => {
+  const settings = extraFakeSettings();
+  render(<SettingsButton settings={settings} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  await userEvent.click(screen.getByTestId('settings-nav-models'));
+
+  const manual = await screen.findByTestId('model-manual-input');
+  await userEvent.clear(manual);
+  await userEvent.type(manual, 'manual-chat-model');
+  expect(screen.getByLabelText('模型')).toHaveValue('manual-chat-model');
+  await userEvent.click(screen.getByRole('button', { name: '保存模型配置' }));
+  await waitFor(() =>
+    expect(settings.saveConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ llmModel: 'manual-chat-model' }),
+    ),
+  );
+});
+
 test('AnythingLLM 兼容索引参数：默认推荐值、恢复默认并保存', async () => {
   const settings = extraFakeSettings({
     config: { ragEmbedModel: 'custom-model', ragChunkMaxChars: 900 },
@@ -181,6 +199,14 @@ test('AnythingLLM 兼容索引参数：默认推荐值、恢复默认并保存',
   expect(screen.getByLabelText('切块最小字符数')).toHaveValue(150);
   expect(screen.getByLabelText('切块重叠字符数')).toHaveValue(110);
   expect(screen.getByLabelText('分段最大字符数')).toHaveValue(1800);
+
+  const directoryTag = screen.getByLabelText('目录自动标签');
+  expect(directoryTag).toHaveValue('leaf');
+  await userEvent.selectOptions(directoryTag, 'full');
+  expect(window.localStorage.getItem('touchstone.rag.directoryTagMode')).toBe('full');
+  expect(directoryTag).toHaveValue('full');
+  await userEvent.selectOptions(directoryTag, 'leaf');
+  expect(window.localStorage.getItem('touchstone.rag.directoryTagMode')).toBe('leaf');
 
   const embed = screen.getByLabelText('RAG 嵌入模型');
   await userEvent.clear(embed);
@@ -225,17 +251,46 @@ test('模型提供商可切换为 API 并自动填充地址；对话生成参数
   const temp = screen.getByLabelText('对话温度');
   await userEvent.clear(temp);
   await userEvent.type(temp, '0.8');
+  const maxTokens = screen.getByLabelText('最大输出 tokens');
+  await userEvent.clear(maxTokens);
+  await userEvent.type(maxTokens, '2048');
+  const topK = screen.getByLabelText('检索召回条数');
+  await userEvent.clear(topK);
+  await userEvent.type(topK, '12');
+  const threshold = screen.getByLabelText('检索相似度阈值');
+  await userEvent.clear(threshold);
+  await userEvent.type(threshold, '0.4');
+  const history = screen.getByLabelText('对话历史轮数');
+  await userEvent.clear(history);
+  await userEvent.type(history, '10');
   const prompt = screen.getByLabelText('系统提示词');
   await userEvent.type(prompt, '先给结论');
+  const refusal = screen.getByLabelText('拒答文案');
+  await userEvent.clear(refusal);
+  await userEvent.type(refusal, '资料不足');
   await userEvent.click(screen.getByTestId('chat-prefs-save'));
   expect(
     JSON.parse(window.localStorage.getItem('touchstone.chat.preferences') ?? '{}'),
   ).toMatchObject({
     temperature: 0.8,
+    maxTokens: 2048,
+    topK: 12,
+    similarityThreshold: 0.4,
+    historyTurns: 10,
     systemPrompt: '先给结论',
+    refusalResponse: '资料不足',
   });
+
+  await userEvent.click(screen.getByRole('radio', { name: /联网翻译/ }));
+  await userEvent.selectOptions(screen.getByLabelText('目标语言'), '日文');
+  expect(
+    JSON.parse(window.localStorage.getItem('touchstone.translate.settings.v1') ?? '{}'),
+  ).toMatchObject({ mode: 'online', targetLang: '日文' });
 
   await userEvent.click(screen.getByTestId('chat-prefs-reset'));
   expect(screen.getByLabelText('对话温度')).toHaveValue(0.3);
   expect(screen.getByLabelText('系统提示词')).toHaveValue('');
+  expect(screen.getByLabelText('检索相似度阈值')).toHaveValue(0.25);
+  expect(screen.getByLabelText('对话历史轮数')).toHaveValue(20);
+  expect(screen.getByLabelText('拒答文案')).toHaveValue('资料中未提及该问题的确切依据。');
 });

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CoverageMetric, Note } from '@kernel';
 import { METRIC_LABEL, toTouchstoneError } from '@kernel';
 import type {
@@ -455,55 +456,58 @@ export function StagingPanel({
           )}
         </>
       )}
-      {editorOpen && selected && (
-        <div
-          className="editor-modal"
-          role="presentation"
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) setEditorOpen(false);
-          }}
-        >
-          <div
-            className="editor-modal__panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label="编辑暂存正文"
-          >
-            <header className="editor-modal__head">
-              <span className="editor-modal__title">编辑暂存正文</span>
-              <button
-                type="button"
-                className="button button--ghost button--icon"
-                aria-label="关闭编辑器"
-                onClick={() => setEditorOpen(false)}
+      {editorOpen && selected
+        ? createPortal(
+            <div
+              className="editor-modal"
+              role="presentation"
+              onPointerDown={(event) => {
+                if (event.target === event.currentTarget) setEditorOpen(false);
+              }}
+            >
+              <div
+                className="editor-modal__panel"
+                role="dialog"
+                aria-modal="true"
+                aria-label="编辑暂存正文"
               >
-                <Icon name="x" />
-              </button>
-            </header>
-            <textarea
-              className="input staging-editor editor-modal__body"
-              aria-label="暂存正文"
-              autoFocus
-              disabled={busy}
-              value={drafts[selected.note.id] ?? selected.note.body}
-              onChange={(event) =>
-                setDrafts((current) => ({ ...current, [selected.note.id]: event.target.value }))
-              }
-            />
-            <footer className="editor-modal__foot">
-              <span className="empty-hint">浮窗里可以铺满屏幕高度，改完点「保存并重测」。</span>
-              <button
-                type="button"
-                className="button"
-                data-testid="close-draft-editor"
-                onClick={() => setEditorOpen(false)}
-              >
-                完成
-              </button>
-            </footer>
-          </div>
-        </div>
-      )}
+                <header className="editor-modal__head">
+                  <span className="editor-modal__title">编辑暂存正文</span>
+                  <button
+                    type="button"
+                    className="button button--ghost button--icon"
+                    aria-label="关闭编辑器"
+                    onClick={() => setEditorOpen(false)}
+                  >
+                    <Icon name="x" />
+                  </button>
+                </header>
+                <textarea
+                  className="input staging-editor editor-modal__body"
+                  aria-label="暂存正文"
+                  autoFocus
+                  disabled={busy}
+                  value={drafts[selected.note.id] ?? selected.note.body}
+                  onChange={(event) =>
+                    setDrafts((current) => ({ ...current, [selected.note.id]: event.target.value }))
+                  }
+                />
+                <footer className="editor-modal__foot">
+                  <span className="empty-hint">浮窗里可以铺满屏幕高度，改完点「保存并重测」。</span>
+                  <button
+                    type="button"
+                    className="button"
+                    data-testid="close-draft-editor"
+                    onClick={() => setEditorOpen(false)}
+                  >
+                    完成
+                  </button>
+                </footer>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

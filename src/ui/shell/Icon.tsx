@@ -28,7 +28,11 @@ export type IconName =
   | 'x'
   | 'sliders'
   | 'translate'
-  | 'refresh';
+  | 'refresh'
+  | 'file-text'
+  | 'folder'
+  | 'folder-plus'
+  | 'grip';
 
 const PATHS: Record<IconName, ReactNode> = {
   sliders: (
@@ -171,6 +175,36 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M6.5 9h5" />
       <path d="M6.5 12.5h5" />
       <path d="M6.5 16h3" />
+    </>
+  ),
+  'file-text': (
+    <>
+      <path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V3.5Z" />
+      <path d="M14 3.5V8h4" />
+      <path d="M9 12h6" />
+      <path d="M9 15.5h6" />
+    </>
+  ),
+  folder: (
+    <>
+      <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.2h8A1.5 1.5 0 0 1 20.5 8.7v8.8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11Z" />
+    </>
+  ),
+  'folder-plus': (
+    <>
+      <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.2h8A1.5 1.5 0 0 1 20.5 8.7v8.8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11Z" />
+      <path d="M12 11v5" />
+      <path d="M9.5 13.5h5" />
+    </>
+  ),
+  grip: (
+    <>
+      <circle cx="9" cy="6" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="6" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="18" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="18" r=".9" fill="currentColor" stroke="none" />
     </>
   ),
   'file-plus': (
