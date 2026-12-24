@@ -239,6 +239,9 @@ test('AI 模式在钥匙串未配置时直接拒绝，不调用模型', async ()
       hasLlmKey: async () => false,
       setLlmKey: async () => undefined,
       clearLlmKey: async () => undefined,
+      hasMineruKey: async () => false,
+      setMineruKey: async () => undefined,
+      clearMineruKey: async () => undefined,
     },
   });
 
@@ -266,6 +269,9 @@ test('AI 模式钥匙串读取失败映射为鉴权失败，已配置时正常�
       },
       setLlmKey: async () => undefined,
       clearLlmKey: async () => undefined,
+      hasMineruKey: async () => false,
+      setMineruKey: async () => undefined,
+      clearMineruKey: async () => undefined,
     },
   });
   await expect(
@@ -285,6 +291,9 @@ test('AI 模式钥匙串读取失败映射为鉴权失败，已配置时正常�
       hasLlmKey: async () => true,
       setLlmKey: async () => undefined,
       clearLlmKey: async () => undefined,
+      hasMineruKey: async () => false,
+      setMineruKey: async () => undefined,
+      clearMineruKey: async () => undefined,
     },
   });
   await ready.start({
@@ -309,6 +318,9 @@ test('等待钥匙串状态时取消翻译，不再继续调用模型', async ()
         }),
       setLlmKey: async () => undefined,
       clearLlmKey: async () => undefined,
+      hasMineruKey: async () => false,
+      setMineruKey: async () => undefined,
+      clearMineruKey: async () => undefined,
     },
   });
   const pending = service.start({

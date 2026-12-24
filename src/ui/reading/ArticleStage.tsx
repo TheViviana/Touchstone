@@ -9,6 +9,7 @@ import type { ArticleOutlineItem, MarkdownDocument } from '@kernel';
 import { lazy, Suspense, useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
 import { MarkdownView, type MarkdownTranslation } from '../markdown/MarkdownView';
+import { useEditorPreferences } from '../settings/preferences';
 import { ArticleOutline } from './ArticleOutline';
 
 const MarkdownEditor = lazy(() => import('../editor/MarkdownEditor'));
@@ -72,6 +73,7 @@ export function ArticleStage({
   onAttachImage,
   onScrollRatio,
 }: ArticleStageProps) {
+  const editorPrefs = useEditorPreferences();
   const readScrollRef = useRef<HTMLDivElement | null>(null);
   const editorPaneRef = useRef<HTMLDivElement | null>(null);
   const editorViewRef = useRef<EditorView | null>(null);
@@ -125,6 +127,7 @@ export function ArticleStage({
             onAttachImage={onAttachImage}
             onViewReady={handleViewReady}
             onScrollRatio={onScrollRatio}
+            showLineNumbers={editorPrefs.showLineNumbers}
           />
         </Suspense>
         {showOutline && (

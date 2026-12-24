@@ -15,6 +15,8 @@ pub const SCRIPT_NAME: &str = "index_build.py";
 const DOCS_DIR: &str = "custom-documents";
 const INDEX_FILE: &str = ".touchstone/rag/chunks.jsonl";
 const ARG_COUNT: usize = 7;
+/// 可选索引参数固定 5 组（10 段），顺序固定、越界拒绝。
+const INDEX_ARG_COUNT: usize = 10;
 
 fn invalid(message: impl Into<String>) -> AppError {
     AppError::new("STATE_INVALID", message)
@@ -71,13 +73,15 @@ pub fn validate_run_job(
             config.rag_python.trim()
         )));
     }
-    if args.len() != ARG_COUNT {
+    if args.len() != ARG_COUNT && args.len() != ARG_COUNT + INDEX_ARG_COUNT {
         return Err(invalid(format!(
-            "run_job 只允许索引重建的固定 argv（{ARG_COUNT} 段），当前 {} 段",
+            "run_job 只允许索引重建的固定 argv（{ARG_COUNT} 或 {} 段），当前 {} 段",
+            ARG_COUNT + INDEX_ARG_COUNT,
             args.len()
         )));
     }
-    let [script, docs_flag, docs_dir, out_flag, out_file, manifest_flag, manifest_file] = args
+    let (core, tail) = args.split_at(ARG_COUNT);
+    let [script, docs_flag, docs_dir, out_flag, out_file, manifest_flag, manifest_file] = core
     else {
         return Err(invalid("run_job 只允许索引重建的固定 argv"));
     };
@@ -127,6 +131,57 @@ pub fn validate_run_job(
             "run_job 的 --manifest 只能是工作区内的 {}",
             expected_manifest.display()
         )));
+    }
+    if !tail.is_empty() {
+        validate_index_tail(tail)?;
+    }
+    Ok(())
+}
+
+fn parse_bounded(flag: &str, raw: &str, min: u32, max: u32) -> Result<u32, AppError> {
+    let value: u32 = raw
+        .parse()
+        .map_err(|_| invalid(format!("{flag} 必须是整数，当前为 {raw}")))?;
+    if value < min || value > max {
+        return Err(invalid(format!("{flag} 必须在 {min}–{max} 之间")));
+    }
+    Ok(value)
+}
+
+/// 索引参数：只允许 `--model/--max-chars/--min-chars/--overlap/--section-max-chars` 固定顺序。
+fn validate_index_tail(tail: &[String]) -> Result<(), AppError> {
+    let [model_flag, model, max_flag, max_raw, min_flag, min_raw, overlap_flag, overlap_raw, section_flag, section_raw] =
+        tail
+    else {
+        return Err(invalid("run_job 索引参数必须是固定 5 组"));
+    };
+    if model_flag != "--model"
+        || max_flag != "--max-chars"
+        || min_flag != "--min-chars"
+        || overlap_flag != "--overlap"
+        || section_flag != "--section-max-chars"
+    {
+        return Err(invalid(
+            "run_job 索引参数顺序必须是 --model / --max-chars / --min-chars / --overlap / --section-max-chars",
+        ));
+    }
+    let trimmed = model.trim();
+    if trimmed.is_empty()
+        || trimmed != model
+        || trimmed.len() > 200
+        || trimmed.starts_with('-')
+        || trimmed.chars().any(char::is_control)
+    {
+        return Err(invalid("run_job 的 --model 不合法"));
+    }
+    let max_chars = parse_bounded("--max-chars", max_raw, 200, 4000)?;
+    let min_chars = parse_bounded("--min-chars", min_raw, 20, 2000)?;
+    let overlap = parse_bounded("--overlap", overlap_raw, 0, 1000)?;
+    let section_max = parse_bounded("--section-max-chars", section_raw, 400, 8000)?;
+    if min_chars > max_chars || overlap > max_chars || section_max < max_chars {
+        return Err(invalid(
+            "run_job 索引参数关系不合法：需满足 min≤max、overlap≤max、section≥max",
+        ));
     }
     Ok(())
 }
@@ -299,6 +354,79 @@ mod tests {
         assert_eq!(error.code, "STATE_INVALID");
         assert!(error.message.contains("rag_tools_dir"));
         assert!(error.message.contains("TOUCHSTONE_RAG_TOOLS"));
+    }
+
+    fn with_index_tail(fixture: &Fixture) -> Vec<String> {
+        let mut args = fixture.args();
+        args.extend(
+            [
+                "--model",
+                "bge-m3-mlx-4bit",
+                "--max-chars",
+                "700",
+                "--min-chars",
+                "150",
+                "--overlap",
+                "110",
+                "--section-max-chars",
+                "1800",
+            ]
+            .map(str::to_string),
+        );
+        args
+    }
+
+    #[test]
+    fn accepts_fixed_index_parameter_tail() {
+        let fixture = Fixture::new();
+        fixture
+            .validate("python3", &with_index_tail(&fixture))
+            .unwrap();
+    }
+
+    #[test]
+    fn rejects_extra_or_invalid_index_parameters() {
+        let fixture = Fixture::new();
+        let base = with_index_tail(&fixture);
+
+        let mut wrong_order = base.clone();
+        wrong_order[7] = "--min-chars".to_string();
+        wrong_order[9] = "--max-chars".to_string();
+        assert_eq!(
+            fixture.validate("python3", &wrong_order).unwrap_err().code,
+            "STATE_INVALID"
+        );
+
+        let mut bad_model = base.clone();
+        bad_model[8] = "--api-key".to_string();
+        assert_eq!(
+            fixture.validate("python3", &bad_model).unwrap_err().code,
+            "STATE_INVALID"
+        );
+
+        let mut bad_max = base.clone();
+        bad_max[10] = "99999".to_string();
+        assert_eq!(
+            fixture.validate("python3", &bad_max).unwrap_err().code,
+            "STATE_INVALID"
+        );
+
+        let mut bad_relation = base.clone();
+        bad_relation[14] = "800".to_string();
+        assert_eq!(
+            fixture.validate("python3", &bad_relation).unwrap_err().code,
+            "STATE_INVALID"
+        );
+
+        let mut missing_value = base;
+        missing_value.pop();
+        assert_eq!(
+            fixture
+                .validate("python3", &missing_value)
+                .unwrap_err()
+                .code,
+            "STATE_INVALID"
+        );
     }
 
     #[test]

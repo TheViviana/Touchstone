@@ -25,6 +25,8 @@ export interface OmlxAdapter {
   stream(options: ChatOptions): AsyncGenerator<string>;
   /** 发布预检用的探活：发一次最小请求，只判可用与鉴权，不读生成内容。 */
   probe(): Promise<void>;
+  /** 读取 oMLX `/v1/models`；用于设置页手动选择与未配置模型时的自动选择。 */
+  listModels(): Promise<string[]>;
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -34,6 +36,12 @@ export interface OmlxOptions {
   apiKey?: string;
   fetch?: FetchLike;
   timeoutMs?: number;
+  /** 配置的模型名；留空时自动从 `/v1/models` 选首个可用对话模型并缓存。 */
+  model?: string;
+}
+
+interface ModelsResponse {
+  data?: Array<{ id?: unknown }>;
 }
 
 interface ChatCompletionResponse {
@@ -47,20 +55,21 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   const baseUrl = options.baseUrl.replace(/\/$/, '');
   const timeoutMs = options.timeoutMs ?? 30000;
 
-  async function send(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+  let cachedModel = options.model?.trim() ?? '';
+
+  async function request(path: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const forwardAbort = (): void => controller.abort();
     signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
-      return await fetcher(`${baseUrl}/v1/chat/completions`, {
-        method: 'POST',
+      return await fetcher(`${baseUrl}${path}`, {
+        ...init,
         signal: controller.signal,
         headers: {
-          'content-type': 'application/json',
+          ...(init.headers ?? {}),
           ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
         },
-        body: JSON.stringify(body),
       });
     } catch (error) {
       if (signal?.aborted === true) {
@@ -78,11 +87,67 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     }
   }
 
+  function send(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+    return request(
+      '/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      signal,
+    );
+  }
+
   function mapHttpError(response: Response): never {
     if (response.status === 401 || response.status === 403) {
       throw new TouchstoneError('LLM_AUTH_FAILED', 'oMLX 鉴权失败');
     }
+    if (response.status === 404) {
+      throw new TouchstoneError(
+        'LLM_UNAVAILABLE',
+        'oMLX 返回 404：模型不存在或请检查服务地址；可在设置里点「获取可用模型」或留空自动选择',
+      );
+    }
     throw new TouchstoneError('LLM_UNAVAILABLE', `oMLX 返回 ${response.status}`);
+  }
+
+  async function listModels(): Promise<string[]> {
+    const response = await request('/v1/models', { method: 'GET' });
+    if (!response.ok) mapHttpError(response);
+    let payload: ModelsResponse;
+    try {
+      payload = (await response.json()) as ModelsResponse;
+    } catch {
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 模型列表不是合法 JSON');
+    }
+    if (!Array.isArray(payload.data)) return [];
+    return payload.data
+      .map((item) =>
+        item && typeof item === 'object' && typeof item.id === 'string' ? item.id.trim() : '',
+      )
+      .filter((id) => id !== '');
+  }
+
+  function defaultModelOf(models: string[]): string {
+    const chatLike = models.filter(
+      (model) => !/(embed|rerank|whisper|tts|speech|audio|image)/i.test(model),
+    );
+    const candidates = chatLike.length > 0 ? chatLike : models;
+    return candidates.find((model) => /(对话|chat|主力)/i.test(model)) ?? candidates[0] ?? '';
+  }
+
+  async function resolveModel(requested?: string): Promise<string> {
+    const explicit = requested?.trim();
+    if (explicit) return explicit;
+    if (cachedModel !== '') return cachedModel;
+    const models = await listModels();
+    const selected = defaultModelOf(models);
+    if (selected === '') {
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 未返回可用模型，请在设置中填写模型名称');
+    }
+    cachedModel = selected;
+    return selected;
   }
 
   async function readJson(response: Response): Promise<ChatCompletionResponse> {
@@ -94,9 +159,12 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   }
 
   return {
+    listModels,
+
     async probe() {
+      const model = await resolveModel();
       const response = await send({
-        model: 'default',
+        model,
         messages: [{ role: 'user', content: 'ping' }],
         max_tokens: 1,
         stream: false,
@@ -105,9 +173,10 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     },
 
     async chat(chatOptions) {
+      const model = await resolveModel(chatOptions.model);
       const response = await send(
         {
-          model: chatOptions.model ?? 'default',
+          model,
           messages: chatOptions.messages,
           temperature: chatOptions.temperature,
           max_tokens: chatOptions.maxTokens,
@@ -123,15 +192,16 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
       }
       return {
         content,
-        model: payload.model ?? chatOptions.model ?? 'default',
+        model: payload.model ?? model,
         usage: payload.usage,
       };
     },
 
     async *stream(chatOptions) {
+      const model = await resolveModel(chatOptions.model);
       const response = await send(
         {
-          model: chatOptions.model ?? 'default',
+          model,
           messages: chatOptions.messages,
           temperature: chatOptions.temperature,
           max_tokens: chatOptions.maxTokens,

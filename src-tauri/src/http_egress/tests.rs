@@ -204,6 +204,8 @@ fn rag_path_whitelist_and_methods_are_fixed() {
     assert_eq!(bad.code, "HTTP_PATH_REJECTED");
     let llm = llm_endpoint("http://127.0.0.1:8000").unwrap();
     assert_eq!(llm.as_str(), "http://127.0.0.1:8000/v1/chat/completions");
+    let models = llm_models_endpoint("http://127.0.0.1:8000").unwrap();
+    assert_eq!(models.as_str(), "http://127.0.0.1:8000/v1/models");
 }
 
 #[test]
@@ -540,3 +542,42 @@ fn run_cancellable_returns_value_and_aborts_inflight_stream() {
 
 #[path = "tests/extra.rs"]
 mod extra;
+
+#[test]
+fn llm_models_requests_get_with_bearer_and_maps_non_2xx() {
+    let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"data":[{"id":"m1"}]}"#));
+    let payload = block_on(llm_models_json(client(), &base, "sk-live")).unwrap();
+    let request = handle.join().unwrap().to_lowercase();
+    assert!(request.starts_with("get /v1/models http/1.1"), "{request}");
+    assert!(
+        request.contains("authorization: bearer sk-live"),
+        "{request}"
+    );
+    assert_eq!(payload.status, 200);
+
+    let (base, handle) = serve_raw(leaked_json_response("401 Unauthorized", "{}"));
+    let payload = block_on(llm_models_json(client(), &base, "sk-live")).unwrap();
+    handle.join().unwrap();
+    assert_eq!(payload.status, 401);
+
+    assert_eq!(
+        block_on(llm_models_json(client(), "http://127.0.0.1:1", "  "))
+            .unwrap_err()
+            .code,
+        "LLM_AUTH_FAILED"
+    );
+}
+
+#[test]
+fn run_llm_models_executes_through_cancellable_entry() {
+    let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"data":[]}"#));
+    let state = EgressState::default();
+    let payload = block_on(run_llm_models(&state, "req-models", &base, "sk-test")).unwrap();
+    handle.join().unwrap();
+    assert_eq!(payload.status, 200);
+    // 请求结束后登记被清理，可再次复用同一 ID。
+    let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"data":[]}"#));
+    let again = block_on(run_llm_models(&state, "req-models", &base, "sk-test")).unwrap();
+    handle.join().unwrap();
+    assert_eq!(again.status, 200);
+}

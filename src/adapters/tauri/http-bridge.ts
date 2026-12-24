@@ -35,10 +35,12 @@ interface StreamEvent {
 type Route =
   | { kind: 'rag'; path: string; body?: string; stream: boolean }
   | { kind: 'llm'; body: string; stream: boolean }
+  | { kind: 'llm-models' }
   | { kind: 'translate'; provider: 'google' | 'mymemory'; text: string; targetLang: string };
 
 const RAG_PATHS = new Set(['/health', '/docs', '/search', '/ask', '/reload', '/feedback']);
 const LLM_PATH = '/v1/chat/completions';
+const LLM_MODELS_PATH = '/v1/models';
 const GOOGLE_HOST = 'translate.googleapis.com';
 const GOOGLE_PATH = '/translate_a/single';
 const MYMEMORY_HOST = 'api.mymemory.translated.net';
@@ -114,6 +116,12 @@ function classify(url: URL, init: RequestInit): Route {
     const body = requestBody(init);
     const stream = pathname === '/ask' && jsonField(body, 'stream') === true;
     return { kind: 'rag', path: pathname, ...(body !== undefined ? { body } : {}), stream };
+  }
+  if (pathname === LLM_MODELS_PATH) {
+    if ((init.method ?? 'GET').toUpperCase() !== 'GET') {
+      throw new Error('oMLX 模型列表只允许 GET');
+    }
+    return { kind: 'llm-models' };
   }
   if (pathname === LLM_PATH) {
     const body = requestBody(init);
@@ -319,6 +327,17 @@ export function createTauriHttpFetch(options: TauriHttpBridgeOptions = {}): Fetc
         invoke,
         'translate_http',
         { requestId, provider: route.provider, text: route.text, targetLang: route.targetLang },
+        requestId,
+        signal,
+      );
+      return toResponse(payload);
+    }
+
+    if (route.kind === 'llm-models') {
+      const payload = await invokeWithAbort<RawResponse>(
+        invoke,
+        'llm_models',
+        { requestId },
         requestId,
         signal,
       );

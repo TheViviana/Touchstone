@@ -16,6 +16,22 @@ export interface RagHealth {
   strategy: string;
 }
 
+/** RAG2 新版 `/health` 返回指纹对象（sha256_16/size/mtime）；兼容旧版字符串，统一收成可渲染文本。 */
+export function normalizeFingerprint(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sha = typeof record.sha256_16 === 'string' ? record.sha256_16.trim() : '';
+    if (sha !== '') {
+      const lines = typeof record.lines === 'number' ? ` (${record.lines} 行)` : '';
+      return `${sha}${lines}`;
+    }
+    const fingerprint = typeof record.fingerprint === 'string' ? record.fingerprint.trim() : '';
+    if (fingerprint !== '') return fingerprint;
+  }
+  return '';
+}
+
 export interface RagHit {
   doc: string;
   chunk_id: string;
@@ -256,8 +272,8 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
       return {
         chunks: payload.chunks,
         drift: payload.drift,
-        chunks_file_fp: payload.chunks_file_fp ?? '',
-        loaded_fp: payload.loaded_fp ?? '',
+        chunks_file_fp: normalizeFingerprint(payload.chunks_file_fp),
+        loaded_fp: normalizeFingerprint(payload.loaded_fp),
         strategy: payload.strategy ?? '',
       };
     },

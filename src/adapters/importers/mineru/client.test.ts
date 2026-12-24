@@ -1,10 +1,12 @@
 import { expect, test, vi } from 'vitest';
 import {
+  MINERU_REMOTE_MAX_BYTES,
   MINERU_TIMEOUT_MS,
   assertOriginalsPath,
   createMineruPdfEngine,
   mineruParseArgs,
 } from './client';
+import type { MineruRunner } from './probe';
 
 const SHA = 'a'.repeat(64);
 const DIR = `.touchstone/tmp/mineru/${'a'.repeat(16)}-1000`;
@@ -294,4 +296,43 @@ test('mineruParseArgs 显式传入档位与 OCR 模式，供设置覆盖', () =>
     '--ocr-mode',
     'auto',
   ]);
+});
+
+test('官方 API 模式追加 --remote，模式记为 remote', async () => {
+  const fake = fakeIo(zipOnly(), {
+    'markdown.md': '# 报告\n\n正文\n',
+    'middle_json.json': MIDDLE,
+  });
+  const run = vi.fn<MineruRunner>(async () => ({ code: 0, stdout: '', stderr: '' }));
+  const engine = createMineruPdfEngine({
+    run,
+    io: { ...fake.io, statSize: async () => MINERU_REMOTE_MAX_BYTES },
+    probe: async () => ({ available: true, bin: '/opt/mineru-kit', version: '4.4.6' }),
+    remote: true,
+    now: () => 1000,
+  });
+
+  const result = await engine.parse({ path: SOURCE, sha256: SHA });
+
+  expect(run.mock.calls[0]?.[0].args).toContain('--remote');
+  expect(result.engine.mode).toBe('standard/ocr/remote');
+});
+
+test('官方 API 模式超过 200MB 提前拒绝，不启动子进程也不留临时目录', async () => {
+  const fake = fakeIo(zipOnly());
+  const run = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }));
+  const engine = createMineruPdfEngine({
+    run,
+    io: { ...fake.io, statSize: async () => MINERU_REMOTE_MAX_BYTES + 1 },
+    probe: async () => ({ available: true, bin: '/opt/mineru-kit', version: '4.4.6' }),
+    remote: true,
+    now: () => 1000,
+  });
+
+  await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toMatchObject({
+    code: 'IMPORT_PARSE_FAILED',
+    message: expect.stringContaining('200MB'),
+  });
+  expect(run).not.toHaveBeenCalled();
+  expect(fake.created).toEqual([]);
 });

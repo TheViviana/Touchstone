@@ -88,6 +88,16 @@ pub async fn llm_http(
 }
 
 #[tauri::command(async)]
+pub async fn llm_models(
+    state: State<'_, EgressState>,
+    request_id: String,
+) -> Result<HttpResponsePayload, AppError> {
+    let base = llm_base().await?;
+    let api_key = require_llm_key().await?;
+    http_egress::run_llm_models(&state, &request_id, &base, &api_key).await
+}
+
+#[tauri::command(async)]
 pub async fn llm_chat_stream(
     state: State<'_, EgressState>,
     request_id: String,

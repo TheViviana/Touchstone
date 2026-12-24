@@ -10,8 +10,10 @@ export { createTauriPublishStorage } from './tauri/publish-storage';
 export { startWindowDrag } from './tauri/window';
 export { createTauriFilePicker } from './tauri/file-picker';
 export { createTauriSecretStore } from './tauri/secrets';
+export { configFromPayload, configToPayload, createTauriConfigStore } from './tauri/config';
 export {
   createTauriPdfEngines,
+  normalizeMineruMode,
   normalizeMineruOcrMode,
   normalizeMineruTier,
   normalizePdfEngineMode,

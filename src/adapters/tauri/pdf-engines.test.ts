@@ -3,6 +3,7 @@ import type { PdfParseEngine } from '@ports';
 import type { FsPort, InvokeFn } from './fs';
 import {
   createTauriPdfEngines,
+  normalizeMineruMode,
   normalizeMineruOcrMode,
   normalizeMineruTier,
   normalizePdfEngineMode,
@@ -124,4 +125,29 @@ test('MinerU 档位与 OCR 模式归一化，坏配置回落默认值', () => {
   expect(normalizeMineruOcrMode('txt')).toBe('txt');
   expect(normalizeMineruOcrMode('force')).toBe('ocr');
   expect(normalizeMineruOcrMode(null)).toBe('ocr');
+});
+
+test('MinerU 运行方式只认 official，坏值回落 local', () => {
+  expect(normalizeMineruMode('official')).toBe('official');
+  expect(normalizeMineruMode('local')).toBe('local');
+  expect(normalizeMineruMode('cloud')).toBe('local');
+  expect(normalizeMineruMode(undefined)).toBe('local');
+});
+
+test('官方模式未显式授权时不探测、不解析，直接提示需授权上传', async () => {
+  const { invoke, calls, probes } = configDriven({
+    pdf_engine: 'mineru',
+    mineru_mode: 'official',
+    mineru_upload_consent: false,
+  });
+  const bootstrap = createTauriPdfEngines({ builtin, fs, invoke });
+
+  expect(await bootstrap.ready).toEqual({
+    mode: 'mineru',
+    mineruAvailable: false,
+    reason: '官方 MinerU API 需要显式确认将文档上传到 mineru.net',
+  });
+  expect(bootstrap.selection.mode).toBe('mineru');
+  expect(calls).toEqual(['config_load']);
+  expect(probes).toEqual([]);
 });

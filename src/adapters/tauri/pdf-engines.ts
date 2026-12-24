@@ -38,6 +38,11 @@ export function normalizeMineruTier(value: unknown): MineruTier {
     : DEFAULT_MINERU_TIER;
 }
 
+/** MinerU 运行方式：只有明确配置 official 且显式授权上传才启用 --remote。 */
+export function normalizeMineruMode(value: unknown): 'local' | 'official' {
+  return value === 'official' ? 'official' : 'local';
+}
+
 /** OCR 模式：枚举外回落到 ocr（质量优先）。 */
 export function normalizeMineruOcrMode(value: unknown): MineruOcrMode {
   return typeof value === 'string' && (MINERU_OCR_MODES as readonly string[]).includes(value)
@@ -60,6 +65,7 @@ export function createTauriPdfEngines(options: {
   let configuredBin = '';
   let tier: MineruTier = DEFAULT_MINERU_TIER;
   let ocrMode: MineruOcrMode = DEFAULT_MINERU_OCR_MODE;
+  let remote = false;
 
   const mineru = createMineruPdfEngine({
     run: createTauriMineruRunner(invoke),
@@ -71,6 +77,9 @@ export function createTauriPdfEngines(options: {
     },
     get ocrMode() {
       return ocrMode;
+    },
+    get remote() {
+      return remote;
     },
   });
 
@@ -94,8 +103,18 @@ export function createTauriPdfEngines(options: {
       if (typeof config?.mineru_bin === 'string') configuredBin = config.mineru_bin;
       tier = normalizeMineruTier(config?.mineru_tier);
       ocrMode = normalizeMineruOcrMode(config?.mineru_ocr_mode);
+      const mineruMode = normalizeMineruMode(config?.mineru_mode);
+      const consent = config?.mineru_upload_consent === true;
+      remote = mineruMode === 'official' && consent;
       mode = normalizePdfEngineMode(config?.pdf_engine);
       if (mode === 'builtin') return { mode, mineruAvailable: false };
+      if (mineruMode === 'official' && !consent) {
+        return {
+          mode,
+          mineruAvailable: false,
+          reason: '官方 MinerU API 需要显式确认将文档上传到 mineru.net',
+        };
+      }
       const availability = await mineru.isAvailable();
       return {
         mode,

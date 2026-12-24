@@ -72,8 +72,8 @@ RAG 交互：发布/撤回只经 RAG 端口；检索/问答走 HTTP 适配器；
 5. **状态只有一个写入口**：组件不得直接 `fetch`、`invoke`、读文件或拼领域统计。
 6. **adapters 只做 IO 翻译**：不判断 verdict 文案、不算统计、不决定能否发布。
 7. **theme 独立**：不依赖 kernel/services。
-8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口、本地凭据文件（ADR 0036）与错误映射；LLM 请求的 Bearer 鉴权头只在 Rust 侧从本地凭据读取并注入，Key 不进入 WebView。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
-9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `translate_http`，ADR 0028），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。oMLX API Key 只存应用配置目录的本地凭据文件（0600），经 `llm_key_status` / `llm_key_set` / `llm_key_clear` 管理（ADR 0036）。
+8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口、配置写入（`config_save`）、本地凭据文件（ADR 0036/0038）与错误映射；LLM 请求的 Bearer 鉴权头与 MinerU 官方 API 的 `MINERU_API_KEY` 只在 Rust 侧从本地凭据读取并注入，Key 不进入 WebView、argv 或日志；`mineru_run` 只接受固定区段 argv（`parse/--output/--format zip/--tier/--ocr-mode/--remote`），拒绝 `--api-key`/`--remote-url`（ADR 0012/0038）。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
+9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `llm_models` / `translate_http`，ADR 0028），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。oMLX API Key 只存应用配置目录的本地凭据文件（0600），经 `llm_key_status` / `llm_key_set` / `llm_key_clear` 管理（ADR 0036）。
 
 ## 四、强制方式
 

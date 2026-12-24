@@ -519,3 +519,19 @@ test('未注入 createChannel 时用 @tauri-apps/api 的真实 Channel 工厂', 
     else internals.__TAURI_INTERNALS__ = previous;
   }
 });
+
+test('oMLX 模型列表映射为 llm_models GET 命令并拒绝非 GET', async () => {
+  const { calls, invoke } = makeInvoke(() => ({
+    status: 200,
+    contentType: 'application/json',
+    body: '{"data":[{"id":"m1"}]}',
+  }));
+  const fetch = createTauriHttpFetch({ invoke, createRequestId: () => 'req-models' });
+  const response = await fetch('http://127.0.0.1:9999/v1/models');
+  expect(await response.json()).toEqual({ data: [{ id: 'm1' }] });
+  expect(calls).toEqual([{ command: 'llm_models', args: { requestId: 'req-models' } }]);
+
+  await expect(
+    fetch('http://127.0.0.1:9999/v1/models', { method: 'POST', body: '{}' }),
+  ).rejects.toThrow('只允许 GET');
+});

@@ -10,6 +10,8 @@ import type {
 export interface MaintenanceBuild {
   command: string;
   args?: string[];
+  /** 追加在固定三组路径参数之后的索引参数（job_guard 按白名单校验顺序与范围）。 */
+  tailArgs?: string[];
 }
 
 /** 桥的三条通道；与 `Rag2Adapter` 形状不同处在此就地映射，命令层不猜字段名。 */
@@ -33,6 +35,7 @@ export interface RagMaintenanceOptions {
 export function createRagMaintenance(options: RagMaintenanceOptions): RagMaintenance {
   const { runner, bridge } = options;
   const prefix = options.build.args ?? [];
+  const tail = options.build.tailArgs ?? [];
 
   return {
     rebuild: (input: RebuildInput) =>
@@ -46,6 +49,7 @@ export function createRagMaintenance(options: RagMaintenanceOptions): RagMainten
           input.outFile,
           '--manifest',
           input.manifestFile,
+          ...tail,
         ],
         timeoutMs: input.timeoutMs,
       }),

@@ -56,6 +56,7 @@ export type {
 } from './citations';
 export type { CitationNoteReader } from './notes';
 export type { SecretStore } from './secrets';
+export type { AppConfigStore, AppConfigValues } from './config';
 export type {
   MaintenanceDoc,
   MaintenanceHealth,

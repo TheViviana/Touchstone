@@ -7,6 +7,8 @@ import type {
 } from '@services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PanoramaPanel } from '../panorama/PanoramaPanel';
+import { SettingsShortcut } from '../settings/SettingsShortcut';
+import { loadRagTopK } from '../settings/rag-prefs';
 
 export interface KnowledgeViewProps {
   knowledge: KnowledgeService;
@@ -78,7 +80,7 @@ export function KnowledgeView({ knowledge, panorama }: KnowledgeViewProps) {
     setSearching(true);
     setSearchError('');
     try {
-      const next = await knowledge.search(query, { expand, filters });
+      const next = await knowledge.search(query, { expand, filters, topK: loadRagTopK() });
       if (searchSeq.current === seq) setHits(next);
     } catch (error) {
       if (searchSeq.current === seq) {
@@ -119,6 +121,7 @@ export function KnowledgeView({ knowledge, panorama }: KnowledgeViewProps) {
           <p className="knowledge-head__hint">RAG2 桥索引状态与原文检索，不调用生成模型。</p>
         </div>
         <div className="knowledge-head__actions">
+          <SettingsShortcut page="rag" label="RAG 设置" />
           {panorama ? (
             <button
               type="button"

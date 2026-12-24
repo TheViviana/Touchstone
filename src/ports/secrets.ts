@@ -6,4 +6,7 @@ export interface SecretStore {
   hasLlmKey(): Promise<boolean>;
   setLlmKey(key: string): Promise<void>;
   clearLlmKey(): Promise<void>;
+  hasMineruKey(): Promise<boolean>;
+  setMineruKey(key: string): Promise<void>;
+  clearMineruKey(): Promise<void>;
 }

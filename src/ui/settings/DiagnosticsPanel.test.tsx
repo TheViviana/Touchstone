@@ -1,117 +1,210 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import type { AppConfigValues, DiagnosticsService, SettingsService } from '@services';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import type { DiagnosticsService, DiagnosticsSnapshot } from '@services';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 
-const SNAPSHOT: DiagnosticsSnapshot = {
-  services: [
-    { id: 'rag', name: 'RAG2 桥', status: 'ok', detail: '已连接，索引一致（128 块）' },
-    { id: 'llm', name: 'oMLX', status: 'warn', detail: '不可用：未配置 oMLX API Key' },
-    { id: 'mineru', name: 'MinerU', status: 'off', detail: '未启用（使用内置解析器）' },
-  ],
-  index: { chunks: 128, drift: false, detail: '索引一致（128 块）' },
-  workspacePath: '/tmp/workspace',
-  logsPath: '/tmp/workspace/.touchstone/jobs',
-  modules: [
-    {
-      id: 'importer-markdown',
-      kind: 'importer',
-      name: 'Markdown 导入器',
-      entry: 'importer.markdown',
-      enabled: true,
-    },
-    {
-      id: 'broken-module',
-      kind: 'translator',
-      name: '坏模块',
-      entry: 'translator.broken',
-      enabled: false,
-      reason: '入口不存在：translator.broken',
-    },
-  ],
-  checkedAt: '2026-12-24T12:00:00+08:00',
+test('诊断面板展示未知漂移、禁用模块与重建跳过清单', async () => {
+  const diagnostics: DiagnosticsService = {
+    snapshot: vi.fn(async () => ({
+      services: [
+        { id: 'rag' as const, name: 'RAG2 桥', status: 'warn' as const, detail: '索引漂移' },
+        { id: 'llm' as const, name: 'oMLX', status: 'ok' as const, detail: '可用' },
+        { id: 'mineru' as const, name: 'MinerU', status: 'off' as const, detail: '未启用' },
+      ],
+      index: { chunks: null, drift: null, detail: '桥不可达，漂移未知' },
+      workspacePath: '/tmp/ws',
+      logsPath: '/tmp/ws/.touchstone/jobs',
+      modules: [
+        {
+          id: 'builtin-pdf',
+          kind: 'importer' as const,
+          name: '内置 PDF',
+          entry: 'pdf',
+          enabled: true,
+        },
+        {
+          id: 'clean-mineru',
+          kind: 'cleaner' as const,
+          name: '清洗器',
+          entry: 'clean',
+          enabled: false,
+        },
+      ],
+      checkedAt: '2026-12-24T12:00:00+08:00',
+    })),
+    rebuildDatabase: vi.fn(async () => ({
+      notes: 2,
+      versions: 3,
+      skipped: [{ path: 'library/bad.md', reason: 'frontmatter 缺 id' }],
+    })),
+  };
+  render(<DiagnosticsPanel diagnostics={diagnostics} />);
+
+  expect(await screen.findByText('RAG2 桥：异常 · 索引漂移')).toBeInTheDocument();
+  expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('索引漂移：未知');
+  expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('桥不可达，漂移未知');
+  expect(screen.getByTestId('module-list')).toHaveTextContent('内置 PDF（导入器）· 启用');
+  expect(screen.getByTestId('module-list')).toHaveTextContent('清洗器（清洗器）· 禁用：未知原因');
+
+  await userEvent.click(screen.getByTestId('rebuild-db'));
+  expect(await screen.findByTestId('rebuild-result')).toHaveTextContent('已重建 2 篇笔记');
+  expect(screen.getByTestId('rebuild-skipped')).toHaveTextContent(
+    'library/bad.md：frontmatter 缺 id',
+  );
+});
+
+test('诊断面板检测与重建失败给出错误，刷新可重试', async () => {
+  const snapshot = vi
+    .fn()
+    .mockRejectedValueOnce('桥未启动')
+    .mockResolvedValue({
+      services: [],
+      index: { chunks: 0, drift: false, detail: '空索引' },
+      workspacePath: '/tmp/ws',
+      logsPath: '/tmp/ws/.touchstone/jobs',
+      modules: [],
+      checkedAt: '2026-12-24T12:00:00+08:00',
+    });
+  const diagnostics: DiagnosticsService = {
+    snapshot,
+    rebuildDatabase: vi.fn(async () => {
+      throw new Error('磁盘只读');
+    }),
+  };
+  render(<DiagnosticsPanel diagnostics={diagnostics} />);
+
+  expect(await screen.findByTestId('diagnostics-error')).toHaveTextContent(
+    '状态检测失败：桥未启动',
+  );
+  await userEvent.click(screen.getByTestId('diagnostics-refresh'));
+  await waitFor(() => expect(screen.queryByTestId('diagnostics-error')).not.toBeInTheDocument());
+  expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('无漂移');
+
+  await userEvent.click(screen.getByTestId('rebuild-db'));
+  expect(await screen.findByTestId('rebuild-error')).toHaveTextContent('重建失败：磁盘只读');
+});
+
+import { SettingsButton } from '../shell/SettingsButton';
+
+const EXTRA_CONFIG: AppConfigValues = {
+  workspace: '/tmp/ws',
+  ragUrl: 'http://127.0.0.1:8010',
+  llmUrl: 'http://127.0.0.1:8000',
+  anythingllmUrl: 'http://127.0.0.1:3001',
+  ragWorkspace: 'rag2',
+  pdfEngine: 'builtin',
+  mineruBin: '',
+  mineruTier: 'standard',
+  mineruOcrMode: 'ocr',
+  mineruMode: 'local',
+  mineruUploadConsent: false,
+  ragToolsDir: '',
+  ragPython: 'python3',
+  llmModel: '',
+  ragEmbedModel: 'bge-m3-mlx-4bit',
+  ragChunkMaxChars: 700,
+  ragChunkMinChars: 150,
+  ragChunkOverlap: 110,
+  ragSectionMaxChars: 1800,
 };
 
-function service(overrides: Partial<DiagnosticsService> = {}): DiagnosticsService {
+function extraFakeSettings(
+  options: {
+    config?: Partial<AppConfigValues>;
+    models?: string[];
+    modelsError?: string;
+  } = {},
+): SettingsService {
+  const loaded: AppConfigValues = { ...EXTRA_CONFIG, ...options.config };
   return {
-    snapshot: vi.fn(async () => SNAPSHOT),
-    rebuildDatabase: vi.fn(async () => ({ notes: 3, versions: 3, skipped: [] })),
-    ...overrides,
+    llmKeyStatus: vi.fn(async () => 'missing' as const),
+    saveLlmKey: vi.fn(async () => undefined),
+    clearLlmKey: vi.fn(async () => undefined),
+    mineruKeyStatus: vi.fn(async () => 'missing' as const),
+    saveMineruKey: vi.fn(async () => undefined),
+    clearMineruKey: vi.fn(async () => undefined),
+    loadConfig: vi.fn(async () => ({ ...loaded })),
+    saveConfig: vi.fn(async (values) => ({ ...values })),
+    listLlmModels: vi.fn(async () => {
+      if (options.modelsError) throw new Error(options.modelsError);
+      return options.models ?? ['中文主力MoE-日常对话/Agent', 'embed-model'];
+    }),
   };
 }
 
-test('展示三个服务健康、索引漂移、工作区路径、日志位置与模块清单', async () => {
-  render(<DiagnosticsPanel diagnostics={service()} />);
-  await waitFor(() => {
-    expect(screen.getByTestId('service-health-rag')).toHaveTextContent('RAG2 桥：正常');
-  });
-  expect(screen.getByTestId('service-health-llm')).toHaveTextContent(
-    'oMLX：异常 · 不可用：未配置 oMLX API Key',
+test('oMLX 模型：可获取可用模型列表、手动填写并保存；失败给出提示', async () => {
+  const settings = extraFakeSettings({ models: ['中文主力MoE-日常对话/Agent', 'embed-model'] });
+  render(<SettingsButton settings={settings} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  await userEvent.click(screen.getByTestId('settings-nav-models'));
+
+  const modelInput = await screen.findByLabelText('oMLX 模型');
+  expect(modelInput).toHaveAttribute('list', 'omlx-model-list');
+  await userEvent.click(screen.getByTestId('omlx-fetch-models'));
+  expect(await screen.findByTestId('omlx-models-message')).toHaveTextContent(
+    '可用模型：中文主力MoE-日常对话/Agent、embed-model',
   );
-  expect(screen.getByTestId('service-health-mineru')).toHaveTextContent(
-    'MinerU：未启用 · 未启用（使用内置解析器）',
+  await userEvent.type(modelInput, '中文主力MoE-日常对话/Agent');
+  await userEvent.click(screen.getByRole('button', { name: '保存模型配置' }));
+  await waitFor(() =>
+    expect(settings.saveConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ llmModel: '中文主力MoE-日常对话/Agent' }),
+    ),
   );
-  expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('索引漂移：无漂移');
-  expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('索引一致（128 块）');
-  expect(screen.getByTestId('workspace-path')).toHaveTextContent('/tmp/workspace');
-  expect(screen.getByTestId('logs-path')).toHaveTextContent('/tmp/workspace/.touchstone/jobs');
-  expect(screen.getByTestId('diagnostics-checked-at')).toHaveTextContent(
-    '2026-12-24T12:00:00+08:00',
+
+  const failing = extraFakeSettings({ modelsError: 'oMLX 返回 404' });
+  cleanup();
+  render(<SettingsButton settings={failing} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  await userEvent.click(await screen.findByTestId('omlx-fetch-models'));
+  expect(await screen.findByTestId('omlx-models-message')).toHaveTextContent(
+    '获取模型失败：oMLX 返回 404',
   );
-  const modules = screen.getAllByTestId('module-item').map((node) => node.textContent);
-  expect(modules).toEqual([
-    'Markdown 导入器（导入器）· 启用',
-    '坏模块（翻译器）· 禁用：入口不存在：translator.broken',
-  ]);
 });
 
-test('点击刷新重新拉取快照；加载失败给出错误提示', async () => {
-  const user = userEvent.setup();
-  const snapshot = vi
-    .fn(async () => SNAPSHOT)
-    .mockRejectedValueOnce(new Error('探针不可用'))
-    .mockResolvedValue(SNAPSHOT);
-  const diagnostics = service({ snapshot });
-  render(<DiagnosticsPanel diagnostics={diagnostics} />);
-  await waitFor(() => {
-    expect(screen.getByTestId('diagnostics-error')).toHaveTextContent('状态检测失败：探针不可用');
+test('AnythingLLM 兼容索引参数：默认推荐值、恢复默认并保存', async () => {
+  const settings = extraFakeSettings({
+    config: { ragEmbedModel: 'custom-model', ragChunkMaxChars: 900 },
   });
-  await user.click(screen.getByTestId('diagnostics-refresh'));
-  await waitFor(() => {
-    expect(screen.getByTestId('service-health-rag')).toBeInTheDocument();
-  });
-  expect(screen.queryByTestId('diagnostics-error')).not.toBeInTheDocument();
-  expect(snapshot).toHaveBeenCalledTimes(2);
-});
+  render(<SettingsButton settings={settings} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  await userEvent.click(screen.getByTestId('settings-nav-rag'));
 
-test('诊断按钮触发重建并展示计数与跳过原因；失败展示错误', async () => {
-  const user = userEvent.setup();
-  const rebuild = vi
-    .fn(async () => ({
-      notes: 3,
-      versions: 3,
-      skipped: [{ path: 'library/bad.md', reason: '笔记缺少 frontmatter' }],
-    }))
-    .mockRejectedValueOnce(new Error('磁盘只读'));
-  render(<DiagnosticsPanel diagnostics={service({ rebuildDatabase: rebuild })} />);
-  await waitFor(() => {
-    expect(screen.getByTestId('rebuild-db')).toBeEnabled();
-  });
+  expect(await screen.findByLabelText('RAG 嵌入模型')).toHaveValue('custom-model');
+  expect(screen.getByLabelText('切块最大字符数')).toHaveValue(900);
+  await userEvent.click(screen.getByTestId('rag-reset-defaults'));
+  expect(screen.getByLabelText('RAG 嵌入模型')).toHaveValue('bge-m3-mlx-4bit');
+  expect(screen.getByLabelText('切块最大字符数')).toHaveValue(700);
+  expect(screen.getByLabelText('切块最小字符数')).toHaveValue(150);
+  expect(screen.getByLabelText('切块重叠字符数')).toHaveValue(110);
+  expect(screen.getByLabelText('分段最大字符数')).toHaveValue(1800);
 
-  await user.click(screen.getByTestId('rebuild-db'));
-  await waitFor(() => {
-    expect(screen.getByTestId('rebuild-error')).toHaveTextContent('重建失败：磁盘只读');
-  });
-
-  await user.click(screen.getByTestId('rebuild-db'));
-  await waitFor(() => {
-    expect(screen.getByTestId('rebuild-result')).toHaveTextContent(
-      '已重建 3 篇笔记、3 条版本，跳过 1 个文件。',
-    );
-  });
-  expect(screen.getByTestId('rebuild-skipped')).toHaveTextContent(
-    'library/bad.md：笔记缺少 frontmatter',
+  const embed = screen.getByLabelText('RAG 嵌入模型');
+  await userEvent.clear(embed);
+  await userEvent.type(embed, 'bge-m3');
+  const max = screen.getByLabelText('切块最大字符数');
+  await userEvent.clear(max);
+  await userEvent.type(max, '720');
+  const min = screen.getByLabelText('切块最小字符数');
+  await userEvent.clear(min);
+  await userEvent.type(min, '160');
+  const overlap = screen.getByLabelText('切块重叠字符数');
+  await userEvent.clear(overlap);
+  await userEvent.type(overlap, '120');
+  const section = screen.getByLabelText('分段最大字符数');
+  await userEvent.clear(section);
+  await userEvent.type(section, '2000');
+  await userEvent.click(screen.getByRole('button', { name: '保存索引配置' }));
+  expect(await screen.findByText(/配置已保存到 config\.toml/)).toBeInTheDocument();
+  expect(settings.saveConfig).toHaveBeenCalledWith(
+    expect.objectContaining({
+      ragEmbedModel: 'bge-m3',
+      ragChunkMaxChars: 720,
+      ragChunkMinChars: 160,
+      ragChunkOverlap: 120,
+      ragSectionMaxChars: 2000,
+    }),
   );
-  expect(rebuild).toHaveBeenCalledTimes(2);
 });

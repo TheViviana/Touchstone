@@ -1,4 +1,5 @@
 use crate::config::{self, AppConfig};
+use crate::config_save;
 use crate::error::AppError;
 use crate::workspace;
 use serde::Serialize;
@@ -40,4 +41,14 @@ pub async fn workspace_resolve() -> Result<String, AppError> {
     })
     .await
     .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
+
+/// 写入 config.toml（校验、环境变量覆盖字段保持文件旧值、原子替换）；密钥不经过本命令。
+#[tauri::command(async)]
+pub async fn config_save(config: AppConfig) -> Result<AppConfig, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        config_save::save_config(config).map(|(saved, _)| saved)
+    })
+    .await
+    .map_err(|error| AppError::new("CONFIG_INVALID", error.to_string()))?
 }

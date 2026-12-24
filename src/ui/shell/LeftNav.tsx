@@ -1,4 +1,9 @@
-import type { DiagnosticsService, SettingsService } from '@services';
+import type {
+  DiagnosticsService,
+  KnowledgeService,
+  RagAdminService,
+  SettingsService,
+} from '@services';
 import type { AppRoute } from '../router';
 import { navigate } from '../router';
 import { Icon, type IconName } from './Icon';
@@ -8,8 +13,11 @@ export interface LeftNavProps {
   route: AppRoute;
   /** 桌面宿主注入的本地密钥设置服务；浏览器预览不传。 */
   settings?: SettingsService;
-  /** 设置浮层里的系统状态与数据库重建服务；未注入时只保留原有设置分区。 */
+  /** 设置窗口里的系统状态与数据库重建服务；未注入时只保留原有设置分区。 */
   diagnostics?: DiagnosticsService;
+  /** 知识库与 RAG 维护服务：设置窗口里的连接检测与索引操作。 */
+  knowledge?: KnowledgeService;
+  ragAdmin?: RagAdminService;
   /** 问答 RAG 桥已接入时开放知识库只读视图；未接入保持禁用。 */
   knowledgeAvailable?: boolean;
 }
@@ -24,6 +32,8 @@ export function LeftNav({
   route,
   settings,
   diagnostics,
+  knowledge,
+  ragAdmin,
   knowledgeAvailable = false,
 }: LeftNavProps) {
   return (
@@ -60,7 +70,12 @@ export function LeftNav({
         <Icon name="database" size={18} />
       </button>
       <span className="left-nav__spacer" />
-      <SettingsButton settings={settings} diagnostics={diagnostics} />
+      <SettingsButton
+        settings={settings}
+        diagnostics={diagnostics}
+        knowledge={knowledge}
+        ragAdmin={ragAdmin}
+      />
     </nav>
   );
 }

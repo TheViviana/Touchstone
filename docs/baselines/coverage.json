@@ -1,10 +1,10 @@
 {
-  "note": "CL-131～CL-144（2026-12-24，MinerU 档位/OCR 配置与 auto 质量护栏、RAG 多轮历史与知识库只读视图/答案溯源校验、对话 Markdown 渲染与协议 XML 剥离、clean 清洗器与删除块原位恢复、翻译 URL 不送模型、译文落盘与对齐映射、译文缓存复用与取消保留、提示词包 YAML/写作差异预览/生成记录与 fixture、M5 项目全景/内置模块注册表/设置与诊断及从 Markdown 重建数据库）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
+  "note": "CL-131～CL-149（2026-12-24，MinerU 档位/OCR 配置与 auto 质量护栏、RAG 多轮历史与知识库只读视图/答案溯源校验、对话 Markdown 渲染与协议 XML 剥离、clean 清洗器与删除块原位恢复、翻译 URL 不送模型、译文落盘与对齐映射、译文缓存复用与取消保留、提示词包 YAML/写作差异预览/生成记录与 fixture、M5 项目全景/内置模块注册表/设置与诊断及从 Markdown 重建数据库、居中设置中心/主辅色/笔记编辑/RAG 与导入解析设置、MinerU 官方 --remote 模式、oMLX /v1/models 自动模型与 404 诊断、AnythingLLM 风格索引参数、知识库对象指纹归一化防白屏）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。2026-12-24 按 CL-147/148 实测抬升到行 98.07%、分支 89.45%；CL-149 后行保持 98.07%、语句 96.09%、函数 96.22%、分支 89.38%（语句/分支在 0.5pp 容差内），行只拦下降。",
   "scope": "src/**/*.{ts,tsx}, excluding src/**/*.test.*, src/test/**, src/main.tsx",
   "metrics": {
-    "lines": 97.98,
-    "statements": 96.07,
-    "functions": 96.13,
-    "branches": 89.45
+    "lines": 98.07,
+    "statements": 96.09,
+    "functions": 96.22,
+    "branches": 89.38
   }
 }

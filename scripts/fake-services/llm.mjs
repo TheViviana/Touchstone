@@ -3,14 +3,23 @@ import { pathToFileURL } from 'node:url';
 
 export function startFakeLlm({ port = 0, apiKey = 'test-key' } = {}) {
   const server = createServer((request, response) => {
-    if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
-      response.writeHead(404, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ error: 'not_found' }));
-      return;
-    }
     if (request.headers.authorization !== `Bearer ${apiKey}`) {
       response.writeHead(401, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ error: 'unauthorized' }));
+      return;
+    }
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          data: [{ id: 'embed-model' }, { id: 'fake-chat' }, { id: 'vision-model' }],
+        }),
+      );
+      return;
+    }
+    if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
+      response.writeHead(404, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ error: 'not_found' }));
       return;
     }
 

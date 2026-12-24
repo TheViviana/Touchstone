@@ -1,5 +1,6 @@
 mod commands;
 mod config;
+mod config_save;
 mod db;
 mod error;
 mod fs_ops;
@@ -40,6 +41,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
             commands::app::config_load,
+            commands::app::config_save,
             commands::app::workspace_resolve,
             commands::fs::fs_read_text,
             commands::fs::fs_read_bytes,
@@ -69,12 +71,16 @@ pub fn run() {
             commands::http::rag_http,
             commands::http::rag_ask_stream,
             commands::http::llm_http,
+            commands::http::llm_models,
             commands::http::llm_chat_stream,
             commands::http::translate_http,
             commands::http::http_cancel,
             commands::secrets::llm_key_status,
             commands::secrets::llm_key_set,
             commands::secrets::llm_key_clear,
+            commands::secrets::mineru_key_status,
+            commands::secrets::mineru_key_set,
+            commands::secrets::mineru_key_clear,
         ])
         .run(tauri::generate_context!())
         .expect("砚启动失败");

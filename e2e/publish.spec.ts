@@ -27,8 +27,11 @@ async function stubPublishHost(page: Page) {
       window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/v1/models')) {
+          return json({ data: [{ id: 'e2e-chat' }] });
+        }
         if (url.endsWith('/v1/chat/completions')) {
-          return json({ model: 'e2e', choices: [{ message: { content: 'pong' } }] });
+          return json({ model: 'e2e-chat', choices: [{ message: { content: 'pong' } }] });
         }
         if (url.endsWith('/ask')) {
           // 与真实桥同口径：`/ask` 走 SSE，先 sources 再 delta，最后 done 带引用与追踪号。

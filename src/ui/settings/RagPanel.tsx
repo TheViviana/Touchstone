@@ -1,0 +1,367 @@
+import type { KnowledgeService, KnowledgeStatus, RagAdminService } from '@services';
+import { useState } from 'react';
+import {
+  DEFAULT_RAG_TOPK,
+  MAX_RAG_TOPK,
+  MIN_RAG_TOPK,
+  loadRagTopK,
+  saveRagTopK,
+} from './rag-prefs';
+import type { ConfigFormState } from './useConfigForm';
+
+export interface RagPanelProps {
+  knowledge?: KnowledgeService;
+  ragAdmin?: RagAdminService;
+  config: ConfigFormState;
+}
+
+/** 与 Rust/适配器默认值一致：RAG2 推荐索引参数（用户可手动修改或一键恢复）。 */
+const INDEX_DEFAULTS = {
+  ragEmbedModel: 'bge-m3-mlx-4bit',
+  ragChunkMaxChars: 700,
+  ragChunkMinChars: 150,
+  ragChunkOverlap: 110,
+  ragSectionMaxChars: 1800,
+} as const;
+
+function messageOf(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/** 知识库与 RAG：连接配置、状态检测、召回条数与索引维护（类似 AnythingLLM 的工作区设置）。 */
+export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
+  const [status, setStatus] = useState<KnowledgeStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [topK, setTopK] = useState(() => String(loadRagTopK()));
+  const values = config.values;
+
+  async function testConnection(): Promise<void> {
+    if (!knowledge || busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      setStatus(await knowledge.status());
+      setMessage('连接成功');
+    } catch (error) {
+      setMessage(`连接失败：${messageOf(error, '无法访问 RAG2 桥')}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reloadIndex(): Promise<void> {
+    if (!ragAdmin || busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await ragAdmin.reload();
+      setMessage(`索引已重载${result.loadedFp ? `（指纹 ${result.loadedFp}）` : ''}`);
+      if (knowledge) setStatus(await knowledge.status());
+    } catch (error) {
+      setMessage(`重载失败：${messageOf(error, 'RAG 桥拒绝重载')}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rebuildIndex(): Promise<void> {
+    if (!ragAdmin || busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await ragAdmin.rebuild();
+      setMessage(`索引重建完成（退出码 ${result.exitCode}）`);
+      if (knowledge) setStatus(await knowledge.status());
+    } catch (error) {
+      setMessage(`重建失败：${messageOf(error, '索引重建失败')}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function changeTopK(raw: string): void {
+    setTopK(raw);
+    const parsed = Number(raw);
+    if (raw.trim() !== '' && Number.isFinite(parsed)) saveRagTopK(parsed);
+  }
+
+  function commitTopK(): void {
+    const parsed = Number(topK);
+    setTopK(
+      String(
+        saveRagTopK(topK.trim() !== '' && Number.isFinite(parsed) ? parsed : DEFAULT_RAG_TOPK),
+      ),
+    );
+  }
+
+  return (
+    <div className="settings-panel" data-testid="settings-panel-rag">
+      <section className="settings-card">
+        <div className="settings-card__head">
+          <h3 className="settings-card__title">RAG2 连接</h3>
+          <p className="settings-card__desc">
+            连接地址与索引重建配置写入 config.toml；保存后重启应用生效。
+          </p>
+        </div>
+        {config.values ? (
+          <div className="settings-form-grid">
+            <label className="settings-field settings-field--wide">
+              <span>RAG2 桥地址</span>
+              <input
+                className="input"
+                aria-label="RAG2 桥地址"
+                value={values?.ragUrl ?? ''}
+                disabled={config.saving}
+                onChange={(event) => config.update({ ragUrl: event.target.value })}
+              />
+            </label>
+            <label className="settings-field settings-field--wide">
+              <span>索引重建脚本目录（index_build.py 所在目录）</span>
+              <input
+                className="input"
+                aria-label="索引重建脚本目录"
+                placeholder="留空表示未配置；发布重建不可用"
+                value={values?.ragToolsDir ?? ''}
+                disabled={config.saving}
+                onChange={(event) => config.update({ ragToolsDir: event.target.value })}
+              />
+            </label>
+            <label className="settings-field">
+              <span>Python 解释器</span>
+              <input
+                className="input"
+                aria-label="Python 解释器"
+                value={values?.ragPython ?? ''}
+                disabled={config.saving}
+                onChange={(event) => config.update({ ragPython: event.target.value })}
+              />
+            </label>
+          </div>
+        ) : (
+          <p className="settings-hint">
+            {config.loading ? '正在读取配置…' : config.error || '当前环境不支持读取 config.toml'}
+          </p>
+        )}
+        {values ? (
+          <div className="settings-inline-actions">
+            <button
+              type="button"
+              className="button button--accent"
+              disabled={config.saving}
+              onClick={() => void config.save()}
+            >
+              {config.saving ? '保存中…' : '保存 RAG 配置'}
+            </button>
+            {config.error ? <span className="error-banner">{config.error}</span> : null}
+            {config.message ? (
+              <span className="settings-hint" role="status">
+                {config.message}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-card__head">
+          <h3 className="settings-card__title">AnythingLLM 工作区与索引参数</h3>
+          <p className="settings-card__desc">
+            采用 AnythingLLM custom-documents 文件契约，以下参数与 AnythingLLM
+            工作区的嵌入/切块设置对应，默认使用 RAG2 推荐值；修改后保存重建索引生效。AnythingLLM
+            自身的模型、向量库与 API Key 仍由 AnythingLLM 管理。
+          </p>
+        </div>
+        {values ? (
+          <>
+            <div className="settings-form-grid">
+              <label className="settings-field settings-field--wide">
+                <span>嵌入模型</span>
+                <input
+                  className="input"
+                  aria-label="RAG 嵌入模型"
+                  value={values.ragEmbedModel}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ ragEmbedModel: event.target.value })}
+                />
+              </label>
+              <label className="settings-field">
+                <span>切块最大字符数（200–4000）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={200}
+                  max={4000}
+                  aria-label="切块最大字符数"
+                  value={values.ragChunkMaxChars}
+                  disabled={config.saving}
+                  onChange={(event) =>
+                    config.update({ ragChunkMaxChars: Number(event.target.value) })
+                  }
+                />
+              </label>
+              <label className="settings-field">
+                <span>切块最小字符数（20–2000）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={20}
+                  max={2000}
+                  aria-label="切块最小字符数"
+                  value={values.ragChunkMinChars}
+                  disabled={config.saving}
+                  onChange={(event) =>
+                    config.update({ ragChunkMinChars: Number(event.target.value) })
+                  }
+                />
+              </label>
+              <label className="settings-field">
+                <span>切块重叠字符数（0–1000）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  aria-label="切块重叠字符数"
+                  value={values.ragChunkOverlap}
+                  disabled={config.saving}
+                  onChange={(event) =>
+                    config.update({ ragChunkOverlap: Number(event.target.value) })
+                  }
+                />
+              </label>
+              <label className="settings-field">
+                <span>分段最大字符数（400–8000）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={400}
+                  max={8000}
+                  aria-label="分段最大字符数"
+                  value={values.ragSectionMaxChars}
+                  disabled={config.saving}
+                  onChange={(event) =>
+                    config.update({ ragSectionMaxChars: Number(event.target.value) })
+                  }
+                />
+              </label>
+            </div>
+            <div className="settings-inline-actions">
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid="rag-reset-defaults"
+                disabled={config.saving}
+                onClick={() => config.update(INDEX_DEFAULTS)}
+              >
+                恢复推荐值
+              </button>
+              <button
+                type="button"
+                className="button button--accent"
+                disabled={config.saving}
+                onClick={() => void config.save()}
+              >
+                {config.saving ? '保存中…' : '保存索引配置'}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-card__head">
+          <h3 className="settings-card__title">索引状态与维护</h3>
+          <p className="settings-card__desc">
+            检测当前运行中的 RAG2 桥；索引重建会扫描已发布文档。
+          </p>
+        </div>
+        <div className="settings-inline-actions">
+          <button
+            type="button"
+            className="button button--ghost"
+            data-testid="rag-test-connection"
+            disabled={!knowledge || busy}
+            onClick={() => void testConnection()}
+          >
+            {busy ? '处理中…' : '测试连接'}
+          </button>
+          {ragAdmin ? (
+            <>
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid="rag-reload"
+                disabled={busy}
+                onClick={() => void reloadIndex()}
+              >
+                重载索引
+              </button>
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid="rag-rebuild"
+                disabled={busy}
+                onClick={() => void rebuildIndex()}
+              >
+                重建索引
+              </button>
+            </>
+          ) : null}
+        </div>
+        {status ? (
+          <dl className="settings-kv" data-testid="rag-status">
+            <div>
+              <dt>索引块数</dt>
+              <dd>{status.chunks}</dd>
+            </div>
+            <div>
+              <dt>索引漂移</dt>
+              <dd>{status.drift ? '有漂移' : '无漂移'}</dd>
+            </div>
+            <div>
+              <dt>检索策略</dt>
+              <dd>{status.strategy || '—'}</dd>
+            </div>
+            <div>
+              <dt>已加载指纹</dt>
+              <dd>{status.loadedFingerprint || '—'}</dd>
+            </div>
+            <div>
+              <dt>磁盘指纹</dt>
+              <dd>{status.chunksFingerprint || '—'}</dd>
+            </div>
+          </dl>
+        ) : null}
+        {message ? (
+          <p className="settings-hint settings-message" role="status">
+            {message}
+          </p>
+        ) : null}
+        {!knowledge ? <p className="settings-hint">当前环境未注入知识库服务。</p> : null}
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-card__head">
+          <h3 className="settings-card__title">检索偏好</h3>
+          <p className="settings-card__desc">知识库每次检索都会读取这里的默认召回条数。</p>
+        </div>
+        <label className="settings-field settings-field--narrow">
+          <span>
+            默认召回条数（{MIN_RAG_TOPK}–{MAX_RAG_TOPK}）
+          </span>
+          <input
+            className="input"
+            type="number"
+            min={MIN_RAG_TOPK}
+            max={MAX_RAG_TOPK}
+            aria-label="默认召回条数"
+            value={topK}
+            onChange={(event) => changeTopK(event.target.value)}
+            onBlur={commitTopK}
+          />
+        </label>
+      </section>
+    </div>
+  );
+}

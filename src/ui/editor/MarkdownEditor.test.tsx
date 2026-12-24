@@ -1,7 +1,11 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
-type DispatchSpec = { changes?: { from: number; to: number; insert: string }; insert?: string };
+type DispatchSpec = {
+  changes?: { from: number; to: number; insert: string };
+  insert?: string;
+  effects?: unknown;
+};
 
 const cm = vi.hoisted(() => ({
   doc: '',
@@ -42,6 +46,14 @@ function editorState(doc: string) {
 vi.mock('@codemirror/state', () => ({
   EditorState: {
     create: ({ doc }: { doc: string }) => ({ doc: { toString: () => doc } }),
+  },
+  Compartment: class Compartment {
+    of(extension: unknown) {
+      return { compartment: this, extension };
+    }
+    reconfigure(extension: unknown) {
+      return { reconfigure: extension };
+    }
   },
 }));
 
@@ -99,6 +111,8 @@ vi.mock('@codemirror/view', () => {
     }
 
     dispatch(spec: DispatchSpec) {
+      // 仅记录文档变更；Compartment 重配这类 effect 派发不改变正文。
+      if (!spec.changes && spec.insert === undefined) return;
       cm.dispatches.push(spec);
       const insert = spec.changes ? spec.changes.insert : (spec.insert ?? '');
       this.state = editorState(insert);

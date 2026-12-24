@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import type { WikiNote } from './completion';
@@ -18,6 +18,8 @@ export interface MarkdownEditorProps {
   onViewReady?: (view: EditorView | null) => void;
   /** 编辑区滚动比例（0–1），用于分栏预览同步。 */
   onScrollRatio?: (ratio: number) => void;
+  /** 是否显示行号；设置里关闭后通过 Compartment 原地重配，不重建编辑器。 */
+  showLineNumbers?: boolean;
 }
 
 export function MarkdownEditor({
@@ -28,8 +30,12 @@ export function MarkdownEditor({
   onAttachImage,
   onViewReady,
   onScrollRatio,
+  showLineNumbers = true,
 }: MarkdownEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const lineNumberCompartment = useRef(new Compartment());
+  const lineNumbersRef = useRef(showLineNumbers);
+  lineNumbersRef.current = showLineNumbers;
   const viewRef = useRef<EditorView | null>(null);
   const handlers = useRef({ onChange, onSave, onViewReady, onScrollRatio });
   handlers.current = { onChange, onSave, onViewReady, onScrollRatio };
@@ -48,7 +54,7 @@ export function MarkdownEditor({
     const state = EditorState.create({
       doc: initialValueRef.current,
       extensions: [
-        lineNumbers(),
+        lineNumberCompartment.current.of(lineNumbersRef.current ? lineNumbers() : []),
         history(),
         markdown(),
         keymap.of([
@@ -99,6 +105,14 @@ export function MarkdownEditor({
     if (current === value) return;
     view.dispatch({ changes: { from: 0, to: current.length, insert: value } });
   }, [value]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: lineNumberCompartment.current.reconfigure(showLineNumbers ? lineNumbers() : []),
+    });
+  }, [showLineNumbers]);
 
   return <div className="markdown-editor" data-testid="markdown-editor" ref={hostRef} />;
 }

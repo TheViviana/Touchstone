@@ -97,7 +97,7 @@ test('输入检索词后调用 search 并展示命中详情', async () => {
   await userEvent.click(screen.getByTestId('knowledge-search-submit'));
 
   const hit = await screen.findByTestId('knowledge-hit');
-  expect(search).toHaveBeenCalledWith('  git rebase  ', { expand: true, filters: false });
+  expect(search).toHaveBeenCalledWith('  git rebase  ', { expand: true, filters: false, topK: 8 });
   expect(hit).toHaveTextContent('kb-git');
   expect(hit).toHaveTextContent('第三节');
   expect(hit).toHaveTextContent('c1');

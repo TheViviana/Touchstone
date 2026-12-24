@@ -83,6 +83,7 @@ export type {
 export type { CitationVerifyMatched, CitationVerifyResult, CitationVerifySentence } from '@ports';
 export { MAX_LLM_KEY_BYTES, createSettingsService, normalizeLlmKey } from './settings-service';
 export type { LlmKeyStatus, SettingsService, SettingsServiceDeps } from './settings-service';
+export type { AppConfigValues } from '@ports';
 export type {
   ChatMessage,
   ChatMessageStatus,
@@ -123,6 +124,8 @@ export type {
   ModuleRegistry,
   ModuleStatus,
 } from './module-registry';
+export { createRagAdminService } from './rag-admin-service';
+export type { RagAdminService, RagAdminServiceDeps } from './rag-admin-service';
 export { createDiagnosticsService } from './diagnostics-service';
 export type {
   DiagnosticsService,

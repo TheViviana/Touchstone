@@ -145,3 +145,8 @@ export interface PdfParseEngine {
 
 - `auto` 档新增正文质量护栏：MinerU 成功返回后，用内置引擎读取同一份原件做对照（内置解析只在毫秒到秒级）；若内置正文 ≥ 80 字且 MinerU 正文少于内置的 80%，判为识别缩水并回退内置，warning 写明两边字数与比例。内置解析失败或内置正文过短时保留 MinerU 结果，不把对照失败放大成导入失败。
 - 该护栏只拦灾难性缩水，不改变 A/B 基准的 `paragraphOrder` 门槛；默认引擎仍为 `builtin`，`mineru` 强制档不做字数比较。
+
+## 修订（2026-12-24，CL-148）
+
+- 允许显式授权的官方远程解析：新增 `mineru_mode = "official"` 与 `mineru_upload_consent`，经已装 `mineru-kit parse ... --remote` 调用官方 API；未授权不探测、不上传、不静默回退本地，本地失败也不会自动回退云端。详见 ADR 0038。
+- 修复 Rust 参数白名单，允许追加 `--tier` / `--ocr-mode` / `--remote` 并真实透传；超时上限由 10 分钟放宽到 30 分钟；默认 OCR 仍为 `ocr`（质量优先），可在「设置 → 导入与解析」改 `auto`/`txt` 或档位。

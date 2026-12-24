@@ -36,7 +36,7 @@ export interface DiagnosticsPanelProps {
 }
 
 /**
- * 设置浮层里的「系统状态 + 诊断」分区（ADR 0035）：
+ * 设置窗口里的「诊断与维护」页（ADR 0035；原设置浮层分区）：
  * 展示三个服务健康、索引漂移、工作区路径、日志位置与模块清单，并可触发从 Markdown 重建数据库。
  */
 export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
@@ -80,7 +80,7 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
   return (
     <section className="settings-diagnostics" data-testid="diagnostics" aria-label="系统状态与诊断">
       <div className="settings-diagnostics__head">
-        <p className="nav-settings__title nav-settings__title--spaced">系统状态</p>
+        <p className="settings-card__title">系统状态</p>
         <button
           type="button"
           className="button button--ghost settings-diagnostics__refresh"
@@ -147,7 +147,7 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
         </>
       ) : null}
 
-      <p className="nav-settings__title nav-settings__title--spaced">诊断</p>
+      <p className="settings-card__title">诊断</p>
       <button
         type="button"
         className="button button--ghost settings-diagnostics__rebuild"

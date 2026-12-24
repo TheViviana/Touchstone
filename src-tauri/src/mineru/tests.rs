@@ -266,3 +266,165 @@ fn probe_does_not_hang_on_large_output() {
     assert!(found.version_output.unwrap().contains("2.1.0"));
     assert!(started.elapsed() < Duration::from_secs(5));
 }
+
+#[test]
+fn check_parse_args_accepts_tier_ocr_and_remote_only() {
+    let base = vec![
+        "parse".to_string(),
+        "inbox/originals/a.pdf".to_string(),
+        "--output".to_string(),
+        ".touchstone/tmp/mineru/job".to_string(),
+        "--format".to_string(),
+        "zip".to_string(),
+        "--tier".to_string(),
+        "standard".to_string(),
+        "--ocr-mode".to_string(),
+        "ocr".to_string(),
+    ];
+    let plan = check_parse_args(&base).unwrap();
+    assert_eq!(plan.input, "inbox/originals/a.pdf");
+    assert_eq!(plan.output, ".touchstone/tmp/mineru/job");
+    assert_eq!(plan.tier.as_deref(), Some("standard"));
+    assert_eq!(plan.ocr_mode.as_deref(), Some("ocr"));
+    assert!(!plan.remote);
+
+    let mut remote = base.clone();
+    remote.push("--remote".to_string());
+    assert!(check_parse_args(&remote).unwrap().remote);
+
+    for bad in [
+        vec![
+            "parse",
+            "inbox/originals/a.pdf",
+            "--output",
+            ".touchstone/tmp/mineru/job",
+            "--format",
+            "zip",
+            "--api-key",
+            "leak",
+        ],
+        vec![
+            "parse",
+            "inbox/originals/a.pdf",
+            "--output",
+            ".touchstone/tmp/mineru/job",
+            "--format",
+            "zip",
+            "--remote-url",
+            "https://evil.example",
+        ],
+        vec![
+            "parse",
+            "inbox/originals/a.pdf",
+            "--output",
+            ".touchstone/tmp/mineru/job",
+            "--format",
+            "zip",
+            "--tier",
+            "ultra",
+        ],
+        vec![
+            "parse",
+            "inbox/originals/a.pdf",
+            "--output",
+            ".touchstone/tmp/mineru/job",
+            "--format",
+            "zip",
+            "--ocr-mode",
+            "force",
+        ],
+        vec![
+            "parse",
+            "inbox/originals/a.pdf",
+            "--output",
+            ".touchstone/tmp/mineru/job",
+            "--format",
+            "zip",
+            "--remote",
+            "--remote",
+        ],
+        vec![
+            "parse",
+            "inbox/originals/a.pdf",
+            "--output",
+            ".touchstone/tmp/mineru/job",
+            "--format",
+        ],
+    ] {
+        let args: Vec<String> = bad.into_iter().map(String::from).collect();
+        assert_eq!(check_parse_args(&args).unwrap_err().code, "STATE_INVALID");
+    }
+
+    let mut no_format = base.clone();
+    no_format.truncate(4);
+    assert_eq!(
+        check_parse_args(&no_format).unwrap_err().code,
+        "STATE_INVALID"
+    );
+}
+
+#[test]
+fn remote_mode_injects_key_via_env_never_argv() {
+    let _serial = run_lock();
+    let root = workspace_root();
+    seed_original(root.path());
+    let bin = fake_bin(
+        root.path(),
+        "printf '%s' \"${MINERU_API_KEY:-none}\" > \"$4/key.txt\"; printf '%s' \"$*\" > \"$4/args.txt\"",
+    );
+    let mut spec = parse_spec(bin, ".touchstone/tmp/mineru/job-remote", 5_000);
+    spec.args.push("--remote".to_string());
+
+    let code = run_spec_with_key(root.path(), &spec, || Ok("mu-secret".to_string())).unwrap();
+    assert_eq!(code, 0);
+    let out = root.path().join(".touchstone/tmp/mineru/job-remote");
+    assert_eq!(
+        fs::read_to_string(out.join("key.txt")).unwrap(),
+        "mu-secret"
+    );
+    let args = fs::read_to_string(out.join("args.txt")).unwrap();
+    assert!(args.contains("--remote"));
+    assert!(!args.contains("mu-secret"));
+}
+
+#[test]
+fn remote_mode_fails_before_spawn_when_key_missing() {
+    let _serial = run_lock();
+    let root = workspace_root();
+    seed_original(root.path());
+    let bin = fake_bin(root.path(), "exit 0");
+    let mut spec = parse_spec(bin, ".touchstone/tmp/mineru/job-nokey", 5_000);
+    spec.args.push("--remote".to_string());
+
+    let error = run_spec_with_key(root.path(), &spec, || {
+        Err(AppError::new("LLM_AUTH_FAILED", "尚未配置 MinerU API Key"))
+    })
+    .unwrap_err();
+    assert_eq!(error.code, "LLM_AUTH_FAILED");
+    assert!(error.message.contains("MinerU API Key"));
+    assert!(!root
+        .path()
+        .join(".touchstone/tmp/mineru/job-nokey")
+        .exists());
+}
+
+#[test]
+fn local_mode_removes_inherited_remote_key() {
+    let _serial = run_lock();
+    let root = workspace_root();
+    seed_original(root.path());
+    let bin = fake_bin(
+        root.path(),
+        "printf '%s' \"${MINERU_API_KEY:-none}\" > \"$4/key.txt\"",
+    );
+    let spec = parse_spec(bin, ".touchstone/tmp/mineru/job-local", 5_000);
+    std::env::set_var("MINERU_API_KEY", "should-not-leak");
+    let code = run_spec_with_key(root.path(), &spec, || {
+        Err(AppError::new("STATE_INVALID", "不应调用"))
+    });
+    std::env::remove_var("MINERU_API_KEY");
+    assert_eq!(code.unwrap(), 0);
+    let key =
+        fs::read_to_string(root.path().join(".touchstone/tmp/mineru/job-local/key.txt")).unwrap();
+    assert_eq!(key, "none");
+}

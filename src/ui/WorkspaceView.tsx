@@ -26,6 +26,7 @@ import type {
   WorkspaceStore,
   WritingService,
 } from '@services';
+import { SettingsShortcut } from './settings/SettingsShortcut';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
 import { useAutosave } from './editor/useAutosave';
 import { NoteList } from './notes/NoteList';
@@ -406,6 +407,7 @@ export function WorkspaceView({
                   </button>
                 ))}
               </div>
+              <SettingsShortcut page="editor" label="笔记设置" />
               <button
                 type="button"
                 className="button button--ghost button--icon"

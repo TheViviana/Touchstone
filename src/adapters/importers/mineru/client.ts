@@ -15,6 +15,8 @@ export interface MineruIo {
   readBytes(path: string): Promise<Uint8Array>;
   /** 解开 `--format zip` 产物；实现方必须固定 argv、不经 shell。 */
   extractArchive(archive: string, dest: string): Promise<void>;
+  /** 可选的文件大小探测：远程 API 有 200MB 单文件上限，提前拒绝不浪费上传。 */
+  statSize?(path: string): Promise<number>;
 }
 
 export type MineruTier = 'flash' | 'basic' | 'standard' | 'advanced';
@@ -29,7 +31,12 @@ export const DEFAULT_MINERU_OCR_MODE: MineruOcrMode = 'ocr';
 export interface MineruParseOptions {
   tier?: MineruTier;
   ocrMode?: MineruOcrMode;
+  /** 走 mineru-kit --remote 官方 API（需 Rust 侧注入 MINERU_API_KEY）。 */
+  remote?: boolean;
 }
+
+/** 官方精准解析 API 单文件上限 200MB；超出需走本地解析或拆分文档。 */
+export const MINERU_REMOTE_MAX_BYTES = 200 * 1024 * 1024;
 
 export interface MineruEngineDeps {
   run: MineruRunner;
@@ -43,7 +50,9 @@ export interface MineruEngineDeps {
   tier?: MineruTier;
   /** OCR 模式：auto/txt/ocr；缺省 ocr（质量优先）。 */
   ocrMode?: MineruOcrMode;
-  /** 覆盖写入引擎 mode 字段；不传时记录 `${tier}/${ocrMode}`。 */
+  /** 官方 API 模式（mineru-kit --remote）；缺省本地解析。 */
+  remote?: boolean;
+  /** 覆盖写入引擎 mode 字段；不传时记录 `${tier}/${ocrMode}`（远程追加 `/remote`）。 */
   mode?: string;
   timeoutMs?: number;
   now?: () => number;
@@ -75,7 +84,8 @@ function basename(path: string): string {
 }
 
 /**
- * 固定 argv：`mineru-kit parse <原件> --output <临时目录> --format zip --tier <档位> --ocr-mode <模式>`。
+ * 固定 argv：`mineru-kit parse <原件> --output <临时目录> --format zip --tier <档位> --ocr-mode <模式>`，
+ * 官方 API 模式追加 `--remote`；API Key 由 Rust 侧注入环境变量，绝不出现在 argv。
  * 用 zip 是因为 markdown 与 middle_json 两种格式各自只产一半产物，跑两次等于解析两遍。
  * 显式传档位与 OCR 模式，避免 CLI 默认值随版本漂移导致识别质量不可复现。
  */
@@ -97,6 +107,7 @@ export function mineruParseArgs(
     tier,
     '--ocr-mode',
     ocrMode,
+    ...(options.remote ? ['--remote'] : []),
   ];
 }
 
@@ -130,10 +141,11 @@ function dedupe(items: readonly UnmeasuredMetric[]): UnmeasuredMetric[] {
  * 结果不采信引擎自报：源计数由 Middle JSON 的块统计得出，Markdown 再按我们的口径核对。
  */
 export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
-  function currentOptions(): { tier: MineruTier; ocrMode: MineruOcrMode } {
+  function currentOptions(): { tier: MineruTier; ocrMode: MineruOcrMode; remote: boolean } {
     return {
       tier: deps.tier ?? DEFAULT_MINERU_TIER,
       ocrMode: deps.ocrMode ?? DEFAULT_MINERU_OCR_MODE,
+      remote: deps.remote === true,
     };
   }
   let probed: MineruProbeResult | null = null;
@@ -245,17 +257,27 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
         );
       }
 
+      const { tier, ocrMode, remote } = currentOptions();
+      if (remote && deps.io.statSize) {
+        const bytes = await deps.io.statSize(input.path);
+        if (bytes > MINERU_REMOTE_MAX_BYTES) {
+          throw new TouchstoneError(
+            'IMPORT_PARSE_FAILED',
+            '文件超过 MinerU 官方 API 单文件 200MB 上限，请改用本地解析或拆分文档',
+          );
+        }
+      }
+
       const jobId = `${input.sha256.slice(0, 16) || 'job'}-${(deps.now ?? Date.now)()}`;
       const outDir = `${MINERU_TMP_ROOT}/${jobId}`;
       await deps.io.ensureDir(outDir);
 
-      const { tier, ocrMode } = currentOptions();
       try {
         let outcome;
         try {
           outcome = await deps.run({
             bin: probe.bin,
-            args: mineruParseArgs(input.path, outDir, { tier, ocrMode }),
+            args: mineruParseArgs(input.path, outDir, { tier, ocrMode, remote }),
             cwd: outDir,
             env: { [MINERU_TELEMETRY_ENV]: '1' },
             timeoutMs: deps.timeoutMs ?? MINERU_TIMEOUT_MS,
@@ -288,7 +310,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
           engine: {
             id: 'mineru',
             version: probe.version ?? deps.version ?? MINERU_FALLBACK_VERSION,
-            mode: deps.mode ?? `${tier}/${ocrMode}`,
+            mode: deps.mode ?? `${tier}/${ocrMode}${remote ? '/remote' : ''}`,
           },
         };
       } finally {

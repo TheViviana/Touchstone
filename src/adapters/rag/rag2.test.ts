@@ -8,6 +8,35 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+test('health 将 RAG2 对象指纹归一化为可渲染字符串，避免知识库视图白屏', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () =>
+      jsonResponse({
+        chunks: 2440,
+        drift: false,
+        chunks_file_fp: {
+          ok: true,
+          size: 29818177,
+          mtime: '2026-12-20 12:20:08',
+          sha256_16: '2a8b676913db2bbe',
+          lines: 2440,
+        },
+        loaded_fp: {
+          ok: true,
+          sha256_16: '2a8b676913db2bbe',
+          lines: 2440,
+        },
+        strategy: 'bm25_first+vector_fallback',
+      }),
+  });
+  await expect(rag.health()).resolves.toMatchObject({
+    chunks: 2440,
+    chunks_file_fp: '2a8b676913db2bbe (2440 行)',
+    loaded_fp: '2a8b676913db2bbe (2440 行)',
+  });
+});
+
 test('health 解析漂移字段', async () => {
   const rag = createRag2Adapter({
     baseUrl: 'http://127.0.0.1:1',

@@ -5,6 +5,7 @@ import type {
   JobQueue,
   KnowledgeService,
   PanoramaService,
+  RagAdminService,
   SettingsService,
 } from '@services';
 import { createChatSessionStore } from '@services';
@@ -31,6 +32,8 @@ export interface AppProps extends Omit<
   settings?: SettingsService;
   /** 组合根注入的设置页诊断服务；未注入时不显示系统状态与重建分区。 */
   diagnostics?: DiagnosticsService;
+  /** 组合根注入的 RAG 维护服务；设置窗口里用于重载/重建索引。 */
+  ragAdmin?: RagAdminService;
   /** 组合根注入的项目全景服务；注入后在知识库视图提供全景入口。 */
   panorama?: PanoramaService;
   /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
@@ -57,6 +60,7 @@ export function App({
   jobs,
   settings,
   diagnostics,
+  ragAdmin,
   panorama,
   onDragStart,
   ...workspaceProps
@@ -98,6 +102,8 @@ export function App({
           route={route}
           settings={settings}
           diagnostics={diagnostics}
+          knowledge={knowledge}
+          ragAdmin={ragAdmin}
           knowledgeAvailable={knowledge !== undefined}
         />
         {route === 'chat' && ask ? (

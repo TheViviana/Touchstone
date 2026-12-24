@@ -27,5 +27,17 @@ export function createTauriSecretStore(
     async clearLlmKey() {
       await call<null>('llm_key_clear', {});
     },
+
+    async hasMineruKey() {
+      return Boolean(await call<boolean>('mineru_key_status', {}));
+    },
+
+    async setMineruKey(key) {
+      await call<null>('mineru_key_set', { key });
+    },
+
+    async clearMineruKey() {
+      await call<null>('mineru_key_clear', {});
+    },
   };
 }

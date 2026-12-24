@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::secret_store;
 use crate::workspace;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,7 +11,7 @@ use std::time::{Duration, Instant};
 pub const VERSION_ARGS: [&str; 1] = ["--version"];
 pub const PROBE_TIMEOUT_MS: u64 = 10_000;
 pub const MIN_TIMEOUT_MS: u64 = 1_000;
-pub const MAX_TIMEOUT_MS: u64 = 600_000;
+pub const MAX_TIMEOUT_MS: u64 = 1_800_000;
 pub const TMP_PREFIX: &str = ".touchstone/tmp/mineru";
 pub const ORIGINALS_PREFIX: &str = "inbox/originals";
 pub const TELEMETRY_ENV: &str = "MINERU_TELEMETRY_DISABLED";
@@ -18,6 +19,8 @@ pub const BIN_ENV: &str = "TOUCHSTONE_MINERU_BIN";
 pub const UNZIP_BIN: &str = "/usr/bin/unzip";
 pub const EXTRACT_TIMEOUT_MS: u64 = 120_000;
 pub const CANDIDATE_NAMES: [&str; 1] = ["mineru-kit"];
+pub const ALLOWED_TIERS: [&str; 4] = ["flash", "basic", "standard", "advanced"];
+pub const ALLOWED_OCR_MODES: [&str; 3] = ["auto", "txt", "ocr"];
 
 /// 导入本来就串行；这里再兜一层，避免 WebView 并发拉起多个外部进程。
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -89,22 +92,72 @@ pub fn validate_bin(bin: &str) -> Result<PathBuf, AppError> {
     Ok(path.to_path_buf())
 }
 
-/// argv 白名单：`parse <输入> --output <目录> --format zip`，其余一律拒绝。
-pub fn check_parse_args(args: &[String]) -> Result<(String, String), AppError> {
-    match args {
-        [cmd, input, output_flag, output, format_flag, format]
-            if cmd == "parse"
-                && output_flag == "--output"
-                && format_flag == "--format"
-                && format == "zip" =>
-        {
-            Ok((input.clone(), output.clone()))
-        }
-        _ => Err(AppError::new(
-            "STATE_INVALID",
-            "MinerU 参数不符合固定 argv 约定",
-        )),
+/// 经白名单解析后的 parse 参数；`--api-key`/`--remote-url` 永远不接受，Token 只走环境变量。
+#[derive(Debug, PartialEq, Eq)]
+pub struct ParsePlan {
+    pub input: String,
+    pub output: String,
+    pub tier: Option<String>,
+    pub ocr_mode: Option<String>,
+    pub remote: bool,
+}
+
+fn invalid_args() -> AppError {
+    AppError::new("STATE_INVALID", "MinerU 参数不符合固定 argv 约定")
+}
+
+/// argv 白名单：`parse <输入> --output <目录> --format zip`，可选
+/// `--tier <档位>`、`--ocr-mode <模式>`、`--remote`，其余一律拒绝。
+pub fn check_parse_args(args: &[String]) -> Result<ParsePlan, AppError> {
+    if args.len() < 6 || args[0] != "parse" {
+        return Err(invalid_args());
     }
+    let input = args[1].clone();
+    let mut output: Option<String> = None;
+    let mut format: Option<String> = None;
+    let mut tier: Option<String> = None;
+    let mut ocr_mode: Option<String> = None;
+    let mut remote = false;
+    let mut index = 2;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--remote" => {
+                if remote {
+                    return Err(invalid_args());
+                }
+                remote = true;
+                index += 1;
+            }
+            "--output" | "--format" | "--tier" | "--ocr-mode" => {
+                let flag = args[index].as_str();
+                let value = args.get(index + 1).ok_or_else(invalid_args)?.clone();
+                match flag {
+                    "--output" if output.is_none() => output = Some(value),
+                    "--format" if format.is_none() && value == "zip" => format = Some(value),
+                    "--tier" if tier.is_none() && ALLOWED_TIERS.contains(&value.as_str()) => {
+                        tier = Some(value)
+                    }
+                    "--ocr-mode"
+                        if ocr_mode.is_none() && ALLOWED_OCR_MODES.contains(&value.as_str()) =>
+                    {
+                        ocr_mode = Some(value)
+                    }
+                    _ => return Err(invalid_args()),
+                }
+                index += 2;
+            }
+            _ => return Err(invalid_args()),
+        }
+    }
+    let output = output.ok_or_else(invalid_args)?;
+    format.ok_or_else(invalid_args)?;
+    Ok(ParsePlan {
+        input,
+        output,
+        tier,
+        ocr_mode,
+        remote,
+    })
 }
 
 /// 只读 `inbox/originals/` 下的原件；符号链接逃逸由 `resolve_inside` + 前缀复核拦住。
@@ -135,17 +188,31 @@ pub fn validate_output(root: &Path, output: &str, cwd: &str) -> Result<PathBuf, 
         return Err(AppError::new("STATE_INVALID", "工作目录必须是临时输出目录"));
     }
     let path = workspace::resolve_inside(root, output)?;
-    fs::create_dir_all(&path)?;
     Ok(path)
 }
 
 /// 解析：校验 → 串行守卫 → 固定 argv 子进程 → 超时杀进程组。
+/// 远程模式把 Token 从本地凭据文件注入子进程环境变量，绝不出现在 argv 或错误信息里。
 pub fn run_spec(root: &Path, spec: &CommandSpec) -> Result<i32, AppError> {
+    run_spec_with_key(root, spec, secret_store::require_mineru_key)
+}
+
+fn run_spec_with_key(
+    root: &Path,
+    spec: &CommandSpec,
+    resolve_key: impl Fn() -> Result<String, AppError>,
+) -> Result<i32, AppError> {
     let bin = validate_bin(&spec.bin)?;
-    let (input, output) = check_parse_args(&spec.args)?;
-    let input_path = validate_input(root, &input)?;
-    let out_dir = validate_output(root, &output, &spec.cwd)?;
+    let plan = check_parse_args(&spec.args)?;
+    let input_path = validate_input(root, &plan.input)?;
+    let out_dir = validate_output(root, &plan.output, &spec.cwd)?;
     let _busy = BusyGuard::acquire()?;
+    let remote_key = if plan.remote {
+        Some(resolve_key()?)
+    } else {
+        None
+    };
+    fs::create_dir_all(&out_dir)?;
 
     let mut command = Command::new(&bin);
     command
@@ -155,6 +222,17 @@ pub fn run_spec(root: &Path, spec: &CommandSpec) -> Result<i32, AppError> {
         .arg(&out_dir)
         .arg("--format")
         .arg("zip")
+        .env_remove("MINERU_API_KEY");
+    if let Some(tier) = plan.tier {
+        command.arg("--tier").arg(tier);
+    }
+    if let Some(ocr_mode) = plan.ocr_mode {
+        command.arg("--ocr-mode").arg(ocr_mode);
+    }
+    if let Some(key) = remote_key {
+        command.arg("--remote").env("MINERU_API_KEY", key);
+    }
+    command
         .current_dir(&out_dir)
         .env(TELEMETRY_ENV, "1")
         .stdin(Stdio::null())

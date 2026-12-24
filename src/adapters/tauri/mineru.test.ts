@@ -118,12 +118,12 @@ test('执行器把固定 argv 交给原生侧，stdout/stderr 不回传', async 
   ]);
 });
 
-test('执行器默认 10 分钟超时，原生错误转成 TouchstoneError', async () => {
+test('执行器默认 30 分钟超时，原生错误转成 TouchstoneError', async () => {
   const { calls, invoke } = recorder({ code: 0 });
   const run = createTauriMineruRunner(invoke);
 
   await run({ bin: '/opt/mineru-kit', args: ARGS });
-  expect(calls[0]?.args).toMatchObject({ request: { timeoutMs: 600_000 } });
+  expect(calls[0]?.args).toMatchObject({ request: { timeoutMs: 1_800_000 } });
 
   const failing = createTauriMineruRunner(async () => {
     throw { code: 'IMPORT_PARSE_FAILED', message: 'MinerU 解析超时（600 秒），已终止子进程' };

@@ -71,6 +71,12 @@ test('Tauri 分支：读取配置与工作区根目录，注入 Rust 桥与原�
     llmUrl: 'http://127.0.0.1:9002',
     ragToolsDir: '/opt/rag-tools',
     ragPython: '/usr/bin/python3',
+    llmModel: '',
+    ragEmbedModel: 'bge-m3-mlx-4bit',
+    ragChunkMaxChars: 700,
+    ragChunkMinChars: 150,
+    ragChunkOverlap: 110,
+    ragSectionMaxChars: 1800,
   });
   expect(composed.workspaceRoot).toBe('/tmp/touchstone-vault');
   expect(composed.props.onDragStart).toBeDefined();

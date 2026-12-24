@@ -104,7 +104,8 @@ test('组合根关键装配不缺失：删除守卫注入 publishRecords，三�
   const compose = readFileSync(join(root, 'src/compose.ts'), 'utf8');
   expect(compose).toContain('publishRecords: () => publisher.list()');
   expect(compose).toContain('createRag2Adapter({ baseUrl: endpoints.ragUrl, ...fetchOptions })');
-  expect(compose).toContain('createOmlxAdapter({ baseUrl: endpoints.llmUrl, ...fetchOptions })');
+  expect(compose).toContain('const omlx = createOmlxAdapter({');
+  expect(compose).toContain('...(endpoints.llmModel ? { model: endpoints.llmModel } : {}),');
   expect(compose).toContain('createOnlineTranslate(fetchOptions)');
-  expect(compose).toContain('createTranslateChat({ baseUrl: endpoints.llmUrl, ...fetchOptions })');
+  expect(compose).toContain('const translateChat = createTranslateChat({');
 });

@@ -22,6 +22,7 @@ pub const MAX_TRANSLATE_CHARS: usize = 2000;
 pub const GOOGLE_TRANSLATE_URL: &str = "https://translate.googleapis.com/translate_a/single";
 pub const MYMEMORY_TRANSLATE_URL: &str = "https://api.mymemory.translated.net/get";
 pub const LLM_PATH: &str = "/v1/chat/completions";
+pub const LLM_MODELS_PATH: &str = "/v1/models";
 
 mod state;
 #[cfg(test)]
@@ -145,6 +146,10 @@ pub fn rag_endpoint(base: &str, path: &str) -> Result<Url, AppError> {
 
 pub fn llm_endpoint(base: &str) -> Result<Url, AppError> {
     endpoint_with_path(base, LLM_PATH)
+}
+
+pub fn llm_models_endpoint(base: &str) -> Result<Url, AppError> {
+    endpoint_with_path(base, LLM_MODELS_PATH)
 }
 
 fn validate_json_body(body: Option<&str>) -> Result<Option<&str>, AppError> {
@@ -323,6 +328,16 @@ fn auth_header(api_key: &str) -> Result<reqwest::header::HeaderValue, AppError> 
         .map_err(|_| AppError::new("LLM_AUTH_FAILED", "API Key 格式不合法，请在设置中重新保存"))
 }
 
+fn llm_models_request(
+    client: &Client,
+    base: &str,
+    api_key: &str,
+) -> Result<RequestBuilder, AppError> {
+    let url = llm_models_endpoint(base)?;
+    let authorization = auth_header(api_key)?;
+    Ok(client.get(url).header(AUTHORIZATION, authorization))
+}
+
 fn llm_request(
     client: &Client,
     base: &str,
@@ -346,6 +361,15 @@ pub async fn llm_json(
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let request = llm_request(client, base, body, api_key)?;
+    send_once(request, LLM_TIMEOUT, MAX_JSON_BYTES).await
+}
+
+pub async fn llm_models_json(
+    client: &Client,
+    base: &str,
+    api_key: &str,
+) -> Result<HttpResponsePayload, AppError> {
+    let request = llm_models_request(client, base, api_key)?;
     send_once(request, LLM_TIMEOUT, MAX_JSON_BYTES).await
 }
 
@@ -456,6 +480,18 @@ pub async fn run_llm_json(
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
     let result = run_cancellable(registration, llm_json(client(), base, body, api_key)).await;
+    state.finish(request_id);
+    result
+}
+
+pub async fn run_llm_models(
+    state: &EgressState,
+    request_id: &str,
+    base: &str,
+    api_key: &str,
+) -> Result<HttpResponsePayload, AppError> {
+    let registration = state.register(request_id)?;
+    let result = run_cancellable(registration, llm_models_json(client(), base, api_key)).await;
     state.finish(request_id);
     result
 }

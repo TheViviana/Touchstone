@@ -1,31 +1,53 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  applyAppearance,
+  setAppearancePreferences,
+  useAppearancePreferences,
+} from '../settings/preferences';
 
 export type Theme = 'dark' | 'light';
 
 const KEY = 'touchstone.theme';
 
-function initialTheme(): Theme {
+function initialSystemDark(): boolean {
   try {
-    const stored = window.localStorage.getItem(KEY);
-    if (stored === 'light' || stored === 'dark') return stored;
-    // 默认浅色（ADR 0019）：无存储偏好时回退 light，深色只由用户显式选择。
-    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    return typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false;
   } catch {
-    return 'light';
+    return false;
   }
 }
 
+/** 主题、主色、辅助色与材质统一从外观偏好派生；顶栏按钮只切换浅/深。 */
 export function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const prefs = useAppearancePreferences();
+  const [systemDark, setSystemDark] = useState(initialSystemDark);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    setSystemDark(media.matches);
+    media.addEventListener?.('change', onChange);
+    return () => media.removeEventListener?.('change', onChange);
+  }, []);
+
+  const resolved: Theme = prefs.theme === 'system' ? (systemDark ? 'dark' : 'light') : prefs.theme;
+
+  useEffect(() => {
+    applyAppearance(prefs, resolved);
+  }, [prefs, resolved]);
+
+  const toggle = useCallback(() => {
+    const next: Theme = resolved === 'dark' ? 'light' : 'dark';
+    setAppearancePreferences({ theme: next });
     try {
-      window.localStorage.setItem(KEY, theme);
+      window.localStorage.setItem(KEY, next);
     } catch {
       // 隐私模式无法持久化时仍应用本次主题。
     }
-  }, [theme]);
+  }, [resolved]);
 
-  return [theme, () => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))];
+  return [resolved, toggle];
 }

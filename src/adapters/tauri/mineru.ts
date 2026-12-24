@@ -11,7 +11,7 @@ import {
 import type { FsPort, InvokeFn } from './fs';
 
 export const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
-const MINERU_DEFAULT_TIMEOUT_MS = 600_000;
+const MINERU_DEFAULT_TIMEOUT_MS = 1_800_000;
 /** 引擎产物目录最多两层；这里仍设上限，避免异常输出把界面拖死。 */
 const MAX_LISTED_FILES = 1_000;
 
@@ -113,5 +113,6 @@ export function createTauriMineruIo(options: { fs: FsPort; invoke?: InvokeFn }):
     },
     readText: (path) => options.fs.readText(path),
     readBytes: (path) => options.fs.readBytes(path),
+    statSize: async (path) => (await options.fs.stat(path)).size,
   };
 }

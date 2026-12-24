@@ -23,6 +23,7 @@ import {
   createPdfImporter,
   createRag2Adapter,
   createRagMaintenance,
+  createTauriConfigStore,
   createTauriDatabaseMaintenance,
   createTranslateChat,
   createTauriFileDrop,
@@ -59,6 +60,7 @@ import {
   createNoteCitationLocator,
   createPanoramaService,
   createPublishPipeline,
+  createRagAdminService,
   createSettingsService,
   createStagingService,
   createTranslateService,
@@ -178,6 +180,18 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
    */
   const RAG_TOOLS_DIR = endpoints.ragToolsDir;
   const RAG_PYTHON = endpoints.ragPython;
+  const RAG_INDEX_ARGS = [
+    '--model',
+    endpoints.ragEmbedModel,
+    '--max-chars',
+    String(endpoints.ragChunkMaxChars),
+    '--min-chars',
+    String(endpoints.ragChunkMinChars),
+    '--overlap',
+    String(endpoints.ragChunkOverlap),
+    '--section-max-chars',
+    String(endpoints.ragSectionMaxChars),
+  ];
   let workspaceRoot = '';
   if (isTauri) {
     try {
@@ -203,7 +217,11 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       : {
           run: async () => ({ exitCode: 0, stdout: 'browser-preview', stderr: '' }),
         },
-    build: { command: RAG_PYTHON, args: [`${RAG_TOOLS_DIR}/index_build.py`] },
+    build: {
+      command: RAG_PYTHON,
+      args: [`${RAG_TOOLS_DIR}/index_build.py`],
+      tailArgs: RAG_INDEX_ARGS,
+    },
     bridge: {
       async health() {
         const health = await rag.health();
@@ -223,20 +241,26 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       },
     },
   });
-  const omlx = createOmlxAdapter({ baseUrl: endpoints.llmUrl, ...fetchOptions });
+  const omlx = createOmlxAdapter({
+    baseUrl: endpoints.llmUrl,
+    ...(endpoints.llmModel ? { model: endpoints.llmModel } : {}),
+    ...fetchOptions,
+  });
+  const rebuildInput = {
+    docsDir: workspaceRoot ? `${workspaceRoot}/custom-documents` : 'custom-documents',
+    outFile: ragOutFile,
+    manifestFile: `${ragOutFile}.manifest.json`,
+    // `Prompt.md` 6.6：单次重建超时 180s。
+    timeoutMs: 180_000,
+  };
+  const ragAdmin = createRagAdminService({ maintenance, rebuild: rebuildInput });
   const publish = createPublishPipeline({
     lock: fs ? createTauriPublishLock(invoke) : createMemoryPublishLock(),
     publisher,
     log: publisher,
     storage: publishStorage,
     maintenance,
-    rebuild: {
-      docsDir: workspaceRoot ? `${workspaceRoot}/custom-documents` : 'custom-documents',
-      outFile: ragOutFile,
-      manifestFile: `${ragOutFile}.manifest.json`,
-      // `Prompt.md` 6.6：单次重建超时 180s。
-      timeoutMs: 180_000,
-    },
+    rebuild: rebuildInput,
     llm: omlx,
   });
 
@@ -253,14 +277,23 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
 
   // 本地凭据存储只在桌面宿主可用（ADR 0036）：Key 只写入 Rust 侧，由 HTTP 出口注入 Bearer。
   const secrets = isTauri ? createTauriSecretStore(invoke) : undefined;
-  const settings = secrets ? createSettingsService({ secrets }) : undefined;
+  const settings = secrets
+    ? createSettingsService({
+        secrets,
+        ...(isTauri ? { config: createTauriConfigStore(invoke) } : {}),
+      })
+    : undefined;
 
   // 翻译：联网模式走公开翻译端点（Google 优先、MyMemory 兜底），AI 模式复用 oMLX 流式端点；
   // 桌面端在 AI 模式开始前校验 Key 是否已保存，未配置直接提示而不发请求。
   // 译文落盘到 translations/<note-id>/<lang>.md 与对齐映射（ADR 0032）：Tauri 走原子写盘，预览走内存。
   const translationStore = fs ? createTauriTranslationStore(fs) : createMemoryTranslationStore();
   const onlineTranslate = createOnlineTranslate(fetchOptions);
-  const translateChat = createTranslateChat({ baseUrl: endpoints.llmUrl, ...fetchOptions });
+  const translateChat = createTranslateChat({
+    baseUrl: endpoints.llmUrl,
+    ...(endpoints.llmModel ? { model: endpoints.llmModel } : {}),
+    ...fetchOptions,
+  });
   const translate = createTranslateService({
     online: onlineTranslate,
     chat: translateChat,
@@ -359,6 +392,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       writing,
       diagnostics,
       panorama,
+      ragAdmin,
       ...(settings ? { settings } : {}),
       onDragStart: isTauri ? startWindowDrag : undefined,
       resolveAsset: (path) => assets.resolve(path),
