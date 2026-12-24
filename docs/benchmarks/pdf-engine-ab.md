@@ -125,3 +125,13 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 | deepseek-harness   | 内置         | —      | 89084 | 184      | 不可测 | —    | —     | 24     | —    | 121 条 warning；链接 7 条可测                |
 
 判决（2026-12-23 复跑，含 `paragraphOrder`）：**不切换默认**。结构三项与图片资产从"不可测"变成可测、字符不低，但两个样本的 `paragraphOrder` 均不达标（覆盖 0.78 < 0.95、有序 0.83/0.88 < 0.98），`deepseek-harness` 的标题 168 < 内置 184，且 MinerU 不提供链接目标（内置可测到 7 条）。因此 `builtin` 继续作为默认，`auto` 只在用户显式配置时启用。
+
+## 九、2026-12-24 参数排查（CL-131）
+
+- `physics-philosophy.pdf`（6 页）：默认 `standard/auto` 与 `standard/txt` 均输出 6536 字，漏掉「想象中的虚构故事」整句；`--ocr-mode ocr` 输出 6388 字并找回该句，耗时约 34 s；`--tier advanced` 与 `standard` 输出一致。
+- 适配器已显式传 `--tier standard --ocr-mode ocr`，超时 30 分钟；A/B 门槛与默认 `builtin` 不变，基准数据待用 OCR 档重新采样后再评估是否切换默认。
+- 2026-12-24（CL-134）：`auto` 档加入正文缩水护栏（MinerU 正文字数 < 内置 80% 即回退内置并写 warning）；基准门槛与默认 `builtin` 仍未改变。
+
+- 2026-12-24（CL-135）：用默认 `standard/ocr` 重采样 `physics-philosophy.pdf`（引擎 MinerU 4.4.6，`pnpm bench:pdf --engine mineru --set real --sample physics-philosophy.pdf`）：耗时 59.3 s，chars 6121（内置 6159 的 99.38%），headings 15，表格/图片 0，`paragraphOrder` coverage 0.7861 / inOrder 0.8330 → `orderMatch=false`、`verdict=fail`，warning 为字符覆盖率 99.64%。OCR 档能找回此前漏掉的句子，但阅读顺序仍不达 §六 硬门槛，默认 `builtin` 不变；120 页 `deepseek-harness.pdf` 本轮未重跑，切换评估仍不成立。
+
+- 2026-12-24（CL-136）：用默认 `standard/ocr` 重采样 `deepseek-harness.pdf`（`pnpm bench:pdf --engine mineru --set real --sample deepseek-harness.pdf`）：耗时 979.1 s（16.3 min，已超过 §六 的 10 分钟可用性门槛），chars 90972（内置 89084 的 102.1%），headings 169，表格 34/187/648（正文 31/188/641 不一致），图片 25/25，`paragraphOrder` coverage 0.7899 / inOrder 0.8812 → `orderMatch=false`、`verdict=fail`。结果归档 `docs/benchmarks/results/2026-12-24-mineru-deepseek-ocr.json` 与 `2026-12-24-mineru-physics-ocr.json`；默认 `builtin` 继续不变。

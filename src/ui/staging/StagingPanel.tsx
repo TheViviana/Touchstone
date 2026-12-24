@@ -339,6 +339,17 @@ export function StagingPanel({
                 </button>
                 <button
                   className="button"
+                  data-testid="clean-body"
+                  disabled={busy || !selected.report}
+                  onClick={() => {
+                    setBaselineConfirmed(false);
+                    void handleBlock(() => staging.clean(selected.note.id));
+                  }}
+                >
+                  清洗正文
+                </button>
+                <button
+                  className="button"
                   disabled={busy}
                   onClick={() => void handleBlock(() => staging.retransform(selected.note.id))}
                 >

@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import type { SettingsService } from '@services';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { loadTranslateSettings } from '../reading/translate-settings';
 import { SettingsButton } from './SettingsButton';
 
@@ -34,4 +35,66 @@ test('切换翻译方式与目标语言立即落盘', async () => {
   await userEvent.selectOptions(screen.getByLabelText('目标语言'), '日文');
   expect(loadTranslateSettings().targetLang).toBe('日文');
   expect(screen.getByLabelText('目标语言')).toHaveValue('日文');
+});
+
+function fakeSettings(initial: 'configured' | 'missing') {
+  let configured = initial === 'configured';
+  const settings: SettingsService = {
+    llmKeyStatus: vi.fn(async () => (configured ? 'configured' : 'missing')),
+    saveLlmKey: vi.fn(async () => {
+      configured = true;
+    }),
+    clearLlmKey: vi.fn(async () => {
+      configured = false;
+    }),
+  };
+  return settings;
+}
+
+test('未配置 Key 时禁用 AI 翻译并提示；保存后启用，清除后再次禁用', async () => {
+  const settings = fakeSettings('missing');
+  render(<SettingsButton settings={settings} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+
+  expect(await screen.findByTestId('llm-key-status')).toHaveTextContent('oMLX API Key：未配置');
+  const ai = screen.getByRole('radio', { name: /AI 翻译/ });
+  expect(ai).toBeDisabled();
+  expect(screen.getByText(/需先在下方「模型与密钥」保存 oMLX API Key/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '清除' })).toBeDisabled();
+
+  await userEvent.type(screen.getByLabelText('oMLX API Key'), 'sk-test-key');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+  await waitFor(() => expect(screen.getByTestId('llm-key-status')).toHaveTextContent('已配置'));
+  expect(settings.saveLlmKey).toHaveBeenCalledWith('sk-test-key');
+  expect(ai).toBeEnabled();
+  expect(screen.getByLabelText('oMLX API Key')).toHaveValue('');
+  expect(screen.getByRole('status')).toHaveTextContent('API Key 已保存到系统钥匙串');
+
+  await userEvent.click(screen.getByRole('button', { name: '清除' }));
+  await waitFor(() => expect(screen.getByTestId('llm-key-status')).toHaveTextContent('未配置'));
+  expect(settings.clearLlmKey).toHaveBeenCalledTimes(1);
+  expect(ai).toBeDisabled();
+});
+
+test('钥匙串状态读取失败时禁用 AI 翻译，保存失败在浮层内提示原因', async () => {
+  const settings: SettingsService = {
+    llmKeyStatus: vi.fn(async () => {
+      throw new Error('无法读取');
+    }),
+    saveLlmKey: vi.fn(async () => {
+      throw new Error('无法访问系统钥匙串（写入）：denied');
+    }),
+    clearLlmKey: vi.fn(async () => undefined),
+  };
+  render(<SettingsButton settings={settings} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+
+  expect(await screen.findByTestId('llm-key-status')).toHaveTextContent('读取失败');
+  expect(screen.getByRole('radio', { name: /AI 翻译/ })).toBeDisabled();
+  expect(screen.getByText(/无法读取系统钥匙串/)).toBeInTheDocument();
+
+  await userEvent.type(screen.getByLabelText('oMLX API Key'), 'sk-test');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('无法访问系统钥匙串（写入）：denied');
 });

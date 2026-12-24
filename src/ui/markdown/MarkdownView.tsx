@@ -6,6 +6,7 @@ import {
   type MarkdownDocument,
   type TranslateParagraph,
 } from '@kernel';
+import { MarkdownErrorBoundary } from './MarkdownErrorBoundary';
 import {
   collectDefinitions,
   footnoteDefinitions,
@@ -58,7 +59,7 @@ function groupBlocks(
   return groups;
 }
 
-export function MarkdownView({
+function MarkdownViewInner({
   source = '',
   document,
   onOpenWiki,
@@ -148,5 +149,17 @@ export function MarkdownView({
         </section>
       )}
     </article>
+  );
+}
+
+/**
+ * 对外入口：错误边界包在解析之前，Markdown 结构异常与渲染异常都能退回纯文本；
+ * 内部组件保持 Hook 顺序不变，翻译与阅读两条链路共用同一兜底。
+ */
+export function MarkdownView(props: MarkdownViewProps) {
+  return (
+    <MarkdownErrorBoundary source={props.source ?? ''}>
+      <MarkdownViewInner {...props} />
+    </MarkdownErrorBoundary>
   );
 }

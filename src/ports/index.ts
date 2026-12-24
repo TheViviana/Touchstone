@@ -5,6 +5,7 @@ export type { FileDropEvent, FileDropHandlers, FileDropSubscribe } from './file-
 export type { FilePicker } from './file-picker';
 export type {
   Cleaner,
+  CleanerResult,
   ImportAsset,
   ImportInput,
   ImportRecord,
@@ -36,13 +37,24 @@ export type {
 export type { PublishLease, PublishLock } from './publish-lock';
 export type {
   CitationAnswer,
+  CitationAskOptions,
   CitationDocument,
+  CitationHealth,
+  CitationHistoryTurn,
+  CitationKnowledgeSource,
   CitationLocator,
+  CitationSearchHit,
+  CitationSearchOptions,
+  CitationVerifyMatched,
+  CitationVerifyRequest,
+  CitationVerifyResult,
+  CitationVerifySentence,
   CitationSource,
   CitationStreamHandlers,
   CitationTarget,
 } from './citations';
 export type { CitationNoteReader } from './notes';
+export type { SecretStore } from './secrets';
 export type {
   MaintenanceDoc,
   MaintenanceHealth,

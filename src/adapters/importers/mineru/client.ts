@@ -17,6 +17,20 @@ export interface MineruIo {
   extractArchive(archive: string, dest: string): Promise<void>;
 }
 
+export type MineruTier = 'flash' | 'basic' | 'standard' | 'advanced';
+export type MineruOcrMode = 'auto' | 'txt' | 'ocr';
+
+export const MINERU_TIERS: readonly MineruTier[] = ['flash', 'basic', 'standard', 'advanced'];
+export const MINERU_OCR_MODES: readonly MineruOcrMode[] = ['auto', 'txt', 'ocr'];
+export const DEFAULT_MINERU_TIER: MineruTier = 'standard';
+/** OCR 优先：实测 digital PDF 的 txt 自动路径会漏掉整句，强制 OCR 能找回。 */
+export const DEFAULT_MINERU_OCR_MODE: MineruOcrMode = 'ocr';
+
+export interface MineruParseOptions {
+  tier?: MineruTier;
+  ocrMode?: MineruOcrMode;
+}
+
 export interface MineruEngineDeps {
   run: MineruRunner;
   io: MineruIo;
@@ -25,7 +39,11 @@ export interface MineruEngineDeps {
   configuredBin?: string;
   /** 注入探针便于单测；缺省调用 `probeMineru`。 */
   probe?: () => Promise<MineruProbeResult>;
-  /** 解析档位，只用于记录（pipeline/VLM/flash）。 */
+  /** 解析档位：flash/basic/standard/advanced；缺省 standard。 */
+  tier?: MineruTier;
+  /** OCR 模式：auto/txt/ocr；缺省 ocr（质量优先）。 */
+  ocrMode?: MineruOcrMode;
+  /** 覆盖写入引擎 mode 字段；不传时记录 `${tier}/${ocrMode}`。 */
   mode?: string;
   timeoutMs?: number;
   now?: () => number;
@@ -33,7 +51,8 @@ export interface MineruEngineDeps {
   version?: string;
 }
 
-export const MINERU_TIMEOUT_MS = 600_000;
+/** 强制 OCR 会显著慢于文本层（6 页实测约 34s），超时给到 30 分钟。 */
+export const MINERU_TIMEOUT_MS = 1_800_000;
 const MINERU_FALLBACK_VERSION = '2.0.0';
 const MINERU_ORIGINALS_PREFIX = 'inbox/originals/';
 const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
@@ -56,11 +75,29 @@ function basename(path: string): string {
 }
 
 /**
- * 固定 argv：`mineru-kit parse <原件> --output <临时目录> --format zip`。
+ * 固定 argv：`mineru-kit parse <原件> --output <临时目录> --format zip --tier <档位> --ocr-mode <模式>`。
  * 用 zip 是因为 markdown 与 middle_json 两种格式各自只产一半产物，跑两次等于解析两遍。
+ * 显式传档位与 OCR 模式，避免 CLI 默认值随版本漂移导致识别质量不可复现。
  */
-export function mineruParseArgs(input: string, outDir: string): string[] {
-  return ['parse', input, '--output', outDir, '--format', 'zip'];
+export function mineruParseArgs(
+  input: string,
+  outDir: string,
+  options: MineruParseOptions = {},
+): string[] {
+  const tier = options.tier ?? DEFAULT_MINERU_TIER;
+  const ocrMode = options.ocrMode ?? DEFAULT_MINERU_OCR_MODE;
+  return [
+    'parse',
+    input,
+    '--output',
+    outDir,
+    '--format',
+    'zip',
+    '--tier',
+    tier,
+    '--ocr-mode',
+    ocrMode,
+  ];
 }
 
 /** 只允许读 `inbox/originals/` 下的原件：绝对路径、`..` 与反斜杠一律拒绝。 */
@@ -93,6 +130,12 @@ function dedupe(items: readonly UnmeasuredMetric[]): UnmeasuredMetric[] {
  * 结果不采信引擎自报：源计数由 Middle JSON 的块统计得出，Markdown 再按我们的口径核对。
  */
 export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
+  function currentOptions(): { tier: MineruTier; ocrMode: MineruOcrMode } {
+    return {
+      tier: deps.tier ?? DEFAULT_MINERU_TIER,
+      ocrMode: deps.ocrMode ?? DEFAULT_MINERU_OCR_MODE,
+    };
+  }
   let probed: MineruProbeResult | null = null;
 
   async function availability(): Promise<MineruProbeResult> {
@@ -206,12 +249,13 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
       const outDir = `${MINERU_TMP_ROOT}/${jobId}`;
       await deps.io.ensureDir(outDir);
 
+      const { tier, ocrMode } = currentOptions();
       try {
         let outcome;
         try {
           outcome = await deps.run({
             bin: probe.bin,
-            args: mineruParseArgs(input.path, outDir),
+            args: mineruParseArgs(input.path, outDir, { tier, ocrMode }),
             cwd: outDir,
             env: { [MINERU_TELEMETRY_ENV]: '1' },
             timeoutMs: deps.timeoutMs ?? MINERU_TIMEOUT_MS,
@@ -244,7 +288,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
           engine: {
             id: 'mineru',
             version: probe.version ?? deps.version ?? MINERU_FALLBACK_VERSION,
-            mode: deps.mode ?? 'pipeline',
+            mode: deps.mode ?? `${tier}/${ocrMode}`,
           },
         };
       } finally {

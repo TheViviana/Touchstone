@@ -19,6 +19,24 @@ export interface ChatViewProps {
 
 const messageId = () => `msg-${crypto.randomUUID()}`;
 
+type ChatHistoryTurn = { role: 'user' | 'assistant'; content: string };
+
+/** 取当前会话最近 6 条有效消息作为追问历史；错误、空回答与流式占位不送桥。 */
+export function conversationHistory(messages: readonly ChatMessage[]): ChatHistoryTurn[] {
+  const turns: ChatHistoryTurn[] = [];
+  for (const message of messages) {
+    if (message.role === 'user') {
+      const content = message.text.trim();
+      if (content !== '') turns.push({ role: 'user', content });
+      continue;
+    }
+    if (message.status !== 'done' && message.status !== 'stopped') continue;
+    const content = (message.answer?.answer ?? message.text).trim();
+    if (content !== '') turns.push({ role: 'assistant', content });
+  }
+  return turns.slice(-6);
+}
+
 /** 从会话快照里读当前流式文本，追加时不需要把全文放在 React 状态里。 */
 function textOf(sessions: ChatSessionStore, sessionId: string, messageIdValue: string): string {
   const session = sessions.getSnapshot().sessions.find((item) => item.id === sessionId);
@@ -43,13 +61,19 @@ export function ChatView({ ask, sessions, onOpenNote, onNotice, rail, sidebar }:
   const [selected, setSelected] = useState<AskCitation | null>(null);
   const aborter = useRef<AbortController | null>(null);
 
-  async function runStream(sessionId: string, assistantId: string, question: string) {
+  async function runStream(
+    sessionId: string,
+    assistantId: string,
+    question: string,
+    history: ChatHistoryTurn[],
+  ) {
     const controller = new AbortController();
     aborter.current = controller;
     setStreamingId(assistantId);
     try {
       const answer = await ask.stream(question, {
         signal: controller.signal,
+        ...(history.length > 0 ? { history } : {}),
         onDelta: (text) => {
           sessions.patch(sessionId, assistantId, {
             text: textOf(sessions, sessionId, assistantId) + text,
@@ -79,6 +103,7 @@ export function ChatView({ ask, sessions, onOpenNote, onNotice, rail, sidebar }:
 
   function send(question: string) {
     if (streamingId) return;
+    const history = conversationHistory(active?.messages ?? []);
     const title = question.slice(0, 24);
     const sessionId = active?.id ?? sessions.create(title);
     if (active && active.messages.length === 0) sessions.rename(sessionId, title);
@@ -101,11 +126,13 @@ export function ChatView({ ask, sessions, onOpenNote, onNotice, rail, sidebar }:
       at: now,
     });
     setSelected(null);
-    void runStream(sessionId, assistantId, question);
+    void runStream(sessionId, assistantId, question, history);
   }
 
   function regenerate(message: ChatMessage) {
     if (!active || streamingId || !message.question) return;
+    const index = active.messages.findIndex((item) => item.id === message.id);
+    const history = conversationHistory(index > 0 ? active.messages.slice(0, index) : []);
     sessions.patch(active.id, message.id, {
       status: 'streaming',
       text: '',
@@ -113,7 +140,7 @@ export function ChatView({ ask, sessions, onOpenNote, onNotice, rail, sidebar }:
       answer: undefined,
     });
     setSelected(null);
-    void runStream(active.id, message.id, message.question);
+    void runStream(active.id, message.id, message.question, history);
   }
 
   function stop() {

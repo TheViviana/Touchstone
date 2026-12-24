@@ -1,8 +1,12 @@
 import type { CoverageEngine } from '@kernel';
-import { TouchstoneError, removedBlocksFrom, toTouchstoneError } from '@kernel';
+import { TouchstoneError, countMarkdown, removedBlocksFrom, toTouchstoneError } from '@kernel';
 import type { ImportResult, PdfEngineResult, PdfEngineSelection, PdfParseEngine } from '@ports';
 
-export const PDF_ENGINE_TIMEOUT_MS = 600_000;
+/** auto 档质量护栏：MinerU 正文少于内置的 80% 时判为识别缩水，回退内置。 */
+export const MINERU_MIN_CHAR_RATIO = 0.8;
+/** 内置对照正文太短（空页/纯扫描件）时没有比较意义，不做质量回退。 */
+const MIN_REFERENCE_CHARS = 80;
+export const PDF_ENGINE_TIMEOUT_MS = 1_800_000;
 const REMOVED_REASON = '页眉页脚不进入正文（引擎块）';
 
 export interface ParsePdfInput {
@@ -74,13 +78,56 @@ async function availabilityOf(
   }
 }
 
-async function runEngine(engine: PdfParseEngine, input: ParsePdfInput): Promise<ImportResult> {
-  const parsed = await engine.parse({
+async function parseEngine(engine: PdfParseEngine, input: ParsePdfInput): Promise<PdfEngineResult> {
+  return engine.parse({
     path: input.path,
     sha256: input.sha256,
     timeoutMs: input.timeoutMs ?? PDF_ENGINE_TIMEOUT_MS,
   });
+}
+
+async function runEngine(engine: PdfParseEngine, input: ParsePdfInput): Promise<ImportResult> {
+  const parsed = await parseEngine(engine, input);
   return importResultFromEngine(parsed, { originalPath: input.originalPath });
+}
+
+function charCountOf(markdown: string): number {
+  try {
+    return countMarkdown(markdown).chars;
+  } catch {
+    return markdown.length;
+  }
+}
+
+/**
+ * auto 档的正文质量护栏：MinerU 偶尔会因版面/模型误判只吐少量文字，
+ * 此时内置解析通常仍完整。两害相权取其轻，正文明显缩水就回退内置并写明原因；
+ * 两边字数接近则保留 MinerU（OCR 档能找回文本层漏掉的句子）。
+ */
+async function preferReadableCandidate(
+  candidate: ImportResult,
+  builtin: PdfParseEngine,
+  input: ParsePdfInput,
+): Promise<ImportResult> {
+  let reference: PdfEngineResult;
+  try {
+    reference = await parseEngine(builtin, input);
+  } catch {
+    return candidate;
+  }
+  const referenceChars = charCountOf(reference.markdown);
+  const candidateChars = charCountOf(candidate.markdown);
+  if (referenceChars < MIN_REFERENCE_CHARS) return candidate;
+  if (candidateChars >= referenceChars * MINERU_MIN_CHAR_RATIO) return candidate;
+  const fallback = importResultFromEngine(reference, {
+    originalPath: input.originalPath,
+    fallbackWarnings: [
+      `MinerU 正文明显少于内置解析（${candidateChars} 字 < 内置 ${referenceChars} 字的 ${Math.round(
+        MINERU_MIN_CHAR_RATIO * 100,
+      )}%），已回退内置解析`,
+    ],
+  });
+  return fallback;
 }
 
 /**
@@ -97,7 +144,10 @@ export async function parsePdfWithEngine(input: ParsePdfInput): Promise<ImportRe
     const availability = await availabilityOf(mineru);
     if (availability.available) {
       try {
-        return await runEngine(mineru, input);
+        const candidate = await runEngine(mineru, input);
+        return selection.mode === 'auto'
+          ? await preferReadableCandidate(candidate, selection.builtin, input)
+          : candidate;
       } catch (error) {
         if (selection.mode === 'mineru') throw toTouchstoneError(error, 'IMPORT_PARSE_FAILED');
         warnings.push(`MinerU 解析失败，已回退内置解析：${messageOf(error)}`);

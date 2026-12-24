@@ -34,6 +34,9 @@ function stagingStub(overrides: Partial<StagingService> = {}): StagingService {
     review: async () => {
       throw new Error('未使用');
     },
+    clean: async () => {
+      throw new Error('未使用');
+    },
     confirmBlock: async () => {
       throw new Error('未使用');
     },

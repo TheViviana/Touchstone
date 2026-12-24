@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
-import { CodeBlock } from './CodeBlock';
+import { CodeBlock, codeDownloadName } from './CodeBlock';
 
 function stubClipboard(writeText: () => Promise<void>) {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -57,4 +57,34 @@ test('卸载时清理复制提示的定时器', async () => {
   unmount();
 
   expect(clear).toHaveBeenCalled();
+});
+
+test('下载按钮生成安全文件名并释放 object URL', async () => {
+  const createObjectURL = vi.fn(() => 'blob:mock');
+  const revokeObjectURL = vi.fn();
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
+  Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+  try {
+    render(<CodeBlock code="print('你好')" lang="py" />);
+    await userEvent.click(screen.getByRole('button', { name: '下载' }));
+
+    expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+    expect(click).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock');
+  } finally {
+    click.mockRestore();
+    Object.defineProperty(URL, 'createObjectURL', { value: originalCreate, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: originalRevoke, configurable: true });
+  }
+});
+
+test('下载文件名只接受安全语言标识', () => {
+  expect(codeDownloadName('TS')).toBe('snippet.ts');
+  expect(codeDownloadName('c++')).toBe('snippet.c++');
+  expect(codeDownloadName('../evil')).toBe('snippet.txt');
+  expect(codeDownloadName(undefined)).toBe('snippet.txt');
 });

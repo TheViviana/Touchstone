@@ -5,3 +5,4 @@ pub mod http;
 pub mod imports;
 pub mod jobs;
 pub mod mineru;
+pub mod secrets;

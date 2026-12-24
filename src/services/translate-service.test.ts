@@ -229,3 +229,96 @@ test('联网模式取消同样以 CANCELLED 结束', async () => {
   service.cancel();
   await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
 });
+
+test('AI 模式在钥匙串未配置时直接拒绝，不调用模型', async () => {
+  const chat = chatPort(vi.fn(async () => '不应被调用'));
+  const service = createTranslateService({
+    online: onlinePort(),
+    chat,
+    secrets: {
+      hasLlmKey: async () => false,
+      setLlmKey: async () => undefined,
+      clearLlmKey: async () => undefined,
+    },
+  });
+
+  await expect(
+    service.start({
+      text: '甲。',
+      mode: 'ai',
+      targetLang: '英文',
+      handlers: { onSegment: () => undefined },
+    }),
+  ).rejects.toMatchObject({
+    code: 'LLM_AUTH_FAILED',
+    message: expect.stringContaining('尚未配置 oMLX API Key'),
+  });
+  expect(chat.translate).not.toHaveBeenCalled();
+});
+
+test('AI 模式钥匙串读取失败映射为鉴权失败，已配置时正常翻译', async () => {
+  const failing = createTranslateService({
+    online: onlinePort(),
+    chat: chatPort(vi.fn(async () => '译')),
+    secrets: {
+      hasLlmKey: async () => {
+        throw new Error('denied');
+      },
+      setLlmKey: async () => undefined,
+      clearLlmKey: async () => undefined,
+    },
+  });
+  await expect(
+    failing.start({
+      text: '甲。',
+      mode: 'ai',
+      targetLang: '英文',
+      handlers: { onSegment: () => undefined },
+    }),
+  ).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED', message: 'denied' });
+
+  const segments: string[] = [];
+  const ready = createTranslateService({
+    online: onlinePort(),
+    chat: chatPort(async () => '译文'),
+    secrets: {
+      hasLlmKey: async () => true,
+      setLlmKey: async () => undefined,
+      clearLlmKey: async () => undefined,
+    },
+  });
+  await ready.start({
+    text: '甲。',
+    mode: 'ai',
+    targetLang: '英文',
+    handlers: { onSegment: (segment) => segments.push(segment.text) },
+  });
+  expect(segments).toEqual(['译文']);
+});
+
+test('等待钥匙串状态时取消翻译，不再继续调用模型', async () => {
+  const gate: { release?: (value: boolean) => void } = {};
+  const chat = chatPort(vi.fn(async () => '不应被调用'));
+  const service = createTranslateService({
+    online: onlinePort(),
+    chat,
+    secrets: {
+      hasLlmKey: () =>
+        new Promise<boolean>((resolve) => {
+          gate.release = resolve;
+        }),
+      setLlmKey: async () => undefined,
+      clearLlmKey: async () => undefined,
+    },
+  });
+  const pending = service.start({
+    text: '甲。',
+    mode: 'ai',
+    targetLang: '英文',
+    handlers: { onSegment: () => undefined },
+  });
+  service.cancel();
+  gate.release?.(true);
+  await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
+  expect(chat.translate).not.toHaveBeenCalled();
+});

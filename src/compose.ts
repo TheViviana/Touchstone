@@ -4,6 +4,7 @@ import {
   createEpubImporter,
   createHtmlImporter,
   createImporterRegistry,
+  createMarkdownCleaner,
   createMarkdownImporter,
   createMemoryImportStore,
   createMemoryJobQueue,
@@ -28,6 +29,7 @@ import {
   createTauriProgramRunner,
   createTauriPublishLock,
   createTauriPublishStorage,
+  createTauriSecretStore,
   resolveServiceEndpoints,
   startWindowDrag,
 } from '@adapters';
@@ -38,8 +40,10 @@ import {
   createAttachmentService,
   createCleanService,
   createImportService,
+  createKnowledgeService,
   createNoteCitationLocator,
   createPublishPipeline,
+  createSettingsService,
   createStagingService,
   createTranslateService,
   createWorkspaceStore,
@@ -120,7 +124,13 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     jobs,
     ...(pdfEngines ? { pdfEngines: pdfEngines.selection } : {}),
   });
-  const staging = createStagingService({ imports, importStore, repository, clock });
+  const staging = createStagingService({
+    imports,
+    importStore,
+    repository,
+    clock,
+    cleaner: createMarkdownCleaner(),
+  });
   // 手写链路：新建时记录保真基线，进入审核前由用户核对。
   const cleaning = createCleanService({ importStore, repository, clock });
 
@@ -220,10 +230,18 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     clock,
   });
 
-  // 翻译：联网模式走公开翻译端点（Google 优先、MyMemory 兜底），AI 模式复用 oMLX 流式端点。
+  const knowledge = createKnowledgeService({ source: rag });
+
+  // 系统钥匙串只在桌面宿主可用（ADR 0030）：Key 只写入 Rust 侧，由 HTTP 出口注入 Bearer。
+  const secrets = isTauri ? createTauriSecretStore(invoke) : undefined;
+  const settings = secrets ? createSettingsService({ secrets }) : undefined;
+
+  // 翻译：联网模式走公开翻译端点（Google 优先、MyMemory 兜底），AI 模式复用 oMLX 流式端点；
+  // 桌面端在 AI 模式开始前校验 Key 是否已保存，未配置直接提示而不发请求。
   const translate = createTranslateService({
     online: createOnlineTranslate(fetchOptions),
     chat: createTranslateChat({ baseUrl: endpoints.llmUrl, ...fetchOptions }),
+    ...(secrets ? { secrets } : {}),
   });
 
   // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
@@ -241,8 +259,10 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       fileDrop,
       picker,
       ask,
+      knowledge,
       publish,
       translate,
+      ...(settings ? { settings } : {}),
       onDragStart: isTauri ? startWindowDrag : undefined,
       resolveAsset: (path) => assets.resolve(path),
       onAttachImage: async (file) =>

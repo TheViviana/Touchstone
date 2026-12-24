@@ -29,7 +29,18 @@ function wire(store: ImportStore) {
     ids,
     jobs: createMemoryJobQueue({ clock, ids }),
   });
-  const staging = createStagingService({ imports, importStore: store, repository, clock });
+  const staging = createStagingService({
+    imports,
+    importStore: store,
+    repository,
+    clock,
+    cleaner: {
+      mode: 'clean',
+      async clean(body) {
+        return { body, sourceBody: body, removedBlocks: [], mergedLines: 0, warnings: [] };
+      },
+    },
+  });
   return { repository, staging };
 }
 
@@ -469,4 +480,98 @@ test('二进制原件返回不可对比原因，原件读取失败也给原因',
     text: null,
     reason: '原件读取失败，无法逐行对比',
   });
+});
+
+test('clean 执行去页眉页脚/合并断行，写入 clean 报告与待确认删除块', async () => {
+  const { store, repository } = setup();
+  const { createMarkdownCleaner } = await import('@adapters');
+  const ids = { next: (prefix: string) => `${prefix}-clean` };
+  const imports = createImportService({
+    store,
+    registry: createImporterRegistry([
+      createMarkdownImporter({ readText: (path) => store.readText(path) }),
+    ]),
+    clock,
+    ids,
+    jobs: createMemoryJobQueue({ clock, ids }),
+  });
+  const staging = createStagingService({
+    imports,
+    importStore: store,
+    repository,
+    clock,
+    cleaner: createMarkdownCleaner(),
+  });
+  const note = stagedNote();
+  note.body = [
+    '页眉标题栏',
+    '第一段第一行',
+    '第一段第二行',
+    '',
+    '填充一',
+    '填充二',
+    '填充三',
+    '页眉标题栏',
+  ].join('\n');
+  const report: CoverageReport = {
+    ...failingReport(note.id),
+    verdict: 'pass',
+    ratios: { ...failingReport(note.id).ratios, chars: 1 },
+  };
+  await store.writeStaging(note);
+  await store.writeCoverage(report);
+
+  const cleaned = await staging.clean(note.id);
+
+  expect(cleaned.note.cleaning.mode).toBe('clean');
+  expect(cleaned.note.body).toBe('第一段第一行第一段第二行\n\n填充一填充二填充三');
+  const cleanedReport = cleaned.report;
+  expect(cleanedReport).not.toBeNull();
+  expect(cleanedReport?.mode).toBe('clean');
+  expect(cleanedReport?.removedBlocks).toHaveLength(2);
+  expect(cleanedReport?.removedBlocks[0]?.outputOffset).toBe(0);
+  expect(cleanedReport?.verdict).toBe('needs-confirmation');
+  expect(cleanedReport?.source.chars).toBeGreaterThan(0);
+});
+
+test('clean 报告的删除块恢复时原位插回，并随报告更新后续删除块偏移', async () => {
+  const { store, repository } = setup();
+  const { createMarkdownCleaner } = await import('@adapters');
+  const ids = { next: (prefix: string) => `${prefix}-clean` };
+  const imports = createImportService({
+    store,
+    registry: createImporterRegistry([
+      createMarkdownImporter({ readText: (path) => store.readText(path) }),
+    ]),
+    clock,
+    ids,
+    jobs: createMemoryJobQueue({ clock, ids }),
+  });
+  const staging = createStagingService({
+    imports,
+    importStore: store,
+    repository,
+    clock,
+    cleaner: createMarkdownCleaner(),
+  });
+  const note = stagedNote();
+  note.body = ['页眉标题栏', '第一段', '', '填充一', '填充二', '填充三', '页眉标题栏'].join('\n');
+  await store.writeStaging(note);
+  await store.writeCoverage({
+    ...failingReport(note.id),
+    verdict: 'pass',
+    ratios: { ...failingReport(note.id).ratios, chars: 1 },
+  });
+  const cleaned = await staging.clean(note.id);
+  expect(cleaned.note.body).toBe('第一段\n\n填充一填充二填充三');
+
+  const restoredHeader = await staging.restoreBlock(note.id, 0);
+  expect(restoredHeader.note.body.startsWith('页眉标题栏\n第一段')).toBe(true);
+  expect(restoredHeader.report?.removedBlocks).toHaveLength(1);
+
+  // 删除块全部恢复后报告没有待确认删除块，判定回 pass。
+  const restoredFooter = await staging.restoreBlock(note.id, 0);
+  expect(restoredFooter.note.body).toContain('填充一填充二填充三\n页眉标题栏');
+  expect(restoredFooter.report?.removedBlocks).toHaveLength(0);
+  expect(restoredFooter.report?.verdict).toBe('pass');
 });

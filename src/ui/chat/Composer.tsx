@@ -1,4 +1,5 @@
 import type { AskCitation, ChatMessage } from '@services';
+import { stripModelProtocolXml } from './protocol-xml';
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '../shell/Icon';
@@ -106,7 +107,7 @@ export function MessageActions({
         <button
           type="button"
           className="button button--ghost"
-          onClick={() => onCopy(message.answer?.answer ?? message.text)}
+          onClick={() => onCopy(stripModelProtocolXml(message.answer?.answer ?? message.text))}
         >
           复制
         </button>

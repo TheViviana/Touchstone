@@ -1,7 +1,7 @@
 use crate::error::AppError;
 use futures_util::future::{AbortRegistration, Abortable};
 use futures_util::StreamExt;
-use reqwest::header::CONTENT_TYPE;
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use reqwest::{Client, Method, RequestBuilder, Url};
 use serde::Serialize;
 use std::future::Future;
@@ -310,12 +310,32 @@ pub async fn rag_json(
     send_once(request, RAG_TIMEOUT, MAX_JSON_BYTES).await
 }
 
-fn llm_request(client: &Client, base: &str, body: &str) -> Result<RequestBuilder, AppError> {
+/// oMLX 鉴权头由 Rust 侧按 Keychain 中的 Key 注入（ADR 0030）；Key 不接受前端传入。
+fn auth_header(api_key: &str) -> Result<reqwest::header::HeaderValue, AppError> {
+    let trimmed = api_key.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::new(
+            "LLM_AUTH_FAILED",
+            "尚未配置 oMLX API Key，请先在左下角「设置」中保存",
+        ));
+    }
+    reqwest::header::HeaderValue::from_str(&format!("Bearer {trimmed}"))
+        .map_err(|_| AppError::new("LLM_AUTH_FAILED", "API Key 格式不合法，请在设置中重新保存"))
+}
+
+fn llm_request(
+    client: &Client,
+    base: &str,
+    body: &str,
+    api_key: &str,
+) -> Result<RequestBuilder, AppError> {
     let url = llm_endpoint(base)?;
     validate_json_body(Some(body))?;
+    let authorization = auth_header(api_key)?;
     Ok(client
         .post(url)
         .header(CONTENT_TYPE, "application/json")
+        .header(AUTHORIZATION, authorization)
         .body(body.to_string()))
 }
 
@@ -323,8 +343,9 @@ pub async fn llm_json(
     client: &Client,
     base: &str,
     body: &str,
+    api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
-    let request = llm_request(client, base, body)?;
+    let request = llm_request(client, base, body, api_key)?;
     send_once(request, LLM_TIMEOUT, MAX_JSON_BYTES).await
 }
 
@@ -398,11 +419,17 @@ where
     stream_request(request, RAG_STREAM_TIMEOUT, MAX_STREAM_BYTES, emit).await
 }
 
-pub async fn llm_stream<F>(client: &Client, base: &str, body: &str, emit: F) -> Result<(), AppError>
+pub async fn llm_stream<F>(
+    client: &Client,
+    base: &str,
+    body: &str,
+    api_key: &str,
+    emit: F,
+) -> Result<(), AppError>
 where
     F: FnMut(StreamPart) -> Result<(), AppError>,
 {
-    let request = llm_request(client, base, body)?;
+    let request = llm_request(client, base, body, api_key)?;
     stream_request(request, LLM_STREAM_TIMEOUT, MAX_STREAM_BYTES, emit).await
 }
 
@@ -425,9 +452,10 @@ pub async fn run_llm_json(
     request_id: &str,
     base: &str,
     body: &str,
+    api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
-    let result = run_cancellable(registration, llm_json(client(), base, body)).await;
+    let result = run_cancellable(registration, llm_json(client(), base, body, api_key)).await;
     state.finish(request_id);
     result
 }
@@ -471,13 +499,18 @@ pub async fn run_llm_stream<F>(
     request_id: &str,
     base: &str,
     body: &str,
+    api_key: &str,
     emit: F,
 ) -> Result<(), AppError>
 where
     F: FnMut(StreamPart) -> Result<(), AppError>,
 {
     let registration = state.register(request_id)?;
-    let result = run_cancellable(registration, llm_stream(client(), base, body, emit)).await;
+    let result = run_cancellable(
+        registration,
+        llm_stream(client(), base, body, api_key, emit),
+    )
+    .await;
     state.finish(request_id);
     result
 }

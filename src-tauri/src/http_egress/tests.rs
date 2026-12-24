@@ -284,7 +284,7 @@ fn body_validation_rejects_invalid_json_oversize_and_get_body() {
         "HTTP_REQUEST_INVALID"
     );
     assert_eq!(
-        block_on(llm_json(client, base, "not json"))
+        block_on(llm_json(client, base, "not json", "sk-test"))
             .unwrap_err()
             .code,
         "HTTP_REQUEST_INVALID"
@@ -347,6 +347,7 @@ fn non_2xx_status_is_preserved_for_ts_error_mapping() {
         client(),
         &base,
         r#"{"model":"default","messages":[],"stream":false}"#,
+        "sk-test",
     ))
     .unwrap();
     let request = handle.join().unwrap();
@@ -356,6 +357,29 @@ fn non_2xx_status_is_preserved_for_ts_error_mapping() {
     );
     assert_eq!(payload.status, 401);
     assert_eq!(payload.body, r#"{"error":"no"}"#);
+}
+
+#[test]
+fn llm_requests_carry_bearer_header_and_reject_blank_or_invalid_key() {
+    let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"ok":true}"#));
+    let payload = block_on(llm_json(
+        client(),
+        &base,
+        r#"{"messages":[]}"#,
+        "  sk-live  ",
+    ))
+    .unwrap();
+    let request = handle.join().unwrap().to_lowercase();
+    assert!(
+        request.contains("authorization: bearer sk-live"),
+        "{request}"
+    );
+    assert_eq!(payload.status, 200);
+
+    for key in ["", "   ", "bad\r\nkey"] {
+        let error = block_on(llm_json(client(), &base, "{}", key)).unwrap_err();
+        assert_eq!(error.code, "LLM_AUTH_FAILED");
+    }
 }
 
 #[test]

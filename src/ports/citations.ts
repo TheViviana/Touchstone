@@ -13,11 +13,24 @@ export interface CitationAnswer {
   trace_id?: string;
 }
 
+/** 多轮追问传给 RAG2 的最近对话；桥据此做指代消解与查询改写。 */
+export interface CitationHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 /** 流式回答的增量回调：桥每吐出一段文本就调用一次，界面据此逐字渲染。 */
 export interface CitationStreamHandlers {
   onDelta?(text: string): void;
   /** 用户主动停止时中止底层请求；适配器必须真正 abort，不能只停渲染。 */
   signal?: AbortSignal;
+  /** 同一会话的历史消息（仅 user/assistant 文本），用于多轮追问改写。 */
+  history?: readonly CitationHistoryTurn[];
+}
+
+/** 一次性问答的可选参数：多轮历史与桥的多轮改写一致。 */
+export interface CitationAskOptions {
+  history?: readonly CitationHistoryTurn[];
 }
 
 /**
@@ -26,7 +39,7 @@ export interface CitationStreamHandlers {
  * `streamAsk` 可选：桥支持 SSE 时逐块回调；不提供或桥返回 JSON 时退回一次性 `ask`。
  */
 export interface CitationSource {
-  ask(question: string): Promise<CitationAnswer>;
+  ask(question: string, options?: CitationAskOptions): Promise<CitationAnswer>;
   streamAsk?(question: string, handlers: CitationStreamHandlers): Promise<CitationAnswer>;
   feedback(payload: Record<string, unknown>): Promise<void>;
 }
@@ -42,4 +55,90 @@ export interface CitationLocator {
   locate(publishedTitle: string): Promise<CitationTarget | null>;
   /** 可选批量定位：一次问答有 N 条引用时只扫一遍发布日志与笔记列表（F7）。 */
   locateMany?(publishedTitles: string[]): Promise<Array<CitationTarget | null>>;
+}
+
+/** 知识库健康状态：字段与 RAG2 `/health` 对齐，缺字段由适配器拒绝。 */
+export interface CitationHealth {
+  chunks: number;
+  drift: boolean;
+  chunks_file_fp: string;
+  loaded_fp: string;
+  strategy: string;
+}
+
+/** `/search` 的一条命中：不调模型，直接展示原文片段。 */
+export interface CitationSearchHit {
+  doc: string;
+  chunk_id: string;
+  text: string;
+  score?: number;
+  section?: string;
+  rr_score?: number;
+}
+
+export interface CitationSearchOptions {
+  topK?: number;
+  /** 启用桥的近邻扩展（相邻块补全）。 */
+  expand?: boolean;
+  /** 启用桥内自动过滤（默认 true；false 只用于对比/排障）。 */
+  filters?: boolean;
+}
+
+export interface CitationVerifyMatched {
+  doc?: string;
+  chunk_id?: string;
+  title?: string;
+  rank?: number;
+  score?: number;
+  token_recall?: number;
+  match?: string;
+}
+
+export interface CitationVerifySentence {
+  idx: number;
+  sentence: string;
+  traceable: boolean;
+  match: string | null;
+  token_recall?: number | null;
+  matched: CitationVerifyMatched | null;
+}
+
+export interface CitationVerifyRequest {
+  answer: string;
+  query?: string;
+  topK?: number;
+  mode?: 'balanced' | 'strict';
+  minCoverage?: number;
+}
+
+export interface CitationVerifyResult {
+  query: string;
+  answer_len: number;
+  source_mode: string;
+  hits_used: number;
+  mode: string;
+  min_token_recall: number | null;
+  sentences: CitationVerifySentence[];
+  total_sentences: number;
+  traceable_count: number;
+  abstain_count: number;
+  skipped_boilerplate: number;
+  untraceable: string[];
+  coverage: number;
+  coverage_pct: number;
+  all_traceable: boolean;
+  any_traceable: boolean;
+  verdict: string;
+  refuse: boolean;
+  refuse_reason: string;
+  refuse_suggested_answer: string;
+  message: string;
+}
+
+/** 知识库端口：依赖 RAG 桥的 health/docs/search/verify 四个只读端点，不写索引。 */
+export interface CitationKnowledgeSource {
+  health(): Promise<CitationHealth>;
+  docs(): Promise<string[]>;
+  search(query: string, options?: CitationSearchOptions): Promise<CitationSearchHit[]>;
+  verifyAnswer(request: CitationVerifyRequest): Promise<CitationVerifyResult>;
 }

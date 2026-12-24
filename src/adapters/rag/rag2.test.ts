@@ -39,6 +39,126 @@ test('search 发送 topn（与 Prompt 6.4、脚本同字段）并解析命中', 
   expect(body).toEqual({ query: '问题', topn: 3 });
 });
 
+test('search 默认 topK 为 8；verifyAnswer 仅传 answer 时补默认字段', async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    void input;
+    void init;
+    return jsonResponse({ hits: [], verdict: 'refuse', coverage: 0 });
+  });
+  const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:1', fetch });
+
+  await rag.search('问题');
+  const searchBody = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string);
+  expect(searchBody).toEqual({ query: '问题', topn: 8 });
+
+  const result = await rag.verifyAnswer({ answer: 'abc' });
+  const verifyBody = JSON.parse(fetch.mock.calls[1]?.[1]?.body as string);
+  expect(verifyBody).toEqual({ answer: 'abc' });
+  expect(result).toMatchObject({
+    query: '',
+    answer_len: 3,
+    source_mode: '',
+    hits_used: 0,
+    mode: 'balanced',
+    min_token_recall: null,
+    sentences: [],
+    coverage: 0,
+    coverage_pct: 0,
+    all_traceable: false,
+    any_traceable: false,
+    verdict: 'refuse',
+    refuse: false,
+    refuse_reason: '',
+    refuse_suggested_answer: '',
+    message: '',
+  });
+});
+
+test('search 透传 expand/filters 选项，未开启时不发多余字段', async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    void input;
+    void init;
+    return jsonResponse({ hits: [] });
+  });
+  const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:1', fetch });
+
+  await rag.search('问题', { topK: 2, expand: true, filters: false });
+  await rag.search('问题', { topK: 2 });
+
+  const first = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string);
+  const second = JSON.parse(fetch.mock.calls[1]?.[1]?.body as string);
+  expect(first).toEqual({ query: '问题', topn: 2, expand: true, filters: false });
+  expect(second).toEqual({ query: '问题', topn: 2 });
+});
+
+test('verifyAnswer 调用 /verify 并映射逐句溯源结果', async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    void input;
+    void init;
+    return jsonResponse({
+      query: 'rebase',
+      answer_len: 11,
+      source_mode: 'search',
+      hits_used: 3,
+      mode: 'strict',
+      sentences: [
+        {
+          idx: 1,
+          sentence: 'rebase 会重写历史。',
+          traceable: true,
+          match: 'exact',
+          matched: { doc: 'kb-git', chunk_id: 'c1', rank: 1, score: 0.8 },
+        },
+      ],
+      total_sentences: 1,
+      traceable_count: 1,
+      abstain_count: 0,
+      skipped_boilerplate: 0,
+      untraceable: [],
+      coverage: 1,
+      coverage_pct: 100,
+      all_traceable: true,
+      any_traceable: true,
+      verdict: 'accept',
+      refuse: false,
+      refuse_reason: '',
+      refuse_suggested_answer: '',
+      message: '全部句子均可在命中资料原文中找到依据。',
+    });
+  });
+  const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:1', fetch });
+
+  const result = await rag.verifyAnswer({
+    answer: 'rebase 会重写历史。',
+    query: 'rebase',
+    topK: 5,
+    mode: 'strict',
+    minCoverage: 0.8,
+  });
+
+  const body = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string);
+  expect(body).toEqual({
+    answer: 'rebase 会重写历史。',
+    query: 'rebase',
+    topn: 5,
+    mode: 'strict',
+    min_coverage: 0.8,
+  });
+  expect(result.verdict).toBe('accept');
+  expect(result.coverage_pct).toBe(100);
+  expect(result.sentences[0]?.matched?.doc).toBe('kb-git');
+});
+
+test('verifyAnswer 缺 verdict/coverage 时报 RAG_VERIFY_FAILED', async () => {
+  const rag = createRag2Adapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => jsonResponse({ message: 'bad' }),
+  });
+  await expect(rag.verifyAnswer({ answer: 'x' })).rejects.toMatchObject({
+    code: 'RAG_VERIFY_FAILED',
+  });
+});
+
 test('docs 与 verify 使用文档列表', async () => {
   const rag = createRag2Adapter({
     baseUrl: 'http://127.0.0.1:1',
@@ -291,4 +411,59 @@ test('流式请求失败与网络中断都映射为 RAG_UNAVAILABLE', async () =
     },
   });
   await expect(offline.streamAsk('问题', {})).rejects.toMatchObject({ code: 'RAG_UNAVAILABLE' });
+});
+
+test('ask 发送最近 6 条历史并截断超长内容，空历史不发送字段', async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    void input;
+    void init;
+    return jsonResponse({ answer: '答', citations: [], trace_id: 't' });
+  });
+  const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:1', fetch });
+  const history = Array.from({ length: 8 }, (_, index) => ({
+    role: index % 2 === 0 ? ('user' as const) : ('assistant' as const),
+    content: ` 第${index}条 ${'长'.repeat(350)} `,
+  }));
+
+  await rag.ask('问题', { history });
+
+  const body = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string) as {
+    history: { role: string; content: string }[];
+  };
+  expect(body.history).toHaveLength(6);
+  expect(body.history[0]).toEqual({
+    role: 'user',
+    content: `第2条 ${'长'.repeat(350)}`.slice(0, 300),
+  });
+  expect(body.history[5]?.role).toBe('assistant');
+});
+
+test('streamAsk 也把历史交给桥做多轮改写，并过滤空白轮次', async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    void input;
+    void init;
+    return sseResponse([
+      { type: 'delta', text: '答' },
+      { type: 'done', answer: '答', citations: [], trace_id: 't' },
+    ]);
+  });
+  const rag = createRag2Adapter({ baseUrl: 'http://127.0.0.1:1', fetch });
+
+  await rag.streamAsk('追问', {
+    history: [
+      { role: 'user', content: '第一问' },
+      { role: 'assistant', content: '   ' },
+      { role: 'assistant', content: '第一答' },
+    ],
+  });
+
+  const body = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string) as {
+    stream: boolean;
+    history: { role: string; content: string }[];
+  };
+  expect(body.stream).toBe(true);
+  expect(body.history).toEqual([
+    { role: 'user', content: '第一问' },
+    { role: 'assistant', content: '第一答' },
+  ]);
 });

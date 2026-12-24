@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore } from 'react';
-import type { AskService, JobQueue } from '@services';
+import type { AskService, JobQueue, KnowledgeService, SettingsService } from '@services';
 import { createChatSessionStore } from '@services';
 import { ChatView } from './chat/ChatView';
+import { KnowledgeView } from './knowledge/KnowledgeView';
 import { navigate, useAppRoute } from './router';
 import { LeftNav } from './shell/LeftNav';
 import { TitleBar } from './shell/TitleBar';
@@ -15,8 +16,12 @@ export interface AppProps extends Omit<
 > {
   /** 组合根注入的问答服务；未注入时对话视图显示未接入提示。 */
   ask?: AskService;
+  /** 组合根注入的知识库只读服务；未注入时知识库视图显示未接入提示。 */
+  knowledge?: KnowledgeService;
   /** 组合根注入的任务队列；注入后在顶栏右侧提供最近任务浮层。 */
   jobs?: JobQueue;
+  /** 桌面端系统钥匙串设置服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
+  settings?: SettingsService;
   /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
   onDragStart?: () => Promise<void>;
 }
@@ -34,7 +39,15 @@ const ROUTE_LABEL = {
  * 应用壳（P0）：36px 顶栏卡 + 「左导航卡 + 路由视图」+ 共用 28px 状态栏卡。
  * 系统标题栏隐藏后由顶栏卡承担窗口拖动（data-drag-region）；主题切换与最近任务收进顶栏右侧。
  */
-export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppProps) {
+export function App({
+  store,
+  ask,
+  knowledge,
+  jobs,
+  settings,
+  onDragStart,
+  ...workspaceProps
+}: AppProps) {
   const route = useAppRoute();
   const [theme, toggleTheme] = useTheme();
   const [notice, setNotice] = useState('');
@@ -68,7 +81,7 @@ export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppPro
         onOpenPalette={route === 'workspace' ? palette.openPalette : undefined}
       />
       <div className="app-body">
-        <LeftNav route={route} />
+        <LeftNav route={route} settings={settings} knowledgeAvailable={knowledge !== undefined} />
         {route === 'chat' && ask ? (
           <ChatView
             ask={ask}
@@ -87,11 +100,11 @@ export function App({ store, ask, jobs, onDragStart, ...workspaceProps }: AppPro
           <section className="route-placeholder" aria-label="对话">
             <p className="empty-hint">问答服务未接入：无法连接 RAG 桥。</p>
           </section>
+        ) : route === 'knowledge' && knowledge ? (
+          <KnowledgeView knowledge={knowledge} />
         ) : route === 'knowledge' ? (
           <section className="route-placeholder" aria-label="知识库">
-            <p className="empty-hint">
-              发布记录与索引健康将在下一阶段开放；当前可在工作台的笔记详情发布或撤回。
-            </p>
+            <p className="empty-hint">知识库服务未接入：无法连接 RAG 桥。</p>
           </section>
         ) : (
           <WorkspaceView

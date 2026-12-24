@@ -237,7 +237,7 @@ test('App 路由：知识库显示占位说明，对话未注入时给出明确�
 
   window.location.hash = '#/knowledge';
   const { unmount } = render(<App store={store} />);
-  expect(screen.getByText(/发布记录与索引健康将在下一阶段开放/)).toBeInTheDocument();
+  expect(screen.getByText(/知识库服务未接入：无法连接 RAG 桥/)).toBeInTheDocument();
   unmount();
 
   window.location.hash = '#/chat';
@@ -390,4 +390,82 @@ test('回答失败后可点重新生成，重新发起同一条提问', async ()
   await userEvent.click(screen.getByRole('button', { name: '重新生成' }));
 
   await waitFor(() => expect(stream).toHaveBeenCalledTimes(2));
+});
+
+test('助手回答按 Markdown 渲染：标题、列表、加粗、行内代码、代码块与表格', async () => {
+  const markdown = [
+    '## 备份频率',
+    '',
+    '- **每周**全量备份',
+    '- 使用 `tar` 打包',
+    '',
+    '```ts',
+    'const backup = true;',
+    '```',
+    '',
+    '| 类型 | 周期 |',
+    '| --- | --- |',
+    '| 全量 | 每周 |',
+  ].join('\n');
+  setup(async (_question, handlers) => {
+    handlers?.onDelta?.(markdown);
+    return message({ answer: markdown });
+  });
+
+  await ask();
+  await screen.findByTestId('chat-answer');
+
+  expect(screen.getByRole('heading', { name: '备份频率' })).toBeInTheDocument();
+  expect(document.querySelector('.chat-message__markdown strong')?.textContent).toBe('每周');
+  expect(document.querySelector('.chat-message__markdown table')).not.toBeNull();
+  expect(document.querySelector('.chat-message__markdown pre')?.textContent).toContain(
+    'const backup = true;',
+  );
+});
+
+test('多轮追问把当前会话最近消息作为 history 传给 RAG2', async () => {
+  const stream = vi.fn(
+    async (_question: string, handlers?: { onDelta?: (text: string) => void }) => {
+      handlers?.onDelta?.('每周做一次全量备份。');
+      return message();
+    },
+  );
+  setup(stream);
+
+  await ask('备份怎么做');
+  await screen.findByTestId('chat-answer');
+  await ask('增量呢');
+
+  await waitFor(() => expect(stream).toHaveBeenCalledTimes(2));
+  const secondHandlers = stream.mock.calls[1]?.[1] as { history?: unknown };
+  expect(secondHandlers.history).toEqual([
+    { role: 'user', content: '备份怎么做' },
+    { role: 'assistant', content: '每周做一次全量备份。' },
+  ]);
+});
+
+test('对话隐藏模型泄露的协议标签，围栏代码块里的字面量保持不变', async () => {
+  const raw = [
+    '答案开头',
+    '<function_calls><invoke name="x">隐藏参数</invoke></function_calls>',
+    '```xml',
+    '<tool_call>keep</tool_call>',
+    '```',
+    '答案结尾',
+  ].join('\n');
+  const stream = vi.fn(
+    async (_question: string, handlers: { onDelta?: (text: string) => void }) => {
+      handlers.onDelta?.(raw);
+      return message({ answer: raw });
+    },
+  );
+  setup(stream);
+  await ask();
+
+  const answer = await screen.findByTestId('chat-answer');
+  expect(answer.textContent).not.toContain('隐藏参数');
+  expect(answer.textContent).not.toContain('function_calls');
+  expect(answer.textContent).toContain('<tool_call>keep</tool_call>');
+  expect(answer.textContent).toContain('答案开头');
+  expect(answer.textContent).toContain('答案结尾');
 });

@@ -44,6 +44,75 @@ async function stubRag(page: Page) {
             headers: { 'content-type': 'text/event-stream; charset=utf-8' },
           });
         }
+        if (url.endsWith('/health')) {
+          return new Response(
+            JSON.stringify({
+              chunks: 2440,
+              drift: false,
+              chunks_file_fp: 'fp-e2e',
+              loaded_fp: 'fp-e2e',
+              strategy: 'bm25_first+vector_fallback',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.endsWith('/docs')) {
+          return new Response(JSON.stringify({ docs: [{ doc: 'kb-git' }] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.endsWith('/search')) {
+          return new Response(
+            JSON.stringify({
+              hits: [
+                {
+                  doc: 'kb-git',
+                  chunk_id: 'c1',
+                  text: 'git rebase 会把提交重新应用到新基点。',
+                  score: 0.91,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.endsWith('/verify')) {
+          return new Response(
+            JSON.stringify({
+              query: 'rebase',
+              answer_len: 18,
+              source_mode: 'search',
+              hits_used: 1,
+              mode: 'balanced',
+              min_token_recall: 0.6,
+              sentences: [
+                {
+                  idx: 1,
+                  sentence: 'git rebase 会重写提交历史。',
+                  traceable: true,
+                  match: 'exact',
+                  matched: { doc: 'kb-git', chunk_id: 'c1', rank: 1, score: 0.91 },
+                },
+              ],
+              total_sentences: 1,
+              traceable_count: 1,
+              abstain_count: 0,
+              skipped_boilerplate: 0,
+              untraceable: [],
+              coverage: 1,
+              coverage_pct: 100,
+              all_traceable: true,
+              any_traceable: true,
+              verdict: 'accept',
+              refuse: false,
+              refuse_reason: '',
+              refuse_suggested_answer: '',
+              message: '全部句子均可在命中资料原文中找到依据。',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
         return original(input, init);
       };
     },
@@ -87,4 +156,24 @@ test('对话视图：流式回答、引用检查器、回跳工作台与历史�
   await page.getByTestId('citation-chip').nth(1).click();
   await expect(inspector).toContainText('历史文档，无对应笔记');
   await expect(inspector.getByTestId('citation-open')).toHaveCount(0);
+});
+
+test('知识库视图：索引健康、文档列表、原文检索与答案校验', async ({ page }) => {
+  await stubRag(page);
+  await page.goto('/');
+  await page.getByTestId('nav-knowledge').click();
+
+  await expect(page.getByTestId('knowledge-status')).toContainText('2440');
+  await expect(page.getByTestId('knowledge-docs')).toContainText('kb-git');
+
+  await page.getByTestId('knowledge-search-input').fill('rebase');
+  await page.getByTestId('knowledge-search-submit').click();
+  await expect(page.getByTestId('knowledge-hit')).toContainText(
+    'git rebase 会把提交重新应用到新基点。',
+  );
+
+  await page.getByTestId('knowledge-verify-answer').fill('git rebase 会重写提交历史。');
+  await page.getByTestId('knowledge-verify-submit').click();
+  await expect(page.getByTestId('knowledge-verify-result')).toContainText('判定：通过');
+  await expect(page.getByTestId('knowledge-verify-sentence')).toContainText('kb-git#c1');
 });

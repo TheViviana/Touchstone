@@ -360,6 +360,29 @@ test('stream 逐段回调增量，收尾返回完整消息与引用', async () =
   expect(message.citations[0]).toMatchObject({ noteId: 'note-a', snippet: { start: 0, end: 7 } });
 });
 
+test('stream 把外部 AbortSignal 透传给 RAG 流式端口，停止生成能真正中止请求', async () => {
+  let seen: AbortSignal | undefined;
+  const source: CitationSource = {
+    ask: async () => ({ answer: '未使用', citations: [] }),
+    streamAsk: async (_question, handlers) => {
+      seen = handlers.signal;
+      return { answer: '回答', citations: [] };
+    },
+    feedback: async () => {},
+  };
+  const ask = createAskService({
+    rag: source,
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+  });
+  const controller = new AbortController();
+
+  await ask.stream('备份怎么做', { signal: controller.signal });
+
+  expect(seen).toBe(controller.signal);
+});
+
 test('桥没有流式能力时退回一次性回答，并补发整段增量', async () => {
   const deltas: string[] = [];
   const ask = createAskService({

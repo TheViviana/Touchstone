@@ -1,7 +1,12 @@
 import { expect, test } from 'vitest';
 import type { PdfParseEngine } from '@ports';
 import type { FsPort, InvokeFn } from './fs';
-import { createTauriPdfEngines, normalizePdfEngineMode } from './pdf-engines';
+import {
+  createTauriPdfEngines,
+  normalizeMineruOcrMode,
+  normalizeMineruTier,
+  normalizePdfEngineMode,
+} from './pdf-engines';
 
 const builtin: PdfParseEngine = {
   id: 'builtin',
@@ -108,4 +113,15 @@ test('档位枚举只认 builtin/mineru/auto', () => {
   expect(normalizePdfEngineMode('builtin')).toBe('builtin');
   expect(normalizePdfEngineMode(undefined)).toBe('builtin');
   expect(normalizePdfEngineMode('cloud')).toBe('builtin');
+});
+
+test('MinerU 档位与 OCR 模式归一化，坏配置回落默认值', () => {
+  expect(normalizeMineruTier('advanced')).toBe('advanced');
+  expect(normalizeMineruTier('flash')).toBe('flash');
+  expect(normalizeMineruTier('ultra')).toBe('standard');
+  expect(normalizeMineruTier(42)).toBe('standard');
+  expect(normalizeMineruOcrMode('auto')).toBe('auto');
+  expect(normalizeMineruOcrMode('txt')).toBe('txt');
+  expect(normalizeMineruOcrMode('force')).toBe('ocr');
+  expect(normalizeMineruOcrMode(null)).toBe('ocr');
 });

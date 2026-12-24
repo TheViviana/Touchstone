@@ -12,6 +12,8 @@ export { BaselinePanel } from './staging/BaselinePanel';
 export type { BaselinePanelProps } from './staging/BaselinePanel';
 export { ChatView } from './chat/ChatView';
 export type { ChatViewProps } from './chat/ChatView';
+export { KnowledgeView } from './knowledge/KnowledgeView';
+export type { KnowledgeViewProps } from './knowledge/KnowledgeView';
 export { CitationCard } from './ask/CitationCard';
 export type { CitationCardProps } from './ask/CitationCard';
 export { PublishPanel } from './publish/PublishPanel';

@@ -83,6 +83,7 @@ function fakeStaging(
     import: vi.fn().mockResolvedValue(items),
     list: vi.fn().mockResolvedValue([]),
     review: vi.fn().mockResolvedValue(items[0]!),
+    clean: vi.fn().mockResolvedValue(items[0]!),
     confirmBlock: vi.fn().mockResolvedValue(items[0]!),
     restoreBlock: vi.fn().mockResolvedValue(items[0]!),
     acknowledge: vi.fn().mockResolvedValue(items[0]!),
@@ -462,4 +463,17 @@ test('多个待审核条目时才出现选择列表，单条不占空间', async
   expect(items).toHaveLength(2);
   await userEvent.click(items[1] as HTMLElement);
   expect(screen.getByTestId('staging-title')).toHaveTextContent('第二篇');
+});
+
+test('点击清洗正文调用 staging.clean 并保持条目可见', async () => {
+  const clean = vi.fn().mockResolvedValue({ note: note(), report: report({ mode: 'clean' }) });
+  const staging = fakeStaging([{ note: note(), report: report() }], { clean });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  await userEvent.click(screen.getByTestId('clean-body'));
+
+  await waitFor(() => expect(clean).toHaveBeenCalledWith('note-1'));
+  expect(screen.getByTestId('staging-title')).toBeInTheDocument();
 });

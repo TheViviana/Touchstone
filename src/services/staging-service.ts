@@ -1,15 +1,19 @@
 import type { CoverageMetric, CoverageReport, Note } from '@kernel';
 import {
   acknowledgeMetric,
-  appendRestoredBlock,
+  addCounts,
+  buildRatios,
   confirmBlock as confirmRemovedBlock,
+  countMarkdown,
   ensureReviewable,
+  judgeCoverage,
   normalizeCoverage,
   remeasure as remeasureReport,
   restoreBlock as restoreRemovedBlock,
+  restoreBlockToBody,
   TouchstoneError,
 } from '@kernel';
-import type { Clock, ImportStore, NoteRepository } from '@ports';
+import type { Cleaner, Clock, ImportStore, NoteRepository } from '@ports';
 import type { ImportService } from './import-service';
 
 /** 一条待审核的导入：暂存笔记 + 落盘的覆盖报告（尚未测量时报告为 null）。 */
@@ -30,6 +34,8 @@ export interface StagingServiceDeps {
   importStore: ImportStore;
   repository: NoteRepository;
   clock: Clock;
+  /** clean 清洗器：纯文本转换，不碰 IO；由组合根注入。 */
+  cleaner: Cleaner;
 }
 
 export interface StagingService {
@@ -37,6 +43,8 @@ export interface StagingService {
   /** 重启后仍能列出 staging/ 下全部待审项（按 updatedAt 倒序）。 */
   list(): Promise<StagedReview[]>;
   review(noteId: string): Promise<StagedReview>;
+  /** 对暂存正文执行 clean 清洗（去页眉页脚/页码、合并断行），写回正文与 clean 报告。 */
+  clean(noteId: string): Promise<StagedReview>;
   /** 确认某处删除合理：写回报告并重算判定。 */
   confirmBlock(noteId: string, index: number): Promise<StagedReview>;
   /** 恢复某处删除：块文本插回正文，正文与报告一并落盘。 */
@@ -89,6 +97,37 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
     return { note: next, report: measured };
   }
 
+  async function cleanReport(
+    note: Note,
+    previous: CoverageReport | null,
+    cleaned: Awaited<ReturnType<Cleaner['clean']>>,
+  ): Promise<{ path: string; report: CoverageReport }> {
+    const source = countMarkdown(cleaned.sourceBody);
+    const output = countMarkdown(cleaned.body);
+    const ratios = buildRatios(source, output);
+    const draft: CoverageReport = {
+      noteId: note.id,
+      mode: 'clean',
+      origin: note.source.kind === 'manual' ? 'manual' : 'import',
+      ...(previous?.engine ? { engine: previous.engine } : {}),
+      source,
+      output,
+      ratios,
+      unmeasured: [],
+      acknowledged: [],
+      limitations: [],
+      removedBlocks: cleaned.removedBlocks,
+      warnings: [...cleaned.warnings],
+      verdict: 'pass',
+    };
+    const report: CoverageReport = {
+      ...draft,
+      verdict: judgeCoverage(draft, 'clean', note.source.kind),
+    };
+    const { path } = await deps.importStore.writeCoverage(report);
+    return { path, report };
+  }
+
   return {
     async import(paths) {
       const outcomes = await deps.imports.start(paths);
@@ -111,6 +150,20 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
 
     review,
 
+    async clean(noteId) {
+      const item = await review(noteId);
+      const cleaned = await deps.cleaner.clean(item.note.body);
+      const { path, report } = await cleanReport(item.note, item.report, cleaned);
+      const next: Note = {
+        ...item.note,
+        body: cleaned.body,
+        updatedAt: deps.clock.now(),
+        cleaning: { mode: 'clean', report: path, coverage: report.ratios.chars },
+      };
+      await deps.importStore.writeStaging(next);
+      return { note: next, report };
+    },
+
     async confirmBlock(noteId, index) {
       const item = await review(noteId);
       const next = confirmRemovedBlock(
@@ -130,8 +183,21 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
         index,
         item.note.source.kind,
       );
-      const body = appendRestoredBlock(item.note.body, block);
-      return writeNote({ ...item.note, body }, withoutBlock);
+      const body = restoreBlockToBody(item.note.body, block);
+      // clean 报告的源计数按“删除块已摘除”的文本计算；恢复后这块重新成为正文，
+      // 把它的计数加回 source，避免恢复动作把字符比例推到 100% 以上。
+      const withRestoredSource: CoverageReport | null =
+        report.mode === 'clean' && block.outputOffset !== undefined
+          ? (() => {
+              const source = addCounts(report.source, countMarkdown(block.text));
+              return {
+                ...withoutBlock,
+                source,
+                ratios: buildRatios(source, withoutBlock.output),
+              };
+            })()
+          : null;
+      return writeNote({ ...item.note, body }, withRestoredSource ?? withoutBlock);
     },
 
     async acknowledge(noteId, metric, reason) {

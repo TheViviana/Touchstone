@@ -97,11 +97,17 @@ export interface ImportStore {
   findRecordByNoteId(noteId: string): Promise<ImportRecord | null>;
 }
 
+/** clean 清洗器的纯文本产物：清洗后正文、用于计数的保留文本与可恢复删除块。 */
+export interface CleanerResult {
+  body: string;
+  /** 删除块已摘除、但尚未合并断行的正文；clean 覆盖报告的源计数按它计算。 */
+  sourceBody: string;
+  removedBlocks: RemovedBlock[];
+  mergedLines: number;
+  warnings: string[];
+}
+
 export interface Cleaner {
-  readonly mode: 'fidelity' | 'clean';
-  clean(input: {
-    body: string;
-    noteId: string;
-    origin: 'import' | 'manual';
-  }): Promise<CoverageReport>;
+  readonly mode: 'clean';
+  clean(body: string): Promise<CleanerResult>;
 }

@@ -1,17 +1,60 @@
-import { useEffect, useRef, useState } from 'react';
+import type { SettingsService } from '@services';
 import { TRANSLATE_LANGUAGES, type TranslateLanguage } from '@kernel';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslateSettings } from '../reading/translate-settings';
 import { Icon } from './Icon';
 
+type KeyStatus = 'checking' | 'configured' | 'missing' | 'error';
+
+function keyStatusLabel(status: KeyStatus): string {
+  switch (status) {
+    case 'configured':
+      return '已配置';
+    case 'missing':
+      return '未配置';
+    case 'error':
+      return '读取失败';
+    default:
+      return '检查中';
+  }
+}
+
+function aiHintOf(settings: SettingsService | undefined, status: KeyStatus): string {
+  if (!settings) return '复用本机 AI 端点与模型';
+  if (status === 'configured') return '复用本机 AI 端点与模型';
+  if (status === 'checking') return '正在检查 oMLX API Key…';
+  if (status === 'error') return '无法读取系统钥匙串，请检查权限后重新保存';
+  return '需先在下方「模型与密钥」保存 oMLX API Key';
+}
+
+export interface SettingsButtonProps {
+  /** 桌面宿主注入的系统钥匙串服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
+  settings?: SettingsService;
+}
+
 /**
  * 左下角设置入口：设置属于低频全局操作，放在导航卡底部比顶栏更符合使用习惯。
- * 当前开放翻译设置（方式 + 默认目标语言），改动即保存；浮层向右展开，避免被
- * 52px 导航卡裁掉。
+ * 翻译方式与目标语言改动即保存；桌面端额外提供「模型与密钥」分区（ADR 0030），
+ * API Key 只写不读：界面只显示是否已配置，不显示已保存的值。
  */
-export function SettingsButton() {
+export function SettingsButton({ settings }: SettingsButtonProps = {}) {
   const [open, setOpen] = useState(false);
-  const [settings, updateSettings] = useTranslateSettings();
+  const [settingsState, updateSettings] = useTranslateSettings();
+  const [keyStatus, setKeyStatus] = useState<KeyStatus>('checking');
+  const [keyDraft, setKeyDraft] = useState('');
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyMessage, setKeyMessage] = useState('');
   const scope = useRef<HTMLDivElement | null>(null);
+
+  const refreshKeyStatus = useCallback(async () => {
+    if (!settings) return;
+    try {
+      const next = await settings.llmKeyStatus();
+      setKeyStatus(next === 'configured' ? 'configured' : 'missing');
+    } catch {
+      setKeyStatus('error');
+    }
+  }, [settings]);
 
   useEffect(() => {
     if (!open) return;
@@ -28,6 +71,45 @@ export function SettingsButton() {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !settings) return;
+    setKeyMessage('');
+    void refreshKeyStatus();
+  }, [open, settings, refreshKeyStatus]);
+
+  const aiDisabled = settings !== undefined && keyStatus !== 'configured';
+
+  async function saveKey(): Promise<void> {
+    if (!settings || keyBusy) return;
+    setKeyBusy(true);
+    setKeyMessage('');
+    try {
+      await settings.saveLlmKey(keyDraft);
+      setKeyDraft('');
+      setKeyStatus('configured');
+      setKeyMessage('API Key 已保存到系统钥匙串');
+    } catch (error) {
+      setKeyMessage(error instanceof Error ? error.message : '保存 API Key 失败');
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  async function clearKey(): Promise<void> {
+    if (!settings || keyBusy) return;
+    setKeyBusy(true);
+    setKeyMessage('');
+    try {
+      await settings.clearLlmKey();
+      setKeyStatus('missing');
+      setKeyMessage('已清除系统钥匙串中的 API Key');
+    } catch (error) {
+      setKeyMessage(error instanceof Error ? error.message : '清除 API Key 失败');
+    } finally {
+      setKeyBusy(false);
+    }
+  }
 
   return (
     <div className="nav-settings" ref={scope}>
@@ -51,19 +133,20 @@ export function SettingsButton() {
               <input
                 type="radio"
                 name="translate-mode"
-                checked={settings.mode === 'ai'}
+                checked={settingsState.mode === 'ai'}
+                disabled={aiDisabled}
                 onChange={() => updateSettings({ mode: 'ai' })}
               />
               <span>
                 <span className="nav-settings__option-title">AI 翻译</span>
-                <span className="nav-settings__option-desc">复用本机 AI 端点与模型</span>
+                <span className="nav-settings__option-desc">{aiHintOf(settings, keyStatus)}</span>
               </span>
             </label>
             <label className="nav-settings__option">
               <input
                 type="radio"
                 name="translate-mode"
-                checked={settings.mode === 'online'}
+                checked={settingsState.mode === 'online'}
                 onChange={() => updateSettings({ mode: 'online' })}
               />
               <span>
@@ -77,7 +160,7 @@ export function SettingsButton() {
             <select
               id="translate-target-lang"
               className="input input--select"
-              value={settings.targetLang}
+              value={settingsState.targetLang}
               onChange={(event) =>
                 updateSettings({ targetLang: event.target.value as TranslateLanguage })
               }
@@ -89,6 +172,54 @@ export function SettingsButton() {
               ))}
             </select>
           </label>
+          {settings && (
+            <>
+              <p className="nav-settings__title nav-settings__title--spaced">模型与密钥</p>
+              <p className="nav-settings__key-status" data-testid="llm-key-status">
+                oMLX API Key：{keyStatusLabel(keyStatus)}
+              </p>
+              <form
+                className="nav-settings__key-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveKey();
+                }}
+              >
+                <input
+                  id="omlx-api-key"
+                  className="input"
+                  type="password"
+                  aria-label="oMLX API Key"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="粘贴 oMLX API Key"
+                  value={keyDraft}
+                  disabled={keyBusy}
+                  onChange={(event) => setKeyDraft(event.target.value)}
+                />
+                <div className="nav-settings__actions">
+                  <button
+                    type="submit"
+                    className="button button--ghost"
+                    disabled={keyBusy || keyDraft.trim() === ''}
+                  >
+                    保存
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    disabled={keyBusy || keyStatus !== 'configured'}
+                    onClick={() => void clearKey()}
+                  >
+                    清除
+                  </button>
+                </div>
+              </form>
+              <p className="nav-settings__hint nav-settings__message" role="status">
+                {keyMessage || 'Key 只保存到系统钥匙串，不会写入配置文件或页面存储。'}
+              </p>
+            </>
+          )}
         </div>
       )}
     </div>

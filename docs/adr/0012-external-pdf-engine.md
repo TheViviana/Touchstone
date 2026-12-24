@@ -134,3 +134,14 @@ export interface PdfParseEngine {
 - 首版默认值：`auto` 还是 `builtin`（建议 `auto`，但基准未达标前保持 `builtin`）。
 - 模型/引擎安装是否纳入设置页的诊断与引导（建议纳入"诊断"，不替用户安装）。
 - 敏感样本是否允许以脱敏形式进入仓库（建议只进可分发子集，其余留在本机目录）。
+
+## 修订（2026-12-24，CL-131）
+
+- MinerU 适配器显式传 `--tier` 与 `--ocr-mode`，配置新增 `mineru_tier`（默认 `standard`）与 `mineru_ocr_mode`（默认 `ocr`），均支持 `TOUCHSTONE_MINERU_TIER` / `TOUCHSTONE_MINERU_OCR_MODE` 覆盖；引擎记录 mode 为实际 `tier/ocrMode`（如 `standard/ocr`），不再固定写 `pipeline`。
+- 依据：4.4.6 实测 `physics-philosophy.pdf`（6 页）：默认 `auto` 与 `txt` 均漏掉「想象中的虚构故事」整句（Markdown 6536 字），`--ocr-mode ocr` 找回该句（6388 字，约 34 s）；`--tier advanced` 与 `standard` 输出相同。质量优先下默认 `ocr`，超时相应由 10 分钟放宽到 30 分钟（6 页 OCR 34 s，120 页预计超过 10 分钟）。
+- 仍保持默认引擎 `builtin`：A/B 基准未达标前不切默认；本机 `config.toml` 可设 `pdf_engine = "auto"` 启用外部 MinerU，配置错误仍回落 `builtin`。
+
+## 修订（2026-12-24，CL-134）
+
+- `auto` 档新增正文质量护栏：MinerU 成功返回后，用内置引擎读取同一份原件做对照（内置解析只在毫秒到秒级）；若内置正文 ≥ 80 字且 MinerU 正文少于内置的 80%，判为识别缩水并回退内置，warning 写明两边字数与比例。内置解析失败或内置正文过短时保留 MinerU 结果，不把对照失败放大成导入失败。
+- 该护栏只拦灾难性缩水，不改变 A/B 基准的 `paragraphOrder` 门槛；默认引擎仍为 `builtin`，`mineru` 强制档不做字数比较。

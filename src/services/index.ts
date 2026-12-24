@@ -71,6 +71,18 @@ export {
 } from './ask-service';
 export type { NoteCitationLocatorDeps } from './ask-service';
 export { createChatSessionStore } from './chat-sessions';
+export { createKnowledgeService } from './knowledge-service';
+export type {
+  KnowledgeHit,
+  KnowledgeSearchOptions,
+  KnowledgeService,
+  KnowledgeServiceDeps,
+  KnowledgeStatus,
+  KnowledgeVerifyInput,
+} from './knowledge-service';
+export type { CitationVerifyMatched, CitationVerifyResult, CitationVerifySentence } from '@ports';
+export { MAX_LLM_KEY_BYTES, createSettingsService, normalizeLlmKey } from './settings-service';
+export type { LlmKeyStatus, SettingsService, SettingsServiceDeps } from './settings-service';
 export type {
   ChatMessage,
   ChatMessageStatus,

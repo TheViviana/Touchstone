@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { TouchstoneError } from '@kernel';
 import { createOmlxAdapter } from './omlx';
 
 function completion(content: string): Response {
@@ -53,6 +54,21 @@ test('chat 发送鉴权并解析内容', async () => {
   expect(init).toBeDefined();
   expect((init?.headers as Record<string, string>).authorization).toBe('Bearer secret');
   expect(JSON.parse(init?.body as string)).toMatchObject({ model: 'm1', stream: false });
+});
+
+test('Rust 桥拒发未配置 Key 的 LLM_AUTH_FAILED 保留错误码与提示', async () => {
+  const rejected = new Error('尚未配置 oMLX API Key，请先在左下角「设置」中保存');
+  rejected.name = 'LLM_AUTH_FAILED';
+  const llm = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => {
+      throw rejected;
+    },
+  });
+  await expect(llm.chat({ messages: [] })).rejects.toMatchObject({
+    code: 'LLM_AUTH_FAILED',
+    message: '尚未配置 oMLX API Key，请先在左下角「设置」中保存',
+  });
 });
 
 test('非法 JSON 映射为 LLM_UNAVAILABLE', async () => {
@@ -164,4 +180,30 @@ test('stream 解析 SSE 增量', async () => {
   const chunks: string[] = [];
   for await (const chunk of llm.stream({ messages: [] })) chunks.push(chunk);
   expect(chunks).toEqual(['你', '好']);
+});
+
+test('鉴权错误消息为空时回退默认提示，TouchstoneError 原样透传', async () => {
+  const empty = new Error('');
+  empty.name = 'LLM_AUTH_FAILED';
+  const blank = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => {
+      throw empty;
+    },
+  });
+  await expect(blank.chat({ messages: [] })).rejects.toMatchObject({
+    code: 'LLM_AUTH_FAILED',
+    message: 'oMLX 鉴权失败',
+  });
+
+  const direct = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => {
+      throw new TouchstoneError('LLM_UNAVAILABLE', '自定义错误');
+    },
+  });
+  await expect(direct.chat({ messages: [] })).rejects.toMatchObject({
+    code: 'LLM_UNAVAILABLE',
+    message: '自定义错误',
+  });
 });

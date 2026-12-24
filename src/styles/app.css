@@ -126,6 +126,50 @@
   font-size: var(--fs-11);
 }
 
+.nav-settings__pop {
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+}
+
+.nav-settings__title--spaced {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.nav-settings__key-status {
+  margin: 0 0 6px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+
+.nav-settings__key-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nav-settings__key-form .input {
+  width: 100%;
+  font-size: var(--fs-11);
+}
+
+.nav-settings__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.nav-settings__actions .button {
+  flex: 1;
+  justify-content: center;
+  padding: 4px 6px;
+  font-size: var(--fs-11);
+}
+
+.nav-settings__message {
+  margin-top: 6px;
+}
+
 .app-titlebar__actions {
   display: flex;
   flex: none;
@@ -2763,9 +2807,37 @@ textarea.editor-modal__body {
   transition: var(--transition-ui);
 }
 
+.md-code__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.md-code__actions .md-code__copy {
+  width: auto;
+  min-width: 24px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
 .md-code__copy:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.md-error-fallback {
+  margin: 0 0 1em;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .markdown-view .md-code pre {
@@ -3265,6 +3337,95 @@ textarea.editor-modal__body {
   animation: chat-cursor 1s steps(2, start) infinite;
 }
 
+.chat-message__body {
+  min-width: 0;
+}
+
+.chat-message__markdown {
+  color: var(--text-primary);
+  font-size: var(--fs-13);
+  line-height: 1.68;
+  overflow-wrap: anywhere;
+}
+
+.chat-message__markdown h1,
+.chat-message__markdown h2,
+.chat-message__markdown h3,
+.chat-message__markdown h4,
+.chat-message__markdown h5,
+.chat-message__markdown h6 {
+  margin: 0.9em 0 0.4em;
+  padding: 0;
+  border: 0;
+  line-height: 1.4;
+}
+
+.chat-message__markdown h1 {
+  font-size: var(--fs-18);
+}
+
+.chat-message__markdown h2 {
+  font-size: var(--fs-16);
+}
+
+.chat-message__markdown h3,
+.chat-message__markdown h4,
+.chat-message__markdown h5,
+.chat-message__markdown h6 {
+  font-size: var(--fs-14);
+}
+
+.chat-message__markdown > :first-child {
+  margin-top: 0;
+}
+
+.chat-message__markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-message__markdown p {
+  margin: 0 0 0.65em;
+  white-space: pre-wrap;
+}
+
+.chat-message__markdown ul,
+.chat-message__markdown ol {
+  margin: 0 0 0.65em;
+  padding-left: 1.4em;
+}
+
+.chat-message__markdown li {
+  margin: 0.2em 0;
+}
+
+.chat-message__markdown blockquote {
+  margin: 0 0 0.65em;
+  padding: 0.1em 0 0.1em 0.8em;
+}
+
+.chat-message__markdown .md-code,
+.chat-message__markdown .md-table-wrap,
+.chat-message__markdown .md-math-block {
+  margin: 0 0 0.65em;
+  max-width: 100%;
+}
+
+.chat-message__markdown .md-table-wrap {
+  overflow-x: auto;
+}
+
+.chat-message__markdown table {
+  font-size: var(--fs-12);
+}
+
+.chat-message__markdown :not(pre) > code {
+  font-size: 0.92em;
+}
+
+.chat-message__markdown hr {
+  margin: 0.9em 0;
+}
+
 .chat-message__meta {
   margin: 4px 0 0;
   color: var(--text-tertiary);
@@ -3540,4 +3701,282 @@ textarea.editor-modal__body {
 .rail__panel > *,
 .coverage-card > * {
   max-width: 100%;
+}
+
+/* ---------- 知识库只读视图：索引健康 / 原文检索 / 文档清单 ---------- */
+.knowledge-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.knowledge-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.knowledge-head__hint {
+  margin: 4px 0 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.knowledge-status {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.knowledge-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.knowledge-stat__label {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.knowledge-stat__value {
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.knowledge-stat__value--text {
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.knowledge-search__label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.knowledge-search__row {
+  display: flex;
+  gap: 8px;
+}
+
+.knowledge-search__row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.knowledge-search__error {
+  margin: 0;
+}
+
+.knowledge-results__summary,
+.knowledge-docs__summary {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.knowledge-hit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knowledge-hit {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.knowledge-hit__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.knowledge-hit__doc {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.knowledge-hit__id,
+.knowledge-hit__score {
+  font-variant-numeric: tabular-nums;
+}
+
+.knowledge-hit__text {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-doc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knowledge-doc-item {
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  .knowledge-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.knowledge-search__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.knowledge-search__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.knowledge-section-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.knowledge-verify {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.knowledge-verify__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.knowledge-verify__answer {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.knowledge-verify__row {
+  display: flex;
+  gap: 8px;
+}
+
+.knowledge-verify__row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.knowledge-verify-result {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.knowledge-verify-result--partial,
+.knowledge-verify-result--refuse {
+  border-color: var(--warning);
+}
+
+.knowledge-verify-result__summary {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.knowledge-verify-result__message,
+.knowledge-verify-result__suggested {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.knowledge-verify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knowledge-verify-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.knowledge-verify-sentence__badge {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.knowledge-verify-sentence--untraceable .knowledge-verify-sentence__badge {
+  color: var(--danger);
+}
+
+.knowledge-verify-sentence__text {
+  color: var(--text-primary);
+}
+
+.knowledge-verify-sentence__source {
+  color: var(--text-tertiary);
+  font-size: 11px;
 }

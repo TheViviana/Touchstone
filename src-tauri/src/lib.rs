@@ -6,6 +6,7 @@ mod fs_ops;
 mod http_egress;
 mod job_guard;
 mod jobs;
+mod keychain;
 mod mineru;
 mod publish_lock;
 mod trash;
@@ -70,6 +71,9 @@ pub fn run() {
             commands::http::llm_chat_stream,
             commands::http::translate_http,
             commands::http::http_cancel,
+            commands::secrets::llm_key_status,
+            commands::secrets::llm_key_set,
+            commands::secrets::llm_key_clear,
         ])
         .run(tauri::generate_context!())
         .expect("砚启动失败");

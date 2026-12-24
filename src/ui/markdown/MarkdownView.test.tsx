@@ -168,3 +168,13 @@ test('未闭合的 HTML 不会吞掉后续正文', async () => {
   const { container } = render(<MarkdownView source={'<div>未闭合\n\n后续段落'} />);
   await waitFor(() => expect(container.textContent).toContain('后续段落'));
 });
+
+test('流式未闭合的代码围栏按代码块渲染，后续文本不被当作正文', () => {
+  const { container } = render(
+    <MarkdownView source={'说明文字\n\n```ts\nconst a = 1;\nconst b = 2;'} />,
+  );
+  const code = container.querySelector('pre code');
+  expect(code?.textContent).toContain('const a = 1;');
+  expect(code?.textContent).toContain('const b = 2;');
+  expect(screen.queryByText('const b = 2;', { selector: 'p' })).toBeNull();
+});

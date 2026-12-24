@@ -91,7 +91,18 @@ test('解析成功：固定 argv 产 zip、解包后取 Markdown 与 Middle JSON
 
   expect(run).toHaveBeenCalledWith({
     bin: '/opt/mineru-kit',
-    args: ['parse', SOURCE, '--output', DIR, '--format', 'zip'],
+    args: [
+      'parse',
+      SOURCE,
+      '--output',
+      DIR,
+      '--format',
+      'zip',
+      '--tier',
+      'standard',
+      '--ocr-mode',
+      'ocr',
+    ],
     cwd: DIR,
     env: { MINERU_TELEMETRY_DISABLED: '1' },
     timeoutMs: MINERU_TIMEOUT_MS,
@@ -102,7 +113,7 @@ test('解析成功：固定 argv 产 zip、解包后取 Markdown 与 Middle JSON
   expect(result).toMatchObject({
     markdown: '# 报告\n\n正文\n',
     source: { headings: 1, tables: 0, chars: 4 },
-    engine: { id: 'mineru', version: '4.4.6', mode: 'pipeline' },
+    engine: { id: 'mineru', version: '4.4.6', mode: 'standard/ocr' },
     warnings: [],
   });
   // 引擎不给链接目标：按"可能有但测不到"登记，不记 0。
@@ -241,7 +252,18 @@ test('parse 参数固定为 zip 一种形态', () => {
   const input = 'inbox/originals/a.pdf';
   const out = '.touchstone/tmp/mineru/j';
 
-  expect(mineruParseArgs(input, out)).toEqual(['parse', input, '--output', out, '--format', 'zip']);
+  expect(mineruParseArgs(input, out)).toEqual([
+    'parse',
+    input,
+    '--output',
+    out,
+    '--format',
+    'zip',
+    '--tier',
+    'standard',
+    '--ocr-mode',
+    'ocr',
+  ]);
 });
 
 test('引擎不可用时 isAvailable 给原因，parse 直接失败', async () => {
@@ -255,4 +277,21 @@ test('引擎不可用时 isAvailable 给原因，parse 直接失败', async () =
   await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toMatchObject({
     code: 'IMPORT_PARSE_FAILED',
   });
+});
+
+test('mineruParseArgs 显式传入档位与 OCR 模式，供设置覆盖', () => {
+  expect(
+    mineruParseArgs('inbox/originals/a.pdf', '/tmp/out', { tier: 'advanced', ocrMode: 'auto' }),
+  ).toEqual([
+    'parse',
+    'inbox/originals/a.pdf',
+    '--output',
+    '/tmp/out',
+    '--format',
+    'zip',
+    '--tier',
+    'advanced',
+    '--ocr-mode',
+    'auto',
+  ]);
 });

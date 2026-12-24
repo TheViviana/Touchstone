@@ -3,6 +3,7 @@ import { TouchstoneError, contentHashOf, createPublishIdentity, locateSnippet } 
 import type {
   Clock,
   CitationAnswer,
+  CitationAskOptions,
   CitationDocument,
   CitationLocator,
   CitationNoteReader,
@@ -52,7 +53,7 @@ export interface AskFeedback {
 }
 
 export interface AskService {
-  ask(question: string): Promise<AskMessage>;
+  ask(question: string, options?: CitationAskOptions): Promise<AskMessage>;
   /** 流式提问：桥每吐一段就回调 `onDelta`，收尾返回完整消息（引用映射与一次性一致）。 */
   stream(question: string, handlers?: CitationStreamHandlers): Promise<AskMessage>;
   feedback(input: AskFeedback): Promise<void>;
@@ -155,9 +156,9 @@ function createAskService(deps: AskServiceDeps): AskService {
   }
 
   return {
-    async ask(question) {
+    async ask(question, options) {
       const trimmed = requireQuestion(question);
-      return finish(trimmed, await deps.rag.ask(trimmed));
+      return finish(trimmed, await deps.rag.ask(trimmed, options));
     },
 
     async stream(question, handlers = {}) {
@@ -169,8 +170,8 @@ function createAskService(deps: AskServiceDeps): AskService {
       };
       // 桥没有流式能力时退回一次性问答；此时用整段答案补一次回调，界面行为保持一致。
       const answer = deps.rag.streamAsk
-        ? await deps.rag.streamAsk(trimmed, { onDelta })
-        : await deps.rag.ask(trimmed);
+        ? await deps.rag.streamAsk(trimmed, { ...handlers, onDelta })
+        : await deps.rag.ask(trimmed, { history: handlers.history });
       if (!emitted && answer.answer.length > 0) handlers.onDelta?.(answer.answer);
       return finish(trimmed, answer);
     },

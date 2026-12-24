@@ -1,6 +1,8 @@
 import type { AskCitation, ChatMessage } from '@services';
 import { useEffect, useRef } from 'react';
+import { MarkdownView } from '../markdown/MarkdownView';
 import { CitationChips, MessageActions } from './Composer';
+import { stripModelProtocolXml } from './protocol-xml';
 
 export interface MessageListProps {
   messages: ChatMessage[];
@@ -57,17 +59,27 @@ export function MessageList({
             data-testid="chat-answer"
           >
             {message.status === 'streaming' ? (
-              <p className="chat-message__text" data-testid="chat-streaming" aria-live="polite">
-                {message.text || '检索中…'}
+              <div className="chat-message__body" data-testid="chat-streaming" aria-live="polite">
+                {stripModelProtocolXml(message.text) ? (
+                  <MarkdownView
+                    source={stripModelProtocolXml(message.text)}
+                    className="chat-message__markdown"
+                  />
+                ) : (
+                  <p className="chat-message__text">检索中…</p>
+                )}
                 <span className="chat-message__cursor" aria-hidden="true" />
-              </p>
+              </div>
             ) : message.status === 'error' ? (
               <p className="error-banner" role="alert">
                 {message.error ?? '提问失败，请稍后重试'}
               </p>
             ) : (
               <>
-                <p className="chat-message__text">{message.answer?.answer ?? message.text}</p>
+                <MarkdownView
+                  source={stripModelProtocolXml(message.answer?.answer ?? message.text)}
+                  className="chat-message__markdown"
+                />
                 {message.status === 'stopped' && <p className="chat-message__meta">已停止生成</p>}
                 {message.answer && (
                   <CitationChips

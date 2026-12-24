@@ -1,0 +1,63 @@
+{
+  "generatedAt": "2026-12-24T03:51:50.303Z",
+  "set": "real",
+  "engine": {
+    "id": "mineru",
+    "version": "4.4.6",
+    "mode": "pipeline"
+  },
+  "files": [
+    {
+      "name": "physics-philosophy.pdf",
+      "pages": null,
+      "sha256": "f08f5ad41b82a04b3d859c4533ba76e2c0c2e99907384917199d68a01caf62b3",
+      "metrics": {
+        "chars": {
+          "source": 6143,
+          "output": 6121,
+          "ratio": 0.9964
+        },
+        "tables": {
+          "source": 0,
+          "output": 0
+        },
+        "tableRows": {
+          "source": 0,
+          "output": 0
+        },
+        "tableCells": {
+          "source": 0,
+          "output": 0
+        },
+        "headings": {
+          "source": 15,
+          "output": 15
+        },
+        "images": {
+          "source": 0,
+          "output": 0,
+          "unmeasured": true
+        },
+        "orderMatch": false,
+        "paragraphOrder": {
+          "source": 678,
+          "matched": 533,
+          "coverage": 0.7861,
+          "inOrder": 0.833,
+          "orderMatch": false
+        }
+      },
+      "verdict": "fail",
+      "warnings": ["引擎块字符与 Markdown 不一致：字符覆盖率 99.64%"],
+      "limitations": [
+        {
+          "metric": "chars",
+          "detail": "引擎块文本多于生成 Markdown，正文可能被截断"
+        }
+      ],
+      "durationMs": 59287,
+      "peakMemoryMb": null
+    }
+  ],
+  "failures": []
+}

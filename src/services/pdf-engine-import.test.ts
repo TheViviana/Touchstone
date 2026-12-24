@@ -204,3 +204,48 @@ test('报告引擎标识与解析器一一对应', () => {
   expect(titleFromMarkdown('没有标题', '/a/b.md')).toBe('b');
   expect(titleFromMarkdown('## 二级\n', '/a/b.md')).toBe('二级');
 });
+
+test('auto 档 MinerU 正文明显缩水时回退内置并写原因', async () => {
+  const builtin = engine('builtin', async () =>
+    engineResult({ markdown: '# 完整报告\n\n' + '正文内容'.repeat(40) + '\n' }),
+  );
+  const mineru = engine('mineru', async () =>
+    engineResult({
+      markdown: '# 残页\n\n只剩一句话\n',
+      engine: { id: 'mineru', version: '2.1.0', mode: 'standard/ocr' },
+    }),
+  );
+
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+
+  expect(result.parser).toEqual({ id: 'pdf', version: '2.0.0' });
+  expect(result.title).toBe('完整报告');
+  expect(result.warnings.join('\n')).toContain('已回退内置解析');
+});
+
+test('auto 档内置对照解析失败时保留 MinerU 结果，不额外报错', async () => {
+  const builtin = engine('builtin', async () => {
+    throw new Error('内置解析失败');
+  });
+  const mineru = engine('mineru', async () =>
+    engineResult({
+      markdown: '# MinerU 报告\n\n正文完整\n',
+      engine: { id: 'mineru', version: '2.1.0', mode: 'standard/ocr' },
+    }),
+  );
+
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+
+  expect(result.parser).toEqual({ id: 'mineru', version: '2.1.0', mode: 'standard/ocr' });
+  expect(result.warnings).toEqual([]);
+});

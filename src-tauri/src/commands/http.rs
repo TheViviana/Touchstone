@@ -1,6 +1,7 @@
 use crate::config;
 use crate::error::AppError;
 use crate::http_egress::{self, EgressState, HttpResponsePayload, StreamPart};
+use crate::keychain;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::State;
 
@@ -18,6 +19,12 @@ async fn llm_base() -> Result<String, AppError> {
     })
     .await
     .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+}
+
+async fn require_llm_key() -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(keychain::require_llm_key)
+        .await
+        .map_err(|error| AppError::new("LLM_AUTH_FAILED", error.to_string()))?
 }
 
 fn emit_part(channel: &Channel<InvokeResponseBody>, part: StreamPart) -> Result<(), AppError> {
@@ -76,7 +83,8 @@ pub async fn llm_http(
     body: String,
 ) -> Result<HttpResponsePayload, AppError> {
     let base = llm_base().await?;
-    http_egress::run_llm_json(&state, &request_id, &base, &body).await
+    let api_key = require_llm_key().await?;
+    http_egress::run_llm_json(&state, &request_id, &base, &body, &api_key).await
 }
 
 #[tauri::command(async)]
@@ -87,11 +95,13 @@ pub async fn llm_chat_stream(
     on_event: Channel<InvokeResponseBody>,
 ) -> Result<(), AppError> {
     let base = llm_base().await?;
+    let api_key = require_llm_key().await?;
     let channel = on_event.clone();
-    let result = http_egress::run_llm_stream(&state, &request_id, &base, &body, move |part| {
-        emit_part(&channel, part)
-    })
-    .await;
+    let result =
+        http_egress::run_llm_stream(&state, &request_id, &base, &body, &api_key, move |part| {
+            emit_part(&channel, part)
+        })
+        .await;
     notify_terminal(&on_event, &result);
     result
 }

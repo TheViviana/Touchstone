@@ -80,14 +80,21 @@ fn run_llm_json_covers_success_and_abort() {
         r#"{"error":"no"}"#,
     ));
     let state = EgressState::default();
-    let payload = block_on(run_llm_json(&state, "llm-1", &base, r#"{"messages":[]}"#)).unwrap();
+    let payload = block_on(run_llm_json(
+        &state,
+        "llm-1",
+        &base,
+        r#"{"messages":[]}"#,
+        "sk-test",
+    ))
+    .unwrap();
     handle.join().unwrap();
     assert_eq!(payload.status, 401);
     assert!(!state.pending.lock().unwrap().contains_key("llm-1"));
 
     assert!(!state.cancel("llm-2").unwrap());
     assert_eq!(
-        block_on(run_llm_json(&state, "llm-2", &base, "{}"))
+        block_on(run_llm_json(&state, "llm-2", &base, "{}", "sk-test"))
             .unwrap_err()
             .code,
         "HTTP_ABORTED"
@@ -132,6 +139,7 @@ fn run_stream_wrappers_forward_parts_and_clean_state() {
         "llm-s",
         &base,
         r#"{"messages":[],"stream":true}"#,
+        "sk-test",
         |part| {
             llm_parts.push(part);
             Ok(())

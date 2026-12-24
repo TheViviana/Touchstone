@@ -1,7 +1,15 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { toTouchstoneError } from '@kernel';
 import type { PdfEngineMode, PdfEngineSelection, PdfParseEngine } from '@ports';
-import { createMineruPdfEngine } from '../importers/mineru/client';
+import {
+  DEFAULT_MINERU_OCR_MODE,
+  DEFAULT_MINERU_TIER,
+  MINERU_OCR_MODES,
+  MINERU_TIERS,
+  createMineruPdfEngine,
+  type MineruOcrMode,
+  type MineruTier,
+} from '../importers/mineru/client';
 import type { AppConfigPayload } from './app-config';
 import { createTauriMineruIo, createTauriMineruProbe, createTauriMineruRunner } from './mineru';
 import type { FsPort, InvokeFn } from './fs';
@@ -23,6 +31,20 @@ export function normalizePdfEngineMode(value: unknown): PdfEngineMode {
   return value === 'mineru' || value === 'auto' ? value : 'builtin';
 }
 
+/** MinerU 档位：枚举外回落到 standard，不让坏配置把档位传给 CLI。 */
+export function normalizeMineruTier(value: unknown): MineruTier {
+  return typeof value === 'string' && (MINERU_TIERS as readonly string[]).includes(value)
+    ? (value as MineruTier)
+    : DEFAULT_MINERU_TIER;
+}
+
+/** OCR 模式：枚举外回落到 ocr（质量优先）。 */
+export function normalizeMineruOcrMode(value: unknown): MineruOcrMode {
+  return typeof value === 'string' && (MINERU_OCR_MODES as readonly string[]).includes(value)
+    ? (value as MineruOcrMode)
+    : DEFAULT_MINERU_OCR_MODE;
+}
+
 /**
  * 应用内 PDF 引擎装配：配置异步读入，读到之前 `mode` 保持 builtin；
  * `auto`/`mineru` 只决定是否用外部引擎，内置引擎永远保留作兜底。
@@ -36,12 +58,20 @@ export function createTauriPdfEngines(options: {
 }): PdfEngineBootstrap {
   const invoke = options.invoke ?? (tauriInvoke as unknown as InvokeFn);
   let configuredBin = '';
+  let tier: MineruTier = DEFAULT_MINERU_TIER;
+  let ocrMode: MineruOcrMode = DEFAULT_MINERU_OCR_MODE;
 
   const mineru = createMineruPdfEngine({
     run: createTauriMineruRunner(invoke),
     io: createTauriMineruIo({ fs: options.fs, invoke }),
     probe: createTauriMineruProbe(invoke, () => configuredBin),
-    mode: 'pipeline',
+    // 配置异步读入；engine 每次 parse 才读取当前值，读到后已更新。
+    get tier() {
+      return tier;
+    },
+    get ocrMode() {
+      return ocrMode;
+    },
   });
 
   let mode: PdfEngineMode = 'builtin';
@@ -62,6 +92,8 @@ export function createTauriPdfEngines(options: {
     try {
       const config = await readConfig();
       if (typeof config?.mineru_bin === 'string') configuredBin = config.mineru_bin;
+      tier = normalizeMineruTier(config?.mineru_tier);
+      ocrMode = normalizeMineruOcrMode(config?.mineru_ocr_mode);
       mode = normalizePdfEngineMode(config?.pdf_engine);
       if (mode === 'builtin') return { mode, mineruAvailable: false };
       const availability = await mineru.isAvailable();

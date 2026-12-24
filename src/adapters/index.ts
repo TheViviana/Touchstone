@@ -9,7 +9,13 @@ export { createTauriPublishLock, PUBLISH_LOCK_STALE_MS } from './tauri/publish-l
 export { createTauriPublishStorage } from './tauri/publish-storage';
 export { startWindowDrag } from './tauri/window';
 export { createTauriFilePicker } from './tauri/file-picker';
-export { createTauriPdfEngines, normalizePdfEngineMode } from './tauri/pdf-engines';
+export { createTauriSecretStore } from './tauri/secrets';
+export {
+  createTauriPdfEngines,
+  normalizeMineruOcrMode,
+  normalizeMineruTier,
+  normalizePdfEngineMode,
+} from './tauri/pdf-engines';
 export type { PdfEngineBootstrap, PdfEngineStatus } from './tauri/pdf-engines';
 export { LEGACY_ENDPOINTS, resolveServiceEndpoints } from './tauri/app-config';
 export type { AppConfigPayload, ServiceEndpoints, ViteEndpointsEnv } from './tauri/app-config';
@@ -25,6 +31,7 @@ export type { MemoryJobQueueOptions } from './memory/jobs';
 export { createMemoryPublishLock } from './memory/publish-lock';
 export { createMemoryPublishStorage } from './memory/publish-storage';
 export { createMarkdownImporter, MARKDOWN_PARSER, normalizeMarkdown } from './importers/markdown';
+export { cleanMarkdown, createMarkdownCleaner } from './cleaners/markdown-clean';
 export { createHtmlImporter, HTML_PARSER } from './importers/html';
 export { createEpubImporter, EPUB_PARSER, openEpub } from './importers/epub';
 export type { EpubBook, EpubChapter, OpenEpub } from './importers/epub';

@@ -25,6 +25,7 @@ test('浏览器预览分支：不调用宿主 invoke，地址来自 Vite 环境�
   expect(composed.props.publish).toBeDefined();
   expect(composed.props.translate).toBeDefined();
   expect(composed.props.jobs).toBeDefined();
+  expect(composed.props.settings).toBeUndefined();
 });
 
 test('浏览器预览分支：无内存源文件时仍可装配', async () => {
@@ -72,6 +73,7 @@ test('Tauri 分支：读取配置与工作区根目录，注入 Rust 桥与原�
   expect(composed.props.onDragStart).toBeDefined();
   expect(composed.props.fileDrop).toBeDefined();
   expect(composed.props.picker).toBeDefined();
+  expect(composed.props.settings).toBeDefined();
   expect(calls).toContainEqual({ command: 'config_load', args: undefined });
   expect(calls).toContainEqual({ command: 'workspace_resolve', args: undefined });
   expect(calls).toContainEqual({

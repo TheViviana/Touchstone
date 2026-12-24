@@ -1,5 +1,12 @@
 import { TouchstoneError } from '@kernel';
-import type { CitationStreamHandlers } from '@ports';
+import type {
+  CitationAskOptions,
+  CitationHistoryTurn,
+  CitationSearchOptions,
+  CitationStreamHandlers,
+  CitationVerifyRequest,
+  CitationVerifyResult,
+} from '@ports';
 
 export interface RagHealth {
   chunks: number;
@@ -14,6 +21,8 @@ export interface RagHit {
   chunk_id: string;
   text: string;
   score?: number;
+  section?: string;
+  rr_score?: number;
 }
 
 /**
@@ -38,8 +47,10 @@ export interface RagAnswer {
 export interface Rag2Adapter {
   health(): Promise<RagHealth>;
   docs(): Promise<string[]>;
-  search(query: string, options?: { topK?: number }): Promise<RagHit[]>;
-  ask(question: string): Promise<RagAnswer>;
+  search(query: string, options?: CitationSearchOptions): Promise<RagHit[]>;
+  /** `/verify`：逐句精确子串/词元溯源校验，不调用模型。 */
+  verifyAnswer(request: CitationVerifyRequest): Promise<CitationVerifyResult>;
+  ask(question: string, options?: CitationAskOptions): Promise<RagAnswer>;
   /** `/ask` 的 SSE 版本：桥逐块吐 `delta`，收尾用 `done` 补齐引用与追踪号。 */
   streamAsk(question: string, handlers: CitationStreamHandlers): Promise<RagAnswer>;
   verify(docId: string): Promise<boolean>;
@@ -55,6 +66,8 @@ export interface Rag2Options {
   timeoutMs?: number;
   /** 流式回答的整体超时：生成可能远长于普通请求，默认 120s。 */
   streamTimeoutMs?: number;
+  /** 非流式 `/ask` 的超时：桥要先检索再生成，不能按普通元数据请求的 5s 算，默认 120s。 */
+  askTimeoutMs?: number;
 }
 
 export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
@@ -62,31 +75,45 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
   const baseUrl = options.baseUrl.replace(/\/$/, '');
   const timeoutMs = options.timeoutMs ?? 5000;
   const streamTimeoutMs = options.streamTimeoutMs ?? 120_000;
+  const askTimeoutMs = options.askTimeoutMs ?? 120_000;
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  /** 桥的 `/ask` 接受最近 6 条历史，每条截断 300 字；空历史不发送字段。 */
+  function historyPayload(history?: readonly CitationHistoryTurn[]): CitationHistoryTurn[] {
+    if (!history?.length) return [];
+    return history
+      .filter((turn) => turn.content.trim() !== '')
+      .slice(-6)
+      .map((turn) => ({ role: turn.role, content: turn.content.trim().slice(0, 300) }));
+  }
+
+  async function request<T>(
+    path: string,
+    init: RequestInit = {},
+    requestTimeoutMs = timeoutMs,
+  ): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let response: Response;
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
     try {
-      response = await fetcher(`${baseUrl}${path}`, {
-        ...init,
-        signal: controller.signal,
-        headers: { 'content-type': 'application/json', ...init.headers },
-      });
-    } catch {
-      throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接 RAG：${baseUrl}`);
+      let response: Response;
+      try {
+        response = await fetcher(`${baseUrl}${path}`, {
+          ...init,
+          signal: controller.signal,
+          headers: { 'content-type': 'application/json', ...init.headers },
+        });
+      } catch {
+        throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接 RAG：${baseUrl}`);
+      }
+      if (!response.ok) {
+        throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 返回 ${response.status}`);
+      }
+      try {
+        return (await response.json()) as T;
+      } catch {
+        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG 响应不是合法 JSON');
+      }
     } finally {
       clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-      throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 返回 ${response.status}`);
-    }
-
-    try {
-      return (await response.json()) as T;
-    } catch {
-      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG 响应不是合法 JSON');
     }
   }
 
@@ -240,21 +267,77 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     async search(query, searchOptions) {
       const payload = await request<{ hits?: RagHit[] }>('/search', {
         method: 'POST',
-        body: JSON.stringify({ query, topn: searchOptions?.topK ?? 8 }),
+        body: JSON.stringify({
+          query,
+          topn: searchOptions?.topK ?? 8,
+          ...(searchOptions?.expand ? { expand: true } : {}),
+          ...(searchOptions?.filters === false ? { filters: false } : {}),
+        }),
       });
       return payload.hits ?? [];
     },
 
-    async ask(question) {
-      // 桥的 `/ask` 默认流式（`stream` 缺省为 true），一次性问答必须显式关闭。
-      const payload = await request<Partial<RagAnswer>>('/ask', {
+    async verifyAnswer(verifyRequest) {
+      const payload = await request<Partial<CitationVerifyResult>>('/verify', {
         method: 'POST',
-        body: JSON.stringify({ query: question, stream: false }),
+        body: JSON.stringify({
+          answer: verifyRequest.answer,
+          ...(verifyRequest.query ? { query: verifyRequest.query } : {}),
+          ...(verifyRequest.topK !== undefined ? { topn: verifyRequest.topK } : {}),
+          ...(verifyRequest.mode ? { mode: verifyRequest.mode } : {}),
+          ...(verifyRequest.minCoverage !== undefined
+            ? { min_coverage: verifyRequest.minCoverage }
+            : {}),
+        }),
       });
+      if (typeof payload.verdict !== 'string' || typeof payload.coverage !== 'number') {
+        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG verify 缺少 verdict/coverage');
+      }
+      return {
+        query: payload.query ?? verifyRequest.query ?? '',
+        answer_len: payload.answer_len ?? verifyRequest.answer.length,
+        source_mode: payload.source_mode ?? '',
+        hits_used: payload.hits_used ?? 0,
+        mode: payload.mode ?? verifyRequest.mode ?? 'balanced',
+        min_token_recall: payload.min_token_recall ?? null,
+        sentences: payload.sentences ?? [],
+        total_sentences: payload.total_sentences ?? 0,
+        traceable_count: payload.traceable_count ?? 0,
+        abstain_count: payload.abstain_count ?? 0,
+        skipped_boilerplate: payload.skipped_boilerplate ?? 0,
+        untraceable: payload.untraceable ?? [],
+        coverage: payload.coverage,
+        coverage_pct: payload.coverage_pct ?? Number((payload.coverage * 100).toFixed(1)),
+        all_traceable: payload.all_traceable ?? false,
+        any_traceable: payload.any_traceable ?? false,
+        verdict: payload.verdict,
+        refuse: payload.refuse ?? false,
+        refuse_reason: payload.refuse_reason ?? '',
+        refuse_suggested_answer: payload.refuse_suggested_answer ?? '',
+        message: payload.message ?? '',
+      };
+    },
+
+    async ask(question, askOptions) {
+      // 桥的 `/ask` 默认流式（`stream` 缺省为 true），一次性问答必须显式关闭。
+      const history = historyPayload(askOptions?.history);
+      const payload = await request<Partial<RagAnswer>>(
+        '/ask',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            query: question,
+            stream: false,
+            ...(history.length > 0 ? { history } : {}),
+          }),
+        },
+        askTimeoutMs,
+      );
       return mapAnswer(payload);
     },
 
     async streamAsk(question, handlers) {
+      const history = historyPayload(handlers.history);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), streamTimeoutMs);
       const external = handlers.signal;
@@ -269,7 +352,11 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         response = await fetcher(`${baseUrl}/ask`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-          body: JSON.stringify({ query: question, stream: true }),
+          body: JSON.stringify({
+            query: question,
+            stream: true,
+            ...(history.length > 0 ? { history } : {}),
+          }),
           signal: controller.signal,
         });
       } catch {

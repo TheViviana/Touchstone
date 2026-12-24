@@ -11,6 +11,8 @@ export interface AppConfigPayload {
   rag_python?: unknown;
   pdf_engine?: unknown;
   mineru_bin?: unknown;
+  mineru_tier?: unknown;
+  mineru_ocr_mode?: unknown;
 }
 
 /** 构建期可覆盖的变量；浏览器预览没有 config_load，只能靠这一层。 */

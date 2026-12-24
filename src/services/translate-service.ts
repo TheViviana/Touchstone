@@ -6,9 +6,15 @@
  *
  * 取消用代次令牌 + AbortSignal 双保险：旧链条即使底层晚返回也不会再往界面推段。
  */
-import { TouchstoneError, planTranslateChunks, translatableParagraphs } from '@kernel';
+import {
+  TouchstoneError,
+  planTranslateChunks,
+  toTouchstoneError,
+  translatableParagraphs,
+} from '@kernel';
 import type {
   OnlineTranslatePort,
+  SecretStore,
   TranslateChatPort,
   TranslateMode,
   TranslateProgress,
@@ -19,6 +25,8 @@ export interface TranslateServiceDeps {
   readonly online: OnlineTranslatePort;
   /** AI 模式端口；未接入时 AI 模式给出明确失败提示。 */
   readonly chat?: TranslateChatPort;
+  /** 桌面端钥匙串：AI 模式开始前先确认已保存 oMLX API Key（ADR 0030）。 */
+  readonly secrets?: SecretStore;
   /** 单块失败后的重试间隔；测试传 0。 */
   readonly retryDelayMs?: number;
 }
@@ -132,6 +140,21 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
           throw error;
         }
         return;
+      }
+      if (deps.secrets) {
+        let configured: boolean;
+        try {
+          configured = await deps.secrets.hasLlmKey();
+        } catch (error) {
+          throw toTouchstoneError(error, 'LLM_AUTH_FAILED');
+        }
+        if (run !== generation || signal.aborted) throw cancelled();
+        if (!configured) {
+          throw new TouchstoneError(
+            'LLM_AUTH_FAILED',
+            '尚未配置 oMLX API Key，请先在左下角「设置 → 模型与密钥」中保存',
+          );
+        }
       }
       await runAi(trimmed, targetLang, guarded, signal, run);
     },

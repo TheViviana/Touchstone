@@ -51,6 +51,8 @@ export interface RemovedBlock {
   sourceOffset?: [number, number];
   page?: number;
   bbox?: [number, number, number, number];
+  /** clean 模式记录删除行在清洗后正文中的插入位置，恢复时可原位插回。 */
+  outputOffset?: number;
   reason: string;
   /** 用户逐块确认"这次删除合理"；未确认的删除不能放行。 */
   confirmed: boolean;
@@ -332,14 +334,31 @@ export function restoreBlock(
   sourceKind: CoverageSourceKind = 'markdown',
 ): { report: CoverageReport; block: RemovedBlock } {
   const block = blockAt(report, index);
-  return {
-    block,
-    report: withBlocks(
-      report,
-      report.removedBlocks.filter((_, position) => position !== index),
-      sourceKind,
-    ),
-  };
+  const shift = block.text.length + 1;
+  const remaining = report.removedBlocks
+    .filter((_, position) => position !== index)
+    .map((other) =>
+      block.outputOffset !== undefined &&
+      other.outputOffset !== undefined &&
+      other.outputOffset >= block.outputOffset
+        ? { ...other, outputOffset: other.outputOffset + shift }
+        : other,
+    );
+  return { block, report: withBlocks(report, remaining, sourceKind) };
+}
+
+/**
+ * 恢复删除块：clean 模式有 `outputOffset` 时原位插回（多块依次恢复时偏移已随报告更新）；
+ * 没有位置信息（旧报告/导入引擎只有原件坐标）时退回文末恢复区。
+ */
+export function restoreBlockToBody(body: string, block: RemovedBlock): string {
+  if (block.outputOffset === undefined) return appendRestoredBlock(body, block);
+  const pos = Math.min(Math.max(0, Math.trunc(block.outputOffset)), body.length);
+  const before = body.slice(0, pos);
+  const after = body.slice(pos);
+  const prefix = before === '' || before.endsWith('\n') ? before : `${before}\n`;
+  const suffix = after === '' ? '\n' : after.startsWith('\n') ? after : `\n${after}`;
+  return `${prefix}${block.text}${suffix}`;
 }
 
 /** 恢复区的固定形态：来源标记 + 原样文本，便于在正文里回溯到原件位置。 */
@@ -448,11 +467,16 @@ function normalizeBlock(block: RemovedBlock): RemovedBlock | null {
   const hasOffset = Array.isArray(block.sourceOffset) && block.sourceOffset.length === 2;
   const hasAnchor = typeof block.page === 'number' && isBbox(block.bbox);
   if (!hasOffset && !hasAnchor) return null;
+  const outputOffset =
+    typeof block.outputOffset === 'number' && Number.isFinite(block.outputOffset)
+      ? { outputOffset: Math.max(0, Math.trunc(block.outputOffset)) }
+      : {};
   return {
     kind: block.kind,
     text: block.text,
     ...(hasOffset ? { sourceOffset: block.sourceOffset } : {}),
     ...(hasAnchor ? { page: block.page, bbox: block.bbox } : {}),
+    ...outputOffset,
     reason: block.reason,
     confirmed: block.confirmed === true,
   };

@@ -6,6 +6,12 @@ export interface CodeBlockProps {
   lang?: string;
 }
 
+/** 下载文件名：只接受安全语言标识，缺省或异常时退回 .txt。 */
+export function codeDownloadName(lang?: string): string {
+  const safe = lang?.trim().toLowerCase();
+  return /^[a-z0-9+#.-]{1,16}$/.test(safe ?? '') ? `snippet.${safe}` : 'snippet.txt';
+}
+
 export function CodeBlock({ code, lang }: CodeBlockProps) {
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -41,13 +47,28 @@ export function CodeBlock({ code, lang }: CodeBlockProps) {
     }
   };
 
+  const download = () => {
+    if (typeof URL.createObjectURL !== 'function') return;
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = codeDownloadName(lang);
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="md-code">
       <div className="md-code__bar">
         <span className="md-code__lang">{lang || 'text'}</span>
-        <button type="button" className="md-code__copy" onClick={() => void copy()}>
-          {copied ? '已复制' : '复制'}
-        </button>
+        <div className="md-code__actions">
+          <button type="button" className="md-code__copy" onClick={() => void copy()}>
+            {copied ? '已复制' : '复制'}
+          </button>
+          <button type="button" className="md-code__copy" onClick={download}>
+            下载
+          </button>
+        </div>
       </div>
       <pre>
         {html === null ? (

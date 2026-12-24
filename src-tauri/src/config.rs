@@ -16,6 +16,12 @@ pub struct AppConfig {
     /// MinerU 可执行文件绝对路径；空串表示按 PATH 探测。
     #[serde(default)]
     pub mineru_bin: String,
+    /// MinerU 解析档位：flash / basic / standard / advanced（默认 standard）。
+    #[serde(default = "default_mineru_tier")]
+    pub mineru_tier: String,
+    /// MinerU OCR 模式：auto / txt / ocr（默认 ocr，优先保住文本完整性）。
+    #[serde(default = "default_mineru_ocr_mode")]
+    pub mineru_ocr_mode: String,
     /// 索引重建脚本（index_build.py）所在目录；空串表示未配置，发布重建时由守卫提示配置。
     #[serde(default)]
     pub rag_tools_dir: String,
@@ -25,9 +31,19 @@ pub struct AppConfig {
 }
 
 pub const PDF_ENGINES: [&str; 3] = ["builtin", "mineru", "auto"];
+pub const MINERU_TIERS: [&str; 4] = ["flash", "basic", "standard", "advanced"];
+pub const MINERU_OCR_MODES: [&str; 3] = ["auto", "txt", "ocr"];
 
 fn default_pdf_engine() -> String {
     "builtin".to_string()
+}
+
+fn default_mineru_tier() -> String {
+    "standard".to_string()
+}
+
+fn default_mineru_ocr_mode() -> String {
+    "ocr".to_string()
 }
 
 fn default_rag_python() -> String {
@@ -49,6 +65,8 @@ impl Default for AppConfig {
             rag_workspace: "rag2".to_string(),
             pdf_engine: default_pdf_engine(),
             mineru_bin: String::new(),
+            mineru_tier: default_mineru_tier(),
+            mineru_ocr_mode: default_mineru_ocr_mode(),
             rag_tools_dir: String::new(),
             rag_python: default_rag_python(),
         }
@@ -62,6 +80,26 @@ pub fn validate_pdf_engine(value: &str) -> Result<(), AppError> {
     Err(AppError::new(
         "CONFIG_INVALID",
         format!("pdf_engine 只能是 builtin/mineru/auto，当前为 {value}"),
+    ))
+}
+
+pub fn validate_mineru_tier(value: &str) -> Result<(), AppError> {
+    if MINERU_TIERS.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "CONFIG_INVALID",
+        format!("mineru_tier 只能是 flash/basic/standard/advanced，当前为 {value}"),
+    ))
+}
+
+pub fn validate_mineru_ocr_mode(value: &str) -> Result<(), AppError> {
+    if MINERU_OCR_MODES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "CONFIG_INVALID",
+        format!("mineru_ocr_mode 只能是 auto/txt/ocr，当前为 {value}"),
     ))
 }
 
@@ -88,6 +126,10 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
          pdf_engine = {}\n\
          # MinerU 可执行文件绝对路径；留空表示按 PATH 探测 mineru-kit / mineru。\n\
          mineru_bin = {}\n\
+         # MinerU 解析档位：flash / basic / standard / advanced；默认 standard。\n\
+         mineru_tier = {}\n\
+         # MinerU OCR 模式：auto（自动）/ txt（文本层优先）/ ocr（强制 OCR）；默认 ocr。\n\
+         mineru_ocr_mode = {}\n\
          # 索引重建脚本 index_build.py 所在目录；留空表示未配置，发布重建会提示设置 rag_tools_dir 或 TOUCHSTONE_RAG_TOOLS。\n\
          rag_tools_dir = {}\n\
          # 调用索引重建的 Python 解释器；默认 python3。\n\
@@ -99,6 +141,8 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
         text(&config.rag_workspace),
         text(&config.pdf_engine),
         text(&config.mineru_bin),
+        text(&config.mineru_tier),
+        text(&config.mineru_ocr_mode),
         text(&config.rag_tools_dir),
         text(&config.rag_python),
     ))
@@ -123,6 +167,12 @@ pub fn apply_env_overrides(config: &mut AppConfig, lookup: impl Fn(&str) -> Opti
     );
     override_value(&mut config.pdf_engine, "TOUCHSTONE_PDF_ENGINE", &lookup);
     override_value(&mut config.mineru_bin, "TOUCHSTONE_MINERU_BIN", &lookup);
+    override_value(&mut config.mineru_tier, "TOUCHSTONE_MINERU_TIER", &lookup);
+    override_value(
+        &mut config.mineru_ocr_mode,
+        "TOUCHSTONE_MINERU_OCR_MODE",
+        &lookup,
+    );
     override_value(&mut config.rag_tools_dir, "TOUCHSTONE_RAG_TOOLS", &lookup);
     override_value(&mut config.rag_python, "TOUCHSTONE_PYTHON", &lookup);
 }
@@ -142,6 +192,8 @@ pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
     };
     apply_env_overrides(&mut config, |key| std::env::var(key).ok());
     validate_pdf_engine(&config.pdf_engine)?;
+    validate_mineru_tier(&config.mineru_tier)?;
+    validate_mineru_ocr_mode(&config.mineru_ocr_mode)?;
     Ok((config, path))
 }
 
@@ -248,10 +300,33 @@ mod tests {
             lookup(&[
                 ("TOUCHSTONE_PDF_ENGINE", "auto"),
                 ("TOUCHSTONE_MINERU_BIN", "/opt/mineru-kit"),
+                ("TOUCHSTONE_MINERU_TIER", "advanced"),
+                ("TOUCHSTONE_MINERU_OCR_MODE", "auto"),
             ]),
         );
         assert_eq!(config.pdf_engine, "auto");
         assert_eq!(config.mineru_bin, "/opt/mineru-kit");
+        assert_eq!(config.mineru_tier, "advanced");
+        assert_eq!(config.mineru_ocr_mode, "auto");
+    }
+
+    #[test]
+    fn mineru_tier_and_ocr_mode_default_round_trip_and_validate() {
+        let config = AppConfig::default();
+        assert_eq!(config.mineru_tier, "standard");
+        assert_eq!(config.mineru_ocr_mode, "ocr");
+        let text = default_config_text(&config).unwrap();
+        let parsed: AppConfig = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.mineru_tier, "standard");
+        assert_eq!(parsed.mineru_ocr_mode, "ocr");
+        for tier in MINERU_TIERS {
+            assert!(validate_mineru_tier(tier).is_ok());
+        }
+        for mode in MINERU_OCR_MODES {
+            assert!(validate_mineru_ocr_mode(mode).is_ok());
+        }
+        assert!(validate_mineru_tier("ultra").is_err());
+        assert!(validate_mineru_ocr_mode("force").is_err());
     }
 
     #[test]

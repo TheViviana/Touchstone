@@ -1,0 +1,75 @@
+{
+  "generatedAt": "2026-12-24T04:21:19.659Z",
+  "set": "real",
+  "engine": {
+    "id": "mineru",
+    "version": "4.4.6",
+    "mode": "pipeline"
+  },
+  "files": [
+    {
+      "name": "deepseek-harness.pdf",
+      "pages": null,
+      "sha256": "b82724b2db869f42a03bce6feaa78674eaba4b4c533f091fbe0e5668dfae4e3e",
+      "metrics": {
+        "chars": {
+          "source": 90354,
+          "output": 90972,
+          "ratio": 1.0068
+        },
+        "tables": {
+          "source": 34,
+          "output": 31
+        },
+        "tableRows": {
+          "source": 187,
+          "output": 188
+        },
+        "tableCells": {
+          "source": 648,
+          "output": 641
+        },
+        "headings": {
+          "source": 169,
+          "output": 169
+        },
+        "images": {
+          "source": 25,
+          "output": 25,
+          "unmeasured": false
+        },
+        "orderMatch": false,
+        "paragraphOrder": {
+          "source": 10053,
+          "matched": 7941,
+          "coverage": 0.7899,
+          "inOrder": 0.8812,
+          "orderMatch": false
+        }
+      },
+      "verdict": "fail",
+      "warnings": [
+        "引擎块统计与 Markdown 不一致：表格 块 34 / 正文 31",
+        "引擎块统计与 Markdown 不一致：表格行 块 187 / 正文 188",
+        "引擎块统计与 Markdown 不一致：表格单元格 块 648 / 正文 641"
+      ],
+      "limitations": [
+        {
+          "metric": "tables",
+          "detail": "引擎块统计（34）与生成 Markdown（31）不一致，源侧按引擎计"
+        },
+        {
+          "metric": "tableRows",
+          "detail": "引擎块统计（187）与生成 Markdown（188）不一致，源侧按引擎计"
+        },
+        {
+          "metric": "tableCells",
+          "detail": "引擎块统计（648）与生成 Markdown（641）不一致，源侧按引擎计"
+        }
+      ],
+      "durationMs": 979069,
+      "peakMemoryMb": null
+    }
+  ],
+  "failures": []
+}
