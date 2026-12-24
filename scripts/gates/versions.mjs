@@ -117,7 +117,7 @@ export function readVersionSources(root, nodeVersion = process.versions.node) {
   const nvmrc = readFileSync(join(root, '.nvmrc'), 'utf8').trim();
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const workflowDir = join(root, '.github', 'workflows');
-  let names = [];
+  let names;
   try {
     names = readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name));
   } catch {

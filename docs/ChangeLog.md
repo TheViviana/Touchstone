@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-128 · 2026-12-24 · 工程化/依赖 · 单独升级 ESLint 与 @eslint/js 至 10 并清理远端旧分支
+
+- 依据：用户授权删除 3 个已关闭未合并的远端 Dependabot 分支（`dependabot/cargo/src-tauri/sha2-0.11.3`、`dependabot/github_actions/pnpm/action-setup-6`、`dependabot/npm_and_yarn/tooling-de113aed64`），并要求在不升级 Vite / `@vitejs/plugin-react` / Vitest 的前提下单独升级 ESLint 10；`docs/ChangeLog.md` CL-127 遗留项。
+- 改动文件：`package.json`、`pnpm-lock.yaml`（`eslint` 9.39.5 → 10.17.0、`@eslint/js` 9.39.5 → 10.0.1，保持精确版本）；`scripts/fake-services/llm.mjs`、`scripts/gates/versions.mjs`、`src/adapters/importers/epub.ts`（修正 ESLint 10 recommended 新增的 `no-useless-assignment`：去掉随后必被覆盖的初始赋值，不改业务行为、不关闭规则）；`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm lint` → 0 error / 0 warning，退出码 0；`pnpm typecheck` → 通过，退出码 0；`pnpm format:check` → 通过，退出码 0；`pnpm test:gates` → 111 passed，退出码 0；`pnpm test:e2e` → 16 passed，退出码 0；`node scripts/check.mjs --ci` → `[check] all steps passed`（覆盖率 行 97.56% / 语句 95.70% / 函数 95.43% / 分支 89.31%，与基线一致；bundle-size js gzip 1260712 B / css gzip 18250 B；baseline 用例 907 个；`release:check: ok (0.5.0)`），退出码 0；`pnpm release:check:final` → `release-check: ok (0.5.0)`，退出码 0；`pnpm gate:docs` → `docs: ok`，退出码 0；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-128, archived 111)`，退出码 0；`pnpm gate:coverage-delta` → ok，退出码 0。
+- 结论：通过。ESLint 10 升级完成且无规则放宽，覆盖率与基线未受影响；远端 3 个旧分支已删除，`git branch -r` 仅剩 `origin/main`；未升级 Vite 8 / `@vitejs/plugin-react` 6，也不采用旧 Dependabot 分支 `tooling-de113aed64`。
+- 遗留项：`@vitejs/plugin-react` 6 需要 `vite ^8.0.0`，Vite 8 + plugin-react 6 升级另案处理。
+
 ### CL-127 · 2026-12-24 · 工程化/测试 · 复跑答案级 live 评测并清掉剩余单文件分支覆盖低位
 
 - 依据：用户要求解决 CL-126 遗留项（`test:answer-eval --live` 未复跑、20 个单文件分支覆盖率低于 80%），并核对远端分支是否已合并进 `main`；`docs/ChangeLog.md` CL-126 遗留项与 `docs/08-RAG-REGRESSION.md` 的 live 评测口径。

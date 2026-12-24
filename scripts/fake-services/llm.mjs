@@ -19,7 +19,7 @@ export function startFakeLlm({ port = 0, apiKey = 'test-key' } = {}) {
       raw += chunk;
     });
     request.on('end', () => {
-      let body = {};
+      let body;
       try {
         body = JSON.parse(raw || '{}');
       } catch {

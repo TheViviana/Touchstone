@@ -121,7 +121,7 @@ async function extractImages(input: {
     if (isAbsoluteUrl(resolvedSource)) continue;
 
     const resource = resolveResource(chapterUrl, resolvedSource);
-    let bytes: Uint8Array | null = null;
+    let bytes: Uint8Array | null;
     try {
       bytes = await book.readBinary(resource);
     } catch {
