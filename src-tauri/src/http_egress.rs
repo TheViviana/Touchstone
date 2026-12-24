@@ -23,6 +23,12 @@ pub const GOOGLE_TRANSLATE_URL: &str = "https://translate.googleapis.com/transla
 pub const MYMEMORY_TRANSLATE_URL: &str = "https://api.mymemory.translated.net/get";
 pub const LLM_PATH: &str = "/v1/chat/completions";
 pub const LLM_MODELS_PATH: &str = "/v1/models";
+mod extra;
+pub use extra::*;
+mod media;
+pub use media::*;
+mod stt;
+pub use stt::*;
 
 mod state;
 #[cfg(test)]
@@ -352,14 +358,7 @@ fn llm_request(
     body: &str,
     api_key: &str,
 ) -> Result<RequestBuilder, AppError> {
-    let url = llm_endpoint(base)?;
-    validate_json_body(Some(body))?;
-    let authorization = auth_header(api_key)?;
-    Ok(client
-        .post(url)
-        .header(CONTENT_TYPE, "application/json")
-        .header(AUTHORIZATION, authorization)
-        .body(body.to_string()))
+    llm_post_request(client, llm_endpoint(base)?, body, api_key)
 }
 
 pub async fn llm_json(

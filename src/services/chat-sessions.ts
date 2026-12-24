@@ -51,6 +51,8 @@ export interface ChatSessionStore {
   renameGroup(id: string, name: string): void;
   removeGroup(id: string): void;
   moveSession(sessionId: string, groupId: string | null): void;
+  /** 清空全部会话与分组（设置页「对话历史记录」使用）。 */
+  clear(): void;
   append(sessionId: string, message: ChatMessage): void;
   patch(sessionId: string, messageId: string, patch: Partial<ChatMessage>): void;
 }
@@ -163,6 +165,10 @@ export function createChatSessionStore(deps: { clock: Clock; ids: IdGenerator })
         updatedAt: message.at,
         messages: [...session.messages, message],
       }));
+    },
+
+    clear() {
+      commit({ sessions: [], groups: [], activeId: null });
     },
 
     patch(sessionId, messageId, patch) {

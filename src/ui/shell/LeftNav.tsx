@@ -1,8 +1,11 @@
 import type {
   DiagnosticsService,
+  ImageService,
   KnowledgeService,
   RagAdminService,
   SettingsService,
+  SpeechService,
+  SttService,
 } from '@services';
 import type { AppRoute } from '../router';
 import { navigate } from '../router';
@@ -18,6 +21,11 @@ export interface LeftNavProps {
   /** 知识库与 RAG 维护服务：设置窗口里的连接检测与索引操作。 */
   knowledge?: KnowledgeService;
   ragAdmin?: RagAdminService;
+  image?: ImageService;
+  speech?: SpeechService;
+  stt?: SttService;
+  /** 设置里「清空对话历史」：由应用壳注入会话清理。 */
+  onClearChats?: () => void;
   /** 问答 RAG 桥已接入时开放知识库只读视图；未接入保持禁用。 */
   knowledgeAvailable?: boolean;
 }
@@ -34,6 +42,10 @@ export function LeftNav({
   diagnostics,
   knowledge,
   ragAdmin,
+  image,
+  speech,
+  stt,
+  onClearChats,
   knowledgeAvailable = false,
 }: LeftNavProps) {
   return (
@@ -75,6 +87,10 @@ export function LeftNav({
         diagnostics={diagnostics}
         knowledge={knowledge}
         ragAdmin={ragAdmin}
+        image={image}
+        speech={speech}
+        stt={stt}
+        onClearChats={onClearChats}
       />
     </nav>
   );

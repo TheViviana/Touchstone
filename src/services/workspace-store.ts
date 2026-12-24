@@ -418,7 +418,12 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     reloadActive,
 
     search() {
-      return searchNotes(snapshot.notes, snapshot.query);
+      // 未保存的 active（标题/状态/结论/正文）要立即参与列表筛选，不能等落盘后再刷左侧。
+      const active = snapshot.active;
+      const notes = active
+        ? snapshot.notes.map((note) => (note.id === active.id ? active : note))
+        : snapshot.notes;
+      return searchNotes(notes, snapshot.query);
     },
   };
 }

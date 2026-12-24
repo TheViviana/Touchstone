@@ -25,6 +25,7 @@ test('生成偏好规范化范围并读写本机存储', () => {
       refusalResponse: '  请说明资料不足  ',
     }),
   ).toEqual({
+    chatMode: 'query',
     temperature: 2,
     maxTokens: 64,
     topK: 20,
@@ -32,6 +33,9 @@ test('生成偏好规范化范围并读写本机存储', () => {
     similarityThreshold: 1,
     historyTurns: 20,
     refusalResponse: '请说明资料不足',
+    queryModePrompt: '',
+    maxContextChars: 6000,
+    historyCharLimit: 300,
   });
   expect(
     sanitizeChatPreferences({

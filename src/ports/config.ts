@@ -19,6 +19,34 @@ export type AppConfigValues = {
   ragChunkMinChars: number;
   ragChunkOverlap: number;
   ragSectionMaxChars: number;
+  /** 检索引擎：builtin（默认，内置）/ external（过渡期 RAG2 桥）/ off（关闭检索）。 */
+  ragEngine: 'builtin' | 'external' | 'off';
+  ragTopn: number;
+  ragPool: number;
+  ragMinScore: number;
+  ragRerank: boolean;
+  ragRerankModel: string;
+  /** 图像生成服务地址；空串表示跟随 llmUrl。 */
+  imageUrl: string;
+  /** 图像生成模型；空串表示自动发现。 */
+  imageModel: string;
+  imageSize: string;
+  imageCount: number;
+  imageTimeoutMs: number;
+  /** 语音合成服务地址；空串表示跟随 llmUrl。 */
+  ttsUrl: string;
+  ttsModel: string;
+  ttsVoice: string;
+  ttsSpeed: number;
+  ttsFormat: string;
+  /** 语音转写服务地址；空串表示依次跟随 ttsUrl、llmUrl。 */
+  sttUrl: string;
+  /** 语音转写模型；空串表示自动发现。 */
+  sttModel: string;
+  /** 模型路由：空串表示跟随默认模型。 */
+  routeChatModel: string;
+  routeWritingModel: string;
+  routeTranslateModel: string;
 };
 
 export interface AppConfigStore {

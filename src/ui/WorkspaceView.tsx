@@ -19,6 +19,7 @@ import type {
   CleanService,
   FileDropSubscribe,
   FilePicker,
+  ImageService,
   PublishPipeline,
   PublishStatus,
   StagingService,
@@ -26,9 +27,12 @@ import type {
   WorkspaceStore,
   WritingService,
 } from '@services';
+import { WelcomeHeading } from './assistant/WelcomeHeading';
+import { useEditorMemory } from './assistant/useEditorMemory';
 import { SettingsShortcut } from './settings/SettingsShortcut';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
-import { useAutosave } from './editor/useAutosave';
+import { NoteTools } from './editor/NoteTools';
+import { autosaveSignature, useAutosave } from './editor/useAutosave';
 import { NoteList } from './notes/NoteList';
 import { PublishPanel } from './publish/PublishPanel';
 import { ReviewRail } from './rail/ReviewRail';
@@ -39,14 +43,14 @@ import type { CollapsiblePanel } from './shell/useCollapsible';
 import { Icon } from './shell/Icon';
 import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
+import { VerdictBar } from './verdict/VerdictBar';
 import { WritingDock, WritingToggle } from './write/WritingDock';
-import { STATUS_LABEL, VERDICT_LABEL, VIEW_KEY, initialView } from './workspace-meta';
+import { STATUS_LABEL, VIEW_KEY, initialView } from './workspace-meta';
 interface PaletteControl {
   open: boolean;
   toggle(): void;
   close(): void;
 }
-
 export interface WorkspaceViewProps {
   store: WorkspaceStore;
   /** 组合根注入的导入闸门；未注入时不渲染待审核区（测试与纯阅读场景）。 */
@@ -70,6 +74,8 @@ export interface WorkspaceViewProps {
   translate?: TranslateService;
   /** 组合根注入的 AI 写作服务；未注入时不渲染写作入口。 */
   writing?: WritingService;
+  /** 组合根注入的图像生成服务；未注入时不渲染「生成配图」。 */
+  image?: ImageService;
   /** 命令面板开关由应用壳（顶栏按钮与 ⌘K）持有，工作台只消费。 */
   palette: PaletteControl;
   /** 主题由应用壳唯一持有：顶栏按钮与命令面板共用同一份状态。 */
@@ -79,7 +85,6 @@ export interface WorkspaceViewProps {
   sidebar: CollapsiblePanel;
   rail: CollapsiblePanel;
 }
-
 export function WorkspaceView({
   store,
   staging,
@@ -93,6 +98,7 @@ export function WorkspaceView({
   publish,
   translate,
   writing,
+  image,
   picker,
   sidebar,
   rail,
@@ -110,7 +116,6 @@ export function WorkspaceView({
   const [notice, setNotice] = useState('');
   const [returnStack, setReturnStack] = useState<string[]>([]);
   const splitScrollRef = useRef<HTMLDivElement | null>(null);
-
   const active = snapshot.active;
   const body = active?.body ?? '';
   const activeId = active?.id ?? null;
@@ -119,6 +124,7 @@ export function WorkspaceView({
   const activeIdRef = useRef<string | null>(activeId);
   activeIdRef.current = activeId;
   const deferredBody = useDeferredValue(body);
+  useEditorMemory(activeId, active?.title ?? '', deferredBody, active?.tags ?? []);
   const doc = useMemo(
     () => (activeId ? parseMarkdownDocument(deferredBody) : null),
     [activeId, deferredBody],
@@ -136,21 +142,19 @@ export function WorkspaceView({
       ),
     [deferredNotes],
   );
-
   const searched = store.search();
   const notes = tagFilter
     ? searched.filter(
         (note) => note.tags.includes(tagFilter) || extractInlineTags(note.body).includes(tagFilter),
       )
     : searched;
-
   const stats = noteStats(
     snapshot.notes.map((note) => (note.id === active?.id && active ? active : note)),
   );
   const persisted = active ? snapshot.notes.find((note) => note.id === active.id) : undefined;
   const autosave = useAutosave({
-    value: body,
-    savedValue: persisted?.body ?? null,
+    value: active ? autosaveSignature(active) : '',
+    savedValue: persisted ? autosaveSignature(persisted) : null,
     save: () => store.save(),
   });
   const translation = useTranslation({
@@ -161,7 +165,6 @@ export function WorkspaceView({
     onStarted: () => setViewMode('read'),
   });
   const outlineItems = useMemo(() => parseArticleOutline(body), [body]);
-
   useEffect(() => {
     try {
       window.localStorage.setItem(VIEW_KEY, viewMode);
@@ -169,10 +172,8 @@ export function WorkspaceView({
       // 视图偏好不持久化也能继续使用。
     }
   }, [viewMode]);
-
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
-
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -373,6 +374,7 @@ export function WorkspaceView({
         {active ? (
           <>
             <div className="editor-toolbar">
+              <NoteTools store={store} image={image} onNotice={setNotice} />
               <input
                 className="input input--title"
                 aria-label="笔记标题"
@@ -394,60 +396,64 @@ export function WorkspaceView({
                   {STATUS_LABEL[active.status] ?? active.status}
                 </span>
               )}
-              <div className="seg" role="group" aria-label="视图模式">
-                {(['edit', 'split', 'read'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className="seg__btn"
-                    aria-label={`${mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}模式`}
-                    aria-pressed={viewMode === mode}
-                    onClick={() => setViewMode(mode)}
-                  >
-                    {mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}
-                  </button>
-                ))}
-              </div>
-              <SettingsShortcut page="editor" label="笔记设置" />
-              <button
-                type="button"
-                className="button button--ghost button--icon"
-                aria-label="切换大纲"
-                aria-pressed={showOutline}
-                title="切换大纲"
-                onClick={() => setShowOutline((value) => !value)}
-              >
-                <Icon name="outline" />
-              </button>
-              <TranslateControls
-                available={translate !== undefined}
-                state={translation.state}
-                onStart={translation.start}
-                onCancel={translation.cancel}
-                onDismiss={translation.dismiss}
-              />
-              {writing && (
-                <WritingToggle
-                  open={writingOpen}
-                  onToggle={() => setWritingOpen((value) => !value)}
+              <div className="editor-toolbar__actions">
+                <div className="seg" role="group" aria-label="视图模式">
+                  {(['edit', 'split', 'read'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className="seg__btn"
+                      aria-label={`${mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}模式`}
+                      aria-pressed={viewMode === mode}
+                      onClick={() => setViewMode(mode)}
+                    >
+                      {mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}
+                    </button>
+                  ))}
+                </div>
+                <SettingsShortcut page="editor" label="笔记设置" />
+                <button
+                  type="button"
+                  className="button button--ghost button--icon"
+                  aria-label="切换大纲"
+                  aria-pressed={showOutline}
+                  title="切换大纲"
+                  onClick={() => setShowOutline((value) => !value)}
+                >
+                  <Icon name="outline" />
+                </button>
+                <TranslateControls
+                  available={translate !== undefined}
+                  state={translation.state}
+                  onStart={translation.start}
+                  onCancel={translation.cancel}
+                  onDismiss={translation.dismiss}
                 />
-              )}
-              <span className="toolbar__sep" aria-hidden="true" />
-              <button
-                className="button button--accent"
-                disabled={!snapshot.dirty}
-                onClick={() => void store.save()}
-              >
-                保存
-              </button>
-              <button
-                className="button button--ghost button--danger-hover"
-                data-testid="delete-note"
-                onClick={() => setPendingDelete(true)}
-              >
-                <Icon name="trash" />
-                删除
-              </button>
+                {writing && (
+                  <WritingToggle
+                    open={writingOpen}
+                    onToggle={() => setWritingOpen((value) => !value)}
+                  />
+                )}
+                <span className="toolbar__sep" aria-hidden="true" />
+                <button
+                  className="button button--accent"
+                  disabled={!snapshot.dirty}
+                  onClick={() => void store.save()}
+                >
+                  保存
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--icon button--danger-hover"
+                  aria-label="删除笔记"
+                  title="删除笔记"
+                  data-testid="delete-note"
+                  onClick={() => setPendingDelete(true)}
+                >
+                  <Icon name="trash" />
+                </button>
+              </div>
             </div>
             {writing && writingOpen && (
               <WritingDock
@@ -459,37 +465,31 @@ export function WorkspaceView({
                 onNotice={setNotice}
               />
             )}
-            {publish && (
-              <PublishPanel
-                pipeline={publish}
-                note={active}
-                onChanged={() => setPublishTick((value) => value + 1)}
+            <div className="editor-statusbar">
+              {publish && (
+                <PublishPanel
+                  pipeline={publish}
+                  note={active}
+                  onChanged={() => setPublishTick((value) => value + 1)}
+                />
+              )}
+              <VerdictBar
+                noteId={active.id}
+                verdict={active.verdict}
+                onVerdict={(verdict) => store.setVerdict(verdict)}
               />
-            )}
-            <div className="verdict-row" aria-label="结论检验">
-              <div className="seg seg--verdict" role="group" aria-label="结论检验">
-                {(['supported', 'refuted', 'open'] as const).map((verdict) => (
-                  <button
-                    key={verdict}
-                    className="seg__btn"
-                    data-verdict={verdict}
-                    aria-pressed={active.verdict === verdict}
-                    onClick={() => store.setVerdict(verdict)}
-                  >
-                    {VERDICT_LABEL[verdict]}
-                  </button>
-                ))}
+              <div className="verdict-row verdict-row--status">
+                <span className="editor-meta">
+                  {notice ||
+                    (autosave.status === 'saving'
+                      ? '自动保存中…'
+                      : autosave.status === 'error'
+                        ? '自动保存失败'
+                        : snapshot.dirty
+                          ? '未保存 · 将自动保存'
+                          : snapshot.message || '已保存')}
+                </span>
               </div>
-              <span className="editor-meta">
-                {notice ||
-                  (autosave.status === 'saving'
-                    ? '自动保存中…'
-                    : autosave.status === 'error'
-                      ? '自动保存失败'
-                      : snapshot.dirty
-                        ? '未保存 · 将自动保存'
-                        : snapshot.message || '已保存')}
-              </span>
             </div>
             {cleaning &&
               active.source.kind === 'manual' &&
@@ -558,7 +558,7 @@ export function WorkspaceView({
             <span className="empty-state__icon" aria-hidden="true">
               <Icon name="pencil" />
             </span>
-            <h2>从左侧开始</h2>
+            <WelcomeHeading />
             <p>新建一篇 Markdown 笔记，或打开已有笔记。所有内容只保存在本地工作区。</p>
             <button className="button button--accent" onClick={createNote}>
               新建笔记

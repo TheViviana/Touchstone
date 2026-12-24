@@ -24,6 +24,27 @@ const config: AppConfigValues = {
   ragChunkMinChars: 150,
   ragChunkOverlap: 110,
   ragSectionMaxChars: 1400,
+  ragEngine: 'builtin',
+  ragTopn: 8,
+  ragPool: 40,
+  ragMinScore: 0,
+  ragRerank: false,
+  ragRerankModel: 'bge-reranker-v2-m3',
+  imageUrl: '',
+  imageModel: '',
+  imageSize: '1024x1024',
+  imageCount: 1,
+  imageTimeoutMs: 120000,
+  ttsUrl: '',
+  ttsModel: '',
+  ttsVoice: 'alloy',
+  ttsSpeed: 1,
+  ttsFormat: 'mp3',
+  sttUrl: '',
+  sttModel: '',
+  routeChatModel: '',
+  routeWritingModel: '',
+  routeTranslateModel: '',
 };
 
 function settings(overrides: Partial<SettingsService> = {}): SettingsService {
@@ -34,6 +55,15 @@ function settings(overrides: Partial<SettingsService> = {}): SettingsService {
     mineruKeyStatus: async () => 'missing',
     saveMineruKey: async () => undefined,
     clearMineruKey: async () => undefined,
+    imageKeyStatus: async () => 'missing' as const,
+    saveImageKey: async () => undefined,
+    clearImageKey: async () => undefined,
+    ttsKeyStatus: async () => 'missing' as const,
+    saveTtsKey: async () => undefined,
+    clearTtsKey: async () => undefined,
+    sttKeyStatus: async () => 'missing' as const,
+    saveSttKey: async () => undefined,
+    clearSttKey: async () => undefined,
     loadConfig: vi.fn(async () => ({ ...config })),
     saveConfig: vi.fn(async (values) => ({ ...values })),
     listLlmModels: vi.fn(async () => ['Qwen3.5-9B-OptiQ-4bit', 'deepseek-chat']),
@@ -95,28 +125,26 @@ test('模型加载失败展示原因；无设置服务时触发器禁用；保�
   await waitFor(() => expect(second.getByText('config denied')).toBeInTheDocument());
 });
 
-test('模型列表获取失败时仍可手动输入模型名并保存', async () => {
-  const service = settings({
-    listLlmModels: vi.fn(async () => {
-      throw new Error('models 404');
-    }),
+test('模型列表获取失败时显示具体原因，不提供手动输入兜底，重新检测可恢复', async () => {
+  let fail = true;
+  const listLlmModels = vi.fn(async (): Promise<string[]> => {
+    if (fail) throw new Error('models 404');
+    return ['Qwen3.5-9B-OptiQ-4bit'];
   });
+  const service = settings({ listLlmModels });
   const onChange = vi.fn();
   render(<ModelPicker settings={service} value="" onChange={onChange} />);
   await userEvent.click(screen.getByTestId('chat-model-picker'));
-  await screen.findByText('models 404');
-  await userEvent.click(screen.getByTestId('chat-model-manual-toggle'));
-  await userEvent.type(screen.getByLabelText('手动输入模型名'), '  manual-model  ');
-  await userEvent.click(screen.getByTestId('chat-model-manual-submit'));
-  expect(onChange).toHaveBeenCalledWith('manual-model');
-  await waitFor(() =>
-    expect(service.saveConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ llmModel: 'manual-model' }),
-    ),
-  );
+  expect(await screen.findByText('models 404')).toBeInTheDocument();
+  expect(screen.queryByTestId('chat-model-manual-toggle')).toBeNull();
+  expect(screen.queryByLabelText('手动输入模型名')).toBeNull();
+  fail = false;
+  await userEvent.click(screen.getByTestId('chat-model-redetect'));
+  expect(await screen.findByText('Qwen3.5-9B-OptiQ-4bit')).toBeInTheDocument();
+  expect(onChange).not.toHaveBeenCalled();
 });
 
-test('模型切换器可打开设置并再次选择当前手动模型', async () => {
+test('模型切换器可打开设置并再次选择当前已保存模型；路由模型显示为当前生效', async () => {
   const service = settings();
   const onChange = vi.fn();
   const opened = vi.fn();
@@ -124,15 +152,38 @@ test('模型切换器可打开设置并再次选择当前手动模型', async ()
   render(<ModelPicker settings={service} value="manual-model" onChange={onChange} />);
   await userEvent.click(screen.getByTestId('chat-model-picker'));
   const options = await screen.findAllByTestId('chat-model-option');
-  const manualOption = options.find((option) =>
-    option.textContent?.includes('manual-model（手动指定）'),
+  const savedOption = options.find((option) =>
+    option.textContent?.includes('manual-model（已保存选择）'),
   );
-  expect(manualOption).toBeDefined();
-  await userEvent.click(manualOption!);
+  expect(savedOption).toBeDefined();
+  await userEvent.click(savedOption!);
   expect(onChange).toHaveBeenCalledWith('manual-model');
 
   await userEvent.click(screen.getByTestId('chat-model-picker'));
   await userEvent.click(screen.getByLabelText('管理模型'));
   expect(opened).toHaveBeenCalledTimes(1);
   window.removeEventListener('touchstone:open-settings', opened);
+});
+
+test('对话未单独选模型时显示模型路由指定的模型', async () => {
+  render(
+    <ModelPicker settings={settings()} value="" routedModel="route-chat" onChange={vi.fn()} />,
+  );
+  expect(screen.getByTestId('chat-model-picker')).toHaveAttribute(
+    'aria-label',
+    '对话模型：route-chat',
+  );
+  expect(screen.getByText('route-chat · 路由')).toBeInTheDocument();
+});
+
+test('重新打开模型菜单会重新探测，服务恢复后显示模型列表', async () => {
+  const listLlmModels = vi
+    .fn(async (): Promise<string[]> => ['Qwen3.5-9B-OptiQ-4bit'])
+    .mockRejectedValueOnce(new Error('models 507'));
+  const service = settings({ listLlmModels });
+  render(<ModelPicker settings={service} value="" onChange={vi.fn()} />);
+  expect(await screen.findByText('models 507')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('chat-model-picker'));
+  expect(await screen.findByText('Qwen3.5-9B-OptiQ-4bit')).toBeInTheDocument();
+  expect(listLlmModels).toHaveBeenCalledTimes(2);
 });

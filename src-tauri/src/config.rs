@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+mod render;
+pub use render::{apply_env_overrides, default_config_text};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     pub workspace: String,
@@ -52,12 +55,87 @@ pub struct AppConfig {
     /// 分段最大字符数。
     #[serde(default = "default_rag_section_max_chars")]
     pub rag_section_max_chars: u32,
+    /// 检索引擎档位：builtin（默认，内置）/ external（过渡期 RAG2 桥）/ off（关闭检索）。
+    #[serde(default = "default_rag_engine")]
+    pub rag_engine: String,
+    /// 检索返回块数上限。
+    #[serde(default = "default_rag_topn")]
+    pub rag_topn: u32,
+    /// 每路召回的候选池大小。
+    #[serde(default = "default_rag_pool")]
+    pub rag_pool: u32,
+    /// 相关度阈值；0 表示不启用。
+    #[serde(default)]
+    pub rag_min_score: f64,
+    /// 是否启用重排（默认关闭；失败自动回退 RRF）。
+    #[serde(default)]
+    pub rag_rerank: bool,
+    /// 重排模型名。
+    #[serde(default = "default_rag_rerank_model")]
+    pub rag_rerank_model: String,
+    /// 图像生成服务地址；空串表示跟随 llm_url。
+    #[serde(default)]
+    pub image_url: String,
+    /// 图像生成模型；空串表示从服务模型列表自动选择图像模型。
+    #[serde(default)]
+    pub image_model: String,
+    /// 默认图像尺寸/比例。
+    #[serde(default = "default_image_size")]
+    pub image_size: String,
+    /// 每次生成的图片数量（1–4）。
+    #[serde(default = "default_image_count")]
+    pub image_count: u32,
+    /// 图像生成请求超时（毫秒，10s–300s）。
+    #[serde(default = "default_image_timeout_ms")]
+    pub image_timeout_ms: u32,
+    /// 语音合成服务地址；空串表示跟随 llm_url。
+    #[serde(default)]
+    pub tts_url: String,
+    /// 语音合成模型；空串表示从服务模型列表自动选择语音模型。
+    #[serde(default)]
+    pub tts_model: String,
+    /// 默认音色。
+    #[serde(default = "default_tts_voice")]
+    pub tts_voice: String,
+    /// 默认语速（0.25–4.0）。
+    #[serde(default = "default_tts_speed")]
+    pub tts_speed: f64,
+    /// 默认输出格式：mp3 / wav / opus / aac / flac / pcm。
+    #[serde(default = "default_tts_format")]
+    pub tts_format: String,
+    /// 语音转写（STT）服务地址；空串表示依次跟随 tts_url、llm_url。
+    #[serde(default)]
+    pub stt_url: String,
+    /// 语音转写模型；空串表示从服务模型列表自动选择转写模型。
+    #[serde(default)]
+    pub stt_model: String,
+    /// 模型路由：对话模型；空串表示跟随默认模型。
+    #[serde(default)]
+    pub route_chat_model: String,
+    /// 模型路由：写作模型；空串表示跟随默认模型。
+    #[serde(default)]
+    pub route_writing_model: String,
+    /// 模型路由：翻译模型；空串表示跟随默认模型。
+    #[serde(default)]
+    pub route_translate_model: String,
 }
 
 pub const PDF_ENGINES: [&str; 3] = ["builtin", "mineru", "auto"];
 pub const MINERU_TIERS: [&str; 4] = ["flash", "basic", "standard", "advanced"];
 pub const MINERU_OCR_MODES: [&str; 3] = ["auto", "txt", "ocr"];
 pub const MINERU_MODES: [&str; 2] = ["local", "official"];
+pub const RAG_ENGINES: [&str; 3] = ["builtin", "external", "off"];
+pub const IMAGE_SIZES: [&str; 8] = [
+    "auto",
+    "256x256",
+    "512x512",
+    "1024x1024",
+    "1024x1536",
+    "1536x1024",
+    "1792x1024",
+    "1024x1792",
+];
+pub const TTS_FORMATS: [&str; 6] = ["mp3", "wav", "opus", "aac", "flac", "pcm"];
 
 fn default_pdf_engine() -> String {
     "builtin".to_string()
@@ -99,6 +177,46 @@ fn default_rag_section_max_chars() -> u32 {
     1800
 }
 
+fn default_rag_engine() -> String {
+    "builtin".to_string()
+}
+
+fn default_rag_topn() -> u32 {
+    8
+}
+
+fn default_rag_pool() -> u32 {
+    40
+}
+
+fn default_rag_rerank_model() -> String {
+    "bge-reranker-v2-m3".to_string()
+}
+
+fn default_image_size() -> String {
+    "1024x1024".to_string()
+}
+
+fn default_image_count() -> u32 {
+    1
+}
+
+fn default_image_timeout_ms() -> u32 {
+    120_000
+}
+
+fn default_tts_voice() -> String {
+    "alloy".to_string()
+}
+
+fn default_tts_speed() -> f64 {
+    1.0
+}
+
+fn default_tts_format() -> String {
+    "mp3".to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         let workspace = dirs::document_dir()
@@ -126,6 +244,27 @@ impl Default for AppConfig {
             rag_chunk_min_chars: default_rag_chunk_min_chars(),
             rag_chunk_overlap: default_rag_chunk_overlap(),
             rag_section_max_chars: default_rag_section_max_chars(),
+            rag_engine: default_rag_engine(),
+            rag_topn: default_rag_topn(),
+            rag_pool: default_rag_pool(),
+            rag_min_score: 0.0,
+            rag_rerank: false,
+            rag_rerank_model: default_rag_rerank_model(),
+            image_url: String::new(),
+            image_model: String::new(),
+            image_size: default_image_size(),
+            image_count: default_image_count(),
+            image_timeout_ms: default_image_timeout_ms(),
+            tts_url: String::new(),
+            tts_model: String::new(),
+            tts_voice: default_tts_voice(),
+            tts_speed: default_tts_speed(),
+            tts_format: default_tts_format(),
+            stt_url: String::new(),
+            stt_model: String::new(),
+            route_chat_model: String::new(),
+            route_writing_model: String::new(),
+            route_translate_model: String::new(),
         }
     }
 }
@@ -160,6 +299,16 @@ pub fn validate_mineru_ocr_mode(value: &str) -> Result<(), AppError> {
     ))
 }
 
+pub fn validate_rag_engine(value: &str) -> Result<(), AppError> {
+    if RAG_ENGINES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "CONFIG_INVALID",
+        format!("rag_engine 只能是 builtin/external/off，当前为 {value}"),
+    ))
+}
+
 pub fn validate_mineru_mode(value: &str) -> Result<(), AppError> {
     if MINERU_MODES.contains(&value) {
         return Ok(());
@@ -167,6 +316,26 @@ pub fn validate_mineru_mode(value: &str) -> Result<(), AppError> {
     Err(AppError::new(
         "CONFIG_INVALID",
         format!("mineru_mode 只能是 local/official，当前为 {value}"),
+    ))
+}
+
+pub fn validate_image_size(value: &str) -> Result<(), AppError> {
+    if IMAGE_SIZES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "CONFIG_INVALID",
+        format!("image_size 不在允许列表内，当前为 {value}"),
+    ))
+}
+
+pub fn validate_tts_format(value: &str) -> Result<(), AppError> {
+    if TTS_FORMATS.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "CONFIG_INVALID",
+        format!("tts_format 只能是 mp3/wav/opus/aac/flac/pcm，当前为 {value}"),
     ))
 }
 
@@ -210,6 +379,20 @@ pub fn normalize_config(config: &mut AppConfig) -> Result<(), AppError> {
         &mut config.rag_python,
         &mut config.llm_model,
         &mut config.rag_embed_model,
+        &mut config.rag_engine,
+        &mut config.rag_rerank_model,
+        &mut config.image_url,
+        &mut config.image_model,
+        &mut config.image_size,
+        &mut config.tts_url,
+        &mut config.tts_model,
+        &mut config.tts_voice,
+        &mut config.tts_format,
+        &mut config.stt_url,
+        &mut config.stt_model,
+        &mut config.route_chat_model,
+        &mut config.route_writing_model,
+        &mut config.route_translate_model,
     ];
     for field in fields {
         *field = field.trim().to_string();
@@ -227,6 +410,23 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
     validate_text("rag_tools_dir", &config.rag_tools_dir, false)?;
     validate_text("llm_model", &config.llm_model, false)?;
     validate_text("rag_embed_model", &config.rag_embed_model, true)?;
+    validate_rag_engine(&config.rag_engine)?;
+    if !(1..=50).contains(&config.rag_topn) {
+        return Err(AppError::new("CONFIG_INVALID", "rag_topn 必须在 1–50 之间"));
+    }
+    if !(1..=200).contains(&config.rag_pool) {
+        return Err(AppError::new(
+            "CONFIG_INVALID",
+            "rag_pool 必须在 1–200 之间",
+        ));
+    }
+    if !config.rag_min_score.is_finite() || !(0.0..=1.0).contains(&config.rag_min_score) {
+        return Err(AppError::new(
+            "CONFIG_INVALID",
+            "rag_min_score 必须在 0–1 之间",
+        ));
+    }
+    validate_text("rag_rerank_model", &config.rag_rerank_model, true)?;
     if !(200..=4000).contains(&config.rag_chunk_max_chars) {
         return Err(AppError::new(
             "CONFIG_INVALID",
@@ -272,6 +472,46 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
             "官方 MinerU API 需要显式确认将文档上传到 mineru.net",
         ));
     }
+    if !config.image_url.trim().is_empty() {
+        validate_url("image_url", &config.image_url)?;
+    }
+    if !config.tts_url.trim().is_empty() {
+        validate_url("tts_url", &config.tts_url)?;
+    }
+    validate_text("image_model", &config.image_model, false)?;
+    validate_image_size(&config.image_size)?;
+    if !(1..=4).contains(&config.image_count) {
+        return Err(AppError::new(
+            "CONFIG_INVALID",
+            "image_count 必须在 1–4 之间",
+        ));
+    }
+    if !(10_000..=300_000).contains(&config.image_timeout_ms) {
+        return Err(AppError::new(
+            "CONFIG_INVALID",
+            "image_timeout_ms 必须在 10000–300000 之间",
+        ));
+    }
+    validate_text("tts_model", &config.tts_model, false)?;
+    validate_text("tts_voice", &config.tts_voice, true)?;
+    if !config.tts_speed.is_finite() || !(0.25..=4.0).contains(&config.tts_speed) {
+        return Err(AppError::new(
+            "CONFIG_INVALID",
+            "tts_speed 必须在 0.25–4.0 之间",
+        ));
+    }
+    validate_tts_format(&config.tts_format)?;
+    if !config.stt_url.trim().is_empty() {
+        validate_url("stt_url", &config.stt_url)?;
+    }
+    validate_text("stt_model", &config.stt_model, false)?;
+    validate_text("route_chat_model", &config.route_chat_model, false)?;
+    validate_text("route_writing_model", &config.route_writing_model, false)?;
+    validate_text(
+        "route_translate_model",
+        &config.route_translate_model,
+        false,
+    )?;
     Ok(())
 }
 
@@ -290,101 +530,6 @@ pub fn config_dir() -> Result<PathBuf, AppError> {
 
 pub fn config_path() -> Result<PathBuf, AppError> {
     Ok(config_dir()?.join("config.toml"))
-}
-
-pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
-    let text = |value: &str| toml::Value::String(value.to_string()).to_string();
-    Ok(format!(
-        "# 砚 Touchstone 配置\n\
-         # 环境变量 TOUCHSTONE_WORKSPACE / TOUCHSTONE_RAG_URL / TOUCHSTONE_LLM_URL / TOUCHSTONE_ANYTHINGLLM_URL\n\
-         # 与 TOUCHSTONE_RAG_TOOLS / TOUCHSTONE_PYTHON 会覆盖本文件；TOUCHSTONE_CONFIG_DIR 可指定配置目录。\n\
-         # 密钥不写入本文件，统一存应用配置目录的 secrets.json（仅当前用户可读，ADR 0036）。\n\
-         workspace = {}\n\
-         rag_url = {}\n\
-         llm_url = {}\n\
-         anythingllm_url = {}\n\
-         rag_workspace = {}\n\
-         # PDF 解析引擎：builtin（只用内置解析）/ mineru（强制外部，失败即报错）/ auto（探测通过才用外部）。\n\
-         # 外部引擎需自行安装 MinerU，不随应用分发。\n\
-         pdf_engine = {}\n\
-         # MinerU 可执行文件绝对路径；留空表示按 PATH 探测 mineru-kit / mineru。\n\
-         mineru_bin = {}\n\
-         # MinerU 解析档位：flash / basic / standard / advanced；默认 standard。\n\
-         mineru_tier = {}\n\
-         # MinerU OCR 模式：auto（自动）/ txt（文本层优先）/ ocr（强制 OCR）；默认 ocr。\n\
-         mineru_ocr_mode = {}\n\
-         # MinerU 运行方式：local（本机解析）/ official（mineru-kit --remote 官方 API）。\n\
-         # 官方 API 需要显式授权上传文档到 mineru.net；不授权不会上传。\n\
-         mineru_mode = {}\n\
-         mineru_upload_consent = {}\n\
-         # 索引重建脚本 index_build.py 所在目录；留空表示未配置，发布重建会提示设置 rag_tools_dir 或 TOUCHSTONE_RAG_TOOLS。\n\
-         rag_tools_dir = {}\n\
-         # 调用索引重建的 Python 解释器；默认 python3。\n\
-         rag_python = {}\n\
-         # oMLX 模型名；留空自动从 /v1/models 选择首个可用对话模型，也可手动填写。\n\
-         llm_model = {}\n\
-         # AnythingLLM 兼容的索引构建参数（RAG2 index_build.py）；默认值为推荐配置，可按需手动修改。\n\
-         rag_embed_model = {}\n\
-         rag_chunk_max_chars = {}\n\
-         rag_chunk_min_chars = {}\n\
-         rag_chunk_overlap = {}\n\
-         rag_section_max_chars = {}\n",
-        text(&config.workspace),
-        text(&config.rag_url),
-        text(&config.llm_url),
-        text(&config.anythingllm_url),
-        text(&config.rag_workspace),
-        text(&config.pdf_engine),
-        text(&config.mineru_bin),
-        text(&config.mineru_tier),
-        text(&config.mineru_ocr_mode),
-        text(&config.mineru_mode),
-        config.mineru_upload_consent,
-        text(&config.rag_tools_dir),
-        text(&config.rag_python),
-        text(&config.llm_model),
-        text(&config.rag_embed_model),
-        config.rag_chunk_max_chars,
-        config.rag_chunk_min_chars,
-        config.rag_chunk_overlap,
-        config.rag_section_max_chars,
-    ))
-}
-
-fn override_value(field: &mut String, key: &str, lookup: &impl Fn(&str) -> Option<String>) {
-    if let Some(value) = lookup(key) {
-        if !value.trim().is_empty() {
-            *field = value;
-        }
-    }
-}
-
-pub fn apply_env_overrides(config: &mut AppConfig, lookup: impl Fn(&str) -> Option<String>) {
-    override_value(&mut config.workspace, "TOUCHSTONE_WORKSPACE", &lookup);
-    override_value(&mut config.rag_url, "TOUCHSTONE_RAG_URL", &lookup);
-    override_value(&mut config.llm_url, "TOUCHSTONE_LLM_URL", &lookup);
-    override_value(
-        &mut config.anythingllm_url,
-        "TOUCHSTONE_ANYTHINGLLM_URL",
-        &lookup,
-    );
-    override_value(&mut config.pdf_engine, "TOUCHSTONE_PDF_ENGINE", &lookup);
-    override_value(&mut config.mineru_bin, "TOUCHSTONE_MINERU_BIN", &lookup);
-    override_value(&mut config.mineru_tier, "TOUCHSTONE_MINERU_TIER", &lookup);
-    override_value(
-        &mut config.mineru_ocr_mode,
-        "TOUCHSTONE_MINERU_OCR_MODE",
-        &lookup,
-    );
-    override_value(&mut config.mineru_mode, "TOUCHSTONE_MINERU_MODE", &lookup);
-    override_value(&mut config.rag_tools_dir, "TOUCHSTONE_RAG_TOOLS", &lookup);
-    override_value(&mut config.rag_python, "TOUCHSTONE_PYTHON", &lookup);
-    override_value(&mut config.llm_model, "TOUCHSTONE_LLM_MODEL", &lookup);
-    override_value(
-        &mut config.rag_embed_model,
-        "TOUCHSTONE_RAG_EMBED_MODEL",
-        &lookup,
-    );
 }
 
 pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
@@ -409,190 +554,7 @@ pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
-        let map: HashMap<String, String> = vars
-            .iter()
-            .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
-            .collect();
-        move |key| map.get(key).cloned()
-    }
-
-    #[test]
-    fn defaults_point_to_local_services() {
-        let config = AppConfig::default();
-        assert_eq!(config.rag_url, "http://127.0.0.1:8010");
-        assert_eq!(config.llm_url, "http://127.0.0.1:8000");
-        assert_eq!(config.anythingllm_url, "http://127.0.0.1:3001");
-        assert_eq!(config.rag_workspace, "rag2");
-    }
-
-    #[test]
-    fn default_config_file_is_commented_and_round_trips() {
-        let config = AppConfig::default();
-        let text = default_config_text(&config).unwrap();
-        assert!(text.contains('#'));
-        let parsed: AppConfig = toml::from_str(&text).unwrap();
-        assert_eq!(parsed.workspace, config.workspace);
-        assert_eq!(parsed.rag_url, config.rag_url);
-        assert_eq!(parsed.llm_url, config.llm_url);
-        assert_eq!(parsed.anythingllm_url, config.anythingllm_url);
-        assert_eq!(parsed.rag_workspace, config.rag_workspace);
-    }
-
-    #[test]
-    fn env_overrides_all_four_addresses() {
-        let mut config = AppConfig::default();
-        apply_env_overrides(
-            &mut config,
-            lookup(&[
-                ("TOUCHSTONE_WORKSPACE", "/tmp/injected-vault"),
-                ("TOUCHSTONE_RAG_URL", "http://127.0.0.1:9101"),
-                ("TOUCHSTONE_LLM_URL", "http://127.0.0.1:9102"),
-                ("TOUCHSTONE_ANYTHINGLLM_URL", "http://127.0.0.1:9103"),
-            ]),
-        );
-        assert_eq!(config.workspace, "/tmp/injected-vault");
-        assert_eq!(config.rag_url, "http://127.0.0.1:9101");
-        assert_eq!(config.llm_url, "http://127.0.0.1:9102");
-        assert_eq!(config.anythingllm_url, "http://127.0.0.1:9103");
-    }
-
-    #[test]
-    fn blank_env_keeps_config_values() {
-        let mut config = AppConfig::default();
-        let original = config.clone();
-        apply_env_overrides(
-            &mut config,
-            lookup(&[
-                ("TOUCHSTONE_WORKSPACE", "   "),
-                ("TOUCHSTONE_RAG_URL", ""),
-                ("TOUCHSTONE_LLM_URL", "  "),
-                ("TOUCHSTONE_ANYTHINGLLM_URL", ""),
-            ]),
-        );
-        assert_eq!(config.workspace, original.workspace);
-        assert_eq!(config.rag_url, original.rag_url);
-        assert_eq!(config.llm_url, original.llm_url);
-        assert_eq!(config.anythingllm_url, original.anythingllm_url);
-    }
-
-    #[test]
-    fn pdf_engine_defaults_to_builtin_and_accepts_three_modes() {
-        let config = AppConfig::default();
-        assert_eq!(config.pdf_engine, "builtin");
-        assert!(config.mineru_bin.is_empty());
-        for mode in PDF_ENGINES {
-            assert!(validate_pdf_engine(mode).is_ok());
-        }
-        assert!(validate_pdf_engine("cloud").is_err());
-    }
-
-    #[test]
-    fn legacy_config_without_pdf_keys_keeps_builtin() {
-        let legacy = "workspace = \"/tmp/vault\"\n\
-             rag_url = \"http://127.0.0.1:8010\"\n\
-             llm_url = \"http://127.0.0.1:8000\"\n\
-             anythingllm_url = \"http://127.0.0.1:3001\"\n\
-             rag_workspace = \"rag2\"\n";
-        let parsed: AppConfig = toml::from_str(legacy).unwrap();
-        assert_eq!(parsed.pdf_engine, "builtin");
-        assert!(parsed.mineru_bin.is_empty());
-    }
-
-    #[test]
-    fn env_overrides_pdf_engine_and_mineru_bin() {
-        let mut config = AppConfig::default();
-        apply_env_overrides(
-            &mut config,
-            lookup(&[
-                ("TOUCHSTONE_PDF_ENGINE", "auto"),
-                ("TOUCHSTONE_MINERU_BIN", "/opt/mineru-kit"),
-                ("TOUCHSTONE_MINERU_TIER", "advanced"),
-                ("TOUCHSTONE_MINERU_OCR_MODE", "auto"),
-            ]),
-        );
-        assert_eq!(config.pdf_engine, "auto");
-        assert_eq!(config.mineru_bin, "/opt/mineru-kit");
-        assert_eq!(config.mineru_tier, "advanced");
-        assert_eq!(config.mineru_ocr_mode, "auto");
-    }
-
-    #[test]
-    fn mineru_tier_and_ocr_mode_default_round_trip_and_validate() {
-        let config = AppConfig::default();
-        assert_eq!(config.mineru_tier, "standard");
-        assert_eq!(config.mineru_ocr_mode, "ocr");
-        let text = default_config_text(&config).unwrap();
-        let parsed: AppConfig = toml::from_str(&text).unwrap();
-        assert_eq!(parsed.mineru_tier, "standard");
-        assert_eq!(parsed.mineru_ocr_mode, "ocr");
-        for tier in MINERU_TIERS {
-            assert!(validate_mineru_tier(tier).is_ok());
-        }
-        for mode in MINERU_OCR_MODES {
-            assert!(validate_mineru_ocr_mode(mode).is_ok());
-        }
-        assert!(validate_mineru_tier("ultra").is_err());
-        assert!(validate_mineru_ocr_mode("force").is_err());
-    }
-
-    #[test]
-    fn rag_endpoints_default_and_round_trip_through_config_file() {
-        let config = AppConfig::default();
-        assert!(config.rag_tools_dir.is_empty());
-        assert_eq!(config.rag_python, "python3");
-
-        let text = default_config_text(&config).unwrap();
-        assert!(text.contains("rag_tools_dir"));
-        assert!(text.contains("rag_python"));
-        let parsed: AppConfig = toml::from_str(&text).unwrap();
-        assert_eq!(parsed.rag_tools_dir, config.rag_tools_dir);
-        assert_eq!(parsed.rag_python, config.rag_python);
-    }
-
-    #[test]
-    fn env_overrides_rag_tools_and_python() {
-        let mut config = AppConfig::default();
-        apply_env_overrides(
-            &mut config,
-            lookup(&[
-                ("TOUCHSTONE_RAG_TOOLS", "/opt/rag/tools"),
-                ("TOUCHSTONE_PYTHON", "/opt/venv/bin/python"),
-            ]),
-        );
-        assert_eq!(config.rag_tools_dir, "/opt/rag/tools");
-        assert_eq!(config.rag_python, "/opt/venv/bin/python");
-    }
-
-    #[test]
-    fn legacy_config_without_rag_keys_keeps_defaults() {
-        let legacy = "workspace = \"/tmp/vault\"\n\
-             rag_url = \"http://127.0.0.1:8010\"\n\
-             llm_url = \"http://127.0.0.1:8000\"\n\
-             anythingllm_url = \"http://127.0.0.1:3001\"\n\
-             rag_workspace = \"rag2\"\n";
-        let parsed: AppConfig = toml::from_str(legacy).unwrap();
-        assert!(parsed.rag_tools_dir.is_empty());
-        assert_eq!(parsed.rag_python, "python3");
-    }
-
-    #[test]
-    fn normalize_config_trims_model_and_rag_fields() {
-        let mut config = AppConfig {
-            llm_model: "  m1  ".into(),
-            rag_embed_model: " bge ".into(),
-            ..AppConfig::default()
-        };
-        normalize_config(&mut config).unwrap();
-        assert_eq!(config.llm_model, "m1");
-        assert_eq!(config.rag_embed_model, "bge");
-        validate_config(&config).unwrap();
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod m5_tests;

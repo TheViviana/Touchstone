@@ -155,6 +155,43 @@ test('文章关联栏展示双链、二度、标签、简介、概念、提及�
   expect(screen.getByRole('button', { name: '筛选标签 运维' })).toBeInTheDocument();
 });
 
+test('切到文章关联或折叠后解除整窗拖放订阅，避免后台静默导入', async () => {
+  const off = vi.fn();
+  const subscribe = vi.fn(async () => off);
+  const { rerender } = render(
+    <ReviewRail
+      panel={panel}
+      activeNoteId={null}
+      article={null}
+      staging={stagingStub()}
+      onPromoted={() => undefined}
+      onImported={() => undefined}
+      subscribe={subscribe}
+    />,
+  );
+  await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+
+  rerender(
+    <ReviewRail
+      panel={panel}
+      activeNoteId="n1"
+      article={article}
+      staging={stagingStub()}
+      onPromoted={() => undefined}
+      onImported={() => undefined}
+      subscribe={subscribe}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '文章关联' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    ),
+  );
+  await waitFor(() => expect(off).toHaveBeenCalledTimes(1));
+  expect(subscribe).toHaveBeenCalledTimes(1);
+});
+
 test('未接入导入服务时给出提示，且不渲染待审核计数', () => {
   vi.useFakeTimers();
   render(

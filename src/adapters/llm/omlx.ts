@@ -38,6 +38,9 @@ export interface OmlxOptions {
   timeoutMs?: number;
   /** 配置的模型名；留空时自动从 `/v1/models` 选首个可用对话模型并缓存。 */
   model?: string;
+  /** 动态地址/模型：设置里保存后立即生效，无需重启（未提供时退回静态字段）。 */
+  getBaseUrl?: () => string;
+  getModel?: () => string;
 }
 
 interface ModelsResponse {
@@ -52,13 +55,21 @@ interface ChatCompletionResponse {
 
 export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   const fetcher = options.fetch ?? (globalThis.fetch as FetchLike);
-  const baseUrl = options.baseUrl.replace(/\/$/, '');
+  const currentBaseUrl = (): string =>
+    (options.getBaseUrl ? options.getBaseUrl() : options.baseUrl).replace(/\/$/, '');
+  const configuredModel = (): string =>
+    (options.getModel ? options.getModel() : options.model)?.trim() ?? '';
   // 允许 Base URL 自带 /v1（OpenAI/DeepSeek/OpenRouter 等），避免拼出 /v1/v1。
-  const chatPath = /\/v1$/i.test(baseUrl) ? '/chat/completions' : '/v1/chat/completions';
-  const modelsPath = /\/v1$/i.test(baseUrl) ? '/models' : '/v1/models';
+  const paths = (): { chat: string; models: string } => {
+    const hasV1 = /\/v1$/i.test(currentBaseUrl());
+    return {
+      chat: hasV1 ? '/chat/completions' : '/v1/chat/completions',
+      models: hasV1 ? '/models' : '/v1/models',
+    };
+  };
   const timeoutMs = options.timeoutMs ?? 30000;
 
-  let cachedModel = options.model?.trim() ?? '';
+  let cachedModel = '';
 
   async function request(path: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
     const controller = new AbortController();
@@ -66,7 +77,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     const forwardAbort = (): void => controller.abort();
     signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
-      return await fetcher(`${baseUrl}${path}`, {
+      return await fetcher(`${currentBaseUrl()}${path}`, {
         ...init,
         signal: controller.signal,
         headers: {
@@ -83,7 +94,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
       if (error instanceof Error && error.name === 'LLM_AUTH_FAILED') {
         throw new TouchstoneError('LLM_AUTH_FAILED', error.message || 'oMLX 鉴权失败');
       }
-      throw new TouchstoneError('LLM_UNAVAILABLE', `无法连接 oMLX：${baseUrl}`);
+      throw new TouchstoneError('LLM_UNAVAILABLE', `无法连接 oMLX：${currentBaseUrl()}`);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', forwardAbort);
@@ -92,7 +103,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
 
   function send(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
     return request(
-      chatPath,
+      paths().chat,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -112,11 +123,17 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
         'oMLX 返回 404：模型不存在或请检查服务地址；可在设置里点「获取可用模型」或留空自动选择',
       );
     }
+    if (response.status === 507) {
+      throw new TouchstoneError(
+        'LLM_UNAVAILABLE',
+        'oMLX 返回 507：模型加载失败或内存/磁盘空间不足，请检查 oMLX 日志、卸载不用的模型或重启 oMLX 后重试',
+      );
+    }
     throw new TouchstoneError('LLM_UNAVAILABLE', `oMLX 返回 ${response.status}`);
   }
 
   async function listModels(): Promise<string[]> {
-    const response = await request(modelsPath, { method: 'GET' });
+    const response = await request(paths().models, { method: 'GET' });
     if (!response.ok) mapHttpError(response);
     let payload: ModelsResponse;
     try {
@@ -143,6 +160,8 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   async function resolveModel(requested?: string): Promise<string> {
     const explicit = requested?.trim();
     if (explicit) return explicit;
+    const configured = configuredModel();
+    if (configured !== '') return configured;
     if (cachedModel !== '') return cachedModel;
     const models = await listModels();
     const selected = defaultModelOf(models);
@@ -165,14 +184,22 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     listModels,
 
     async probe() {
-      const model = await resolveModel();
-      const response = await send({
-        model,
-        messages: [{ role: 'user', content: 'ping' }],
-        max_tokens: 1,
-        stream: false,
-      });
-      if (!response.ok) mapHttpError(response);
+      // 探活只查服务与模型清单，不触发模型加载：oMLX 在加载失败/内存不足时会返回 507，
+      // 旧实现发 chat 请求会把「服务在线但暂时加载不了模型」误报成整个服务不可用。
+      const models = await listModels();
+      const configured = configuredModel();
+      if (configured !== '') {
+        if (!models.includes(configured)) {
+          throw new TouchstoneError(
+            'LLM_UNAVAILABLE',
+            `oMLX 服务在线，但模型列表中没有配置的「${configured}」；请点「获取可用模型」重新选择`,
+          );
+        }
+        return;
+      }
+      if (models.length === 0) {
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 未返回可用模型，请在设置中填写模型名称');
+      }
     },
 
     async chat(chatOptions) {

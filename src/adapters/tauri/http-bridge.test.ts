@@ -535,3 +535,38 @@ test('oMLX 模型列表映射为 llm_models GET 命令并拒绝非 GET', async (
     fetch('http://127.0.0.1:9999/v1/models', { method: 'POST', body: '{}' }),
   ).rejects.toThrow('只允许 GET');
 });
+
+test('嵌入与重排端点映射为 llm_embed / llm_rerank 并拒绝缺请求体', async () => {
+  const { calls, invoke } = makeInvoke(() => ({
+    status: 200,
+    contentType: 'application/json',
+    body: '{"data":[]}',
+  }));
+  const fetch = createTauriHttpFetch({ invoke, createRequestId: () => 'req-e' });
+  const embed = await fetch('http://127.0.0.1:8000/v1/embeddings', {
+    method: 'POST',
+    body: '{"model":"m","input":["a"]}',
+  });
+  expect(embed.status).toBe(200);
+  const rerank = await fetch('http://127.0.0.1:8000/v1/rerank', {
+    method: 'POST',
+    body: '{"model":"r","query":"q","documents":["a"]}',
+  });
+  expect(rerank.status).toBe(200);
+  expect(calls).toEqual([
+    {
+      command: 'llm_embed',
+      args: { requestId: 'req-e', body: '{"model":"m","input":["a"]}' },
+    },
+    {
+      command: 'llm_rerank',
+      args: { requestId: 'req-e', body: '{"model":"r","query":"q","documents":["a"]}' },
+    },
+  ]);
+  await expect(fetch('http://127.0.0.1:8000/v1/embeddings', { method: 'POST' })).rejects.toThrow(
+    '嵌入请求缺少请求体',
+  );
+  await expect(fetch('http://127.0.0.1:8000/v1/rerank', { method: 'POST' })).rejects.toThrow(
+    '重排请求缺少请求体',
+  );
+});

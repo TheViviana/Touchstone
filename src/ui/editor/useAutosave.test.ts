@@ -1,9 +1,17 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { useAutosave } from './useAutosave';
+import { autosaveSignature, useAutosave } from './useAutosave';
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+test('autosaveSignature 把标题/状态/结论变化纳入保存比较', () => {
+  const base = { title: 'A', body: 'B', status: 'draft', verdict: 'open' };
+  expect(autosaveSignature({ ...base })).toBe(autosaveSignature({ ...base }));
+  expect(autosaveSignature({ ...base, title: 'C' })).not.toBe(autosaveSignature(base));
+  expect(autosaveSignature({ ...base, status: 'cleaned' })).not.toBe(autosaveSignature(base));
+  expect(autosaveSignature({ ...base, verdict: 'supported' })).not.toBe(autosaveSignature(base));
 });
 
 test('正文变化后去抖自动保存', async () => {

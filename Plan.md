@@ -4,7 +4,7 @@
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
 > **最后更新**：2026-12-24
-> **当前状态**：M0 地基、M1 Markdown 核心、M2 导入与清洗、M1.5 阅读与编辑内核、M3 发布与 RAG 闭环、M3.1 三视图/对话视图、M4 翻译与 AI 写作（CL-098/101/108/130/133/140/141/142/143，ADR 0023/0025/0030/0031/0032/0033/0034）、M5 全景/模块与诊断（CL-144、ADR 0035）均已验收；M0～M5 全部里程碑完成。
+> **当前状态**：M0 地基、M1 Markdown 核心、M2 导入与清洗、M1.5 阅读与编辑内核、M3 发布与 RAG 闭环、M3.1 三视图/对话视图、M4 翻译与 AI 写作（CL-098/101/108/130/133/140/141/142/143，ADR 0023/0025/0030/0031/0032/0033/0034）、M5 全景/模块与诊断（CL-144、ADR 0035）均已验收；M6（内置 RAG 接管，ADR 0045）已实施并记录，M0～M6 全部完成（真机停服与真实嵌入端点的手工验收见遗留项）。 2026-12-25 补充（ADR 0046、CL-166～CL-171）：图像生成、语音朗读 TTS、语音输入 STT（CL-171，用户确认接受麦克风权限与打包配置）、模型路由与系统提示词变量落地；计划任务与 AnythingLLM 非目标项见用户指南第十节。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -43,6 +43,7 @@
 | M3.1 | 界面信息架构与对话视图（P0+P1） | ✅   | `Prompt.md` 9.7、ADR 0015–0018         | Task 1–8（本轮完成）                                                                        |
 | M4   | 翻译与 AI 写作                  | ✅   | `Prompt.md` 三·G6、8.5                 | 已验收：翻译/缓存、提示词包、AI 写作、生成记录与 fixture（CL-098/101/108/130/133/140～143） |
 | M5   | 全景、模块与诊断                | ✅   | `Prompt.md` 三·G7、8.5                 | 已验收：全景、模块注册表、设置与诊断、数据库重建（ADR 0035、CL-144）                        |
+| M6   | 内置 RAG 接管（ADR 0045）       | ✅   | `Prompt.md` 6.4/7/8.6、ADR 0045        | 已实施：kernel/ports/adapters/Rust 索引/services/设置与诊断/迁移（CL-161）                  |
 
 ---
 
@@ -445,6 +446,41 @@ pnpm gate:docs
 | 日期       | 验证输出摘要                                                                                                                                                                                                   | ChangeLog 条目 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | 2026-12-24 | `pnpm check` 全绿（`[check] all steps passed`）；单测 156 文件 / 1111 用例；覆盖率 97.98% 行 / 96.07% 语句 / 96.13% 函数 / 89.45% 分支；Rust 121 passed（行覆盖 80.0939%）；E2E 17 passed；`pnpm gate:docs` ok | CL-144         |
+
+---
+
+## M6 · 内置 RAG 接管（ADR 0045）✅
+
+**目标**：检索、索引、问答、诊断由砚自身实现，默认 `rag_engine='builtin'`，external 只作过渡；停掉 RAG2 桥（8010）与 AnythingLLM（3001）后仍可完成导入 → 清洗 → 审核 → 发布 → 提问带引用 → 撤回 → 重建。
+
+**范围**：`src/kernel/rag/*`、`src/ports/rag-engine.ts`、`src/adapters/rag/builtin/*`、`src/adapters/{memory,tauri}/rag-index.ts`、`src/services/{index,retrieval,rag-admin}-service.ts`、`src/compose.ts`、`src/ui/settings/RagPanel.tsx`、`src-tauri/src/rag_index.rs` 与 `http_egress/extra.rs`、`docs/`。
+**不做**：不内嵌生成/嵌入模型（仍走 OpenAI 兼容本地端点）；不删除 `custom-documents` 文件契约与 docId 规则；不引入新前端运行时依赖与离线不可得 crate。
+
+**验收标准**
+
+- [x] 切块按标题与段落边界、重叠窗口与字符上下限，代码块/表格/脚注不切断；块 id 为确定性哈希，重建幂等
+- [x] 嵌入走 `{llm_url}/v1/embeddings`，批量/超时/重试/取消，维度写 manifest，失败不写半成品
+- [x] 向量索引目录 `.touchstone/index/`，staging + 原子换目录 + `.prev` 回滚；纯 Rust 平坦余弦（不新增依赖）；增量/墓碑/维度变化全量重建/drift
+- [x] BM25（CJK 逐字 + 拉丁切分）+ 向量 → RRF(k=60) → 可选重排（失败降级并记 warning）→ 预算拼装 → 显式 abstain 原因
+- [x] 发布/撤回使用内置 `IndexMaintenancePort` 与发布锁；重建失败不 reload、失败回滚旧文档与旧索引
+- [x] 设置页可选引擎并展示块数/维度/索引版本/最近构建时间/漂移/上次错误；参数与重建摘要可见
+- [x] 旧 chunks 不读取，默认从 `custom-documents` 全量重建；`pnpm test:unit` / `test:coverage` / `gate:*` 通过
+- [ ] 真机手工验收：停 8010/3001 后冷启动全链路、真实嵌入端点下 10 万块基准（需本机模型端点与真实文档，见 ChangeLog 遗留项）
+
+**验证命令**
+
+```bash
+pnpm test:unit
+pnpm test:coverage
+pnpm gate:deps && pnpm gate:file-size && pnpm gate:docs && pnpm gate:adr && pnpm gate:ipc && pnpm gate:baseline && pnpm gate:test-count
+cd src-tauri && cargo test --offline && cargo clippy --offline --all-targets -- -D warnings
+```
+
+**完成记录栏**
+
+| 日期       | 验证输出摘要                                                                                                                                                                                                                          | ChangeLog 条目 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-24 | 单测 180 文件 / 1265 声明用例（运行时 1275）全绿；覆盖率 98.20% 行 / 96.22% 语句 / 96.51% 函数 / 88.90% 分支；Rust 158 passed + clippy 通过；`gate:deps/file-size/docs/adr/ipc/flaky/test-count/license/coverage-delta/baseline` 通过 | CL-161         |
 
 ---
 

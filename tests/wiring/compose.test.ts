@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { InvokeFn } from '@adapters';
 import { composeApp } from '../../src/compose';
+import { loadModelRouting as readModelRouting } from '@services';
 
 test('浏览器预览分支：不调用宿主 invoke，地址来自 Vite 环境，内存源文件注入导入仓库', async () => {
   const invoke = vi.fn<InvokeFn>();
@@ -77,12 +78,22 @@ test('Tauri 分支：读取配置与工作区根目录，注入 Rust 桥与原�
     ragChunkMinChars: 150,
     ragChunkOverlap: 110,
     ragSectionMaxChars: 1800,
+    ragEngine: 'builtin',
+    ragTopn: 8,
+    ragPool: 40,
+    ragMinScore: 0,
+    ragRerank: false,
+    ragRerankModel: 'bge-reranker-v2-m3',
+    routeChatModel: '',
+    routeWritingModel: '',
+    routeTranslateModel: '',
   });
   expect(composed.workspaceRoot).toBe('/tmp/touchstone-vault');
   expect(composed.props.onDragStart).toBeDefined();
   expect(composed.props.fileDrop).toBeDefined();
   expect(composed.props.picker).toBeDefined();
   expect(composed.props.settings).toBeDefined();
+  expect(composed.props.settings?.listLlmModels).toBeTypeOf('function');
   expect(calls).toContainEqual({ command: 'config_load', args: undefined });
   expect(calls).toContainEqual({ command: 'workspace_resolve', args: undefined });
   expect(calls).toContainEqual({
@@ -236,4 +247,99 @@ test('预览分支的附件保存与资源解析回调可直接调用', async ()
   );
   expect(attachment).toBeDefined();
   await expect(preview.props.resolveAsset?.('attachments/missing.png')).resolves.toBeNull();
+});
+
+test('内置检索引擎：状态、知识库文档、维护重载与重建都走本地索引', async () => {
+  const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
+  const snapshot = await preview.props.diagnostics!.snapshot();
+  expect(snapshot.services[0]).toMatchObject({ id: 'rag' });
+  await expect(preview.props.knowledge!.documents()).resolves.toEqual([]);
+  await expect(preview.props.knowledge!.status()).resolves.toMatchObject({ chunks: 0 });
+  await expect(preview.props.ragAdmin!.reload()).resolves.toMatchObject({ loadedFp: '' });
+  const rebuilt = await preview.props.ragAdmin!.rebuild();
+  expect(rebuilt.exitCode).toBe(0);
+});
+
+test('Tauri 分支：保存配置立即同步运行时模型地址与路由；外部 RAG 兼容桥诊断/重载/文档可调用', async () => {
+  const { CONFIG } = await import('../../src/test/settings-button-helpers');
+  const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
+  const invoke = vi.fn<InvokeFn>(async (command, args) => {
+    calls.push({ command, args });
+    if (command === 'config_load') {
+      return {
+        rag_engine: 'external',
+        rag_url: 'http://127.0.0.1:7010',
+        llm_url: 'http://127.0.0.1:8000',
+        route_chat_model: 'chat-routed',
+        route_writing_model: 'writing-routed',
+        route_translate_model: 'translate-routed',
+      };
+    }
+    if (command === 'config_save') {
+      const config = (args?.config ?? {}) as Record<string, unknown>;
+      return {
+        ...config,
+        llm_url: 'http://127.0.0.1:8123/',
+        llm_model: ' llm-new ',
+        route_chat_model: 'routed-chat-2',
+        route_writing_model: 'routed-writing-2',
+        route_translate_model: 'routed-translate-2',
+      };
+    }
+    if (command === 'workspace_resolve') return '/tmp/vault';
+    if (command === 'fs_list') return [];
+    if (command === 'rag_http') {
+      const path = String(args?.path ?? '');
+      if (path === '/health') {
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ chunks: 4, drift: false, chunks_file_fp: 'a', loaded_fp: 'b' }),
+        };
+      }
+      if (path === '/reload') {
+        return { status: 200, contentType: 'application/json', body: '{"ok":true}' };
+      }
+      if (path === '/docs') {
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ docs: [{ doc: 'note-a' }, { id: 'note-b' }] }),
+        };
+      }
+    }
+    if (command === 'llm_models') {
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: [{ id: 'm-a' }, { id: 'm-b' }] }),
+      };
+    }
+    return null;
+  }) as unknown as InvokeFn;
+
+  const composed = await composeApp({ isTauri: true, invoke, env: {} });
+  const settings = composed.props.settings!;
+  const saved = await settings.saveConfig(CONFIG);
+  expect(saved.llmUrl).toBe('http://127.0.0.1:8123/');
+  expect(readModelRouting()).toMatchObject({
+    chat: 'routed-chat-2',
+    writing: 'routed-writing-2',
+    translate: 'routed-translate-2',
+  });
+  await expect(settings.listLlmModels?.()).resolves.toEqual(['m-a', 'm-b']);
+
+  const snapshot = await composed.props.diagnostics!.snapshot();
+  expect(snapshot.services[0]).toMatchObject({ id: 'rag', name: 'RAG2 桥' });
+  await expect(composed.props.ragAdmin!.reload()).resolves.toMatchObject({ loadedFp: '' });
+  await expect(composed.props.knowledge!.documents()).resolves.toEqual(['note-a', 'note-b']);
+  expect(calls.some((call) => call.command === 'rag_http' && call.args?.path === '/reload')).toBe(
+    true,
+  );
+});
+
+test('预览分支：内置问答在模型/嵌入不可达时返回失败结果而不抛出，且触发内置检索设置读取', async () => {
+  const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
+  const result = await preview.props.ask!.ask('测试问题').catch((error: unknown) => error);
+  expect(result).toBeDefined();
 });

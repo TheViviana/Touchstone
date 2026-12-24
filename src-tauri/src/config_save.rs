@@ -103,6 +103,42 @@ fn merge_config(
         existing.rag_embed_model.clone(),
         lookup,
     );
+    keep_env_overridden(
+        &mut merged.image_url,
+        "TOUCHSTONE_IMAGE_URL",
+        existing.image_url.clone(),
+        lookup,
+    );
+    keep_env_overridden(
+        &mut merged.tts_url,
+        "TOUCHSTONE_TTS_URL",
+        existing.tts_url.clone(),
+        lookup,
+    );
+    keep_env_overridden(
+        &mut merged.image_model,
+        "TOUCHSTONE_IMAGE_MODEL",
+        existing.image_model.clone(),
+        lookup,
+    );
+    keep_env_overridden(
+        &mut merged.tts_model,
+        "TOUCHSTONE_TTS_MODEL",
+        existing.tts_model.clone(),
+        lookup,
+    );
+    keep_env_overridden(
+        &mut merged.stt_url,
+        "TOUCHSTONE_STT_URL",
+        existing.stt_url.clone(),
+        lookup,
+    );
+    keep_env_overridden(
+        &mut merged.stt_model,
+        "TOUCHSTONE_STT_MODEL",
+        existing.stt_model.clone(),
+        lookup,
+    );
     merged
 }
 

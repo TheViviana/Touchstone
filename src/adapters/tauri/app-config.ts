@@ -15,6 +15,12 @@ export interface AppConfigPayload {
   rag_chunk_min_chars?: unknown;
   rag_chunk_overlap?: unknown;
   rag_section_max_chars?: unknown;
+  rag_engine?: unknown;
+  rag_topn?: unknown;
+  rag_pool?: unknown;
+  rag_min_score?: unknown;
+  rag_rerank?: unknown;
+  rag_rerank_model?: unknown;
   pdf_engine?: unknown;
   mineru_bin?: unknown;
   mineru_tier?: unknown;
@@ -24,6 +30,9 @@ export interface AppConfigPayload {
   rag_workspace?: unknown;
   anythingllm_url?: unknown;
   workspace?: unknown;
+  route_chat_model?: unknown;
+  route_writing_model?: unknown;
+  route_translate_model?: unknown;
 }
 
 /** 构建期可覆盖的变量；浏览器预览没有 config_load，只能靠这一层。 */
@@ -47,6 +56,16 @@ export interface ServiceEndpoints {
   ragChunkMinChars: number;
   ragChunkOverlap: number;
   ragSectionMaxChars: number;
+  ragEngine: 'builtin' | 'external' | 'off';
+  ragTopn: number;
+  ragPool: number;
+  ragMinScore: number;
+  ragRerank: boolean;
+  ragRerankModel: string;
+  /** 模型路由：空串表示跟随默认模型 llmModel。 */
+  routeChatModel: string;
+  routeWritingModel: string;
+  routeTranslateModel: string;
 }
 
 /** 审计前的本机默认值：只在 config 与 Vite 变量都缺省时使用。 */
@@ -62,6 +81,15 @@ export const LEGACY_ENDPOINTS: Readonly<ServiceEndpoints> = {
   ragChunkMinChars: 150,
   ragChunkOverlap: 110,
   ragSectionMaxChars: 1800,
+  ragEngine: 'builtin',
+  ragTopn: 8,
+  ragPool: 40,
+  ragMinScore: 0,
+  ragRerank: false,
+  ragRerankModel: 'bge-reranker-v2-m3',
+  routeChatModel: '',
+  routeWritingModel: '',
+  routeTranslateModel: '',
 };
 
 /** 取第一个非空字符串；空白串视为「未配置」，继续往下一层回落。 */
@@ -76,6 +104,14 @@ function pickNumber(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
     ? Math.trunc(value)
     : fallback;
+}
+
+function pickNonNegative(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+function pickEngine(value: unknown): ServiceEndpoints['ragEngine'] {
+  return value === 'external' || value === 'off' ? value : 'builtin';
 }
 
 export function resolveServiceEndpoints(
@@ -97,5 +133,15 @@ export function resolveServiceEndpoints(
       config?.rag_section_max_chars,
       LEGACY_ENDPOINTS.ragSectionMaxChars,
     ),
+    ragEngine: config?.rag_engine === undefined ? 'builtin' : pickEngine(config.rag_engine),
+    ragTopn: pickNumber(config?.rag_topn, LEGACY_ENDPOINTS.ragTopn),
+    ragPool: pickNumber(config?.rag_pool, LEGACY_ENDPOINTS.ragPool),
+    ragMinScore: pickNonNegative(config?.rag_min_score, LEGACY_ENDPOINTS.ragMinScore),
+    ragRerank: config?.rag_rerank === true,
+    ragRerankModel: pick(config?.rag_rerank_model) ?? LEGACY_ENDPOINTS.ragRerankModel,
+    routeChatModel: pick(config?.route_chat_model) ?? LEGACY_ENDPOINTS.routeChatModel,
+    routeWritingModel: pick(config?.route_writing_model) ?? LEGACY_ENDPOINTS.routeWritingModel,
+    routeTranslateModel:
+      pick(config?.route_translate_model) ?? LEGACY_ENDPOINTS.routeTranslateModel,
   };
 }

@@ -81,3 +81,20 @@ test('已选中的标签不在折叠预览内时仍保持可见，点击可取�
   await userEvent.click(selected);
   expect(onTag).toHaveBeenCalledWith(null);
 });
+
+test('按结论筛选只显示对应状态的笔记，并可恢复全部', async () => {
+  const supported = { ...note('a'), id: 'n-a', title: '支持笔记', verdict: 'supported' as const };
+  const refuted = { ...note('b'), id: 'n-b', title: '证伪笔记', verdict: 'refuted' as const };
+  renderList({ notes: [supported, refuted] });
+
+  await userEvent.click(screen.getByTestId('verdict-filter-refuted'));
+  expect(screen.getByText('证伪笔记')).toBeInTheDocument();
+  expect(screen.queryByText('支持笔记')).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByTestId('verdict-filter-open'));
+  expect(screen.getByText('该结论状态下没有笔记。')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByTestId('verdict-filter-all'));
+  expect(screen.getByText('支持笔记')).toBeInTheDocument();
+  expect(screen.getByText('证伪笔记')).toBeInTheDocument();
+});

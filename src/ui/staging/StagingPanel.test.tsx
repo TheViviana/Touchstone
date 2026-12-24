@@ -177,6 +177,29 @@ test('进入审核被服务拒绝时显示错误且保留条目', async () => {
   expect(screen.getByTestId('staging-title')).toBeInTheDocument();
 });
 
+test('导入 Promise 未结束前保持正在导入，结束后才显示完成', async () => {
+  let resolveImport: ((items: StagedReview[]) => void) | null = null;
+  const staging = fakeStaging([], {
+    import: vi.fn(
+      () =>
+        new Promise<StagedReview[]>((resolve) => {
+          resolveImport = resolve;
+        }),
+    ),
+  });
+  render(<StagingPanel staging={staging} />);
+
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+
+  expect(await screen.findByText(/正在导入/)).toBeInTheDocument();
+  expect(screen.queryByText('导入处理完成，结果见下方待审核区')).not.toBeInTheDocument();
+  await act(async () => {
+    resolveImport?.([{ note: note(), report: report() }]);
+  });
+  expect(await screen.findByText('导入处理完成，结果见下方待审核区')).toBeInTheDocument();
+  expect(await screen.findByTestId('staging-title')).toHaveTextContent('备份笔记');
+});
+
 test('导入失败时在面板内显示原因，不留下空条目', async () => {
   const staging = fakeStaging([], {
     import: vi

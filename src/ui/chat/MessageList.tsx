@@ -18,6 +18,10 @@ export interface MessageListProps {
   onStop(): void;
   onRegenerate(message: ChatMessage): void;
   onCopy(text: string): void;
+  /** 当前空态问候语（名字 + 问候语），由应用壳或对话视图传入。 */
+  greeting?: string;
+  /** 把回答收藏为长期回忆。 */
+  onCollectMemory?(text: string): void;
 }
 
 /** 消息流：用户/助手分列，助手流式时逐段追加，完成后再显示引用编号与操作。 */
@@ -32,6 +36,8 @@ export function MessageList({
   onStop,
   onRegenerate,
   onCopy,
+  greeting,
+  onCollectMemory,
 }: MessageListProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const last = messages[messages.length - 1];
@@ -43,6 +49,11 @@ export function MessageList({
   if (messages.length === 0) {
     return (
       <section className="chat-messages chat-messages--empty" aria-label="对话消息">
+        {greeting ? (
+          <h3 className="chat-empty__greeting" data-testid="chat-greeting">
+            {greeting}
+          </h3>
+        ) : null}
         <p className="empty-hint">
           向已发布的知识库提问。答案会逐段返回，引用编号可点开查看原文并回到笔记。
         </p>
@@ -126,6 +137,7 @@ export function MessageList({
               onStop={onStop}
               onRegenerate={onRegenerate}
               onCopy={onCopy}
+              onCollectMemory={onCollectMemory}
             />
           </article>
         ),

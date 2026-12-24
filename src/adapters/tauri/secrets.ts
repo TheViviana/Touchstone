@@ -39,5 +39,41 @@ export function createTauriSecretStore(
     async clearMineruKey() {
       await call<null>('mineru_key_clear', {});
     },
+
+    async hasImageKey() {
+      return Boolean(await call<boolean>('image_key_status', {}));
+    },
+
+    async setImageKey(key) {
+      await call<null>('image_key_set', { key });
+    },
+
+    async clearImageKey() {
+      await call<null>('image_key_clear', {});
+    },
+
+    async hasTtsKey() {
+      return Boolean(await call<boolean>('tts_key_status', {}));
+    },
+
+    async setTtsKey(key) {
+      await call<null>('tts_key_set', { key });
+    },
+
+    async clearTtsKey() {
+      await call<null>('tts_key_clear', {});
+    },
+
+    async hasSttKey() {
+      return Boolean(await call<boolean>('stt_key_status', {}));
+    },
+
+    async setSttKey(key) {
+      await call<null>('stt_key_set', { key });
+    },
+
+    async clearSttKey() {
+      await call<null>('stt_key_clear', {});
+    },
   };
 }

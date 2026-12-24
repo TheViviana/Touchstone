@@ -2,7 +2,11 @@
  * 对话生成偏好：对齐 AnythingLLM 工作区设置的 Chat Settings / LLM Preference，
  * 只迁移本机 RAG2 + OpenAI 兼容模型架构能实际消费的字段。
  */
+export type ChatMode = 'query' | 'chat';
+
 export interface ChatPreferences {
+  /** AnythingLLM Workspace → Chat Settings → Chat Mode：query 严格依据资料；chat 允许通用对话。 */
+  chatMode: ChatMode;
   temperature: number;
   maxTokens: number;
   topK: number;
@@ -13,9 +17,16 @@ export interface ChatPreferences {
   historyTurns: number;
   /** AnythingLLM Workspace → Chat Settings → Query Refusal Response；留空使用内置文案。 */
   refusalResponse: string;
+  /** AnythingLLM Workspace → Chat Settings → Query Mode Prompt；留空使用内置严格提示词。 */
+  queryModePrompt: string;
+  /** 拼进提示词的资料上下文最大字符数，避免把全部召回片段无限塞入上下文。 */
+  maxContextChars: number;
+  /** 单条历史消息保留字符数，控制长对话的上下文占用。 */
+  historyCharLimit: number;
 }
 
 export const DEFAULT_CHAT_PREFERENCES: ChatPreferences = {
+  chatMode: 'query',
   temperature: 0.3,
   maxTokens: 1024,
   topK: 8,
@@ -23,6 +34,9 @@ export const DEFAULT_CHAT_PREFERENCES: ChatPreferences = {
   similarityThreshold: 0.25,
   historyTurns: 20,
   refusalResponse: '资料中未提及该问题的确切依据。',
+  queryModePrompt: '',
+  maxContextChars: 6000,
+  historyCharLimit: 300,
 };
 
 export const DEFAULT_REFUSAL_RESPONSE = DEFAULT_CHAT_PREFERENCES.refusalResponse;
@@ -38,6 +52,10 @@ const MIN_SIMILARITY = 0;
 const MAX_SIMILARITY = 1;
 const MIN_HISTORY = 2;
 const MAX_HISTORY = 20;
+const MIN_CONTEXT_CHARS = 500;
+const MAX_CONTEXT_CHARS = 16000;
+const MIN_HISTORY_CHARS = 100;
+const MAX_HISTORY_CHARS = 2000;
 
 function clamp(value: unknown, fallback: number, min: number, max: number): number {
   const parsed = typeof value === 'number' ? value : Number(value);
@@ -49,6 +67,7 @@ export function sanitizeChatPreferences(
   input: Partial<ChatPreferences> | null | undefined,
 ): ChatPreferences {
   return {
+    chatMode: input?.chatMode === 'chat' ? 'chat' : 'query',
     temperature: clamp(
       input?.temperature,
       DEFAULT_CHAT_PREFERENCES.temperature,
@@ -76,6 +95,24 @@ export function sanitizeChatPreferences(
       typeof input?.refusalResponse === 'string'
         ? input.refusalResponse.trim().slice(0, 1000)
         : DEFAULT_CHAT_PREFERENCES.refusalResponse,
+    queryModePrompt:
+      typeof input?.queryModePrompt === 'string' ? input.queryModePrompt.trim().slice(0, 4000) : '',
+    maxContextChars: Math.round(
+      clamp(
+        input?.maxContextChars,
+        DEFAULT_CHAT_PREFERENCES.maxContextChars,
+        MIN_CONTEXT_CHARS,
+        MAX_CONTEXT_CHARS,
+      ),
+    ),
+    historyCharLimit: Math.round(
+      clamp(
+        input?.historyCharLimit,
+        DEFAULT_CHAT_PREFERENCES.historyCharLimit,
+        MIN_HISTORY_CHARS,
+        MAX_HISTORY_CHARS,
+      ),
+    ),
   };
 }
 

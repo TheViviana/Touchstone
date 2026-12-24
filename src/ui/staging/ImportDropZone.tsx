@@ -27,6 +27,7 @@ export function pathsFromFiles(files: ArrayLike<unknown> | null | undefined): st
 }
 
 const DEFAULT_MESSAGE = '点击选择，或拖入 PDF / HTML / EPUB / Markdown';
+const BUSY_MESSAGE = '正在导入，请等当前文件处理完成';
 const IMPORT_EXTENSIONS = ['pdf', 'html', 'htm', 'epub', 'md', 'markdown', 'txt'];
 
 /**
@@ -48,7 +49,10 @@ export function ImportDropZone({
 
   async function deliver(paths: string[]) {
     const { onImport: run, disabled: locked } = latest.current;
-    if (locked) return;
+    if (locked) {
+      setMessage(BUSY_MESSAGE);
+      return;
+    }
     if (paths.length === 0) {
       setMessage('未取得文件路径，请重新选择文件');
       return;
@@ -94,12 +98,18 @@ export function ImportDropZone({
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setOver(false);
-    if (disabled) return;
+    if (disabled) {
+      setMessage(BUSY_MESSAGE);
+      return;
+    }
     void deliver(pathsFromFiles(event.dataTransfer?.files));
   }
 
   async function pickFiles() {
-    if (latest.current.disabled) return;
+    if (latest.current.disabled) {
+      setMessage(BUSY_MESSAGE);
+      return;
+    }
     if (!picker) {
       setMessage('浏览器预览无法打开系统文件框，请把文件拖入此区域');
       return;
@@ -127,6 +137,7 @@ export function ImportDropZone({
       role="button"
       tabIndex={0}
       aria-label="选择或拖入要导入的文件"
+      aria-disabled={disabled}
       onClick={() => void pickFiles()}
       onKeyDown={handleKeyDown}
       onDragOver={(event) => {

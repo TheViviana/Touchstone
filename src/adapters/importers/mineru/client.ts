@@ -62,6 +62,9 @@ export interface MineruEngineDeps {
 
 /** 强制 OCR 会显著慢于文本层（6 页实测约 34s），超时给到 30 分钟。 */
 export const MINERU_TIMEOUT_MS = 1_800_000;
+/** 超过该页数时强制 OCR 基本必然撞上 30 分钟超时，启动子进程前直接拒绝并给可操作提示。 */
+export const MINERU_OCR_MAX_PAGES = 300;
+const MINERU_OCR_GUARD_MIN_BYTES = 1024 * 1024;
 const MINERU_FALLBACK_VERSION = '2.0.0';
 const MINERU_ORIGINALS_PREFIX = 'inbox/originals/';
 const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
@@ -78,6 +81,40 @@ const MEDIA_TYPES: Record<string, string> = {
   gif: 'image/gif',
   bmp: 'image/bmp',
 };
+
+/** 粗略统计 PDF 页对象（`/Type /Page`，排除 `/Pages`）；压缩对象流读不到时返回 null。 */
+export function countPdfPages(bytes: Uint8Array): number | null {
+  const marker = '/Type';
+  const page = '/Page';
+  let count = 0;
+  let index = 0;
+  const matches = (start: number, text: string): boolean => {
+    if (start + text.length > bytes.length) return false;
+    for (let offset = 0; offset < text.length; offset += 1) {
+      if (bytes[start + offset] !== text.charCodeAt(offset)) return false;
+    }
+    return true;
+  };
+  while (index <= bytes.length - marker.length) {
+    if (!matches(index, marker)) {
+      index += 1;
+      continue;
+    }
+    let cursor = index + marker.length;
+    while (
+      cursor < bytes.length &&
+      (bytes[cursor] === 0x20 ||
+        bytes[cursor] === 0x09 ||
+        bytes[cursor] === 0x0a ||
+        bytes[cursor] === 0x0d)
+    ) {
+      cursor += 1;
+    }
+    if (matches(cursor, page) && bytes[cursor + page.length] !== 's'.charCodeAt(0)) count += 1;
+    index += marker.length;
+  }
+  return count > 0 ? count : null;
+}
 
 function basename(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
@@ -265,6 +302,19 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
             'IMPORT_PARSE_FAILED',
             '文件超过 MinerU 官方 API 单文件 200MB 上限，请改用本地解析或拆分文档',
           );
+        }
+      }
+      if (ocrMode === 'ocr' && !remote) {
+        const size = deps.io.statSize ? await deps.io.statSize(input.path).catch(() => null) : null;
+        if (size === null || size >= MINERU_OCR_GUARD_MIN_BYTES) {
+          const bytes = await deps.io.readBytes(input.path).catch(() => null);
+          const pages = bytes ? countPdfPages(bytes) : null;
+          if (pages !== null && pages > MINERU_OCR_MAX_PAGES) {
+            throw new TouchstoneError(
+              'IMPORT_PARSE_FAILED',
+              `PDF 共 ${pages} 页，强制 OCR 预计超过 30 分钟上限；请把 OCR 模式改为“自动”或“文本层”，或拆分文档后再导入`,
+            );
+          }
         }
       }
 

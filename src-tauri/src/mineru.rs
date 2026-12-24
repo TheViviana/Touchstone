@@ -21,6 +21,7 @@ pub const EXTRACT_TIMEOUT_MS: u64 = 120_000;
 pub const CANDIDATE_NAMES: [&str; 1] = ["mineru-kit"];
 pub const ALLOWED_TIERS: [&str; 4] = ["flash", "basic", "standard", "advanced"];
 pub const ALLOWED_OCR_MODES: [&str; 3] = ["auto", "txt", "ocr"];
+pub const PID_FILE: &str = ".touchstone/locks/mineru.pid";
 
 /// 导入本来就串行；这里再兜一层，避免 WebView 并发拉起多个外部进程。
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -191,6 +192,78 @@ pub fn validate_output(root: &Path, output: &str, cwd: &str) -> Result<PathBuf, 
     Ok(path)
 }
 
+fn pid_file_path(root: &Path) -> PathBuf {
+    root.join(PID_FILE)
+}
+
+fn write_pid_file(path: &Path, pid: u32) -> Result<(), AppError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, format!("{pid}\n"))?;
+    Ok(())
+}
+
+/// 子进程正常退出/超时被杀时移除 pid 文件；父进程崩溃时留下，供下次启动回收。
+struct PidGuard {
+    path: PathBuf,
+}
+
+impl Drop for PidGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+/// 只认 argv 里带 `mineru-kit` 的进程，避免 pid 复用后误杀无关进程组。
+fn is_mineru_process(pid: u32) -> bool {
+    let output = Command::new("/bin/ps")
+        .arg("-o")
+        .arg("command=")
+        .arg("-p")
+        .arg(pid.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output();
+    match output {
+        Ok(result) if result.status.success() => {
+            String::from_utf8_lossy(&result.stdout).contains("mineru-kit")
+        }
+        _ => false,
+    }
+}
+
+fn kill_group(pid: u32) {
+    let _ = Command::new("/bin/kill")
+        .arg("-KILL")
+        .arg(format!("-{pid}"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// 启动时回收上次进程异常退出遗留的 MinerU 进程组，必须在 prune_tmp 之前调用。
+/// 返回被终止的 pid；没有残留或 pid 已被其它进程复用时返回 None。
+pub fn recover_orphan(root: &Path) -> Result<Option<u32>, AppError> {
+    let path = pid_file_path(root);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let _ = fs::remove_file(&path);
+    let Ok(pid) = text.trim().parse::<u32>() else {
+        return Ok(None);
+    };
+    if pid == 0 || !is_mineru_process(pid) {
+        return Ok(None);
+    }
+    kill_group(pid);
+    Ok(Some(pid))
+}
+
 /// 解析：校验 → 串行守卫 → 固定 argv 子进程 → 超时杀进程组。
 /// 远程模式把 Token 从本地凭据文件注入子进程环境变量，绝不出现在 argv 或错误信息里。
 pub fn run_spec(root: &Path, spec: &CommandSpec) -> Result<i32, AppError> {
@@ -248,6 +321,13 @@ fn run_spec_with_key(
     let mut child = command.spawn().map_err(|error| {
         AppError::new("IMPORT_PARSE_FAILED", format!("无法启动 MinerU：{error}"))
     })?;
+    let pid_path = pid_file_path(root);
+    if let Err(error) = write_pid_file(&pid_path, child.id()) {
+        kill_tree(&mut child);
+        let _ = child.wait();
+        return Err(error);
+    }
+    let _pid_guard = PidGuard { path: pid_path };
     wait_with_timeout(
         &mut child,
         Duration::from_millis(clamp_timeout(spec.timeout_ms)),
@@ -501,5 +581,7 @@ fn ensure_within(dest: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+#[cfg(test)]
+mod edge_tests;
 #[cfg(test)]
 mod tests;

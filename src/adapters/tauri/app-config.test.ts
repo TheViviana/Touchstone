@@ -28,6 +28,15 @@ test('配置值优先于 Vite 变量，四项各自独立生效', () => {
     ragChunkMinChars: 150,
     ragChunkOverlap: 110,
     ragSectionMaxChars: 1800,
+    ragEngine: 'builtin',
+    ragTopn: 8,
+    ragPool: 40,
+    ragMinScore: 0,
+    ragRerank: false,
+    ragRerankModel: 'bge-reranker-v2-m3',
+    routeChatModel: '',
+    routeWritingModel: '',
+    routeTranslateModel: '',
   });
 });
 
@@ -60,6 +69,15 @@ test('配置与 Vite 变量都缺省时回落到审计前的旧默认值', () =>
     ragChunkMinChars: 150,
     ragChunkOverlap: 110,
     ragSectionMaxChars: 1800,
+    ragEngine: 'builtin',
+    ragTopn: 8,
+    ragPool: 40,
+    ragMinScore: 0,
+    ragRerank: false,
+    ragRerankModel: 'bge-reranker-v2-m3',
+    routeChatModel: '',
+    routeWritingModel: '',
+    routeTranslateModel: '',
   });
 });
 
@@ -100,4 +118,10 @@ test('模型与 AnythingLLM 兼容索引参数从配置读取，非法数字回�
   expect(endpoints.ragChunkMinChars).toBe(150);
   expect(endpoints.ragChunkOverlap).toBe(110);
   expect(endpoints.ragSectionMaxChars).toBe(2400);
+});
+
+test('检索引擎配置只接受 builtin/external/off，其余回落 builtin', () => {
+  expect(resolveServiceEndpoints({ rag_engine: 'external' }).ragEngine).toBe('external');
+  expect(resolveServiceEndpoints({ rag_engine: 'off' }).ragEngine).toBe('off');
+  expect(resolveServiceEndpoints({ rag_engine: 'unknown' }).ragEngine).toBe('builtin');
 });

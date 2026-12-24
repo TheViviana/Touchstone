@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Note } from '@kernel';
+import type { Note, Verdict } from '@kernel';
 import type { PublishStatus } from '@services';
 import { publishStatusLabel } from '@services';
 import { Icon } from '../shell/Icon';
@@ -121,6 +121,10 @@ export function NoteList({
   onQuery,
   onTag,
 }: NoteListProps) {
+  const [verdictFilter, setVerdictFilter] = useState<Verdict | null>(null);
+  const visibleNotes = verdictFilter
+    ? notes.filter((note) => note.verdict === verdictFilter)
+    : notes;
   return (
     <aside className="sidebar" aria-label="知识库" hidden={hidden}>
       <header className="sidebar-head">
@@ -162,6 +166,28 @@ export function NoteList({
           <span className="stat__label">待验证</span>
         </div>
       </div>
+      <div className="verdict-filter" role="group" aria-label="按结论筛选">
+        {(
+          [
+            ['all', '全部', null],
+            ['supported', '支持', 'supported'],
+            ['refuted', '证伪', 'refuted'],
+            ['open', '待验证', 'open'],
+          ] as const
+        ).map(([key, label, value]) => (
+          <button
+            key={key}
+            type="button"
+            className="chip"
+            aria-label={`按结论筛选：${label}`}
+            data-testid={`verdict-filter-${key}`}
+            aria-pressed={verdictFilter === value}
+            onClick={() => setVerdictFilter(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="sidebar-scroll">
         {tags.length > 0 && <TagFilter tags={tags} tagFilter={tagFilter} onTag={onTag} />}
         {issues.length > 0 && (
@@ -177,7 +203,7 @@ export function NoteList({
           </div>
         )}
         <div className="note-list">
-          {notes.map((note) => {
+          {visibleNotes.map((note) => {
             const publish = publishStatus?.[note.id];
             return (
               <button
@@ -214,7 +240,7 @@ export function NoteList({
             );
           })}
         </div>
-        {status === 'ready' && notes.length === 0 && (
+        {status === 'ready' && visibleNotes.length === 0 && (
           <div className="empty-card">
             <span className="empty-card__icon" aria-hidden="true">
               <Icon name="file-plus" />
@@ -222,9 +248,13 @@ export function NoteList({
             <p className="empty-card__hint">
               {query
                 ? '没有匹配的笔记。'
-                : tagFilter
-                  ? '该标签下没有笔记。'
-                  : '还没有笔记，点「新建」开始。'}
+                : tagFilter && notes.length > 0 && verdictFilter
+                  ? '当前标签与结论筛选下没有笔记。'
+                  : tagFilter
+                    ? '该标签下没有笔记。'
+                    : verdictFilter
+                      ? '该结论状态下没有笔记。'
+                      : '还没有笔记，点「新建」开始。'}
             </p>
           </div>
         )}

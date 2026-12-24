@@ -5,12 +5,15 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-/// 启动清理：删除早于保留期或超出最新 `max_records` 条的任务行，并同步移除对应 jsonl。
+pub const INTERRUPTED_ERROR: &str = "应用重启，任务被中断";
+
+/// 启动清理：先把上次进程异常退出遗留的 running 任务收尾为失败，再删除过期或超量记录与 jsonl。
 /// 只删 `jobs` 表与 `.touchstone/jobs/*.jsonl`，不触碰其他工作区状态。
 /// jsonl 删除失败不阻断启动，末尾按目录对账清掉所有不在 `jobs` 表里的孤儿日志。
 pub fn prune(root: &Path, retention_days: i64, max_records: usize) -> Result<usize, AppError> {
     ensure_layout(root)?;
     let mut connection = connection(root)?;
+    recover_interrupted(&connection)?;
     let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days.max(0));
     let mut statement = connection.prepare(
         "SELECT id, started_at, finished_at FROM jobs ORDER BY started_at DESC, rowid DESC",
@@ -62,6 +65,14 @@ pub fn prune(root: &Path, retention_days: i64, max_records: usize) -> Result<usi
     }
     prune_orphan_logs(root, &connection)?;
     Ok(deleted.len())
+}
+
+fn recover_interrupted(connection: &Connection) -> Result<usize, AppError> {
+    let now = chrono::Local::now().to_rfc3339();
+    Ok(connection.execute(
+        "UPDATE jobs SET status = 'failed', error = ?1, finished_at = ?2 WHERE status = 'running'",
+        params![INTERRUPTED_ERROR, now],
+    )?)
 }
 
 fn prune_orphan_logs(root: &Path, connection: &Connection) -> Result<(), AppError> {

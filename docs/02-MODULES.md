@@ -4,14 +4,14 @@
 
 ## 一、六层清单
 
-| 层       | 路径            | 职责                                                                                                                                                           | 唯一公开出口            |
-| -------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| kernel   | `src/kernel/`   | 领域模型与纯函数：笔记类型、状态机、覆盖判定、发布身份、引用定位、Markdown 解析与知识索引、模板、统计。零 IO、无副作用；允许无副作用的纯解析依赖（ADR 0013）。 | `src/kernel/index.ts`   |
-| ports    | `src/ports/`    | 端口契约：应用需要外部世界提供什么。只有类型与接口（`NoteRepository`、`FileWatcher`、`FileDropSubscribe`、`Importer`、`Cleaner` 等）。                         | `src/ports/index.ts`    |
-| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/本地凭据、HTTP RAG/oMLX、PDF/HTML/EPUB 导入器、发布写入、内存实现。                                                                | `src/adapters/index.ts` |
-| services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。                                                                       | `src/services/index.ts` |
-| ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。                                                                             | `src/ui/index.ts`       |
-| theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）与主题状态预留出口；当前仅 `export {};`，主题单例随设置/主题功能落地。                                                             | `src/theme/index.ts`    |
+| 层       | 路径            | 职责                                                                                                                                                                                                                | 唯一公开出口            |
+| -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| kernel   | `src/kernel/`   | 领域模型与纯函数：笔记类型、状态机、覆盖判定、发布身份、引用定位、Markdown 解析与知识索引、模板、统计。零 IO、无副作用；允许无副作用的纯解析依赖（ADR 0013）。                                                      | `src/kernel/index.ts`   |
+| ports    | `src/ports/`    | 端口契约：应用需要外部世界提供什么。只有类型与接口（`NoteRepository`、`FileWatcher`、`FileDropSubscribe`、`Importer`、`Cleaner` 等）。                                                                              | `src/ports/index.ts`    |
+| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/本地凭据、内置 RAG（嵌入/重排/索引/检索适配）、媒体生成/语音合成/语音转写（oMLX 与 OpenAI 兼容 HTTP，Rust 出口）、过渡期外部 RAG2/oMLX HTTP、PDF/HTML/EPUB 导入器、发布写入、内存实现。 | `src/adapters/index.ts` |
+| services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。                                                                                                                            | `src/services/index.ts` |
+| ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。                                                                                                                                  | `src/ui/index.ts`       |
+| theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）与主题状态预留出口；当前仅 `export {};`，主题单例随设置/主题功能落地。                                                                                                                  | `src/theme/index.ts`    |
 
 非层位置：
 
@@ -43,11 +43,12 @@ ui ──→ services ──→ ports ──→ kernel
                                                                                  ├─ HTTP RAG/oMLX 适配器
                                                                                  └─ 导入器(pdf/html/epub/markdown)
 
-发布链路：Note ─▶ PublishService/PublishPipeline（预检 /health+oMLX → 写 custom-documents → 重建索引 → 重载 → 校验 /docs）
+发布链路：Note ─▶ PublishService/PublishPipeline（预检 内置健康检查+oMLX → 写 custom-documents → 重建索引 → 重载 → 校验 /docs）
           ─▶ PublishLog（唯一发布态真源）+ PublishVerifier（失败回滚保持旧版）
-          ─▶ RAG 桥 /ask 流式回答 ─▶ CitationLocator 按 noteId 回跳笔记
+          ─▶ 内置检索/问答（ADR 0045）──▶ CitationLocator 按 noteId 回跳笔记
 
-RAG 交互：发布/撤回只经 RAG 端口；检索/问答走 HTTP 适配器；真实写入仅隔离桥 8011 + 临时目录，生产 8010 只读。
+RAG 交互：默认 `rag_engine='builtin'`：kernel 切块/BM25/RRF/预算 → adapters 嵌入与向量库 → Rust `rag_index_*` 原子索引；
+          `rag_engine='external'` 仅在过渡期保留旧 8010 HTTP 桥；WebView 不出网，嵌入/重排经 `llm_embed`/`llm_rerank`。
 ```
 
 依赖矩阵（行 = 发起依赖，列 = 被依赖）：
@@ -72,8 +73,8 @@ RAG 交互：发布/撤回只经 RAG 端口；检索/问答走 HTTP 适配器；
 5. **状态只有一个写入口**：组件不得直接 `fetch`、`invoke`、读文件或拼领域统计。
 6. **adapters 只做 IO 翻译**：不判断 verdict 文案、不算统计、不决定能否发布。
 7. **theme 独立**：不依赖 kernel/services。
-8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口、配置写入（`config_save`）、本地凭据文件（ADR 0036/0038）与错误映射；LLM 请求的 Bearer 鉴权头与 MinerU 官方 API 的 `MINERU_API_KEY` 只在 Rust 侧从本地凭据读取并注入，Key 不进入 WebView、argv 或日志；`mineru_run` 只接受固定区段 argv（`parse/--output/--format zip/--tier/--ocr-mode/--remote`），拒绝 `--api-key`/`--remote-url`（ADR 0012/0038）。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
-9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `llm_models` / `translate_http`，ADR 0028），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。oMLX API Key 只存应用配置目录的本地凭据文件（0600），经 `llm_key_status` / `llm_key_set` / `llm_key_clear` 管理（ADR 0036）。
+8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口、配置写入（`config_save`）、本地凭据文件（ADR 0036/0038）、索引文件存储与近邻查询（ADR 0045）与错误映射；LLM 请求的 Bearer 鉴权头与 MinerU 官方 API 的 `MINERU_API_KEY` 只在 Rust 侧从本地凭据读取并注入，Key 不进入 WebView、argv 或日志；`mineru_run` 只接受固定区段 argv（`parse/--output/--format zip/--tier/--ocr-mode/--remote`），拒绝 `--api-key`/`--remote-url`（ADR 0012/0038）。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
+9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `llm_models` / `llm_embed` / `llm_rerank` / `translate_http`，ADR 0028/0045/0046）与媒体出口（`image_models` / `image_generate` / `image_fetch` / `tts_models` / `tts_speech` / `stt_models` / `stt_transcribe`，ADR 0046；图片 URL 下载不带鉴权头、专用媒体 Key 缺失回退模型服务 Key；STT 专用 Key 按 `stt → tts → omlx` 回落，经 `stt_key_status` / `stt_key_set` / `stt_key_clear` 管理；macOS 麦克风用途说明在 `src-tauri/Info.plist` 的 `NSMicrophoneUsageDescription`），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。oMLX API Key 只存应用配置目录的本地凭据文件（0600），经 `llm_key_status` / `llm_key_set` / `llm_key_clear` 管理（ADR 0036）。
 
 ## 四、强制方式
 

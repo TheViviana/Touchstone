@@ -1,7 +1,7 @@
 import type { Note } from '@kernel';
 import { docIdFor, TouchstoneError } from '@kernel';
 import type { MaintenanceHealth, PublishStorage, RagMaintenance } from '@ports';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { createMemoryPublishLock } from '../../adapters/memory/publish-lock';
@@ -293,4 +293,27 @@ test.each([
   const alert = await screen.findByTestId('publish-error');
   expect(alert).toHaveTextContent(`失败码 ${code}`);
   expect(alert).toHaveTextContent(expected);
+});
+
+test('发布前按结论状态给出非阻断提示，不阻挡发布按钮', async () => {
+  const { pipeline } = setup();
+  const { unmount } = render(<PublishPanel pipeline={pipeline} note={note({ verdict: 'open' })} />);
+  expect(await screen.findByTestId('publish-verdict-advisory')).toHaveTextContent(
+    '当前为「待验证」且尚未记录理由/证据',
+  );
+  expect(screen.getByTestId('publish-action')).toBeEnabled();
+  unmount();
+
+  const { verdictRecords } = await import('@services');
+  verdictRecords.save({
+    noteId: 'note-01J8',
+    verdict: 'supported',
+    reason: '已核对',
+    evidence: ['第 1 页'],
+  });
+  render(<PublishPanel pipeline={pipeline} note={note({ verdict: 'supported' })} />);
+  await waitFor(() =>
+    expect(screen.queryByTestId('publish-verdict-advisory')).not.toBeInTheDocument(),
+  );
+  window.localStorage.clear();
 });

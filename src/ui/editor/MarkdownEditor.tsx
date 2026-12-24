@@ -4,6 +4,7 @@ import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import type { WikiNote } from './completion';
+import { setActiveEditorView } from './active-editor';
 import { editorExtensions } from './extensions';
 
 export interface MarkdownEditorProps {
@@ -79,6 +80,7 @@ export function MarkdownEditor({
     });
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    setActiveEditorView(view);
     handlers.current.onViewReady?.(view);
 
     const scroller = view.scrollDOM;
@@ -92,6 +94,7 @@ export function MarkdownEditor({
     return () => {
       scroller?.removeEventListener('scroll', onScroll);
       handlers.current.onViewReady?.(null);
+      setActiveEditorView(null);
       view.destroy();
       viewRef.current = null;
     };

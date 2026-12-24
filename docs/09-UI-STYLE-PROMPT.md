@@ -493,9 +493,17 @@ body {
 | 笔记标题输入           | 无边框无底色，`height: 32px; font-size: var(--fs-18); font-weight: 600; padding: 0 6px; margin-left: -6px; border-radius: var(--r-ctl)`；hover 出 `--hover` 底；focus 出 `1px solid var(--line)` 与 `--surface-1` 底；不在常态画框               |
 | 筛选 chip（可点）      | 高 22、`padding: 0 8px`、圆角 999、1px `--line`、底 `--surface-1`、字 11/500 `--text-secondary`；选中：无边框、`--accent-soft` 底 + `--accent-ink` 600                                                                                           |
 | 状态 pill（不可点）    | 高 18、`padding: 0 6px`、圆角 999、字 11/500、软底 + 同色字（ok / warn / err / accent / muted 五型）                                                                                                                                             |
-| 标签 tag               | 高 20、`padding: 0 6px`、圆角 5、`--accent-soft` 底 + `--accent-ink` 字 11                                                                                                                                                                       |
+| 标签 tag               | 高 20、`padding: 0 6px`、圆角 999、`--accent` 主色底 + `--on-accent` 反色字、字号 0.67em、整体 `opacity: 0.6`（悬停 `--accent-hover` 且 `opacity: 0.85`），避免正文标签突兀                                                                      |
 | kbd                    | 高 18、`padding: 0 5px`、圆角 4、1px `--line`、底 `--surface-2`、字 11 `--text-tertiary`                                                                                                                                                         |
 | 开关                   | 32×18、圆点 14、底 `--line-strong` / 开 `--accent`                                                                                                                                                                                               |
+
+**CL-163 新增控件约定**
+
+- 助手上下文选择条（`.assistant-context`）：写作面板位于操作区上方，保持提示词下拉、技能下拉、回忆按钮与「管理资料库」文字按钮；问答界面改用 `.assistant-context--composer` 嵌在输入区左下角，只保留提示词下拉、回忆按钮与管理资料库，技能在输入框以 `/` 唤出浮层菜单（`.chat-slash-menu`）并按 `Enter` 选中，选中后以 `.chat-skill-chip` 呈现、可用 × 移除。回忆点击后打开绝对定位浮窗（`.assistant-context__memory-pop`），写作侧向下、问答侧向上展开，点击外部或 Esc 关闭。
+- 设置里的 `.md` 导入按钮（`.md-import__button`）使用透明底 + 1px 圆角边框，不使用填充背景；悬停仅加深边框与文字。
+- 结论分段按钮（`.verdict-row .seg`）外框高 28、`padding: 1px`，内部按钮高 24，确保选中态背景与外框上下对称居中。
+- 结论记录（`.verdict-bar` / `.verdict-review`）：`支持 / 证伪 / 待验证` 保持分段胶囊按钮外观；下方「结论记录」展开区用 `--surface-2` 底与 `--line` 分隔，理由/证据输入占满一行，保存状态与错误用 11px 辅助文字；发布面板的结论提醒使用非阻断软底提示（`.publish-panel__advisory`），不遮挡「发布」按钮。
+- 设置资料库列表（`.settings-list*`）：提示词/技能条目为单行标题 + 操作按钮，回忆条目为短摘要 + 删除；预览区（`.settings-preview`）用 `--surface-2` 底展示问候语实时效果。
 
 ### 6.5 折叠按钮（本次修订重点）
 
@@ -593,9 +601,20 @@ body {
 - **返回按钮**：返回栈非空时栏顶出现 `.rail-article__back`——22px 高、`--r-pill`、`--surface-2` 底、11 字，内容为「← 上一篇标题」，单行省略。
 - **标签**：`.rail-tag` 22px 高胶囊，1px `--line` 边、11 字；悬停边框转 `--accent`、字转 `--accent-ink`。
 - **简介**：12/1.65 `--text-secondary`，长度由 kernel 截断，不加「摘要」等前缀。
-- **概念格**：列表项 1px `--line` 边、`--r-inner`、`--surface-2` 底；概念名 12/500，来源标注（标题/加粗/高频）11 `--text-tertiary`；已有解释时右侧 5px 金色圆点；删除按钮 22×22 幽灵，悬停 `--danger-soft`。展开后的解释格是原生 textarea：`--surface-1` 底、1px `--line`、圆角 `--r-sm`、12/1.6、`resize: vertical`，最小高度 46px，拖拽下边缘即改高度。全部删除后底部出现 11 字「恢复已删除概念（n）」文字按钮。
+- **概念格**：手动创建（输入框 + 「添加」按钮），列表项 1px `--line` 边、`--r-inner`、`--surface-2` 底；概念名 12/500；已有解释时右侧 5px 金色圆点；删除按钮 22×22 幽灵，悬停 `--danger-soft`。展开后的解释格是原生 textarea：`--surface-1` 底、1px `--line`、圆角 `--r-sm`、12/1.6、`resize: vertical`，最小高度 46px。不提供自动提取与「恢复已删除概念」。
 - **图谱**：`.graph__canvas` 为 1:1 正方形、`--surface-2` 底、1px `--line` 边、圆角 `--r-inner`。边 0.5px `--line-strong`，二度边虚线；中心节点 `--accent` 实心且不可点，一/二环节点 `--surface-1` 底 + `--text-tertiary` 边，悬停与聚焦转金色；节点名 3.6 单位，一/二环显示截断标题。图例 11 `--text-tertiary`：「直接关联 n · 二度关联 m」。
 - **色彩纪律**：整栏只用金、灰与红色删除悬停；不新增色相，不用底色区分段落。
+
+### 7.10 媒体设置、朗读入口与提示词变量（v0.8 新增，CL-166～CL-170）
+
+- **归属与布局**：设置窗口「连接与模型」分组新增「图像生成」「语音」「模型路由」三页，沿用 `settings-panel` 卡片与 `settings-field` 行距（12/12，内嵌卡不再套大卡）；字段按「一行两列」紧凑排列，页底状态行用 12px `--text-tertiary`，失败用 `--danger`，成功用 `--success`，不新建彩色卡片。
+- **控件规格**：全部输入、下拉、数字框、按钮保持 28px 高、12px 字、圆角 `--r-ctl`；按钮仍只用五型（默认「保存 / 重新检测 / 连接检测 / 试听」为默认或 ghost，每页最多一枚 accent 实心按钮）；「清除」为 ghost/danger 悬停；密钥状态行与提示文案保持 11–12px，不显示 Key 明文或回显。
+- **配图面板**：`image-gen-panel` 作为内嵌浮层（`--surface-1`、1px `--line`、圆角 `--r-inner`、`--shadow-pop`，不加橙描边）；提示词 textarea 用 12/1.6，预览缩略图网格 gap 6px、圆角 `--r-sm`、1px `--line`；「参考当前笔记」旁的发送范围说明用 11px `--text-tertiary` 明确列出标题与 1500 字符节选；「生成 / 确认插入」为 soft/accent 主操作，「取消 / 丢弃 / 重试生成」为 ghost/默认；进行中与失败状态只在面板内状态行表达，不用闪烁或发光。
+- **朗读入口**：笔记工具栏「朗读全文 / 朗读选中 / 停止朗读」与对话回答操作区「朗读 / 停止朗读」均为 28px 同高 ghost/默认按钮，与相邻按钮同组排列；播放中只切换文案与 `aria-pressed`，不加彩色描边、不位移；进度/失败状态行 11px `--text-tertiary`（失败 `--danger`），不占用正文区域。
+- **模型路由与提示词变量**：路由三任务用紧凑三行内嵌卡（标签 12/500 + 下拉 28px + 生效模型 11px `--text-tertiary`），不堆大卡片；提示词变量说明为 11–12px 列表，预览结果用 `--surface-2` 凹槽块、12/1.6，未知/缺失提示用 `--warning`/`--danger` 文字，不加装饰性图标。
+- **色彩纪律**：页面底色延续已选主题（浅色为默认；深色为深炭灰），装饰与强调只用现有橙色强调与羊皮纸金标记（金色只用于概念/引用点等既有语义），不引入新色相、木纹/布纹/皮纹/石纹/纸纹或哥特装饰；正文可读与输入顺滑优先。
+- **语音输入按钮**：对话输入区左下角与笔记工具栏的麦克风按钮沿用 28px ghost/默认规格，未配置转写服务时整颗不渲染；录音中显示等宽 `mm:ss` 计时与「取消」，转写中显示「正在转写…」与「取消」，失败原因用 `--danger` 文字贴在按钮旁，不弹大卡片、不发光。
+- **非目标入口**：不新增管理员/多用户、会议助理、桌面助手、Echo/Beacon/Tab、开发者 API、浏览器扩展、移动版、实验功能与计划任务入口；没有真实能力的按钮一律不画。
 
 ---
 
@@ -769,3 +788,11 @@ html[data-theme='dark'][data-material='on'] {
 > **控件**：按钮五型（accent 实心 / soft 橙软底 / 默认白底 1px 边 / ghost 透明 / danger 红，均 28 高、12px、圆角 7）；视图切换、结论检验、审核台页签用 seg（28 高轨道 `--surface-3` + 2px 内边距 + 22 高选中块白底 `--shadow-control`）；输入 28 高 focus 橙边 + 2px 橙 6% 外环；笔记标题 18/600 隐形边框；chip 22、pill 18、tag 20；列表行 30 高圆角 7 无边框、hover `--hover`、选中 `--accent-soft` 底 + `--accent-ink`。
 > **玻璃开关**：保留 `--glass-*` 令牌；`html[data-material="off"]` 时全部实色无模糊、圆角/缝隙 12/10/3px；`on` 时窗口 20px 大圆角 + 8px 缝隙 + 真实 `backdrop-filter` 磨砂（24/26px）+ 只在边缘收口（顶缘光/内侧线/外缘发丝/短影，正面无渐变）+ 厚度分层 + 单一状态，动态背景组件不变仅画布 1px 模糊；固定弹层 Portal 到 body 后再给窗口加模糊，窗口不加 `isolation`；`prefers-reduced-transparency` 强制回落实色与原圆角。
 > **动效**：140ms `cubic-bezier(.2,.75,.25,1)`，只过渡颜色/边框/阴影/透明度，禁 `transition: all`。做完跑 `pnpm check`、`pnpm test:e2e`，核对 1440×900 深浅与 1024×768 无溢出。
+
+---
+
+## 13. 非目标清单（不做、不留假入口）
+
+- **AnythingLLM 非目标**：管理员/多用户、会议助理、桌面助手、Echo/Beacon/Tab、开发者 API、浏览器扩展、移动版、实验功能。
+- **语音输入（STT）**：已实施（对话输入区与笔记工具栏麦克风按钮，录音权限只在点击时请求，未配置转写服务不渲染按钮），走 Rust 出口 `/v1/audio/transcriptions`。
+- **应用内计划任务**：需要后台常驻调度与跨重启持久化，本轮评估后记录为未做，不提供空开关。

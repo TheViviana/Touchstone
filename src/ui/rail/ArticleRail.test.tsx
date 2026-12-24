@@ -74,7 +74,8 @@ test('标签可筛选，概念可展开写解释', async () => {
   await userEvent.click(screen.getByRole('button', { name: '筛选标签 运维' }));
   expect(onOpenTag).toHaveBeenCalledWith('运维');
 
-  await userEvent.click(screen.getByRole('button', { name: '概念 备份' }));
+  await userEvent.type(screen.getByLabelText('添加概念'), '备份');
+  await userEvent.click(screen.getByRole('button', { name: '添加' }));
   expect(screen.getByRole('textbox', { name: '备份 的解释' })).toBeInTheDocument();
 });
 
@@ -106,7 +107,7 @@ test('空笔记的每段都有空态文案', () => {
   expect(screen.getByText('还没有二度关联笔记。')).toBeInTheDocument();
   expect(screen.getByText('本篇还没有标签。')).toBeInTheDocument();
   expect(screen.getByText('正文还没有可摘要的段落。')).toBeInTheDocument();
-  expect(screen.getByText('正文里还没有可提取的概念。')).toBeInTheDocument();
+  expect(screen.getByText('还没有手动添加的概念。')).toBeInTheDocument();
   expect(screen.getByText('没有发现未链接的提及。')).toBeInTheDocument();
   expect(screen.getByText(/还没有关联笔记/)).toBeInTheDocument();
 });

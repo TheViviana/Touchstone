@@ -10,11 +10,21 @@ const SECRET_FILE_NAME: &str = "secrets.json";
 const MAX_KEY_BYTES: usize = 4096;
 const MISSING_LLM_KEY: &str = "尚未配置 oMLX API Key，请先在「设置 → 模型与翻译」中保存";
 const MISSING_MINERU_KEY: &str = "尚未配置 MinerU API Key，请先在「设置 → 导入与解析」中保存";
+const MISSING_IMAGE_KEY: &str =
+    "尚未配置图像生成 API Key（可留空沿用模型服务 API Key），请先在「设置 → 图像生成」中保存";
+const MISSING_TTS_KEY: &str =
+    "尚未配置语音合成 API Key（可留空沿用模型服务 API Key），请先在「设置 → 语音」中保存";
+const MISSING_STT_KEY: &str =
+    "尚未配置语音转写 API Key（可留空沿用语音合成/模型服务 API Key），请先在「设置 → 语音」中保存";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::enum_variant_names)]
 pub enum SecretKind {
     OmlxApiKey,
     MineruApiKey,
+    ImageApiKey,
+    TtsApiKey,
+    SttApiKey,
 }
 
 /// 凭据文件内容；只允许白名单字段，界面永远只拿到状态、拿不到明文。
@@ -24,6 +34,12 @@ pub(crate) struct StoredSecrets {
     omlx_api_key: Option<String>,
     #[serde(default)]
     mineru_api_key: Option<String>,
+    #[serde(default)]
+    image_api_key: Option<String>,
+    #[serde(default)]
+    tts_api_key: Option<String>,
+    #[serde(default)]
+    stt_api_key: Option<String>,
 }
 
 impl StoredSecrets {
@@ -31,6 +47,9 @@ impl StoredSecrets {
         match kind {
             SecretKind::OmlxApiKey => self.omlx_api_key.clone(),
             SecretKind::MineruApiKey => self.mineru_api_key.clone(),
+            SecretKind::ImageApiKey => self.image_api_key.clone(),
+            SecretKind::TtsApiKey => self.tts_api_key.clone(),
+            SecretKind::SttApiKey => self.stt_api_key.clone(),
         }
     }
 
@@ -38,11 +57,18 @@ impl StoredSecrets {
         match kind {
             SecretKind::OmlxApiKey => self.omlx_api_key = value,
             SecretKind::MineruApiKey => self.mineru_api_key = value,
+            SecretKind::ImageApiKey => self.image_api_key = value,
+            SecretKind::TtsApiKey => self.tts_api_key = value,
+            SecretKind::SttApiKey => self.stt_api_key = value,
         }
     }
 
     fn is_empty(&self) -> bool {
-        self.omlx_api_key.is_none() && self.mineru_api_key.is_none()
+        self.omlx_api_key.is_none()
+            && self.mineru_api_key.is_none()
+            && self.image_api_key.is_none()
+            && self.tts_api_key.is_none()
+            && self.stt_api_key.is_none()
     }
 }
 
@@ -92,6 +118,9 @@ fn read_doc_from(path: &Path) -> Result<StoredSecrets, String> {
     Ok(StoredSecrets {
         omlx_api_key: clean(parsed.omlx_api_key),
         mineru_api_key: clean(parsed.mineru_api_key),
+        image_api_key: clean(parsed.image_api_key),
+        tts_api_key: clean(parsed.tts_api_key),
+        stt_api_key: clean(parsed.stt_api_key),
     })
 }
 
@@ -226,6 +255,9 @@ fn require_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<String,
             match kind {
                 SecretKind::OmlxApiKey => MISSING_LLM_KEY,
                 SecretKind::MineruApiKey => MISSING_MINERU_KEY,
+                SecretKind::ImageApiKey => MISSING_IMAGE_KEY,
+                SecretKind::TtsApiKey => MISSING_TTS_KEY,
+                SecretKind::SttApiKey => MISSING_STT_KEY,
             },
         )),
     }
@@ -265,6 +297,85 @@ pub fn require_mineru_key_with(backend: &dyn SecretBackend) -> Result<String, Ap
     require_with(backend, SecretKind::MineruApiKey)
 }
 
+/// 媒体服务 Key 缺失时沿用模型服务 Key，避免同一服务需要在两个页面重复保存。
+fn require_media_key_with(
+    backend: &dyn SecretBackend,
+    kind: SecretKind,
+) -> Result<String, AppError> {
+    match require_with(backend, kind) {
+        Ok(key) => Ok(key),
+        Err(error) => match require_with(backend, SecretKind::OmlxApiKey) {
+            Ok(key) => Ok(key),
+            Err(_) => Err(error),
+        },
+    }
+}
+
+fn set_media_key_with(
+    backend: &dyn SecretBackend,
+    kind: SecretKind,
+    raw: &str,
+) -> Result<(), AppError> {
+    set_with(backend, kind, raw)
+}
+
+pub fn image_key_status_with(backend: &dyn SecretBackend) -> Result<bool, AppError> {
+    status_with(backend, SecretKind::ImageApiKey)
+}
+
+pub fn set_image_key_with(backend: &dyn SecretBackend, raw: &str) -> Result<(), AppError> {
+    set_media_key_with(backend, SecretKind::ImageApiKey, raw)
+}
+
+pub fn clear_image_key_with(backend: &dyn SecretBackend) -> Result<(), AppError> {
+    clear_with(backend, SecretKind::ImageApiKey)
+}
+
+pub fn require_image_key_with(backend: &dyn SecretBackend) -> Result<String, AppError> {
+    require_media_key_with(backend, SecretKind::ImageApiKey)
+}
+
+pub fn tts_key_status_with(backend: &dyn SecretBackend) -> Result<bool, AppError> {
+    status_with(backend, SecretKind::TtsApiKey)
+}
+
+pub fn set_tts_key_with(backend: &dyn SecretBackend, raw: &str) -> Result<(), AppError> {
+    set_media_key_with(backend, SecretKind::TtsApiKey, raw)
+}
+
+pub fn clear_tts_key_with(backend: &dyn SecretBackend) -> Result<(), AppError> {
+    clear_with(backend, SecretKind::TtsApiKey)
+}
+
+pub fn require_tts_key_with(backend: &dyn SecretBackend) -> Result<String, AppError> {
+    require_media_key_with(backend, SecretKind::TtsApiKey)
+}
+
+pub fn stt_key_status_with(backend: &dyn SecretBackend) -> Result<bool, AppError> {
+    status_with(backend, SecretKind::SttApiKey)
+}
+
+pub fn set_stt_key_with(backend: &dyn SecretBackend, raw: &str) -> Result<(), AppError> {
+    set_media_key_with(backend, SecretKind::SttApiKey, raw)
+}
+
+pub fn clear_stt_key_with(backend: &dyn SecretBackend) -> Result<(), AppError> {
+    clear_with(backend, SecretKind::SttApiKey)
+}
+
+/// 转写 Key 缺失时依次沿用语音合成 Key、模型服务 Key；都缺失才报专用提示。
+pub fn require_stt_key_with(backend: &dyn SecretBackend) -> Result<String, AppError> {
+    if let Ok(key) = require_with(backend, SecretKind::SttApiKey) {
+        return Ok(key);
+    }
+    for kind in [SecretKind::TtsApiKey, SecretKind::OmlxApiKey] {
+        if let Ok(key) = require_with(backend, kind) {
+            return Ok(key);
+        }
+    }
+    require_with(backend, SecretKind::SttApiKey)
+}
+
 fn local_store() -> Result<LocalFileStore, AppError> {
     LocalFileStore::at_config_dir()
 }
@@ -301,281 +412,53 @@ pub fn require_mineru_key() -> Result<String, AppError> {
     require_mineru_key_with(&local_store()?)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::RefCell;
-
-    struct FakeBackend {
-        stored: RefCell<StoredSecrets>,
-        fail: Option<&'static str>,
-    }
-
-    impl FakeBackend {
-        fn empty() -> Self {
-            Self {
-                stored: RefCell::new(StoredSecrets::default()),
-                fail: None,
-            }
-        }
-
-        fn with(kind: SecretKind, value: &str) -> Self {
-            let mut doc = StoredSecrets::default();
-            doc.set(kind, Some(value.to_string()));
-            Self {
-                stored: RefCell::new(doc),
-                fail: None,
-            }
-        }
-    }
-
-    impl SecretBackend for FakeBackend {
-        fn read_doc(&self) -> Result<StoredSecrets, String> {
-            if self.fail == Some("read") {
-                return Err("denied".to_string());
-            }
-            Ok(self.stored.borrow().clone())
-        }
-
-        fn write_doc(&self, doc: &StoredSecrets) -> Result<(), String> {
-            if self.fail == Some("write") {
-                return Err("denied".to_string());
-            }
-            *self.stored.borrow_mut() = doc.clone();
-            Ok(())
-        }
-
-        fn delete_file(&self) -> Result<(), String> {
-            if self.fail == Some("delete") {
-                return Err("denied".to_string());
-            }
-            *self.stored.borrow_mut() = StoredSecrets::default();
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn normalize_trims_and_rejects_invalid_keys() {
-        assert_eq!(normalize_key("  sk-test \n").unwrap(), "sk-test");
-        assert_eq!(normalize_key("   ").unwrap_err().code, "STATE_INVALID");
-        assert_eq!(normalize_key("sk\nkey").unwrap_err().code, "STATE_INVALID");
-        assert_eq!(
-            normalize_key(&"a".repeat(MAX_KEY_BYTES + 1))
-                .unwrap_err()
-                .code,
-            "STATE_INVALID"
-        );
-    }
-
-    #[test]
-    fn status_reports_configured_only_for_non_blank_secret() {
-        assert!(!llm_key_status_with(&FakeBackend::empty()).unwrap());
-        assert!(!llm_key_status_with(&FakeBackend::with(SecretKind::OmlxApiKey, "   ")).unwrap());
-        assert!(
-            llm_key_status_with(&FakeBackend::with(SecretKind::OmlxApiKey, "sk-test")).unwrap()
-        );
-    }
-
-    #[test]
-    fn save_trims_then_clear_is_idempotent() {
-        let backend = FakeBackend::empty();
-        set_llm_key_with(&backend, "  sk-saved  ").unwrap();
-        assert_eq!(
-            backend.stored.borrow().omlx_api_key.as_deref(),
-            Some("sk-saved")
-        );
-        assert!(llm_key_status_with(&backend).unwrap());
-
-        clear_llm_key_with(&backend).unwrap();
-        assert!(!llm_key_status_with(&backend).unwrap());
-        clear_llm_key_with(&backend).unwrap();
-    }
-
-    #[test]
-    fn require_returns_key_or_missing_error() {
-        assert_eq!(
-            require_llm_key_with(&FakeBackend::with(SecretKind::OmlxApiKey, "  sk-live ")).unwrap(),
-            "sk-live"
-        );
-        for backend in [
-            FakeBackend::empty(),
-            FakeBackend::with(SecretKind::OmlxApiKey, "  "),
-        ] {
-            let error = require_llm_key_with(&backend).unwrap_err();
-            assert_eq!(error.code, "LLM_AUTH_FAILED");
-            assert!(error.message.contains("尚未配置 oMLX API Key"));
-        }
-        let failed = FakeBackend {
-            stored: RefCell::new(StoredSecrets::default()),
-            fail: Some("read"),
-        };
-        let error = require_llm_key_with(&failed).unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-        assert!(error.message.contains("本地 API Key 存储"));
-    }
-
-    #[test]
-    fn mineru_key_roundtrips_without_clearing_llm_key() {
-        let backend = FakeBackend::empty();
-        set_llm_key_with(&backend, "sk-llm").unwrap();
-        set_mineru_key_with(&backend, "  mu-key  ").unwrap();
-        assert!(llm_key_status_with(&backend).unwrap());
-        assert!(mineru_key_status_with(&backend).unwrap());
-        assert_eq!(require_mineru_key_with(&backend).unwrap(), "mu-key");
-        assert_eq!(require_llm_key_with(&backend).unwrap(), "sk-llm");
-
-        clear_mineru_key_with(&backend).unwrap();
-        assert!(!mineru_key_status_with(&backend).unwrap());
-        assert!(llm_key_status_with(&backend).unwrap());
-        let error = require_mineru_key_with(&backend).unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-        assert!(error.message.contains("尚未配置 MinerU API Key"));
-    }
-
-    #[test]
-    fn local_file_store_roundtrips_with_private_permissions() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("com.touchstone.app").join("secrets.json");
-        let store = LocalFileStore::new(&path);
-
-        assert!(!llm_key_status_with(&store).unwrap());
-        set_llm_key_with(&store, "  sk-file  ").unwrap();
-        set_mineru_key_with(&store, "mu-file").unwrap();
-        assert!(llm_key_status_with(&store).unwrap());
-        assert_eq!(require_llm_key_with(&store).unwrap(), "sk-file");
-        assert_eq!(require_mineru_key_with(&store).unwrap(), "mu-file");
-        assert!(fs::read_to_string(&path).unwrap().contains("sk-file"));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600);
-        }
-
-        clear_llm_key_with(&store).unwrap();
-        assert!(!llm_key_status_with(&store).unwrap());
-        assert!(mineru_key_status_with(&store).unwrap());
-        assert!(path.exists());
-        clear_mineru_key_with(&store).unwrap();
-        assert!(!path.exists());
-        // 重复删除不存在文件仍视为成功。
-        clear_llm_key_with(&store).unwrap();
-    }
-
-    #[test]
-    fn local_file_store_maps_corrupt_and_io_failures() {
-        let dir = tempfile::tempdir().unwrap();
-        let corrupt = dir.path().join("secrets.json");
-        fs::write(&corrupt, b"not json").unwrap();
-        let error = llm_key_status_with(&LocalFileStore::new(&corrupt)).unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-        assert!(error.message.contains("本地 API Key 存储"));
-
-        // 空文件、缺字段、空白 Key 都按未配置处理；带空白 Key 读取时去除首尾。
-        let empty = dir.path().join("empty.json");
-        fs::write(&empty, b"   \n").unwrap();
-        assert!(!llm_key_status_with(&LocalFileStore::new(&empty)).unwrap());
-        fs::write(&empty, b"{}").unwrap();
-        assert!(!llm_key_status_with(&LocalFileStore::new(&empty)).unwrap());
-        fs::write(&empty, br#"{"omlx_api_key":"  "}"#).unwrap();
-        assert!(!llm_key_status_with(&LocalFileStore::new(&empty)).unwrap());
-        fs::write(&empty, br#"{"omlx_api_key":" sk-padded "}"#).unwrap();
-        assert_eq!(
-            require_llm_key_with(&LocalFileStore::new(&empty)).unwrap(),
-            "sk-padded"
-        );
-
-        // 把父路径做成普通文件，写入必然失败。
-        let blocker = dir.path().join("blocker");
-        fs::write(&blocker, b"x").unwrap();
-        let bad_path = blocker.join("secrets.json");
-        let error = set_llm_key_with(&LocalFileStore::new(&bad_path), "sk").unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-
-        // 目标路径已是目录，rename 失败并清掉临时文件。
-        let as_dir = dir.path().join("as-dir");
-        fs::create_dir(&as_dir).unwrap();
-        let error = set_llm_key_with(&LocalFileStore::new(&as_dir), "sk").unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-
-        // 根路径没有父目录，路径校验失败。
-        let error = set_llm_key_with(&LocalFileStore::new("/"), "sk").unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-
-        // 目录不能当文件读，映射为读取失败而不是静默未配置。
-        let error = llm_key_status_with(&LocalFileStore::new(dir.path())).unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-        let error = clear_llm_key_with(&LocalFileStore::new(dir.path())).unwrap_err();
-        assert_eq!(error.code, "LLM_AUTH_FAILED");
-    }
-
-    #[test]
-    fn public_wrappers_use_config_dir_override() {
-        let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("TOUCHSTONE_CONFIG_DIR", dir.path());
-        let outcome = (|| -> Result<(), AppError> {
-            assert!(!llm_key_status()?);
-            assert!(!mineru_key_status()?);
-            set_llm_key("  sk-public  ")?;
-            set_mineru_key("mu-public")?;
-            assert!(llm_key_status()?);
-            assert!(mineru_key_status()?);
-            assert_eq!(require_llm_key()?, "sk-public");
-            assert_eq!(require_mineru_key()?, "mu-public");
-            assert!(dir.path().join("secrets.json").exists());
-            clear_llm_key()?;
-            clear_mineru_key()?;
-            assert!(!llm_key_status()?);
-            assert!(!mineru_key_status()?);
-            clear_llm_key()?;
-            Ok(())
-        })();
-        std::env::remove_var("TOUCHSTONE_CONFIG_DIR");
-        outcome.unwrap();
-    }
-
-    #[test]
-    fn config_dir_error_maps_to_auth_failed() {
-        let error = AppError::new("CONFIG_INVALID", "找不到用户配置目录");
-        let mapped = AppError::new(
-            "LLM_AUTH_FAILED",
-            format!("无法定位本地配置目录：{}", error.message),
-        );
-        assert_eq!(mapped.code, "LLM_AUTH_FAILED");
-        assert!(mapped.message.contains("找不到用户配置目录"));
-    }
-
-    #[test]
-    fn backend_failures_map_to_auth_failed() {
-        assert_eq!(
-            llm_key_status_with(&FakeBackend {
-                stored: RefCell::new(StoredSecrets::default()),
-                fail: Some("read"),
-            })
-            .unwrap_err()
-            .code,
-            "LLM_AUTH_FAILED"
-        );
-        assert_eq!(
-            set_llm_key_with(
-                &FakeBackend {
-                    stored: RefCell::new(StoredSecrets::default()),
-                    fail: Some("write"),
-                },
-                "sk",
-            )
-            .unwrap_err()
-            .code,
-            "LLM_AUTH_FAILED"
-        );
-        assert_eq!(
-            clear_llm_key_with(&FakeBackend {
-                stored: RefCell::new(StoredSecrets::default()),
-                fail: Some("delete"),
-            })
-            .unwrap_err()
-            .code,
-            "LLM_AUTH_FAILED"
-        );
-    }
+pub fn image_key_status() -> Result<bool, AppError> {
+    image_key_status_with(&local_store()?)
 }
+
+pub fn set_image_key(key: &str) -> Result<(), AppError> {
+    set_image_key_with(&local_store()?, key)
+}
+
+pub fn clear_image_key() -> Result<(), AppError> {
+    clear_image_key_with(&local_store()?)
+}
+
+pub fn require_image_key() -> Result<String, AppError> {
+    require_image_key_with(&local_store()?)
+}
+
+pub fn tts_key_status() -> Result<bool, AppError> {
+    tts_key_status_with(&local_store()?)
+}
+
+pub fn set_tts_key(key: &str) -> Result<(), AppError> {
+    set_tts_key_with(&local_store()?, key)
+}
+
+pub fn clear_tts_key() -> Result<(), AppError> {
+    clear_tts_key_with(&local_store()?)
+}
+
+pub fn require_tts_key() -> Result<String, AppError> {
+    require_tts_key_with(&local_store()?)
+}
+
+pub fn stt_key_status() -> Result<bool, AppError> {
+    stt_key_status_with(&local_store()?)
+}
+
+pub fn set_stt_key(key: &str) -> Result<(), AppError> {
+    set_stt_key_with(&local_store()?, key)
+}
+
+pub fn clear_stt_key() -> Result<(), AppError> {
+    clear_stt_key_with(&local_store()?)
+}
+
+pub fn require_stt_key() -> Result<String, AppError> {
+    require_stt_key_with(&local_store()?)
+}
+
+#[cfg(test)]
+mod tests;

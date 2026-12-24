@@ -23,15 +23,25 @@ test('oMLX 401 映射为 LLM_AUTH_FAILED', async () => {
   await expect(llm.chat({ messages: [] })).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED' });
 });
 
-test('探活只发一次最小请求：可用即通过，401 仍是 LLM_AUTH_FAILED', async () => {
-  const fetch = vi.fn(async (_input: string, init?: RequestInit) => {
-    void init;
-    return new Response('{}', { status: 200 });
+test('探活只查模型列表，不触发模型加载；模型缺失、401 与 507 都有可操作提示', async () => {
+  const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+    expect(input).toContain('/v1/models');
+    expect(init?.method).toBe('GET');
+    return new Response('{"data":[{"id":"m1"}]}', { status: 200 });
   });
   const llm = createOmlxAdapter({ baseUrl: 'http://127.0.0.1:1', model: 'm1', fetch });
   await expect(llm.probe()).resolves.toBeUndefined();
-  const body = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string);
-  expect(body).toMatchObject({ max_tokens: 1, stream: false });
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  const missingModel = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'gone',
+    fetch: async () => new Response('{"data":[{"id":"m1"}]}', { status: 200 }),
+  });
+  await expect(missingModel.probe()).rejects.toMatchObject({
+    code: 'LLM_UNAVAILABLE',
+    message: expect.stringContaining('模型列表中没有配置的「gone」'),
+  });
 
   const unauthorized = createOmlxAdapter({
     baseUrl: 'http://127.0.0.1:1',
@@ -39,6 +49,16 @@ test('探活只发一次最小请求：可用即通过，401 仍是 LLM_AUTH_FAI
     fetch: async () => new Response('unauthorized', { status: 401 }),
   });
   await expect(unauthorized.probe()).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED' });
+
+  const loading = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: async () => new Response('insufficient storage', { status: 507 }),
+  });
+  await expect(loading.probe()).rejects.toMatchObject({
+    code: 'LLM_UNAVAILABLE',
+    message: expect.stringContaining('oMLX 返回 507'),
+  });
 });
 
 test('chat 发送鉴权并解析内容', async () => {

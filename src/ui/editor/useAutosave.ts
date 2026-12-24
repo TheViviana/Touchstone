@@ -2,6 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 
 type AutosaveStatus = 'idle' | 'dirty' | 'saving' | 'conflict' | 'error';
 
+/** 自动保存比较的是整篇可变字段，不只正文：只改标题/状态/结论也要触发保存。 */
+export function autosaveSignature(note: {
+  title: string;
+  body: string;
+  status: string;
+  verdict: string;
+}): string {
+  return JSON.stringify([note.title, note.body, note.status, note.verdict]);
+}
+
 export interface AutosaveOptions {
   value: string;
   savedValue: string | null;

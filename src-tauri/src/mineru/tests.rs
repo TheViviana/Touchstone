@@ -114,6 +114,55 @@ fn runs_fixed_command_and_returns_exit_code() {
 
     assert_eq!(run_spec(root.path(), &spec).unwrap(), 3);
     assert!(root.path().join(".touchstone/tmp/mineru/job-1").is_dir());
+    assert!(!pid_file_path(root.path()).exists());
+}
+
+#[test]
+fn recovers_and_kills_orphan_mineru_process_group() {
+    let _serial = run_lock();
+    let root = workspace_root();
+    let bin = fake_bin(root.path(), "sleep 30");
+    let mut command = Command::new(&bin);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command.spawn().unwrap();
+    let pid = child.id();
+    let path = pid_file_path(root.path());
+    write_pid_file(&path, pid).unwrap();
+
+    assert_eq!(recover_orphan(root.path()).unwrap(), Some(pid));
+
+    let status = child.wait().unwrap();
+    assert!(!status.success());
+    assert!(!path.exists());
+    assert_eq!(recover_orphan(root.path()).unwrap(), None);
+}
+
+#[test]
+fn recover_orphan_ignores_invalid_missing_and_unrelated_pid() {
+    let _serial = run_lock();
+    let root = workspace_root();
+    let path = pid_file_path(root.path());
+    assert_eq!(recover_orphan(root.path()).unwrap(), None);
+
+    write_pid_file(&path, u32::MAX).unwrap();
+    assert_eq!(recover_orphan(root.path()).unwrap(), None);
+    assert!(!path.exists());
+
+    fs::write(&path, "not-a-pid\n").unwrap();
+    assert_eq!(recover_orphan(root.path()).unwrap(), None);
+    assert!(!path.exists());
+
+    write_pid_file(&path, std::process::id()).unwrap();
+    assert_eq!(recover_orphan(root.path()).unwrap(), None);
+    assert!(!path.exists());
 }
 
 #[test]

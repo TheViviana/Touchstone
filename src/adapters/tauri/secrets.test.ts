@@ -39,3 +39,34 @@ test('Rust 返回的错误对象原样换算为领域错误', async () => {
   });
   await expect(store.hasMineruKey()).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED' });
 });
+
+test('图像与语音 Key 只发对应命令', async () => {
+  const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
+  const invoke = vi.fn<InvokeFn>(async (command, args) => {
+    calls.push({ command, args });
+    return command.endsWith('_status') ? false : null;
+  });
+  const store = createTauriSecretStore(invoke);
+
+  await expect(store.hasImageKey()).resolves.toBe(false);
+  await store.setImageKey('img-key');
+  await store.clearImageKey();
+  await expect(store.hasTtsKey()).resolves.toBe(false);
+  await store.setTtsKey('tts-key');
+  await store.clearTtsKey();
+  await expect(store.hasSttKey()).resolves.toBe(false);
+  await store.setSttKey('stt-key');
+  await store.clearSttKey();
+
+  expect(calls).toEqual([
+    { command: 'image_key_status', args: {} },
+    { command: 'image_key_set', args: { key: 'img-key' } },
+    { command: 'image_key_clear', args: {} },
+    { command: 'tts_key_status', args: {} },
+    { command: 'tts_key_set', args: { key: 'tts-key' } },
+    { command: 'tts_key_clear', args: {} },
+    { command: 'stt_key_status', args: {} },
+    { command: 'stt_key_set', args: { key: 'stt-key' } },
+    { command: 'stt_key_clear', args: {} },
+  ]);
+});

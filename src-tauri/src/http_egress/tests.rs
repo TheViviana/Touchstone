@@ -557,6 +557,8 @@ fn run_cancellable_returns_value_and_aborts_inflight_stream() {
 
 #[path = "tests/extra.rs"]
 mod extra;
+mod media;
+mod stt;
 
 #[test]
 fn llm_models_requests_get_with_bearer_and_maps_non_2xx() {
@@ -582,7 +584,6 @@ fn llm_models_requests_get_with_bearer_and_maps_non_2xx() {
         "LLM_AUTH_FAILED"
     );
 }
-
 #[test]
 fn run_llm_models_executes_through_cancellable_entry() {
     let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"data":[]}"#));

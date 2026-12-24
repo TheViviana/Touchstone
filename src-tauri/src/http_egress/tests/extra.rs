@@ -240,3 +240,124 @@ fn poisoned_lock_maps_to_state_invalid() {
     assert_eq!(state.cancel("poison-2").unwrap_err().code, "STATE_INVALID");
     state.finish("poison-1");
 }
+
+#[test]
+fn embed_and_rerank_endpoints_join_v1_without_duplication() {
+    let embed = llm_embed_endpoint("http://127.0.0.1:8000").unwrap();
+    assert_eq!(embed.as_str(), "http://127.0.0.1:8000/v1/embeddings");
+    let embed = llm_embed_endpoint("http://127.0.0.1:8000/v1/").unwrap();
+    assert_eq!(embed.as_str(), "http://127.0.0.1:8000/v1/embeddings");
+    let rerank = llm_rerank_endpoint("http://127.0.0.1:8000/v1").unwrap();
+    assert_eq!(rerank.as_str(), "http://127.0.0.1:8000/v1/rerank");
+    assert_eq!(
+        llm_embed_endpoint("ftp://bad").unwrap_err().code,
+        "HTTP_ENDPOINT_REJECTED"
+    );
+}
+
+#[test]
+fn llm_embed_json_posts_body_with_bearer_and_maps_errors() {
+    let (base, handle) = serve_raw(leaked_json_response(
+        "200 OK",
+        r#"{"data":[{"index":0,"embedding":[1,0]}]}"#,
+    ));
+    let payload = block_on(llm_embed_json(
+        client(),
+        &base,
+        r#"{"model":"m","input":["a"]}"#,
+        "sk-embed",
+    ))
+    .unwrap();
+    let request = handle.join().unwrap().to_lowercase();
+    assert!(
+        request.starts_with("post /v1/embeddings http/1.1"),
+        "{request}"
+    );
+    assert!(
+        request.contains("authorization: bearer sk-embed"),
+        "{request}"
+    );
+    assert!(request.contains(r#""input":["a"]"#), "{request}");
+    assert_eq!(payload.status, 200);
+
+    assert_eq!(
+        block_on(llm_embed_json(client(), &base, "not-json", "sk-embed"))
+            .unwrap_err()
+            .code,
+        "HTTP_REQUEST_INVALID"
+    );
+    assert_eq!(
+        block_on(llm_embed_json(client(), &base, "{}", " "))
+            .unwrap_err()
+            .code,
+        "LLM_AUTH_FAILED"
+    );
+}
+
+#[test]
+fn llm_rerank_json_posts_body_with_bearer_and_maps_errors() {
+    let (base, handle) = serve_raw(leaked_json_response(
+        "200 OK",
+        r#"{"results":[{"index":0,"relevance_score":0.5}]}"#,
+    ));
+    let payload = block_on(llm_rerank_json(
+        client(),
+        &base,
+        r#"{"model":"r","query":"q","documents":["a"]}"#,
+        "sk-rerank",
+    ))
+    .unwrap();
+    let request = handle.join().unwrap().to_lowercase();
+    assert!(request.starts_with("post /v1/rerank http/1.1"), "{request}");
+    assert!(
+        request.contains("authorization: bearer sk-rerank"),
+        "{request}"
+    );
+    assert_eq!(payload.status, 200);
+    assert_eq!(
+        block_on(llm_rerank_json(client(), &base, "not-json", "sk-rerank"))
+            .unwrap_err()
+            .code,
+        "HTTP_REQUEST_INVALID"
+    );
+}
+
+#[test]
+fn run_llm_embed_and_rerank_clean_state_and_reject_cancelled_ids() {
+    let state = EgressState::default();
+    let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"data":[]}"#));
+    let payload = block_on(run_llm_embed(
+        &state,
+        "req-embed",
+        &base,
+        r#"{"input":["a"]}"#,
+        "sk-test",
+    ))
+    .unwrap();
+    handle.join().unwrap();
+    assert_eq!(payload.status, 200);
+
+    let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"results":[]}"#));
+    let payload = block_on(run_llm_rerank(
+        &state,
+        "req-rerank",
+        &base,
+        r#"{"query":"q","documents":["a"]}"#,
+        "sk-test",
+    ))
+    .unwrap();
+    handle.join().unwrap();
+    assert_eq!(payload.status, 200);
+
+    // 预取消的 request_id 直接拒绝，不再发请求。
+    assert!(!state.cancel("req-cancelled").unwrap());
+    let error = block_on(run_llm_embed(
+        &state,
+        "req-cancelled",
+        &base,
+        "{}",
+        "sk-test",
+    ))
+    .unwrap_err();
+    assert_eq!(error.code, "HTTP_ABORTED");
+}

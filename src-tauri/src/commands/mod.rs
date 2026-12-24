@@ -4,5 +4,7 @@ pub mod fs;
 pub mod http;
 pub mod imports;
 pub mod jobs;
+pub mod media;
 pub mod mineru;
+pub mod rag;
 pub mod secrets;

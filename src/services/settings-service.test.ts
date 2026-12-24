@@ -9,6 +9,15 @@ function store(overrides: Partial<SecretStore> = {}): SecretStore & {
   hasMineruKey: ReturnType<typeof vi.fn>;
   setMineruKey: ReturnType<typeof vi.fn>;
   clearMineruKey: ReturnType<typeof vi.fn>;
+  hasImageKey: ReturnType<typeof vi.fn>;
+  setImageKey: ReturnType<typeof vi.fn>;
+  clearImageKey: ReturnType<typeof vi.fn>;
+  hasTtsKey: ReturnType<typeof vi.fn>;
+  setTtsKey: ReturnType<typeof vi.fn>;
+  clearTtsKey: ReturnType<typeof vi.fn>;
+  hasSttKey: ReturnType<typeof vi.fn>;
+  setSttKey: ReturnType<typeof vi.fn>;
+  clearSttKey: ReturnType<typeof vi.fn>;
 } {
   return {
     hasLlmKey: vi.fn(async () => false),
@@ -17,6 +26,15 @@ function store(overrides: Partial<SecretStore> = {}): SecretStore & {
     hasMineruKey: vi.fn(async () => false),
     setMineruKey: vi.fn(async () => undefined),
     clearMineruKey: vi.fn(async () => undefined),
+    hasImageKey: vi.fn(async () => false),
+    setImageKey: vi.fn(async () => undefined),
+    clearImageKey: vi.fn(async () => undefined),
+    hasTtsKey: vi.fn(async () => false),
+    setTtsKey: vi.fn(async () => undefined),
+    clearTtsKey: vi.fn(async () => undefined),
+    hasSttKey: vi.fn(async () => false),
+    setSttKey: vi.fn(async () => undefined),
+    clearSttKey: vi.fn(async () => undefined),
     ...overrides,
   } as SecretStore & {
     hasLlmKey: ReturnType<typeof vi.fn>;
@@ -25,6 +43,15 @@ function store(overrides: Partial<SecretStore> = {}): SecretStore & {
     hasMineruKey: ReturnType<typeof vi.fn>;
     setMineruKey: ReturnType<typeof vi.fn>;
     clearMineruKey: ReturnType<typeof vi.fn>;
+    hasImageKey: ReturnType<typeof vi.fn>;
+    setImageKey: ReturnType<typeof vi.fn>;
+    clearImageKey: ReturnType<typeof vi.fn>;
+    hasTtsKey: ReturnType<typeof vi.fn>;
+    setTtsKey: ReturnType<typeof vi.fn>;
+    clearTtsKey: ReturnType<typeof vi.fn>;
+    hasSttKey: ReturnType<typeof vi.fn>;
+    setSttKey: ReturnType<typeof vi.fn>;
+    clearSttKey: ReturnType<typeof vi.fn>;
   };
 }
 
@@ -48,6 +75,27 @@ const CONFIG: AppConfigValues = {
   ragChunkMinChars: 150,
   ragChunkOverlap: 110,
   ragSectionMaxChars: 1800,
+  ragEngine: 'builtin',
+  ragTopn: 8,
+  ragPool: 40,
+  ragMinScore: 0,
+  ragRerank: false,
+  ragRerankModel: 'bge-reranker-v2-m3',
+  imageUrl: '',
+  imageModel: '',
+  imageSize: '1024x1024',
+  imageCount: 1,
+  imageTimeoutMs: 120000,
+  ttsUrl: '',
+  ttsModel: '',
+  ttsVoice: 'alloy',
+  ttsSpeed: 1,
+  ttsFormat: 'mp3',
+  sttUrl: '',
+  sttModel: '',
+  routeChatModel: '',
+  routeWritingModel: '',
+  routeTranslateModel: '',
 };
 
 test('Key 规范化：去空白、拒空串/控制字符/超长值', () => {
@@ -156,4 +204,55 @@ test('listLlmModels 透传模型列表，失败映射为 LLM_UNAVAILABLE', async
   });
   const bare = createSettingsService({ secrets: store() });
   expect(bare.listLlmModels).toBeUndefined();
+});
+
+test('图像与语音 Key 走同一套端口：状态/保存/清除互不串扰', async () => {
+  const secrets = store({
+    hasImageKey: vi.fn(async () => true),
+    hasTtsKey: vi.fn(async () => true),
+    hasSttKey: vi.fn(async () => true),
+  });
+  const service = createSettingsService({ secrets });
+
+  await expect(service.imageKeyStatus()).resolves.toBe('configured');
+  await expect(service.ttsKeyStatus()).resolves.toBe('configured');
+  await expect(service.sttKeyStatus()).resolves.toBe('configured');
+  await service.saveImageKey('  img-key  ');
+  await service.saveTtsKey('  tts-key  ');
+  await service.saveSttKey('  stt-key  ');
+  expect(secrets.setImageKey).toHaveBeenCalledWith('img-key');
+  expect(secrets.setTtsKey).toHaveBeenCalledWith('tts-key');
+  expect(secrets.setSttKey).toHaveBeenCalledWith('stt-key');
+  expect(secrets.setLlmKey).not.toHaveBeenCalled();
+  await service.clearImageKey();
+  await service.clearTtsKey();
+  await service.clearSttKey();
+  expect(secrets.clearImageKey).toHaveBeenCalledTimes(1);
+  expect(secrets.clearTtsKey).toHaveBeenCalledTimes(1);
+  expect(secrets.clearSttKey).toHaveBeenCalledTimes(1);
+
+  await expect(service.saveImageKey(' ')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  secrets.hasTtsKey.mockRejectedValueOnce(new Error('钥匙串拒绝'));
+  await expect(service.ttsKeyStatus()).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED' });
+});
+
+test('saveConfig 成功后回调 onConfigSaved 同步运行态；保存失败不回调', async () => {
+  const saved: AppConfigValues[] = [];
+  const config: AppConfigStore = {
+    load: vi.fn(async () => CONFIG),
+    save: vi.fn(async (values) => ({ ...values, llmUrl: 'http://127.0.0.1:8123' })),
+  };
+  const service = createSettingsService({
+    secrets: store(),
+    config,
+    onConfigSaved: (values) => saved.push(values),
+  });
+
+  await service.saveConfig(CONFIG);
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.llmUrl).toBe('http://127.0.0.1:8123');
+
+  vi.mocked(config.save).mockRejectedValueOnce(new Error('写入失败'));
+  await expect(service.saveConfig(CONFIG)).rejects.toMatchObject({ code: 'CONFIG_INVALID' });
+  expect(saved).toHaveLength(1);
 });

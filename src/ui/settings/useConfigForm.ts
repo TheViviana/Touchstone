@@ -31,16 +31,21 @@ export function useConfigForm(settings?: SettingsService) {
     setMessage('');
   }, []);
 
-  const save = useCallback(async () => {
-    if (!settings || !values || saving) return;
+  const save = useCallback(async (): Promise<AppConfigValues | null> => {
+    if (!settings || !values || saving) return null;
     setSaving(true);
     setError('');
     setMessage('');
     try {
-      setValues(await settings.saveConfig(values));
-      setMessage('配置已保存到 config.toml；服务地址与解析引擎变更需重启应用后生效');
+      const saved = await settings.saveConfig(values);
+      setValues(saved);
+      setMessage(
+        '配置已保存到 config.toml；模型服务地址、默认模型与模型路由即时生效，解析引擎等其余项重启后生效',
+      );
+      return saved;
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : '保存配置失败');
+      return null;
     } finally {
       setSaving(false);
     }

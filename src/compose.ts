@@ -1,6 +1,11 @@
 import {
   createAnythingLlmPublisher,
   createBuiltinPdfEngine,
+  createKernelKeywordIndex,
+  createMemoryVectorIndex,
+  createOpenAiEmbedding,
+  createOpenAiRerank,
+  createTauriVectorIndex,
   createEpubImporter,
   createHtmlImporter,
   createImporterRegistry,
@@ -48,14 +53,20 @@ import {
   startWindowDrag,
 } from '@adapters';
 import type { AppConfigPayload, InvokeFn, ServiceEndpoints, ViteEndpointsEnv } from '@adapters';
+import type { AppConfigValues } from '@ports';
+import { buildPromptVariableValues } from '@kernel';
+import { createMediaServices } from './compose-media';
 import {
   BUILTIN_MODULE_MANIFESTS,
   createAssetResolver,
   createAskService,
   createAttachmentService,
+  createBuiltinRagBundle,
   createCleanService,
   createDiagnosticsService,
   createImportService,
+  createIndexMaintenance,
+  createIndexService,
   createKnowledgeService,
   createModelAwareCitationSource,
   loadChatPreferences,
@@ -63,7 +74,12 @@ import {
   createNoteCitationLocator,
   createPanoramaService,
   createPublishPipeline,
+  applyRoutingFromConfig,
   createRagAdminService,
+  createRetrievalService,
+  loadModelRouting,
+  profileStore,
+  resolveChatSystemPrompt,
   createSettingsService,
   createStagingService,
   createTranslateService,
@@ -116,6 +132,16 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     }
   }
   const endpoints = resolveServiceEndpoints(appConfig, env);
+  applyRoutingFromConfig(endpoints);
+  const configStore = isTauri ? createTauriConfigStore(invoke) : undefined;
+  // 设置里保存后立即同步到运行态：模型地址、默认模型、模型路由都不需要重启。
+  const runtimeConfig = { llmUrl: endpoints.llmUrl, llmModel: endpoints.llmModel };
+  // SettingsService 回调拿到的是适配器换算后的 camelCase 值，不是 Rust 蛇形负载。
+  const onConfigSaved = (saved: AppConfigValues): void => {
+    if (saved.llmUrl.trim() !== '') runtimeConfig.llmUrl = saved.llmUrl.trim();
+    runtimeConfig.llmModel = saved.llmModel.trim();
+    applyRoutingFromConfig(saved);
+  };
   // 桌面端出网只走 Rust 受约束命令（ADR 0028）：WebView 不再直接 fetch，改 rag_url / llm_url 无需重建 CSP；
   // 浏览器预览没有宿主，保持 globalThis.fetch 回落。
   const bridgeFetch = isTauri ? createTauriHttpFetch({ invoke }) : undefined;
@@ -173,9 +199,6 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   });
   void workspace.load();
 
-  // 问答与发布共用同一 RAG2 桥（8010 是生产端口，测试不得写入）；引用映射在发布链路之后组装。
-  const rag = createRag2Adapter({ baseUrl: endpoints.ragUrl, ...fetchOptions });
-
   /**
    * 发布链路（唯一生产组装点）：锁 → 预检（/health + oMLX）→ 写入 → 重建 → 重载 → 校验。
    * - 锁：Tauri 侧独占创建 `.touchstone/locks/publish.lock`（Rust 写 PID），浏览器预览用内存锁。
@@ -221,56 +244,22 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       .catch(() => undefined);
   }
   const publisher = createAnythingLlmPublisher({ storage: publishStorage, clock });
-  const maintenance = createRagMaintenance({
-    // 浏览器预览没有外部进程：重建视为本地演示索引成功，真实重建只在 Tauri 走 run_job。
-    runner: fs
-      ? createTauriProgramRunner(invoke)
-      : {
-          run: async () => ({ exitCode: 0, stdout: 'browser-preview', stderr: '' }),
-        },
-    build: {
-      command: RAG_PYTHON,
-      args: [`${RAG_TOOLS_DIR}/index_build.py`],
-      tailArgs: RAG_INDEX_ARGS,
-    },
-    bridge: {
-      async health() {
-        const health = await rag.health();
-        return {
-          chunks: health.chunks,
-          drift: health.drift,
-          chunksFileFp: health.chunks_file_fp,
-          loadedFp: health.loaded_fp,
-        };
-      },
-      async reload() {
-        const result = await rag.reload();
-        return { reloaded: result.ok, loadedFp: '' };
-      },
-      async docs() {
-        return (await rag.docs()).map((title) => ({ title, chunks: 0 }));
-      },
-    },
-  });
   const omlx = createOmlxAdapter({
     baseUrl: endpoints.llmUrl,
     ...(endpoints.llmModel ? { model: endpoints.llmModel } : {}),
+    getBaseUrl: () => runtimeConfig.llmUrl,
+    getModel: () => runtimeConfig.llmModel,
     ...fetchOptions,
   });
+  const promptContext = () =>
+    buildPromptVariableValues({
+      userName: profileStore.get().name,
+      workspace: workspaceRoot,
+      noteTitle: workspace.getSnapshot().active?.title ?? '',
+    });
 
-  // 问答：默认走 RAG2 桥 `/ask`（SSE 流式）；用户在对话页选了具体模型时，
-  // 先 `/search` 检索原文再直连当前模型服务生成，保持引用可回跳（ADR 0038）。
-  const ask = createAskService({
-    rag: createModelAwareCitationSource({
-      rag,
-      model: omlx,
-      retrieval: rag,
-      prefs: loadChatPreferences,
-    }),
-    notes: repository,
-    locator: createNoteCitationLocator({ notes: repository, log: publisher }),
-    clock,
-  });
+  // 检索引擎档位（ADR 0045）：builtin 默认；external 仅过渡期兼容旧 8010 桥；off 关闭检索。
+  const ragEngine = endpoints.ragEngine;
   const rebuildInput = {
     docsDir: workspaceRoot ? `${workspaceRoot}/custom-documents` : 'custom-documents',
     outFile: ragOutFile,
@@ -278,7 +267,152 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     // `Prompt.md` 6.6：单次重建超时 180s。
     timeoutMs: 180_000,
   };
-  const ragAdmin = createRagAdminService({ maintenance, rebuild: rebuildInput });
+
+  const chunkOptions = () => ({
+    maxChars: endpoints.ragChunkMaxChars,
+    minChars: endpoints.ragChunkMinChars,
+    overlap: endpoints.ragChunkOverlap,
+    sectionMaxChars: endpoints.ragSectionMaxChars,
+  });
+  const retrievalSettings = () => ({
+    topK: endpoints.ragTopn,
+    pool: endpoints.ragPool,
+    minScore: endpoints.ragMinScore,
+    rerank: endpoints.ragRerank,
+    budgetChars: 6000,
+    maxSubQueries: 3,
+  });
+  const embedding = createOpenAiEmbedding({
+    baseUrl: endpoints.llmUrl,
+    model: endpoints.ragEmbedModel,
+    ...fetchOptions,
+  });
+  const vectorIndex = fs ? createTauriVectorIndex({ invoke, fs }) : createMemoryVectorIndex();
+  const keywordIndex = createKernelKeywordIndex();
+  const rerank = createOpenAiRerank({
+    baseUrl: endpoints.llmUrl,
+    model: endpoints.ragRerankModel,
+    ...fetchOptions,
+  });
+  const indexService = createIndexService({
+    storage: publishStorage,
+    embedding,
+    vectorIndex,
+    clock,
+    model: endpoints.ragEmbedModel,
+    chunkOptions,
+  });
+  const retrieval = createRetrievalService({
+    embedding,
+    vectorIndex,
+    keyword: keywordIndex,
+    rerank,
+    settings: retrievalSettings,
+    engine: () => ragEngine,
+    model: endpoints.ragEmbedModel,
+  });
+  const chatPort = {
+    chat: (input: Parameters<typeof omlx.chat>[0]) => omlx.chat(input),
+    stream: (input: Parameters<typeof omlx.stream>[0]) => omlx.stream(input),
+  };
+  const builtinRag = createBuiltinRagBundle({
+    retrieval,
+    chat: chatPort,
+    health: async () => {
+      const status = await vectorIndex.status();
+      return {
+        chunks: status.chunks,
+        drift: status.drift,
+        chunks_file_fp: status.chunksFileFp,
+        loaded_fp: status.loadedFp,
+        strategy: status.strategy,
+        dim: status.dim,
+        index_version: status.indexVersion,
+        built_at: status.builtAt,
+        last_error: status.lastError,
+        load_ms: status.loadMs,
+      };
+    },
+    docs: async () => (await indexService.docs()).map((doc) => doc.title),
+    reload: async () => {
+      const status = await indexService.reload();
+      return { reloaded: true, loadedFp: status.loadedFp };
+    },
+    clock,
+    systemPrompt: () => resolveChatSystemPrompt(loadChatPreferences()),
+    promptContext,
+  });
+
+  const externalRag =
+    ragEngine === 'external'
+      ? createRag2Adapter({ baseUrl: endpoints.ragUrl, ...fetchOptions })
+      : null;
+  const maintenance = externalRag
+    ? createRagMaintenance({
+        // 浏览器预览没有外部进程：重建视为本地演示索引成功，真实重建只在 Tauri 走 run_job。
+        runner: fs
+          ? createTauriProgramRunner(invoke)
+          : {
+              run: async () => ({ exitCode: 0, stdout: 'browser-preview', stderr: '' }),
+            },
+        build: {
+          command: RAG_PYTHON,
+          args: [`${RAG_TOOLS_DIR}/index_build.py`],
+          tailArgs: RAG_INDEX_ARGS,
+        },
+        bridge: {
+          async health() {
+            const health = await externalRag.health();
+            return {
+              chunks: health.chunks,
+              drift: health.drift,
+              chunksFileFp: health.chunks_file_fp,
+              loadedFp: health.loaded_fp,
+            };
+          },
+          async reload() {
+            const result = await externalRag.reload();
+            return { reloaded: result.ok, loadedFp: '' };
+          },
+          async docs() {
+            return (await externalRag.docs()).map((title) => ({ title, chunks: 0 }));
+          },
+        },
+      })
+    : createIndexMaintenance(indexService, { timeoutMs: rebuildInput.timeoutMs });
+
+  // 问答：默认内置检索 + 引用；external 过渡期走旧桥 `/ask`。
+  // 用户选了具体模型时，两者都经模型感知引用源：先检索原文再直连当前模型服务生成（ADR 0038）。
+  const citationSource = externalRag
+    ? createModelAwareCitationSource({
+        rag: externalRag,
+        model: omlx,
+        retrieval: externalRag,
+        prefs: loadChatPreferences,
+        promptContext,
+      })
+    : createModelAwareCitationSource({
+        rag: builtinRag.citationSource,
+        model: omlx,
+        retrieval: {
+          search: (query, options) => builtinRag.knowledgeSource.search(query, options),
+        },
+        prefs: loadChatPreferences,
+        promptContext,
+      });
+  const ask = createAskService({
+    rag: citationSource,
+    notes: repository,
+    locator: createNoteCitationLocator({ notes: repository, log: publisher }),
+    clock,
+    promptContext,
+  });
+  const ragAdmin = createRagAdminService({
+    maintenance,
+    rebuild: externalRag
+      ? rebuildInput
+      : { ...rebuildInput, docsDir: 'custom-documents', outFile: '', manifestFile: '' },
+  });
   const publish = createPublishPipeline({
     lock: fs ? createTauriPublishLock(invoke) : createMemoryPublishLock(),
     publisher,
@@ -289,14 +423,20 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     llm: omlx,
   });
 
-  const knowledge = createKnowledgeService({ source: rag });
+  const rag = externalRag ?? builtinRag.rag;
+  const knowledge = createKnowledgeService({
+    source: externalRag ?? builtinRag.knowledgeSource,
+  });
 
   // 本地凭据存储只在桌面宿主可用（ADR 0036）：Key 只写入 Rust 侧，由 HTTP 出口注入 Bearer。
   const secrets = isTauri ? createTauriSecretStore(invoke) : undefined;
   const settings = secrets
     ? createSettingsService({
         secrets,
-        ...(isTauri ? { config: createTauriConfigStore(invoke) } : {}),
+        ...(configStore ? { config: configStore } : {}),
+        // 设置页与对话模型切换器都通过这里读取 /v1/models；之前漏接导致下拉永远为空。
+        llmModels: () => omlx.listModels(),
+        onConfigSaved,
       })
     : undefined;
 
@@ -307,7 +447,8 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   const onlineTranslate = createOnlineTranslate(fetchOptions);
   const translateChat = createTranslateChat({
     baseUrl: endpoints.llmUrl,
-    ...(endpoints.llmModel ? { model: endpoints.llmModel } : {}),
+    getBaseUrl: () => runtimeConfig.llmUrl,
+    getModel: () => loadModelRouting().translate || runtimeConfig.llmModel,
     ...fetchOptions,
   });
   const translate = createTranslateService({
@@ -325,6 +466,15 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     model: createOmlxWritingModel(omlx),
     generations: fs ? createTauriGenerationStore(fs) : createMemoryGenerationStore(),
     ...(secrets ? { secrets } : {}),
+    routeModel: () => loadModelRouting().writing,
+    promptContext,
+  });
+  const { image, speech, stt } = createMediaServices({
+    isTauri,
+    invoke,
+    llmUrl: runtimeConfig.llmUrl,
+    attachments,
+    ...(configStore ? { config: configStore } : {}),
   });
 
   // 内置模块注册表（ADR 0035）：清单只校验注入的入口表，不加载外部脚本；设置页展示解析结果。
@@ -342,12 +492,18 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     },
   });
 
-  // 设置与诊断（ADR 0035）：聚合三个服务健康（RAG2 桥 / oMLX / MinerU）、索引漂移、路径、
+  // 设置与诊断（ADR 0035）：聚合三个服务健康（内置检索引擎或兼容旧桥 / oMLX / MinerU）、索引漂移、路径、
   // 日志位置与模块清单；数据库重建桌面端调 Rust `db_rebuild_from_markdown`，预览走内存计数。
   const diagnostics = createDiagnosticsService({
     workspacePath: workspaceRoot || '.',
     logsPath: workspaceRoot ? `${workspaceRoot}/.touchstone/jobs` : '.touchstone/jobs',
     rag: { health: () => rag.health() },
+    ragLabel:
+      ragEngine === 'external'
+        ? 'RAG2 桥'
+        : ragEngine === 'off'
+          ? '检索（已关闭）'
+          : '内置检索引擎',
     llm: { probe: () => omlx.probe() },
     ...(pdfEngines
       ? {
@@ -409,6 +565,9 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       diagnostics,
       panorama,
       ragAdmin,
+      image,
+      speech,
+      stt,
       ...(settings ? { settings } : {}),
       onDragStart: isTauri ? startWindowDrag : undefined,
       onOpenExternal: isTauri

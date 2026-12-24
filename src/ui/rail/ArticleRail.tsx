@@ -5,7 +5,7 @@
  * 全部由知识索引与正文派生；概念解释是本栏唯一可写的数据。
  */
 import type { KnowledgeIndex } from '@kernel';
-import { articleSummary, buildArticleInsights, extractConcepts, extractInlineTags } from '@kernel';
+import { articleSummary, buildArticleInsights, extractInlineTags } from '@kernel';
 import type { ReactNode } from 'react';
 import { useDeferredValue, useMemo } from 'react';
 import { ConceptsPanel } from './ConceptsPanel';
@@ -59,7 +59,6 @@ export function ArticleRail({
   const deferredBody = useDeferredValue(note.body);
   const insights = useMemo(() => buildArticleInsights(knowledge, note.id), [knowledge, note.id]);
   const summary = useMemo(() => articleSummary(deferredBody), [deferredBody]);
-  const concepts = useMemo(() => extractConcepts(deferredBody), [deferredBody]);
   const tags = useMemo(
     () => [...new Set([...note.tags, ...extractInlineTags(deferredBody)])],
     [note.tags, deferredBody],
@@ -169,8 +168,8 @@ export function ArticleRail({
         )}
       </Section>
 
-      <Section title="主要概念" count={concepts.length}>
-        <ConceptsPanel noteId={note.id} concepts={concepts} />
+      <Section title="主要概念">
+        <ConceptsPanel noteId={note.id} />
       </Section>
 
       <Section title="未链接提及" count={insights.mentions.length} hint="正文提到但还没有双链">

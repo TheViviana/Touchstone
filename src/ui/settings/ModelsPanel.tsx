@@ -1,6 +1,6 @@
 import type { DiagnosticsService, SettingsService } from '@services';
 import { TRANSLATE_LANGUAGES, type TranslateLanguage } from '@kernel';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslateSettings } from '../reading/translate-settings';
 import { useChatPrefsForm } from './chat-prefs-form';
 import {
@@ -38,6 +38,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
   const [modelsBusy, setModelsBusy] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [modelsMessage, setModelsMessage] = useState('');
+  const fetchedForRef = useRef('');
   const chatPrefs = useChatPrefsForm();
   const values = config.values;
   const provider = values ? detectModelProvider(values.llmUrl) : MODEL_PROVIDERS[0]!;
@@ -46,7 +47,11 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
   const aiDisabled = settings !== undefined && key.status !== 'configured';
 
   async function fetchModels(): Promise<void> {
-    if (!settings?.listLlmModels || modelsBusy) return;
+    if (modelsBusy) return;
+    if (!settings?.listLlmModels) {
+      setModelsMessage('当前环境未提供模型发现接口，请检查应用装配');
+      return;
+    }
     setModelsBusy(true);
     setModelsMessage('');
     try {
@@ -73,6 +78,16 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
       setModelsBusy(false);
     }
   }
+
+  const llmUrl = values?.llmUrl?.trim() ?? '';
+  useEffect(() => {
+    if (llmUrl === '' || key.status === 'checking') return;
+    if (fetchedForRef.current === `${llmUrl}|${key.status}`) return;
+    fetchedForRef.current = `${llmUrl}|${key.status}`;
+    void fetchModels();
+    // fetchModels 在每次渲染都会重建，这里只对服务地址或 Key 就绪状态变化触发自动发现。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings, llmUrl, key.status]);
 
   async function probe(): Promise<void> {
     if (!diagnostics || probeBusy) return;
@@ -147,7 +162,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               />
             </label>
             <label className="settings-field settings-field--wide">
-              <span>对话模型（自动发现或手动填写；可在对话页随时切换）</span>
+              <span>对话模型（下拉选择；可在对话页随时切换）</span>
               <select
                 className="input input--select"
                 aria-label="模型"
@@ -156,9 +171,17 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                 disabled={config.saving}
                 onChange={(event) => config.update({ llmModel: event.target.value })}
               >
-                <option value="">自动选择首个可用对话模型（推荐）</option>
+                <option value="">
+                  {modelsBusy && models.length === 0
+                    ? '正在读取服务端模型列表…'
+                    : models.length === 0
+                      ? '暂无可用模型（请检查服务地址与 Key 后点「获取可用模型」）'
+                      : '自动选择首个可用对话模型（推荐）'}
+                </option>
                 {values.llmModel && !models.includes(values.llmModel) ? (
-                  <option value={values.llmModel}>{values.llmModel}</option>
+                  <option value={values.llmModel}>
+                    {values.llmModel}（当前配置，未在列表中找到）
+                  </option>
                 ) : null}
                 {models.map((model) => (
                   <option key={model} value={model}>
@@ -166,24 +189,13 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                   </option>
                 ))}
               </select>
-              <small className="settings-hint">
-                点击「获取可用模型」会自动选中推荐模型；服务返回 404
-                或列表缺少目标模型时，可在下方手动填写。
-              </small>
-            </label>
-            <label className="settings-field settings-field--wide">
-              <span>手动指定模型名（覆盖上方下拉选择，留空表示自动选择）</span>
-              <input
-                className="input"
-                aria-label="手动指定模型名"
-                data-testid="model-manual-input"
-                placeholder="例如 Qwen3.5-9B-OptiQ-4bit 或 deepseek-chat"
-                value={values.llmModel}
-                disabled={config.saving}
-                onChange={(event) => config.update({ llmModel: event.target.value })}
-              />
-              <small className="settings-hint">
-                手动值会随「保存模型配置」写入 config.toml，并立即出现在对话页的模型切换器中。
+              <small className="settings-hint" data-testid="model-options-status">
+                {modelsBusy
+                  ? '正在读取服务端模型列表…'
+                  : modelsMessage ||
+                    (models.length > 0
+                      ? `已发现 ${models.length} 个模型`
+                      : '打开本页会自动读取服务端模型列表并选中推荐项；也可点「获取可用模型」刷新。')}
               </small>
             </label>
           </div>
@@ -308,6 +320,46 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
         </div>
         <div className="settings-form-grid">
           <label className="settings-field">
+            <span>对话模式</span>
+            <select
+              className="input input--select"
+              aria-label="对话模式"
+              value={chatPrefs.draft.chatMode}
+              onChange={(event) =>
+                chatPrefs.setChatMode(event.target.value === 'chat' ? 'chat' : 'query')
+              }
+            >
+              <option value="query">仅依据资料（Query，默认）</option>
+              <option value="chat">允许通用对话（Chat）</option>
+            </select>
+          </label>
+          <label className="settings-field">
+            <span>单条历史消息字符上限（100–2000）</span>
+            <input
+              className="input"
+              type="number"
+              min={100}
+              max={2000}
+              step={50}
+              aria-label="历史消息字符上限"
+              value={chatPrefs.draft.historyCharLimit}
+              onChange={(event) => chatPrefs.setHistoryCharLimit(Number(event.target.value))}
+            />
+          </label>
+          <label className="settings-field">
+            <span>资料上下文最大字符数（500–16000）</span>
+            <input
+              className="input"
+              type="number"
+              min={500}
+              max={16000}
+              step={500}
+              aria-label="资料上下文最大字符数"
+              value={chatPrefs.draft.maxContextChars}
+              onChange={(event) => chatPrefs.setMaxContextChars(Number(event.target.value))}
+            />
+          </label>
+          <label className="settings-field">
             <span>温度（0–2）</span>
             <input
               className="input"
@@ -372,7 +424,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
             />
           </label>
           <label className="settings-field settings-field--wide">
-            <span>系统提示词（留空使用内置知识库约束）</span>
+            <span>默认系统提示词（Default System Prompt；留空使用内置知识库约束）</span>
             <textarea
               className="input"
               rows={3}
@@ -380,6 +432,17 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               placeholder="例如：回答尽量简洁，先给结论，再引用原文"
               value={chatPrefs.draft.systemPrompt}
               onChange={(event) => chatPrefs.setSystemPrompt(event.target.value)}
+            />
+          </label>
+          <label className="settings-field settings-field--wide">
+            <span>Query 模式提示词（留空使用内置严格约束；Chat 模式不使用）</span>
+            <textarea
+              className="input"
+              rows={3}
+              aria-label="Query 模式提示词"
+              placeholder="仅依据参考资料回答，资料不足时明确说明未提及。"
+              value={chatPrefs.draft.queryModePrompt}
+              onChange={(event) => chatPrefs.setQueryModePrompt(event.target.value)}
             />
           </label>
           <label className="settings-field settings-field--wide">

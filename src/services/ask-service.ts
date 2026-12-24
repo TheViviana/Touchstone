@@ -1,5 +1,12 @@
 import type { Note } from '@kernel';
-import { TouchstoneError, contentHashOf, createPublishIdentity, locateSnippet } from '@kernel';
+import {
+  TouchstoneError,
+  contentHashOf,
+  createPublishIdentity,
+  locateSnippet,
+  renderPromptVariables,
+} from '@kernel';
+import type { PromptVariableValues } from '@kernel';
 import type {
   Clock,
   CitationAnswer,
@@ -45,6 +52,8 @@ export interface AskServiceDeps {
   locator: CitationLocator;
   notes: CitationNoteReader;
   clock?: Clock;
+  /** 长期提示词 / 回忆里的变量取值；所有问答路径（内置、RAG2 桥、直连模型）统一生效。 */
+  promptContext?: () => PromptVariableValues;
 }
 
 export interface AskFeedback {
@@ -147,6 +156,28 @@ function createAskService(deps: AskServiceDeps): AskService {
     };
   }
 
+  function renderExtra(extra: { extraPrompt?: string; memoryContext?: string }): {
+    extraPrompt?: string;
+    memoryContext?: string;
+  } {
+    const context = deps.promptContext?.();
+    if (!context) return extra;
+    const out: { extraPrompt?: string; memoryContext?: string } = {};
+    if (extra.extraPrompt !== undefined) {
+      out.extraPrompt = renderPromptVariables(extra.extraPrompt, context).text;
+    }
+    if (extra.memoryContext !== undefined) {
+      out.memoryContext = renderPromptVariables(extra.memoryContext, context).text;
+    }
+    return out;
+  }
+
+  function withRenderedExtra<T extends { extraPrompt?: string; memoryContext?: string }>(
+    options: T,
+  ): T {
+    return { ...options, ...renderExtra(options) };
+  }
+
   function requireQuestion(question: string): string {
     const trimmed = question.trim();
     if (trimmed.length === 0) {
@@ -158,7 +189,8 @@ function createAskService(deps: AskServiceDeps): AskService {
   return {
     async ask(question, options) {
       const trimmed = requireQuestion(question);
-      return finish(trimmed, await deps.rag.ask(trimmed, options));
+      const rendered = options ? withRenderedExtra(options) : undefined;
+      return finish(trimmed, await deps.rag.ask(trimmed, rendered));
     },
 
     async stream(question, handlers = {}) {
@@ -169,11 +201,14 @@ function createAskService(deps: AskServiceDeps): AskService {
         handlers.onDelta?.(text);
       };
       // 桥没有流式能力时退回一次性问答；此时用整段答案补一次回调，界面行为保持一致。
+      const streamOptions = withRenderedExtra({ ...handlers, onDelta });
       const answer = deps.rag.streamAsk
-        ? await deps.rag.streamAsk(trimmed, { ...handlers, onDelta })
+        ? await deps.rag.streamAsk(trimmed, streamOptions)
         : await deps.rag.ask(trimmed, {
             ...(handlers.history ? { history: handlers.history } : {}),
             ...(handlers.model ? { model: handlers.model } : {}),
+            ...(streamOptions.extraPrompt ? { extraPrompt: streamOptions.extraPrompt } : {}),
+            ...(streamOptions.memoryContext ? { memoryContext: streamOptions.memoryContext } : {}),
           });
       if (!emitted && answer.answer.length > 0) handlers.onDelta?.(answer.answer);
       return finish(trimmed, answer);

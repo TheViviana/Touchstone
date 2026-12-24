@@ -2,8 +2,12 @@ import { createMemoryJobQueue } from '@adapters';
 import type { JobQueue } from '@services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { TaskMenu } from './TaskMenu';
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
 
 const clock = { now: () => '2026-12-20T00:00:00.000Z' };
 const ids = (() => {
@@ -116,4 +120,34 @@ test('任务队列读取失败时角标为 0，入口仍可打开', async () => 
   await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
   expect(screen.getByRole('dialog', { name: '最近任务' })).toBeInTheDocument();
   expect(await screen.findByRole('alert')).toHaveTextContent('db locked');
+});
+
+test('已读状态持久化：重挂载不重复提示，只有新任务才重新出现角标', async () => {
+  const jobs = createMemoryJobQueue({ clock, ids });
+  await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
+  const first = render(<TaskMenu jobs={jobs} />);
+  await waitFor(() => expect(first.container.querySelector('.task-badge')).toHaveTextContent('1'));
+
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+  await waitFor(() => expect(first.container.querySelector('.task-badge')).not.toBeInTheDocument());
+  first.unmount();
+
+  const second = render(<TaskMenu jobs={jobs} />);
+  await waitFor(() =>
+    expect(second.container.querySelector('.task-badge')).not.toBeInTheDocument(),
+  );
+
+  await jobs.enqueue({ kind: 'import', input: { sourcePath: 'b.docx' } });
+  second.rerender(<TaskMenu jobs={jobs} jobsRefresh={1} />);
+  await waitFor(() => expect(second.container.querySelector('.task-badge')).toHaveTextContent('1'));
+});
+
+test('本地已读记录损坏时回落为空并仍可正常打开浮层', async () => {
+  window.localStorage.setItem('touchstone.tasks.seen.v1', '{bad json');
+  const jobs = createMemoryJobQueue({ clock, ids });
+  await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
+  const view = render(<TaskMenu jobs={jobs} />);
+  await waitFor(() => expect(view.container.querySelector('.task-badge')).toHaveTextContent('1'));
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+  await waitFor(() => expect(view.container.querySelector('.task-badge')).not.toBeInTheDocument());
 });

@@ -1,8 +1,11 @@
 import type {
   DiagnosticsService,
+  ImageService,
   KnowledgeService,
   RagAdminService,
   SettingsService,
+  SpeechService,
+  SttService,
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,11 +15,17 @@ import { Icon } from './Icon';
 
 const PAGE_KEY = 'touchstone.settings.page';
 const VALID_PAGES: readonly SettingsPage[] = [
+  'general',
   'appearance',
   'editor',
   'models',
+  'image',
+  'speech',
+  'routing',
   'rag',
   'import',
+  'prompts',
+  'skills',
   'diagnostics',
 ];
 
@@ -41,6 +50,11 @@ export interface SettingsButtonProps {
   knowledge?: KnowledgeService;
   /** RAG 维护服务：设置里重载/重建索引。 */
   ragAdmin?: RagAdminService;
+  image?: ImageService;
+  speech?: SpeechService;
+  stt?: SttService;
+  /** 清空全部对话历史（通用设置里的维护入口）。 */
+  onClearChats?: () => void;
 }
 
 /**
@@ -52,6 +66,10 @@ export function SettingsButton({
   diagnostics,
   knowledge,
   ragAdmin,
+  image,
+  speech,
+  stt,
+  onClearChats,
 }: SettingsButtonProps = {}) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<SettingsPage>(readLastPage);
@@ -102,6 +120,10 @@ export function SettingsButton({
               diagnostics={diagnostics}
               knowledge={knowledge}
               ragAdmin={ragAdmin}
+              image={image}
+              speech={speech}
+              stt={stt}
+              onClearChats={onClearChats}
             />,
             document.body,
           )

@@ -1,17 +1,26 @@
 import type {
   DiagnosticsService,
+  ImageService,
   KnowledgeService,
   RagAdminService,
   SettingsService,
+  SpeechService,
+  SttService,
 } from '@services';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../shell/Icon';
 import { AppearancePanel } from './AppearancePanel';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { EditorPanel } from './EditorPanel';
+import { GeneralPanel } from './GeneralPanel';
+import { ImagePanel } from './ImagePanel';
 import { ImportPanel } from './ImportPanel';
 import { ModelsPanel } from './ModelsPanel';
+import { PromptsPanel } from './PromptsPanel';
 import { RagPanel } from './RagPanel';
+import { RoutingPanel } from './RoutingPanel';
+import { SkillsPanel } from './SkillsPanel';
+import { SpeechPanel } from './SpeechPanel';
 import type { SettingsPage } from './settings-events';
 import { useConfigForm } from './useConfigForm';
 
@@ -24,6 +33,13 @@ interface PageDef {
 }
 
 const PAGES: readonly PageDef[] = [
+  {
+    id: 'general',
+    label: '通用与个性化',
+    group: '工作台',
+    hint: '名字、问候语与对话历史',
+    keywords: '通用 个人资料 名字 您的名字 问候语 对话历史 清空 anythingllm',
+  },
   {
     id: 'appearance',
     label: '外观与窗口',
@@ -46,6 +62,27 @@ const PAGES: readonly PageDef[] = [
     keywords: '模型 omlx api key 翻译 目标语言 服务',
   },
   {
+    id: 'image',
+    label: '图像生成',
+    group: '连接与模型',
+    hint: '服务地址、模型发现与默认参数',
+    keywords: '图像 图片 生成 配图 image dall-e flux 模型 尺寸 比例',
+  },
+  {
+    id: 'speech',
+    label: '语音',
+    group: '连接与模型',
+    hint: '朗读合成服务、音色与试听',
+    keywords: '语音 朗读 tts speech 音色 语速 试听 合成 转写 录音 麦克风 stt 语音输入',
+  },
+  {
+    id: 'routing',
+    label: '模型路由',
+    group: '连接与模型',
+    hint: '对话、写作、翻译分别选模型',
+    keywords: '路由 模型 对话 写作 翻译 route 生效',
+  },
+  {
     id: 'rag',
     label: '知识库与 RAG',
     group: '连接与模型',
@@ -58,6 +95,20 @@ const PAGES: readonly PageDef[] = [
     group: '连接与模型',
     hint: 'PDF 引擎与 MinerU',
     keywords: '导入 解析 pdf mineru 官方 api 档位 ocr 大文件',
+  },
+  {
+    id: 'prompts',
+    label: '提示词与回忆',
+    group: '助手资料',
+    hint: '两套界面的长期提示词与回忆',
+    keywords: '提示词 长期提示词 内置提示词 回忆 导入 md 编辑 问答 资料库',
+  },
+  {
+    id: 'skills',
+    label: '技能库',
+    group: '助手资料',
+    hint: '导入、添加与全局启用技能',
+    keywords: 'skill 技能 导入 添加 全局 通用 选择',
   },
   {
     id: 'diagnostics',
@@ -76,6 +127,10 @@ export interface SettingsDialogProps {
   diagnostics?: DiagnosticsService;
   knowledge?: KnowledgeService;
   ragAdmin?: RagAdminService;
+  image?: ImageService;
+  speech?: SpeechService;
+  stt?: SttService;
+  onClearChats?: () => void;
 }
 
 /** 居中模态设置窗口：左侧分组导航 + 搜索，右侧卡片区；沿用 Touchstone 令牌。 */
@@ -87,6 +142,10 @@ export function SettingsDialog({
   diagnostics,
   knowledge,
   ragAdmin,
+  image,
+  speech,
+  stt,
+  onClearChats,
 }: SettingsDialogProps) {
   const [query, setQuery] = useState('');
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -179,17 +238,27 @@ export function SettingsDialog({
             </div>
           </header>
           <div className="settings-main__body">
+            {page === 'general' ? <GeneralPanel onClearChats={onClearChats} /> : null}
             {page === 'appearance' ? <AppearancePanel /> : null}
             {page === 'editor' ? <EditorPanel /> : null}
             {page === 'models' ? (
               <ModelsPanel settings={settings} diagnostics={diagnostics} config={configForm} />
             ) : null}
+            {page === 'image' ? (
+              <ImagePanel settings={settings} image={image} config={configForm} />
+            ) : null}
+            {page === 'speech' ? (
+              <SpeechPanel settings={settings} speech={speech} stt={stt} config={configForm} />
+            ) : null}
+            {page === 'routing' ? <RoutingPanel settings={settings} config={configForm} /> : null}
             {page === 'rag' ? (
               <RagPanel knowledge={knowledge} ragAdmin={ragAdmin} config={configForm} />
             ) : null}
             {page === 'import' ? (
               <ImportPanel settings={settings} diagnostics={diagnostics} config={configForm} />
             ) : null}
+            {page === 'prompts' ? <PromptsPanel /> : null}
+            {page === 'skills' ? <SkillsPanel /> : null}
             {page === 'diagnostics' ? (
               diagnostics ? (
                 <DiagnosticsPanel diagnostics={diagnostics} />
@@ -199,7 +268,9 @@ export function SettingsDialog({
             ) : null}
           </div>
           <footer className="settings-main__foot">
-            <span>界面偏好即时生效；服务配置保存后需重启应用生效。</span>
+            <span>
+              界面偏好即时生效；模型服务地址、默认模型与模型路由保存后即时生效，解析引擎等其余项重启后生效。
+            </span>
           </footer>
         </section>
       </div>

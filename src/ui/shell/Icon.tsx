@@ -25,6 +25,7 @@ export type IconName =
   | 'check'
   | 'alert'
   | 'send'
+  | 'mic'
   | 'x'
   | 'sliders'
   | 'translate'
@@ -221,6 +222,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M12 3.5 2.5 20h19L12 3.5Z" />
       <path d="M12 9.5v4.5" />
       <path d="M12 17h.01" />
+    </>
+  ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 18v3" />
     </>
   ),
   send: (

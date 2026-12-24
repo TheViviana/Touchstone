@@ -24,6 +24,27 @@ const DEFAULT_CONFIG: AppConfigValues = {
   ragChunkMinChars: 150,
   ragChunkOverlap: 110,
   ragSectionMaxChars: 1800,
+  ragEngine: 'builtin',
+  ragTopn: 8,
+  ragPool: 40,
+  ragMinScore: 0,
+  ragRerank: false,
+  ragRerankModel: 'bge-reranker-v2-m3',
+  imageUrl: '',
+  imageModel: '',
+  imageSize: '1024x1024',
+  imageCount: 1,
+  imageTimeoutMs: 120000,
+  ttsUrl: '',
+  ttsModel: '',
+  ttsVoice: 'alloy',
+  ttsSpeed: 1,
+  ttsFormat: 'mp3',
+  sttUrl: '',
+  sttModel: '',
+  routeChatModel: '',
+  routeWritingModel: '',
+  routeTranslateModel: '',
 };
 
 function text(value: unknown, fallback: string): string {
@@ -32,6 +53,14 @@ function text(value: unknown, fallback: string): string {
 
 function mineruMode(value: unknown): AppConfigValues['mineruMode'] {
   return value === 'official' ? 'official' : 'local';
+}
+
+function ragEngine(value: unknown): AppConfigValues['ragEngine'] {
+  return value === 'external' || value === 'off' ? value : 'builtin';
+}
+
+function nonNegativeNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
 function positiveInt(value: unknown, fallback: number): number {
@@ -63,6 +92,30 @@ export function configFromPayload(payload: unknown): AppConfigValues {
     ragChunkMinChars: positiveInt(raw.rag_chunk_min_chars, DEFAULT_CONFIG.ragChunkMinChars),
     ragChunkOverlap: positiveInt(raw.rag_chunk_overlap, DEFAULT_CONFIG.ragChunkOverlap),
     ragSectionMaxChars: positiveInt(raw.rag_section_max_chars, DEFAULT_CONFIG.ragSectionMaxChars),
+    ragEngine: ragEngine(raw.rag_engine),
+    ragTopn: positiveInt(raw.rag_topn, DEFAULT_CONFIG.ragTopn),
+    ragPool: positiveInt(raw.rag_pool, DEFAULT_CONFIG.ragPool),
+    ragMinScore: nonNegativeNumber(raw.rag_min_score, DEFAULT_CONFIG.ragMinScore),
+    ragRerank: raw.rag_rerank === true,
+    ragRerankModel: text(raw.rag_rerank_model, DEFAULT_CONFIG.ragRerankModel),
+    imageUrl: text(raw.image_url, DEFAULT_CONFIG.imageUrl),
+    imageModel: text(raw.image_model, DEFAULT_CONFIG.imageModel),
+    imageSize: text(raw.image_size, DEFAULT_CONFIG.imageSize),
+    imageCount: positiveInt(raw.image_count, DEFAULT_CONFIG.imageCount),
+    imageTimeoutMs: positiveInt(raw.image_timeout_ms, DEFAULT_CONFIG.imageTimeoutMs),
+    ttsUrl: text(raw.tts_url, DEFAULT_CONFIG.ttsUrl),
+    ttsModel: text(raw.tts_model, DEFAULT_CONFIG.ttsModel),
+    ttsVoice: text(raw.tts_voice, DEFAULT_CONFIG.ttsVoice),
+    ttsSpeed:
+      typeof raw.tts_speed === 'number' && Number.isFinite(raw.tts_speed) && raw.tts_speed > 0
+        ? raw.tts_speed
+        : DEFAULT_CONFIG.ttsSpeed,
+    ttsFormat: text(raw.tts_format, DEFAULT_CONFIG.ttsFormat),
+    sttUrl: text(raw.stt_url, DEFAULT_CONFIG.sttUrl),
+    sttModel: text(raw.stt_model, DEFAULT_CONFIG.sttModel),
+    routeChatModel: text(raw.route_chat_model, DEFAULT_CONFIG.routeChatModel),
+    routeWritingModel: text(raw.route_writing_model, DEFAULT_CONFIG.routeWritingModel),
+    routeTranslateModel: text(raw.route_translate_model, DEFAULT_CONFIG.routeTranslateModel),
   };
 }
 
@@ -87,6 +140,27 @@ export function configToPayload(values: AppConfigValues): Record<string, unknown
     rag_chunk_min_chars: values.ragChunkMinChars,
     rag_chunk_overlap: values.ragChunkOverlap,
     rag_section_max_chars: values.ragSectionMaxChars,
+    rag_engine: values.ragEngine,
+    rag_topn: values.ragTopn,
+    rag_pool: values.ragPool,
+    rag_min_score: values.ragMinScore,
+    rag_rerank: values.ragRerank,
+    rag_rerank_model: values.ragRerankModel.trim(),
+    image_url: values.imageUrl.trim(),
+    image_model: values.imageModel.trim(),
+    image_size: values.imageSize,
+    image_count: values.imageCount,
+    image_timeout_ms: values.imageTimeoutMs,
+    tts_url: values.ttsUrl.trim(),
+    tts_model: values.ttsModel.trim(),
+    tts_voice: values.ttsVoice.trim(),
+    tts_speed: values.ttsSpeed,
+    tts_format: values.ttsFormat,
+    stt_url: values.sttUrl.trim(),
+    stt_model: values.sttModel.trim(),
+    route_chat_model: values.routeChatModel.trim(),
+    route_writing_model: values.routeWritingModel.trim(),
+    route_translate_model: values.routeTranslateModel.trim(),
   };
 }
 

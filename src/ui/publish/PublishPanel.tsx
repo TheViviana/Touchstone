@@ -3,6 +3,8 @@ import { toTouchstoneError } from '@kernel';
 import type { PublishOutcome, PublishPipeline, PublishRecordView } from '@services';
 import { canPublish, publishStatusLabel } from '@services';
 import { useEffect, useState } from 'react';
+import { useVerdictRecords } from '../assistant/useAssistantLibrary';
+import { VERDICT_LABEL } from '../workspace-meta';
 
 export interface PublishPanelProps {
   pipeline: PublishPipeline;
@@ -66,6 +68,7 @@ export function PublishPanel({ pipeline, note, onChanged }: PublishPanelProps) {
   const [busy, setBusy] = useState<'publish' | 'withdraw' | null>(null);
   const [outcome, setOutcome] = useState<PublishOutcome | null>(null);
   const [failure, setFailure] = useState<FailureView | null>(null);
+  const verdictRecord = useVerdictRecords()[note.id];
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +116,10 @@ export function PublishPanel({ pipeline, note, onChanged }: PublishPanelProps) {
 
   const publishable = canPublish(note.status);
   const withdrawable = record?.status === 'published';
+  const verdictRecorded = Boolean(
+    verdictRecord && (verdictRecord.reason !== '' || verdictRecord.evidence.length > 0),
+  );
+  const verdictIncomplete = note.verdict !== 'supported' || !verdictRecorded;
   const statusText = record
     ? `${publishStatusLabel(record.status)}（${record.publishedTitle}）`
     : '未发布';
@@ -145,6 +152,12 @@ export function PublishPanel({ pipeline, note, onChanged }: PublishPanelProps) {
           <span className="publish-panel__hint">需先审核通过（reviewed）才能发布</span>
         )}
       </div>
+      {verdictIncomplete ? (
+        <p className="publish-panel__advisory" data-testid="publish-verdict-advisory" role="status">
+          结论检验：当前为「{VERDICT_LABEL[note.verdict] ?? note.verdict}」
+          {verdictRecorded ? '' : '且尚未记录理由/证据'}；建议补充结论记录后再发布（不阻断发布）。
+        </p>
+      ) : null}
       {busy && (
         <p className="publish-panel__progress" data-testid="publish-progress" role="status">
           {busy === 'publish'

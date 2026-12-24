@@ -26,7 +26,6 @@ export function createTranslateChat(options: TranslateChatOptions): TranslateCha
       }
       let output = '';
       for await (const delta of adapter.stream({
-        model: options.model,
         signal: handlers.signal,
         messages: [{ role: 'user', content: buildTranslatePrompt(text, targetLang) }],
       })) {

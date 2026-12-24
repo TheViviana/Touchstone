@@ -92,8 +92,15 @@ vi.mock('./staging/BaselinePanel', () => ({
 }));
 
 const autosave = { status: 'idle' as 'idle' | 'saving' | 'error' };
+const autosaveInput = vi.hoisted(() => ({ value: '', savedValue: null as string | null }));
 vi.mock('./editor/useAutosave', () => ({
-  useAutosave: () => ({ status: autosave.status, saveNow: vi.fn(async () => true) }),
+  autosaveSignature: (note: { title: string; body: string; status: string; verdict: string }) =>
+    JSON.stringify([note.title, note.body, note.status, note.verdict]),
+  useAutosave: (input: { value: string; savedValue: string | null }) => {
+    autosaveInput.value = input.value;
+    autosaveInput.savedValue = input.savedValue;
+    return { status: autosave.status, saveNow: vi.fn(async () => true) };
+  },
 }));
 
 function sample(overrides: Partial<Note> = {}): Note {
@@ -216,6 +223,17 @@ test('标题、状态、结论与删除确认都走 store，取消不删除', as
   await userEvent.click(screen.getByRole('button', { name: '取消' }));
   expect(store.remove).not.toHaveBeenCalled();
   expect(screen.queryByTestId('delete-confirm')).not.toBeInTheDocument();
+});
+
+test('只改标题也进入自动保存比较，不等正文变化才保存', () => {
+  const { store } = fakeStore({
+    notes: [sample({ title: '旧标题' })],
+    active: sample({ title: '新标题' }),
+  });
+  renderView(store);
+  expect(autosaveInput.value).toContain('新标题');
+  expect(autosaveInput.savedValue).toContain('旧标题');
+  expect(autosaveInput.value).not.toBe(autosaveInput.savedValue);
 });
 
 test('已入库笔记状态锁定，不渲染状态下拉框', () => {

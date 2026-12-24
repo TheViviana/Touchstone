@@ -8,11 +8,17 @@ import {
   estimateGenerationTokens,
   parsePromptPackYaml,
   renderPromptMessages,
+  renderPromptVariables,
   renderPromptPackYaml,
   toTouchstoneError,
   validatePromptPackYaml,
 } from '@kernel';
-import type { GenerationRecord, PromptPack, PromptPackValidation } from '@kernel';
+import type {
+  GenerationRecord,
+  PromptPack,
+  PromptPackValidation,
+  PromptVariableValues,
+} from '@kernel';
 import type {
   Clock,
   GenerationStore,
@@ -32,6 +38,10 @@ export interface WritingServiceDeps {
   readonly ids?: IdGenerator;
   /** 耗时计时源；测试注入递增时钟，默认 `Date.now`。 */
   readonly nowMs?: () => number;
+  /** 模型路由：写作任务可用模型；为空时跟随提示词包/默认模型。 */
+  readonly routeModel?: () => string;
+  /** 提示词变量取值（`{{user_name}}` 等）。 */
+  readonly promptContext?: () => PromptVariableValues;
 }
 
 export interface WritingPackSummary {
@@ -59,6 +69,10 @@ export interface GenerateWritingArgs {
   readonly packId: string;
   readonly instruction?: string;
   readonly signal?: AbortSignal;
+  /** 本次选择的长期提示词/技能内容，追加到系统提示词。 */
+  readonly extraPrompt?: string;
+  /** 自动生成与收集的长期回忆，追加到系统提示词供改写参考。 */
+  readonly memoryContext?: string;
 }
 
 export interface WritingService {
@@ -138,7 +152,16 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
         throw new TouchstoneError('STATE_INVALID', `提示词包不存在：${args.packId}`);
       }
       const pack = parsePromptPackYaml(yaml);
-      const messages = renderPromptMessages(pack, args.body, args.instruction ?? '');
+      const promptContext = deps.promptContext?.();
+      const render = (text: string): string =>
+        promptContext ? renderPromptVariables(text, promptContext).text : text;
+      const base = renderPromptMessages(pack, args.body, args.instruction ?? '');
+      const systemBlocks = [render(base.system)];
+      if (args.extraPrompt?.trim())
+        systemBlocks.push(`本次提示词要求：\n${render(args.extraPrompt.trim())}`);
+      if (args.memoryContext?.trim())
+        systemBlocks.push(`长期回忆（供参考）：\n${render(args.memoryContext.trim())}`);
+      const messages = { system: systemBlocks.join('\n\n'), user: base.user };
       if (deps.secrets) {
         let configured: boolean;
         try {
@@ -156,12 +179,14 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
       const promptText = `${messages.system}\n\n${messages.user}`;
       const promptHash = await contentHashOf(promptText);
       const startedAt = nowMs();
+      const routed = deps.routeModel?.().trim() ?? '';
+      const effectiveModel = pack.model?.trim() || (routed !== '' ? routed : undefined);
       let generated;
       try {
         generated = await deps.model.generate({
           system: messages.system,
           user: messages.user,
-          ...(pack.model !== undefined ? { model: pack.model } : {}),
+          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
           ...(pack.temperature !== undefined ? { temperature: pack.temperature } : {}),
           ...(args.signal !== undefined ? { signal: args.signal } : {}),
         });
@@ -173,7 +198,7 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
         throw new TouchstoneError('LLM_UNAVAILABLE', 'AI 未返回改写内容，请重试');
       }
       const durationMs = Math.max(0, Math.round(nowMs() - startedAt));
-      const model = generated.model.trim() || pack.model || 'default';
+      const model = generated.model.trim() || effectiveModel || 'default';
       const record: GenerationRecord = {
         version: 1,
         id: ids.next('gen'),

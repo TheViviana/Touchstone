@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { createMemoryGenerationStore, createMemoryPromptPackStore } from '@adapters';
 import { contentHashOf } from '@kernel';
-import { createWritingService } from '@services';
+import { createWritingService, memoryStore, promptLibrary, skillLibrary } from '@services';
 import { WritingPanel } from './WritingPanel';
 
 const packYaml = [
@@ -278,4 +278,24 @@ test('切换提示词包时读取缺失或抛错会显示错误，不影响已�
     expect(screen.getByTestId('writing-error')).toHaveTextContent('读取另一版失败'),
   );
   failing.unmount();
+});
+
+test('生成时把本次提示词、技能与长期回忆附加到系统消息', async () => {
+  window.localStorage.clear();
+  const prompt = promptLibrary.save('editor', { name: '保事实', content: '保留全部数字与引用' });
+  const skill = skillLibrary.save({ name: '排版规范', content: '段落之间空一行' });
+  memoryStore.collect('editor', '我喜欢简洁的书面语');
+  const { generate } = setup();
+  await waitFor(() => expect(screen.getByLabelText('提示词包 YAML')).toHaveValue(packYaml));
+  await userEvent.selectOptions(screen.getByTestId('assistant-prompt-select'), prompt.id);
+  await userEvent.selectOptions(screen.getByTestId('assistant-skill-select'), skill.id);
+  await userEvent.click(screen.getByRole('button', { name: '生成改写' }));
+  await screen.findByTestId('writing-proposal');
+  const calls = generate.mock.calls as unknown as Array<[{ system: string; user: string }]>;
+  const system = calls[0]?.[0]?.system ?? '';
+  expect(system).toContain('保留全部数字与引用');
+  expect(system).toContain('技能「排版规范」');
+  expect(system).toContain('段落之间空一行');
+  expect(system).toContain('我喜欢简洁的书面语');
+  window.localStorage.clear();
 });

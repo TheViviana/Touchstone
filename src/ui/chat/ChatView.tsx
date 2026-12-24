@@ -1,11 +1,18 @@
 import {
+  chatMemoryText,
+  formatGreeting,
+  loadModelRouting,
   loadSelectedChatModel,
+  memoryStore,
   saveSelectedChatModel,
   type AskService,
   type ChatMessage,
   type ChatSessionStore,
   type SettingsService,
 } from '@services';
+import { AssistantContextBar } from '../assistant/AssistantContextBar';
+import { buildExtraPrompt, selectedMemoryContext } from '../assistant/assistant-context';
+import { useUserProfile } from '../assistant/useAssistantLibrary';
 import type { CollapsiblePanel } from '../shell/useCollapsible';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CitationInspector } from './CitationInspector';
@@ -13,6 +20,7 @@ import { ModelPicker } from './ModelPicker';
 import { Composer } from './Composer';
 import { MessageList } from './MessageList';
 import { SessionList } from './SessionList';
+import { useSpeechScope } from '../speech/useSpeech';
 
 export interface ChatViewProps {
   ask: AskService;
@@ -82,22 +90,37 @@ export function ChatView({
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [activeCitationIndex, setActiveCitationIndex] = useState<number | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>(() => loadSelectedChatModel());
+  const [promptId, setPromptId] = useState<string | null>(null);
+  const [skillId, setSkillId] = useState<string | null>(null);
+  const profile = useUserProfile();
   const aborter = useRef<AbortController | null>(null);
+  const routedChatModel = loadModelRouting().chat;
+  const effectiveChatModel = selectedModel || routedChatModel;
+  useSpeechScope('chat');
 
   async function runStream(
     sessionId: string,
     assistantId: string,
     question: string,
     history: ChatHistoryTurn[],
+    skillOverride?: string | null,
   ) {
     const controller = new AbortController();
     aborter.current = controller;
     setStreamingId(assistantId);
     try {
+      const extraPrompt = buildExtraPrompt(
+        'chat',
+        promptId,
+        skillOverride === undefined ? skillId : skillOverride,
+      );
+      const memoryContext = selectedMemoryContext('chat');
       const answer = await ask.stream(question, {
         signal: controller.signal,
         ...(history.length > 0 ? { history } : {}),
-        ...(selectedModel ? { model: selectedModel } : {}),
+        ...(effectiveChatModel ? { model: effectiveChatModel } : {}),
+        ...(extraPrompt ? { extraPrompt } : {}),
+        ...(memoryContext ? { memoryContext } : {}),
         onDelta: (text) => {
           sessions.patch(sessionId, assistantId, {
             text: textOf(sessions, sessionId, assistantId) + text,
@@ -127,7 +150,7 @@ export function ChatView({
     }
   }
 
-  function send(question: string) {
+  function send(question: string, skillOverride?: string | null) {
     if (streamingId) return;
     const history = conversationHistory(active?.messages ?? []);
     const title = question.slice(0, 24);
@@ -152,7 +175,7 @@ export function ChatView({
       at: now,
     });
     resetInspector();
-    void runStream(sessionId, assistantId, question, history);
+    void runStream(sessionId, assistantId, question, history, skillOverride);
   }
 
   function regenerate(message: ChatMessage) {
@@ -211,6 +234,22 @@ export function ChatView({
   }, [activeCitationIndex]);
 
   const messages = active?.messages ?? [];
+  useEffect(() => {
+    if (!active) return;
+    const last = active.messages.at(-1);
+    if (!last || last.role !== 'assistant') return;
+    if (last.status !== 'done' && last.status !== 'stopped') return;
+    const text = chatMemoryText(
+      active.title,
+      active.messages.map((message) => ({
+        role: message.role,
+        text:
+          message.role === 'assistant' ? (message.answer?.answer ?? message.text) : message.text,
+        status: message.status,
+      })),
+    );
+    if (text) memoryStore.setAuto('chat', text);
+  }, [active]);
   const lastAnswered = [...messages]
     .reverse()
     .find((message) => message.answer && message.answer.citations.length > 0);
@@ -256,6 +295,7 @@ export function ChatView({
           <ModelPicker
             settings={settings}
             value={selectedModel}
+            routedModel={routedChatModel}
             disabled={streamingId !== null}
             onChange={(model) => {
               setSelectedModel(model);
@@ -274,8 +314,28 @@ export function ChatView({
           onStop={stop}
           onRegenerate={regenerate}
           onCopy={(text) => void copy(text)}
+          greeting={formatGreeting(profile)}
+          onCollectMemory={(text) => {
+            memoryStore.collect('chat', text);
+            onNotice?.('已收藏到对话回忆');
+          }}
         />
-        <Composer disabled={streamingId !== null} onSend={send} />
+        <Composer
+          disabled={streamingId !== null}
+          onSend={send}
+          skillId={skillId}
+          onSkillChange={setSkillId}
+          toolbar={
+            <AssistantContextBar
+              scope="chat"
+              placement="composer"
+              showSkill={false}
+              promptId={promptId}
+              onPrompt={setPromptId}
+              disabled={streamingId !== null}
+            />
+          }
+        />
       </div>
       <CitationInspector
         citations={inspectedCitations}

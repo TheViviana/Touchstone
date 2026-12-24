@@ -46,6 +46,7 @@ export function ReviewRail({
   const [focusId, setFocusId] = useState<string | null>(null);
   const pendingRef = useRef<HTMLDivElement | null>(null);
   const hasArticle = article !== null;
+  const reviewVisible = !panel.collapsed && tab === 'review';
 
   useEffect(() => {
     setTab(activeNoteId ? 'article' : 'review');
@@ -149,7 +150,7 @@ export function ReviewRail({
                 }}
                 onPendingChange={setPending}
                 focusId={focusId}
-                subscribe={subscribe}
+                subscribe={reviewVisible ? subscribe : undefined}
                 picker={picker}
               />
             ) : (

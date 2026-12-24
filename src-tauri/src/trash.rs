@@ -185,4 +185,20 @@ mod tests {
         prune_older_than(root.path(), Duration::from_secs(0)).unwrap();
         assert!(stray.exists());
     }
+
+    #[test]
+    fn prune_wrapper_removes_old_backup_and_skips_non_dirs() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        assert_eq!(prune(root.path()).unwrap(), 0);
+        let trash = root.path().join(".touchstone/trash");
+        fs::write(trash.join("stray-file"), "x").unwrap();
+        let backup = trash.join("backup-old");
+        fs::create_dir_all(backup.join("library")).unwrap();
+        fs::write(backup.join("library/a.md"), "old").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(prune_older_than(root.path(), Duration::ZERO).unwrap(), 1);
+        assert!(!backup.exists());
+        assert!(trash.join("stray-file").exists());
+    }
 }

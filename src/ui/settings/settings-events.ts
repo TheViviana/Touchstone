@@ -1,4 +1,16 @@
-export type SettingsPage = 'appearance' | 'editor' | 'models' | 'rag' | 'import' | 'diagnostics';
+export type SettingsPage =
+  | 'general'
+  | 'appearance'
+  | 'editor'
+  | 'models'
+  | 'image'
+  | 'speech'
+  | 'routing'
+  | 'rag'
+  | 'import'
+  | 'prompts'
+  | 'skills'
+  | 'diagnostics';
 
 const OPEN_EVENT = 'touchstone:open-settings';
 

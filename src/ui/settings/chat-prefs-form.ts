@@ -11,6 +11,7 @@ export interface ChatPrefsFormState {
   draft: ChatPreferences;
   dirty: boolean;
   savedAt: string | null;
+  setChatMode(value: ChatPreferences['chatMode']): void;
   setTemperature(value: number): void;
   setMaxTokens(value: number): void;
   setTopK(value: number): void;
@@ -18,6 +19,9 @@ export interface ChatPrefsFormState {
   setSimilarityThreshold(value: number): void;
   setHistoryTurns(value: number): void;
   setRefusalResponse(value: string): void;
+  setQueryModePrompt(value: string): void;
+  setMaxContextChars(value: number): void;
+  setHistoryCharLimit(value: number): void;
   save(): void;
   reset(): void;
 }
@@ -28,19 +32,24 @@ export function useChatPrefsForm(): ChatPrefsFormState {
   const [draft, setDraft] = useState<ChatPreferences>(prefs);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const dirty =
+    draft.chatMode !== prefs.chatMode ||
     draft.temperature !== prefs.temperature ||
     draft.maxTokens !== prefs.maxTokens ||
     draft.topK !== prefs.topK ||
     draft.systemPrompt !== prefs.systemPrompt ||
     draft.similarityThreshold !== prefs.similarityThreshold ||
     draft.historyTurns !== prefs.historyTurns ||
-    draft.refusalResponse !== prefs.refusalResponse;
+    draft.refusalResponse !== prefs.refusalResponse ||
+    draft.queryModePrompt !== prefs.queryModePrompt ||
+    draft.maxContextChars !== prefs.maxContextChars ||
+    draft.historyCharLimit !== prefs.historyCharLimit;
 
   return {
     prefs,
     draft,
     dirty,
     savedAt,
+    setChatMode: (chatMode) => setDraft((current) => ({ ...current, chatMode })),
     setTemperature: (temperature) => setDraft((current) => ({ ...current, temperature })),
     setMaxTokens: (maxTokens) => setDraft((current) => ({ ...current, maxTokens })),
     setTopK: (topK) => setDraft((current) => ({ ...current, topK })),
@@ -50,6 +59,12 @@ export function useChatPrefsForm(): ChatPrefsFormState {
     setHistoryTurns: (historyTurns) => setDraft((current) => ({ ...current, historyTurns })),
     setRefusalResponse: (refusalResponse) =>
       setDraft((current) => ({ ...current, refusalResponse })),
+    setQueryModePrompt: (queryModePrompt) =>
+      setDraft((current) => ({ ...current, queryModePrompt })),
+    setMaxContextChars: (maxContextChars) =>
+      setDraft((current) => ({ ...current, maxContextChars })),
+    setHistoryCharLimit: (historyCharLimit) =>
+      setDraft((current) => ({ ...current, historyCharLimit })),
     save() {
       const saved = saveChatPreferences(draft);
       setPrefs(saved);

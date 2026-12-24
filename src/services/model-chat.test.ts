@@ -140,3 +140,82 @@ test('相似度阈值过滤低分命中，对话历史轮数与拒答文案可�
   expect(refused.answer).toBe('资料不足，无法回答。');
   expect(refused.citations).toEqual([]);
 });
+
+test('Chat 模式、上下文预算与历史字符上限会进入发送给模型的消息', async () => {
+  const search = vi.fn(async () => [
+    { doc: 'd.md', chunk_id: 'c1', text: '甲'.repeat(2000), score: 0.9 },
+    { doc: 'd.md', chunk_id: 'c2', text: '乙'.repeat(2000), score: 0.8 },
+  ]);
+  const chat = vi.fn(async (options: { messages: Array<{ role: string; content: string }> }) => ({
+    content: options.messages.length > 0 ? '回答 [1]' : '',
+  }));
+  const source = createModelAwareCitationSource({
+    rag: { ask: vi.fn() } as never,
+    model: { chat, stream: vi.fn() as never },
+    prefs: () => ({
+      ...DEFAULT_CHAT_PREFERENCES,
+      chatMode: 'chat',
+      maxContextChars: 600,
+      historyTurns: 2,
+      historyCharLimit: 120,
+    }),
+    retrieval: { search },
+  });
+  await source.ask('问题', {
+    model: 'm1',
+    history: [
+      { role: 'user', content: '过'.repeat(200) },
+      { role: 'assistant', content: '短回答' },
+    ],
+  });
+  const messages = chat.mock.calls[0]?.[0]?.messages ?? [];
+  expect(messages[0]?.content).toContain('资料不足时可以说明局限');
+  expect(messages[0]?.content).not.toContain('乙'.repeat(10));
+  expect(messages[1]?.content).toHaveLength(120);
+});
+
+test('直连与桥接都透传本次提示词与长期回忆', async () => {
+  const rag = ragFake();
+  const chat = vi.fn(async () => ({ content: '直连回答 [1]' }));
+  const stream = vi.fn(async function* () {
+    yield '流式直连 [1]';
+  });
+  const source = createModelAwareCitationSource({
+    rag,
+    model: { chat, stream },
+    prefs: () => ({ ...DEFAULT_CHAT_PREFERENCES, systemPrompt: '系统提示' }),
+  });
+
+  await source.ask('问题', {
+    extraPrompt: '先给要点',
+    memoryContext: '我的长期偏好',
+  });
+  expect(rag.ask).toHaveBeenCalledWith('问题', {
+    extraPrompt: '先给要点',
+    memoryContext: '我的长期偏好',
+  });
+
+  await source.ask('直连问题', {
+    model: 'm1',
+    extraPrompt: '先给要点',
+    memoryContext: '我的长期偏好',
+  });
+  const messages = (
+    chat.mock.calls[0] as unknown as [{ messages: Array<{ role: string; content: string }> }]
+  )[0].messages;
+  expect(messages[0]!.content).toContain('系统提示');
+  expect(messages[0]!.content).toContain('本次提示词要求：\n先给要点');
+  expect(messages[0]!.content).toContain('长期回忆（供参考）：\n我的长期偏好');
+
+  await source.streamAsk!('流式问题', {
+    model: 'm1',
+    extraPrompt: '流式提示',
+    memoryContext: '流式记忆',
+    onDelta: vi.fn(),
+  });
+  const streamMessages = (
+    stream.mock.calls[0] as unknown as [{ messages: Array<{ role: string; content: string }> }]
+  )[0].messages;
+  expect(streamMessages[0]!.content).toContain('流式提示');
+  expect(streamMessages[0]!.content).toContain('流式记忆');
+});

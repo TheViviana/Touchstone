@@ -9,32 +9,67 @@ export interface TaskMenuProps {
   jobsRefresh?: number;
 }
 
+const SEEN_KEY = 'touchstone.tasks.seen.v1';
+const MAX_SEEN = 100;
+
+function readSeenIds(): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(SEEN_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string').slice(-MAX_SEEN);
+  } catch {
+    return [];
+  }
+}
+
+function writeSeenIds(ids: string[]): void {
+  try {
+    globalThis.localStorage?.setItem(SEEN_KEY, JSON.stringify(ids.slice(-MAX_SEEN)));
+  } catch {
+    // 本地存储不可写时只在本次会话内生效。
+  }
+}
+
 /** 顶栏右侧的最近任务入口：28px 图标按钮 + 未读计数角标 + 向下浮层。 */
 export function TaskMenu({ jobs, jobsRefresh = 0 }: TaskMenuProps) {
   const [open, setOpen] = useState(false);
-  const [count, setCount] = useState(0);
-  /** 已经看过一次的任务数：打开浮层即对齐，角标只留「之后的增量」。 */
-  const [seen, setSeen] = useState(0);
+  const [rows, setRows] = useState<Array<{ id: string }>>([]);
+  const [seenIds, setSeenIds] = useState<string[]>(() => readSeenIds());
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const unread = Math.max(0, count - seen);
+  const unread = rows.filter((row) => !seenIds.includes(row.id)).length;
 
-  // 角标只表达未读增量：打开浮层时把当前数量记为已读，新任务到达才重新出现。
+  // 角标只表达“从未读过的任务”：打开一次即把当前任务 id 持久化记为已读，
+  // 无新任务时重开应用也不再提示；新任务（新 id）出现才重新计数。
   useEffect(() => {
     let cancelled = false;
     void jobs
       .list(10)
       .then((records) => {
         if (cancelled) return;
-        setCount(records.length);
-        if (open) setSeen(records.length);
+        setRows(records.map((record) => ({ id: record.id })));
       })
       .catch(() => {
-        if (!cancelled) setCount(0);
+        if (!cancelled) setRows([]);
       });
     return () => {
       cancelled = true;
     };
-  }, [jobs, jobsRefresh, open]);
+  }, [jobs, jobsRefresh]);
+
+  const markSeen = (currentRows: Array<{ id: string }>): void => {
+    if (currentRows.length === 0) return;
+    setSeenIds((previous) => {
+      const next = [...previous];
+      for (const row of currentRows) {
+        if (!next.includes(row.id)) next.push(row.id);
+      }
+      const trimmed = next.slice(-MAX_SEEN);
+      writeSeenIds(trimmed);
+      return trimmed;
+    });
+  };
 
   // 浮层是临时视图：点击外部或按 Esc 收起，任务记录本身仍由服务层持有。
   useEffect(() => {
@@ -63,7 +98,7 @@ export function TaskMenu({ jobs, jobsRefresh = 0 }: TaskMenuProps) {
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => {
-          if (!open) setSeen(count);
+          if (!open) markSeen(rows);
           setOpen(!open);
         }}
       >

@@ -163,4 +163,38 @@ mod tests {
         assert!(!prune_tmp(root.path()).unwrap());
         assert!(outside.path().join("keep.txt").is_file());
     }
+
+    #[test]
+    fn workspace_root_env_and_config_fallback_plus_prune_variants() {
+        let _guard = crate::TEST_CONFIG_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        std::env::set_var("TOUCHSTONE_WORKSPACE", root.path());
+        assert_eq!(workspace_root().unwrap(), root.path());
+        std::env::remove_var("TOUCHSTONE_WORKSPACE");
+        let cfg_dir = tempdir().unwrap();
+        std::env::set_var("TOUCHSTONE_CONFIG_DIR", cfg_dir.path());
+        let expected = config::load_or_create().unwrap().0.workspace;
+        assert_eq!(workspace_root().unwrap(), PathBuf::from(expected));
+        std::env::remove_var("TOUCHSTONE_CONFIG_DIR");
+
+        fs::create_dir_all(root.path().join(".touchstone/tmp")).unwrap();
+        assert!(prune_tmp(root.path()).unwrap());
+        fs::write(root.path().join(".touchstone/tmp"), "not a dir").unwrap();
+        assert!(!prune_tmp(root.path()).unwrap());
+        fs::remove_file(root.path().join(".touchstone/tmp")).unwrap();
+        assert!(!prune_tmp(root.path()).unwrap());
+
+        let outside = tempdir().unwrap();
+        fs::write(outside.path().join("secret.txt"), "x").unwrap();
+        symlink(outside.path(), root.path().join("escape-link")).unwrap();
+        assert_eq!(
+            resolve_inside(root.path(), "escape-link/secret.txt")
+                .unwrap_err()
+                .code,
+            "FILE_ESCAPE"
+        );
+    }
 }

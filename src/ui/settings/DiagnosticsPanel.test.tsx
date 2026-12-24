@@ -107,6 +107,27 @@ const EXTRA_CONFIG: AppConfigValues = {
   ragChunkMinChars: 150,
   ragChunkOverlap: 110,
   ragSectionMaxChars: 1800,
+  ragEngine: 'builtin',
+  ragTopn: 8,
+  ragPool: 40,
+  ragMinScore: 0,
+  ragRerank: false,
+  ragRerankModel: 'bge-reranker-v2-m3',
+  imageUrl: '',
+  imageModel: '',
+  imageSize: '1024x1024',
+  imageCount: 1,
+  imageTimeoutMs: 120000,
+  ttsUrl: '',
+  ttsModel: '',
+  ttsVoice: 'alloy',
+  ttsSpeed: 1,
+  ttsFormat: 'mp3',
+  sttUrl: '',
+  sttModel: '',
+  routeChatModel: '',
+  routeWritingModel: '',
+  routeTranslateModel: '',
 };
 
 function extraFakeSettings(
@@ -124,6 +145,15 @@ function extraFakeSettings(
     mineruKeyStatus: vi.fn(async () => 'missing' as const),
     saveMineruKey: vi.fn(async () => undefined),
     clearMineruKey: vi.fn(async () => undefined),
+    imageKeyStatus: vi.fn(async () => 'missing' as const),
+    saveImageKey: vi.fn(async () => undefined),
+    clearImageKey: vi.fn(async () => undefined),
+    ttsKeyStatus: vi.fn(async () => 'missing' as const),
+    saveTtsKey: vi.fn(async () => undefined),
+    clearTtsKey: vi.fn(async () => undefined),
+    sttKeyStatus: vi.fn(async () => 'missing' as const),
+    saveSttKey: vi.fn(async () => undefined),
+    clearSttKey: vi.fn(async () => undefined),
     loadConfig: vi.fn(async () => ({ ...loaded })),
     saveConfig: vi.fn(async (values) => ({ ...values })),
     listLlmModels: vi.fn(async () => {
@@ -165,20 +195,20 @@ test('模型提供商与模型：自动发现问题并按推荐默认选中，�
   );
 });
 
-test('模型设置支持手动填写模型名并随保存写入配置', async () => {
-  const settings = extraFakeSettings();
+test('模型设置只允许下拉选择，不再提供手工输入框', async () => {
+  const settings = extraFakeSettings({ models: ['model-a', 'model-b'] });
   render(<SettingsButton settings={settings} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
   await userEvent.click(screen.getByTestId('settings-nav-models'));
 
-  const manual = await screen.findByTestId('model-manual-input');
-  await userEvent.clear(manual);
-  await userEvent.type(manual, 'manual-chat-model');
-  expect(screen.getByLabelText('模型')).toHaveValue('manual-chat-model');
+  expect(screen.queryByTestId('model-manual-input')).not.toBeInTheDocument();
+  const select = await screen.findByLabelText('模型');
+  await waitFor(() => expect(select).toHaveValue('model-a'));
+  await userEvent.selectOptions(select, 'model-b');
   await userEvent.click(screen.getByRole('button', { name: '保存模型配置' }));
   await waitFor(() =>
     expect(settings.saveConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ llmModel: 'manual-chat-model' }),
+      expect.objectContaining({ llmModel: 'model-b' }),
     ),
   );
 });
@@ -248,6 +278,14 @@ test('模型提供商可切换为 API 并自动填充地址；对话生成参数
   expect(screen.getByLabelText('模型服务地址')).toHaveValue('https://api.deepseek.com');
   expect(screen.getByTestId('llm-key-status')).toHaveTextContent('DeepSeek API API Key');
 
+  await userEvent.selectOptions(screen.getByLabelText('对话模式'), 'chat');
+  const contextChars = screen.getByLabelText('资料上下文最大字符数');
+  await userEvent.clear(contextChars);
+  await userEvent.type(contextChars, '8000');
+  const historyChars = screen.getByLabelText('历史消息字符上限');
+  await userEvent.clear(historyChars);
+  await userEvent.type(historyChars, '500');
+  await userEvent.type(screen.getByLabelText('Query 模式提示词'), '只依据资料');
   const temp = screen.getByLabelText('对话温度');
   await userEvent.clear(temp);
   await userEvent.type(temp, '0.8');
@@ -272,6 +310,10 @@ test('模型提供商可切换为 API 并自动填充地址；对话生成参数
   expect(
     JSON.parse(window.localStorage.getItem('touchstone.chat.preferences') ?? '{}'),
   ).toMatchObject({
+    chatMode: 'chat',
+    maxContextChars: 8000,
+    historyCharLimit: 500,
+    queryModePrompt: '只依据资料',
     temperature: 0.8,
     maxTokens: 2048,
     topK: 12,
@@ -293,4 +335,34 @@ test('模型提供商可切换为 API 并自动填充地址；对话生成参数
   expect(screen.getByLabelText('检索相似度阈值')).toHaveValue(0.25);
   expect(screen.getByLabelText('对话历史轮数')).toHaveValue(20);
   expect(screen.getByLabelText('拒答文案')).toHaveValue('资料中未提及该问题的确切依据。');
+  expect(screen.getByLabelText('对话模式')).toHaveValue('query');
+  expect(screen.getByLabelText('资料上下文最大字符数')).toHaveValue(6000);
+  expect(screen.getByLabelText('历史消息字符上限')).toHaveValue(300);
+  expect(screen.getByLabelText('Query 模式提示词')).toHaveValue('');
+});
+
+test('模型列表为空或未提供发现接口时给出明确空态与重试提示', async () => {
+  const empty = extraFakeSettings({ models: [] });
+  render(<SettingsButton settings={empty} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  const select = await screen.findByLabelText('模型');
+  await waitFor(() =>
+    expect(screen.getByTestId('omlx-models-message')).toHaveTextContent(
+      '当前服务未返回模型列表，请检查服务地址或改用「自动选择」',
+    ),
+  );
+  expect(select).toHaveValue('');
+  expect(select).toHaveTextContent('暂无可用模型');
+  cleanup();
+
+  const withoutDiscovery = { ...empty };
+  delete withoutDiscovery.listLlmModels;
+  render(<SettingsButton settings={withoutDiscovery} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  expect(await screen.findByTestId('model-options-status')).toHaveTextContent(
+    '当前环境未提供模型发现接口，请检查应用装配',
+  );
+  expect(screen.queryByTestId('omlx-fetch-models')).not.toBeInTheDocument();
 });

@@ -242,6 +242,15 @@ test('AI 模式在钥匙串未配置时直接拒绝，不调用模型', async ()
       hasMineruKey: async () => false,
       setMineruKey: async () => undefined,
       clearMineruKey: async () => undefined,
+      hasImageKey: async () => false,
+      setImageKey: async () => undefined,
+      clearImageKey: async () => undefined,
+      hasTtsKey: async () => false,
+      setTtsKey: async () => undefined,
+      clearTtsKey: async () => undefined,
+      hasSttKey: async () => false,
+      setSttKey: async () => undefined,
+      clearSttKey: async () => undefined,
     },
   });
 
@@ -272,6 +281,15 @@ test('AI 模式钥匙串读取失败映射为鉴权失败，已配置时正常�
       hasMineruKey: async () => false,
       setMineruKey: async () => undefined,
       clearMineruKey: async () => undefined,
+      hasImageKey: async () => false,
+      setImageKey: async () => undefined,
+      clearImageKey: async () => undefined,
+      hasTtsKey: async () => false,
+      setTtsKey: async () => undefined,
+      clearTtsKey: async () => undefined,
+      hasSttKey: async () => false,
+      setSttKey: async () => undefined,
+      clearSttKey: async () => undefined,
     },
   });
   await expect(
@@ -294,6 +312,15 @@ test('AI 模式钥匙串读取失败映射为鉴权失败，已配置时正常�
       hasMineruKey: async () => false,
       setMineruKey: async () => undefined,
       clearMineruKey: async () => undefined,
+      hasImageKey: async () => false,
+      setImageKey: async () => undefined,
+      clearImageKey: async () => undefined,
+      hasTtsKey: async () => false,
+      setTtsKey: async () => undefined,
+      clearTtsKey: async () => undefined,
+      hasSttKey: async () => false,
+      setSttKey: async () => undefined,
+      clearSttKey: async () => undefined,
     },
   });
   await ready.start({
@@ -321,6 +348,15 @@ test('等待钥匙串状态时取消翻译，不再继续调用模型', async ()
       hasMineruKey: async () => false,
       setMineruKey: async () => undefined,
       clearMineruKey: async () => undefined,
+      hasImageKey: async () => false,
+      setImageKey: async () => undefined,
+      clearImageKey: async () => undefined,
+      hasTtsKey: async () => false,
+      setTtsKey: async () => undefined,
+      clearTtsKey: async () => undefined,
+      hasSttKey: async () => false,
+      setSttKey: async () => undefined,
+      clearSttKey: async () => undefined,
     },
   });
   const pending = service.start({

@@ -1,0 +1,22 @@
+{
+  "generatedAt": "2026-12-24",
+  "scope": "M0 · 内置检索引擎接入前的基线冻结（CL-161）",
+  "goldSet": "tests/fixtures/rag2/gold_set_v2.json",
+  "offlineRegression": {
+    "command": "pnpm test:rag-regression",
+    "items": 31,
+    "schema": "ok",
+    "note": "离线模式只校验 31 题夹具结构；live 模式需要 8010 桥与已建索引，本机知识库已清空（vault/custom-documents 为空），不记录召回率。"
+  },
+  "indexSnapshot": {
+    "vault": "~/Documents/Touchstone Vault",
+    "customDocuments": 0,
+    "chunks": 0,
+    "note": "任务文档第 2 节：本机知识库已清空，仅 0 字节 chunks.jsonl；从零建立新索引，不依赖历史 chunks 或备份。"
+  },
+  "knownBaseline": {
+    "ragSearchP95Ms": 2.0,
+    "ragSearchP95Source": "Prompt.md 第七节（2026-12-23，生产桥 8010，2440 块，20 轮）",
+    "note": "这是 external RAG2 桥的旧基线；内置引擎的 p95 与加载时间在 M6 本机实测后另行写入 docs/benchmarks/rag-builtin.md。"
+  }
+}

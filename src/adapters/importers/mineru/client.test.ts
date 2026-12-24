@@ -1,8 +1,10 @@
 import { expect, test, vi } from 'vitest';
 import {
+  MINERU_OCR_MAX_PAGES,
   MINERU_REMOTE_MAX_BYTES,
   MINERU_TIMEOUT_MS,
   assertOriginalsPath,
+  countPdfPages,
   createMineruPdfEngine,
   mineruParseArgs,
 } from './client';
@@ -335,4 +337,90 @@ test('官方 API 模式超过 200MB 提前拒绝，不启动子进程也不留�
   });
   expect(run).not.toHaveBeenCalled();
   expect(fake.created).toEqual([]);
+});
+
+test('countPdfPages 只统计页对象并排除 /Pages，读不到时返回 null', () => {
+  const bytes = new TextEncoder().encode('/Type /Pages\n/Type /Page\n/Type/Page\n<< /Foo 1 >>');
+  expect(countPdfPages(bytes)).toBe(2);
+  expect(countPdfPages(new Uint8Array())).toBeNull();
+  expect(countPdfPages(new TextEncoder().encode('/Type /Pages'))).toBeNull();
+});
+
+test('超过页数上限的强制 OCR 在启动子进程前拒绝并给可操作提示', async () => {
+  const pageObjects = Array.from(
+    { length: MINERU_OCR_MAX_PAGES + 1 },
+    (_, index) => `/Type /Page ${index}`,
+  ).join('\n');
+  const pdf = Uint8Array.from(new TextEncoder().encode(pageObjects));
+  const { engine, run, created } = engineWith({ [SOURCE]: pdf, ...zipOnly() });
+
+  await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toMatchObject({
+    code: 'IMPORT_PARSE_FAILED',
+    message: expect.stringContaining(`${MINERU_OCR_MAX_PAGES + 1} 页`),
+  });
+  await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toThrow(/OCR 模式/);
+  expect(run).not.toHaveBeenCalled();
+  expect(created).toEqual([]);
+});
+
+test('大文件才读字节预检页数，小文件直接交给 MinerU', async () => {
+  const fake = fakeIo(zipOnly(), {
+    'markdown.md': '# 报告\n\n正文\n',
+    'middle_json.json': MIDDLE,
+  });
+  const run = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }));
+  const readBytes = vi.fn(async () => {
+    throw new Error('不应读取');
+  });
+  const engine = createMineruPdfEngine({
+    run,
+    io: { ...fake.io, readBytes, statSize: async () => 1024 },
+    probe: async () => ({ available: true, bin: '/opt/mineru-kit', version: '4.4.6' }),
+    now: () => 1000,
+  });
+
+  await expect(engine.parse({ path: SOURCE, sha256: SHA })).resolves.toMatchObject({
+    engine: { id: 'mineru' },
+  });
+  expect(readBytes).not.toHaveBeenCalled();
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+test('页数未超上限或 OCR 为文本层时仍正常调用 MinerU', async () => {
+  const pdf = Uint8Array.from(
+    new TextEncoder().encode(
+      Array.from({ length: MINERU_OCR_MAX_PAGES }, (_, index) => `/Type /Page ${index}`).join('\n'),
+    ),
+  );
+  const ok = engineWith(
+    { [SOURCE]: pdf, ...zipOnly() },
+    {
+      'markdown.md': '# 报告\n\n正文\n',
+      'middle_json.json': MIDDLE,
+    },
+  );
+  await expect(ok.engine.parse({ path: SOURCE, sha256: SHA })).resolves.toMatchObject({
+    engine: { id: 'mineru' },
+  });
+  expect(ok.run).toHaveBeenCalledTimes(1);
+
+  const many = engineWith(
+    {
+      [SOURCE]: Uint8Array.from(
+        new TextEncoder().encode('/Type /Page '.repeat(MINERU_OCR_MAX_PAGES + 1)),
+      ),
+      ...zipOnly(),
+    },
+    { 'markdown.md': '# 报告\n\n正文\n', 'middle_json.json': MIDDLE },
+  );
+  const txtEngine = createMineruPdfEngine({
+    run: many.run,
+    io: many.io,
+    probe: async () => ({ available: true, bin: '/opt/mineru-kit', version: '4.4.6' }),
+    ocrMode: 'txt',
+    now: () => 1000,
+  });
+  await expect(txtEngine.parse({ path: SOURCE, sha256: SHA })).resolves.toMatchObject({
+    engine: { id: 'mineru' },
+  });
 });

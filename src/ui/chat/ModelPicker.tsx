@@ -1,6 +1,5 @@
 import type { AppConfigValues, SettingsService } from '@services';
-import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { detectModelProvider } from '../settings/model-providers';
 import { requestOpenSettings } from '../settings/settings-events';
 
@@ -9,22 +8,28 @@ export interface ModelPickerProps {
   /** 空串表示使用 RAG2 桥自动选择的默认模型。 */
   value: string;
   onChange(model: string): void;
+  /** 模型路由里为对话指定的模型；仅用于显示当前生效模型。 */
+  routedModel?: string;
   disabled?: boolean;
 }
 
 /**
  * 对话页模型切换器（AnythingLLM 形制）：按钮弹出当前提供商的可用模型列表，
- * 选项优先来自 `/v1/models` 自动发现；发现失败或服务不返回列表时仍可手动输入模型名。
+ * 选项只来自 `/v1/models` 自动发现；每次打开菜单或点「重新检测」都会重新探测，不再提供手动输入兜底。
  */
-export function ModelPicker({ settings, value, onChange, disabled }: ModelPickerProps) {
+export function ModelPicker({
+  settings,
+  value,
+  onChange,
+  routedModel = '',
+  disabled,
+}: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [providerLabel, setProviderLabel] = useState('当前模型服务');
   const [config, setConfig] = useState<AppConfigValues | null>(null);
   const [message, setMessage] = useState('');
-  const [manualOpen, setManualOpen] = useState(false);
-  const [manualModel, setManualModel] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -35,41 +40,42 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, []);
 
-  useEffect(() => {
+  const requestRef = useRef(0);
+  const loadModels = useCallback(async (): Promise<void> => {
     if (!settings) return;
-    let cancelled = false;
-    async function load(): Promise<void> {
-      setLoading(true);
-      setMessage('');
-      try {
-        const loaded = await settings!.loadConfig();
-        if (cancelled) return;
-        setConfig(loaded);
-        setProviderLabel(detectModelProvider(loaded.llmUrl).label);
-        if (settings!.listLlmModels) {
-          const list = await settings!.listLlmModels();
-          if (!cancelled) setModels(list);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setMessage(error instanceof Error ? error.message : '无法获取模型列表');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+    const request = ++requestRef.current;
+    setLoading(true);
+    setMessage('');
+    try {
+      const loaded = await settings.loadConfig();
+      if (request !== requestRef.current) return;
+      setConfig(loaded);
+      setProviderLabel(detectModelProvider(loaded.llmUrl).label);
+      if (settings.listLlmModels) {
+        const list = await settings.listLlmModels();
+        if (request !== requestRef.current) return;
+        setModels(list);
       }
+    } catch (error) {
+      if (request === requestRef.current) {
+        setMessage(error instanceof Error ? error.message : '无法获取模型列表');
+      }
+    } finally {
+      if (request === requestRef.current) setLoading(false);
     }
-    void load();
-    return () => {
-      cancelled = true;
-    };
   }, [settings]);
+
+  useEffect(() => {
+    void loadModels();
+    return () => {
+      requestRef.current += 1;
+    };
+  }, [loadModels]);
 
   async function choose(rawModel: string): Promise<void> {
     const model = rawModel.trim();
     onChange(model);
     setOpen(false);
-    setManualOpen(false);
-    setManualModel(model);
     setMessage('');
     if (!settings) return;
     try {
@@ -81,12 +87,6 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
     }
   }
 
-  function submitManual(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (manualModel.trim() === '') return;
-    void choose(manualModel);
-  }
-
   return (
     <div className="model-picker" ref={rootRef}>
       <button
@@ -95,13 +95,19 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
         data-testid="chat-model-picker"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`对话模型：${value || '自动选择'}`}
+        aria-label={`对话模型：${value || routedModel || '自动选择'}`}
         disabled={disabled || !settings}
         title={settings ? '切换对话模型' : '当前环境未接入模型服务设置'}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          if (next) void loadModels();
+        }}
       >
         <span className="model-picker__dot" aria-hidden="true" />
-        <span className="model-picker__name">{value || '自动模型 · RAG 桥'}</span>
+        <span className="model-picker__name">
+          {value || (routedModel ? `${routedModel} · 路由` : '自动模型 · RAG 桥')}
+        </span>
         <span className="model-picker__chevron" aria-hidden="true">
           ▾
         </span>
@@ -115,6 +121,15 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
         <div className="model-picker__menu" role="listbox" aria-label="选择对话模型">
           <div className="model-picker__head">
             <span className="model-picker__provider">{providerLabel}</span>
+            <button
+              type="button"
+              className="model-picker__manage"
+              data-testid="chat-model-redetect"
+              disabled={loading}
+              onClick={() => void loadModels()}
+            >
+              {loading ? '检测中…' : '重新检测'}
+            </button>
             <button
               type="button"
               className="model-picker__manage"
@@ -153,7 +168,7 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
               data-testid="chat-model-option"
               onClick={() => void choose(value)}
             >
-              <span>{value}（手动指定）</span>
+              <span>{value}（已保存选择）</span>
               <span aria-hidden="true">✓</span>
             </button>
           ) : null}
@@ -172,40 +187,6 @@ export function ModelPicker({ settings, value, onChange, disabled }: ModelPicker
             </button>
           ))}
           {message && models.length > 0 ? <p className="model-picker__hint">{message}</p> : null}
-          <div className="model-picker__manual-block">
-            <button
-              type="button"
-              className="model-picker__manual-toggle"
-              aria-expanded={manualOpen}
-              data-testid="chat-model-manual-toggle"
-              onClick={() => {
-                if (!manualOpen) setManualModel(value);
-                setManualOpen(!manualOpen);
-              }}
-            >
-              {manualOpen ? '收起手动输入' : '手动输入模型名…'}
-            </button>
-            {manualOpen ? (
-              <form className="model-picker__manual" onSubmit={submitManual}>
-                <input
-                  className="input"
-                  aria-label="手动输入模型名"
-                  data-testid="chat-model-manual-input"
-                  placeholder="例如 Qwen3.5-9B-OptiQ-4bit"
-                  value={manualModel}
-                  onChange={(event) => setManualModel(event.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="button button--accent"
-                  data-testid="chat-model-manual-submit"
-                  disabled={manualModel.trim() === ''}
-                >
-                  使用
-                </button>
-              </form>
-            ) : null}
-          </div>
         </div>
       ) : null}
     </div>

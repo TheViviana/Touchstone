@@ -46,6 +46,8 @@ export interface DiagnosticsServiceDeps {
   readonly mineru?: {
     status(): Promise<{ status: HealthState; detail: string }>;
   };
+  /** 检索服务展示名：内置检索引擎 / RAG2 桥 / 检索（已关闭）。 */
+  readonly ragLabel?: string;
   readonly database: DatabaseMaintenance;
   readonly modules: ModuleRegistry;
   readonly clock: Pick<Clock, 'now'>;
@@ -59,6 +61,7 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
   return {
     async snapshot() {
       const services: ServiceHealth[] = [];
+      const ragName = deps.ragLabel ?? '内置检索引擎';
 
       let index: IndexHealth;
       try {
@@ -71,7 +74,7 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
           };
           services.push({
             id: 'rag',
-            name: 'RAG2 桥',
+            name: ragName,
             status: 'warn',
             detail: `已连接，索引有漂移（${health.chunks} 块）`,
           });
@@ -83,7 +86,7 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
           };
           services.push({
             id: 'rag',
-            name: 'RAG2 桥',
+            name: ragName,
             status: 'ok',
             detail: `已连接，索引一致（${health.chunks} 块）`,
           });
@@ -93,7 +96,7 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
         index = { chunks: null, drift: null, detail: `无法读取索引状态：${message}` };
         services.push({
           id: 'rag',
-          name: 'RAG2 桥',
+          name: ragName,
           status: 'warn',
           detail: `无法连接：${message}`,
         });

@@ -6,6 +6,8 @@ import { DEFAULT_PROMPT_PACK_YAML, toTouchstoneError } from '@kernel';
 import type { PromptPackValidation } from '@kernel';
 import type { WritingPackSummary, WritingProposal, WritingService } from '@services';
 import { useEffect, useMemo, useState } from 'react';
+import { AssistantContextBar } from '../assistant/AssistantContextBar';
+import { buildExtraPrompt, selectedMemoryContext } from '../assistant/assistant-context';
 import { diffText } from '../staging/preview-diff';
 import { Icon } from '../shell/Icon';
 
@@ -41,6 +43,8 @@ export function WritingPanel({
   const [saved, setSaved] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [instruction, setInstruction] = useState('');
+  const [promptId, setPromptId] = useState<string | null>(null);
+  const [skillId, setSkillId] = useState<string | null>(null);
   const [proposal, setProposal] = useState<WritingProposal | null>(null);
   const [error, setError] = useState('');
 
@@ -136,11 +140,15 @@ export function WritingPanel({
     setError('');
     setProposal(null);
     try {
+      const extraPrompt = buildExtraPrompt('editor', promptId, skillId);
+      const memoryContext = selectedMemoryContext('editor');
       const result = await service.generate({
         noteId,
         body,
         packId: selectedId,
         ...(instruction.trim() !== '' ? { instruction: instruction.trim() } : {}),
+        ...(extraPrompt ? { extraPrompt } : {}),
+        ...(memoryContext ? { memoryContext } : {}),
       });
       setProposal(result);
       onNotice?.('生成完成：请查看差异预览后决定是否写入');
@@ -163,7 +171,8 @@ export function WritingPanel({
       <div className="writing-panel__head">
         <strong>AI 写作</strong>
         <span className="writing-panel__hint">
-          提示词包来自 prompts/*.yaml；生成只进入差异预览，接受后才写入正文。
+          提示词包来自
+          prompts/*.yaml；可叠加长期提示词、技能与回忆，生成只进入差异预览，接受后才写入正文。
         </span>
         {onClose && (
           <button
@@ -177,6 +186,15 @@ export function WritingPanel({
           </button>
         )}
       </div>
+
+      <AssistantContextBar
+        scope="editor"
+        promptId={promptId}
+        skillId={skillId}
+        onPrompt={setPromptId}
+        onSkill={setSkillId}
+        disabled={generating}
+      />
 
       <div className="writing-panel__row">
         <label className="writing-panel__label" htmlFor="writing-pack-select">

@@ -102,6 +102,17 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
       .map((turn) => ({ role: turn.role, content: turn.content.trim().slice(0, 300) }));
   }
 
+  /** 长期提示词与回忆随 `/ask` 一并发送（兼容桥可消费；忽略未知字段的桥不受影响）。 */
+  function promptPayload(extra?: {
+    extraPrompt?: string;
+    memoryContext?: string;
+  }): Record<string, string> {
+    const payload: Record<string, string> = {};
+    if (extra?.extraPrompt?.trim()) payload.extra_prompt = extra.extraPrompt.trim();
+    if (extra?.memoryContext?.trim()) payload.memory_context = extra.memoryContext.trim();
+    return payload;
+  }
+
   async function request<T>(
     path: string,
     init: RequestInit = {},
@@ -345,6 +356,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
             query: question,
             stream: false,
             ...(history.length > 0 ? { history } : {}),
+            ...promptPayload(askOptions),
           }),
         },
         askTimeoutMs,
@@ -372,6 +384,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
             query: question,
             stream: true,
             ...(history.length > 0 ? { history } : {}),
+            ...promptPayload(handlers),
           }),
           signal: controller.signal,
         });

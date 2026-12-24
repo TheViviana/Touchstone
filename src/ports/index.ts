@@ -67,6 +67,22 @@ export type {
   RebuildInput,
 } from './rag-maintenance';
 export type {
+  EmbeddingPort,
+  EmbeddingResult,
+  IndexMaintenancePort,
+  IndexMaintenanceService,
+  IndexRebuildReport,
+  KeywordIndexPort,
+  LoadedIndexData,
+  RagChatMessage,
+  RagChatPort,
+  RerankPort,
+  RetrievalOutcome,
+  RetrievalPort,
+  RetrievalSettings,
+  VectorIndexPort,
+} from './rag-engine';
+export type {
   OnlineTranslatePort,
   TranslateChatPort,
   TranslateMode,
@@ -86,3 +102,23 @@ export type {
   WritingModelResult,
 } from './writing';
 export type { PanoramaModelNote, PanoramaModelPort, PanoramaStore } from './panorama';
+export type {
+  GeneratedImageDraft,
+  ImageBinaryResponse,
+  ImageGenerationOutcome,
+  ImageGenerationPort,
+  ImageGenerateRequest,
+  ImageHttpResponse,
+  ImageTransport,
+  MediaProbeResult,
+  SpeechAudio,
+  SpeechHttpTransportResponse,
+  SpeechPort,
+  SpeechSynthesisRequest,
+  SpeechTransport,
+  SttPort,
+  SttTranscript,
+  SttTranscriptionRequest,
+  SttTransport,
+  SttTransportRequest,
+} from './media';

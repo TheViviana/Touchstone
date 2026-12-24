@@ -1,10 +1,21 @@
 import type { MaintenanceHealth, RagMaintenance, RebuildInput } from '@ports';
 import { rebuildIndex, reloadIndex } from './publish-verifier';
 
+export interface RagRebuildSummary {
+  exitCode: number;
+  chunks?: number;
+  docs?: number;
+  dim?: number;
+  rebuiltDocs?: number;
+  tombstoned?: number;
+  fullRebuild?: boolean;
+  elapsedMs?: number;
+}
+
 export interface RagAdminService {
   health(): Promise<MaintenanceHealth>;
   reload(): Promise<{ loadedFp: string }>;
-  rebuild(): Promise<{ exitCode: number }>;
+  rebuild(): Promise<RagRebuildSummary>;
 }
 
 export interface RagAdminServiceDeps {
@@ -22,7 +33,24 @@ export function createRagAdminService(deps: RagAdminServiceDeps): RagAdminServic
     },
     async rebuild() {
       const output = await rebuildIndex(deps.maintenance, deps.rebuild);
-      return { exitCode: output.exitCode };
+      let summary: Record<string, unknown> = {};
+      try {
+        const parsed = JSON.parse(output.stdout) as unknown;
+        if (typeof parsed === 'object' && parsed !== null)
+          summary = parsed as Record<string, unknown>;
+      } catch {
+        summary = {};
+      }
+      return {
+        exitCode: output.exitCode,
+        ...(typeof summary.chunks === 'number' ? { chunks: summary.chunks } : {}),
+        ...(typeof summary.docs === 'number' ? { docs: summary.docs } : {}),
+        ...(typeof summary.dim === 'number' ? { dim: summary.dim } : {}),
+        ...(typeof summary.rebuiltDocs === 'number' ? { rebuiltDocs: summary.rebuiltDocs } : {}),
+        ...(typeof summary.tombstoned === 'number' ? { tombstoned: summary.tombstoned } : {}),
+        ...(typeof summary.fullRebuild === 'boolean' ? { fullRebuild: summary.fullRebuild } : {}),
+        ...(typeof summary.elapsedMs === 'number' ? { elapsedMs: summary.elapsedMs } : {}),
+      };
     },
   };
 }

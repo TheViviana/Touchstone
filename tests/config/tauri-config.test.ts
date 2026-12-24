@@ -51,10 +51,13 @@ function sourceFiles(dir: string): string[] {
   return files;
 }
 
-/** 浏览器预览（无 Tauri 宿主）保留的原生 fetch 回落：只有三个 HTTP 适配器允许出现。 */
+/** 浏览器预览（无 Tauri 宿主）保留的原生 fetch 回落：仅允许 HTTP 适配器出现。 */
 const FETCH_FALLBACK_ALLOWED = new Set([
   'src/adapters/rag/rag2.ts',
+  'src/adapters/rag/builtin/embedding.ts',
+  'src/adapters/rag/builtin/rerank.ts',
   'src/adapters/llm/omlx.ts',
+  'src/adapters/http/media.ts',
   'src/adapters/translate/online.ts',
 ]);
 
@@ -77,7 +80,7 @@ test('CSP connect-src 收敛为 IPC 自身，WebView 不再直连外部 HTTP', (
   expect(connectDirective(csp)).toEqual(["'self'", 'ipc:', 'http://ipc.localhost']);
 });
 
-test('WebView 源码不直接调用 fetch，只有三个适配器保留浏览器预览回落', () => {
+test('WebView 源码不直接调用 fetch，只有 HTTP 适配器保留浏览器预览回落', () => {
   const violations: string[] = [];
   for (const file of sourceFiles(join(root, 'src'))) {
     const rel = relative(root, file).split(sep).join('/');

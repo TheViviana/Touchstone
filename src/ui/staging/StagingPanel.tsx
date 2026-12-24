@@ -198,6 +198,7 @@ export function StagingPanel({
       setSelectedId(imported[0]?.note.id ?? null);
     } catch (failure) {
       setError(toTouchstoneError(failure).message);
+      throw failure;
     } finally {
       setBusy(false);
       onImported?.();
@@ -254,7 +255,7 @@ export function StagingPanel({
   return (
     <section className="staging" aria-label="导入待审核">
       <ImportDropZone
-        onImport={(paths) => void handleImport(paths)}
+        onImport={handleImport}
         disabled={busy}
         subscribe={subscribe}
         picker={picker}

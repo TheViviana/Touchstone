@@ -5,6 +5,7 @@ export interface CitationDocument {
   text?: string;
   section?: string;
   rr_score?: number;
+  sources?: Array<'bm25' | 'vector' | 'rerank'>;
 }
 
 export interface CitationAnswer {
@@ -28,6 +29,10 @@ export interface CitationStreamHandlers {
   history?: readonly CitationHistoryTurn[];
   /** 对话模型选择：为空时走 RAG2 桥默认模型，指定时由应用直连当前模型服务。 */
   model?: string;
+  /** 本次选择的长期提示词/技能内容，拼进系统提示词。 */
+  extraPrompt?: string;
+  /** 自动生成与收集的长期回忆，拼进系统提示词供生成参考。 */
+  memoryContext?: string;
 }
 
 /** 一次性问答的可选参数：多轮历史与桥的多轮改写一致。 */
@@ -35,6 +40,8 @@ export interface CitationAskOptions {
   history?: readonly CitationHistoryTurn[];
   /** 对话模型选择：为空时走 RAG2 桥默认模型，指定时由应用直连当前模型服务。 */
   model?: string;
+  extraPrompt?: string;
+  memoryContext?: string;
 }
 
 /**
@@ -68,6 +75,11 @@ export interface CitationHealth {
   chunks_file_fp: string;
   loaded_fp: string;
   strategy: string;
+  dim?: number;
+  index_version?: string;
+  built_at?: string;
+  last_error?: string | null;
+  load_ms?: number;
 }
 
 /** `/search` 的一条命中：不调模型，直接展示原文片段。 */
@@ -78,6 +90,7 @@ export interface CitationSearchHit {
   score?: number;
   section?: string;
   rr_score?: number;
+  sources?: Array<'bm25' | 'vector' | 'rerank'>;
 }
 
 export interface CitationSearchOptions {

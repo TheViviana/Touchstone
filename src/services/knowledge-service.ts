@@ -12,6 +12,11 @@ export interface KnowledgeStatus {
   strategy: string;
   chunksFingerprint: string;
   loadedFingerprint: string;
+  dim?: number;
+  indexVersion?: string;
+  builtAt?: string;
+  lastError?: string | null;
+  loadMs?: number;
 }
 
 export interface KnowledgeHit {
@@ -78,6 +83,11 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): KnowledgeSer
         strategy: health.strategy,
         chunksFingerprint: health.chunks_file_fp,
         loadedFingerprint: health.loaded_fp,
+        ...(typeof health.dim === 'number' ? { dim: health.dim } : {}),
+        ...(health.index_version ? { indexVersion: health.index_version } : {}),
+        ...(health.built_at ? { builtAt: health.built_at } : {}),
+        ...(health.last_error !== undefined ? { lastError: health.last_error } : {}),
+        ...(typeof health.load_ms === 'number' ? { loadMs: health.load_ms } : {}),
       };
     },
 

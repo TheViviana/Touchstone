@@ -1,4 +1,5 @@
-import { TouchstoneError } from '@kernel';
+import { TouchstoneError, renderPromptVariables } from '@kernel';
+import type { PromptVariableValues } from '@kernel';
 import type {
   CitationAnswer,
   CitationAskOptions,
@@ -37,6 +38,8 @@ export interface ModelAwareCitationDeps {
   /** 当前配置的 OpenAI 兼容模型服务；只在用户显式选择模型时启用。 */
   readonly model: DirectModelPort;
   readonly prefs: () => ChatPreferences;
+  /** 系统提示词 / 长期提示词变量取值（`{{user_name}}` 等）。 */
+  readonly promptContext?: () => PromptVariableValues;
 }
 
 interface RetrievalPort {
@@ -62,13 +65,36 @@ const DEFAULT_SYSTEM_PROMPT = [
   '如果资料不足以回答，请明确说明“资料中未提及”，不要猜测。',
 ].join('\n');
 
-function sourceContext(hits: Array<{ doc: string; text: string; section?: string }>): string {
-  return hits
-    .map((hit, index) => {
-      const section = hit.section ? `｜章节：${hit.section}` : '';
-      return `[${index + 1}] 文档：${hit.doc}${section}\n${hit.text}`;
-    })
-    .join('\n\n');
+const CHAT_SYSTEM_PROMPT = [
+  '你是砚（Touchstone）的知识库助手。',
+  '优先依据用户提供的参考资料回答；资料不足时可以说明局限，再按你的知识给出通用回答，并标明哪些不是资料原文。',
+  '引用资料时在对应句末用 [1]、[2] 这样的编号标注，编号必须对应给定资料编号。',
+].join('\n');
+
+/** 系统提示词优先级：设置里的自定义系统提示 → 对话模式/Query 模式默认提示词。 */
+export function resolveChatSystemPrompt(prefs: ChatPreferences): string {
+  if (prefs.systemPrompt.trim() !== '') return prefs.systemPrompt.trim();
+  return prefs.chatMode === 'chat'
+    ? CHAT_SYSTEM_PROMPT
+    : prefs.queryModePrompt.trim() || DEFAULT_SYSTEM_PROMPT;
+}
+
+function sourceContext(
+  hits: Array<{ doc: string; text: string; section?: string }>,
+  maxChars: number,
+): string {
+  let remaining = maxChars;
+  const parts: string[] = [];
+  for (const [index, hit] of hits.entries()) {
+    if (remaining <= 0) break;
+    const section = hit.section ? `｜章节：${hit.section}` : '';
+    const header = `[${index + 1}] 文档：${hit.doc}${section}\n`;
+    const budget = Math.max(80, remaining - header.length);
+    const body = hit.text.slice(0, budget);
+    parts.push(`${header}${body}`);
+    remaining -= header.length + body.length;
+  }
+  return parts.join('\n\n');
 }
 
 function usedIndices(answer: string, count: number): number[] {
@@ -107,14 +133,29 @@ function buildMessages(
   hits: Array<{ doc: string; text: string; section?: string }>,
   history: readonly CitationHistoryTurn[] | undefined,
   prefs: ChatPreferences,
+  extra?: { extraPrompt?: string; memoryContext?: string },
+  promptContext?: PromptVariableValues,
 ): DirectModelMessage[] {
-  const system = prefs.systemPrompt.trim() || DEFAULT_SYSTEM_PROMPT;
+  const render = (text: string): string =>
+    promptContext ? renderPromptVariables(text, promptContext).text : text;
+  const blocks = [render(resolveChatSystemPrompt(prefs))];
+  if (extra?.extraPrompt?.trim())
+    blocks.push(`本次提示词要求：\n${render(extra.extraPrompt.trim())}`);
+  if (extra?.memoryContext?.trim())
+    blocks.push(`长期回忆（供参考）：\n${render(extra.memoryContext.trim())}`);
+  const system = blocks.join('\n\n');
   const turns: DirectModelMessage[] = [
-    { role: 'system', content: `${system}\n\n参考资料：\n${sourceContext(hits)}` },
+    {
+      role: 'system',
+      content: `${system}\n\n参考资料：\n${sourceContext(hits, prefs.maxContextChars)}`,
+    },
   ];
   for (const turn of (history ?? []).slice(-prefs.historyTurns)) {
     if (turn.content.trim() !== '') {
-      turns.push({ role: turn.role, content: turn.content.trim().slice(0, 300) });
+      turns.push({
+        role: turn.role,
+        content: turn.content.trim().slice(0, prefs.historyCharLimit),
+      });
     }
   }
   turns.push({ role: 'user', content: question });
@@ -158,6 +199,7 @@ export function createModelAwareCitationSource(
     history?: readonly CitationHistoryTurn[],
     signal?: AbortSignal,
     onDelta?: (text: string) => void,
+    extra?: { extraPrompt?: string; memoryContext?: string },
   ): Promise<CitationAnswer> {
     const hits = await retrieve(question);
     const prefs = deps.prefs();
@@ -167,7 +209,7 @@ export function createModelAwareCitationSource(
         citations: [],
       };
     }
-    const messages = buildMessages(question, hits, history, prefs);
+    const messages = buildMessages(question, hits, history, prefs, extra, deps.promptContext?.());
     let answer = '';
     const options = {
       messages,
@@ -197,7 +239,10 @@ export function createModelAwareCitationSource(
     async ask(question: string, options?: CitationAskOptions) {
       const model = options?.model?.trim() ?? '';
       if (!model) return deps.rag.ask(question, options);
-      return directAsk(question, model, options?.history);
+      return directAsk(question, model, options?.history, undefined, undefined, {
+        ...(options?.extraPrompt ? { extraPrompt: options.extraPrompt } : {}),
+        ...(options?.memoryContext ? { memoryContext: options.memoryContext } : {}),
+      });
     },
 
     ...(deps.rag.streamAsk
@@ -205,7 +250,10 @@ export function createModelAwareCitationSource(
           async streamAsk(question: string, handlers: CitationStreamHandlers) {
             const model = handlers.model?.trim() ?? '';
             if (!model) return deps.rag.streamAsk!(question, handlers);
-            return directAsk(question, model, handlers.history, handlers.signal, handlers.onDelta);
+            return directAsk(question, model, handlers.history, handlers.signal, handlers.onDelta, {
+              ...(handlers.extraPrompt ? { extraPrompt: handlers.extraPrompt } : {}),
+              ...(handlers.memoryContext ? { memoryContext: handlers.memoryContext } : {}),
+            });
           },
         }
       : {}),

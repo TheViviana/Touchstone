@@ -74,7 +74,13 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
     setMessage('');
     try {
       const result = await ragAdmin.rebuild();
-      setMessage(`索引重建完成（退出码 ${result.exitCode}）`);
+      const detail =
+        typeof result.chunks === 'number'
+          ? `：${result.docs ?? 0} 篇 / ${result.chunks} 块 / ${result.dim ?? 0} 维` +
+            (typeof result.rebuiltDocs === 'number' ? `（重建 ${result.rebuiltDocs} 篇）` : '') +
+            (typeof result.elapsedMs === 'number' ? `，耗时 ${result.elapsedMs} ms` : '')
+          : '';
+      setMessage(`索引重建完成${detail}（退出码 ${result.exitCode}）`);
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
       setMessage(`重建失败：${messageOf(error, '索引重建失败')}`);
@@ -102,44 +108,70 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
     <div className="settings-panel" data-testid="settings-panel-rag">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">RAG2 连接</h3>
+          <h3 className="settings-card__title">检索引擎与连接</h3>
           <p className="settings-card__desc">
-            连接地址与索引重建配置写入 config.toml；保存后重启应用生效。
+            默认使用内置检索引擎（不依赖 RAG2 桥 / AnythingLLM）；external 仅过渡期兼容旧 8010
+            桥，off 关闭检索。引擎与参数写入 config.toml，保存后重启应用生效。
           </p>
         </div>
         {config.values ? (
           <div className="settings-form-grid">
-            <label className="settings-field settings-field--wide">
-              <span>RAG2 桥地址</span>
-              <input
-                className="input"
-                aria-label="RAG2 桥地址"
-                value={values?.ragUrl ?? ''}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragUrl: event.target.value })}
-              />
-            </label>
-            <label className="settings-field settings-field--wide">
-              <span>索引重建脚本目录（index_build.py 所在目录）</span>
-              <input
-                className="input"
-                aria-label="索引重建脚本目录"
-                placeholder="留空表示未配置；发布重建不可用"
-                value={values?.ragToolsDir ?? ''}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragToolsDir: event.target.value })}
-              />
-            </label>
             <label className="settings-field">
-              <span>Python 解释器</span>
-              <input
+              <span>检索引擎</span>
+              <select
                 className="input"
-                aria-label="Python 解释器"
-                value={values?.ragPython ?? ''}
+                aria-label="检索引擎"
+                value={values?.ragEngine ?? 'builtin'}
                 disabled={config.saving}
-                onChange={(event) => config.update({ ragPython: event.target.value })}
-              />
+                onChange={(event) =>
+                  config.update({ ragEngine: event.target.value as 'builtin' | 'external' | 'off' })
+                }
+              >
+                <option value="builtin">内置（builtin，推荐）</option>
+                <option value="external">外部 RAG2 桥（external，过渡）</option>
+                <option value="off">关闭检索（off）</option>
+              </select>
             </label>
+            {(values?.ragEngine ?? 'builtin') === 'external' ? (
+              <>
+                <label className="settings-field settings-field--wide">
+                  <span>RAG2 桥地址（仅 external 使用）</span>
+                  <input
+                    className="input"
+                    aria-label="RAG2 桥地址"
+                    value={values?.ragUrl ?? ''}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ ragUrl: event.target.value })}
+                  />
+                </label>
+                <label className="settings-field settings-field--wide">
+                  <span>索引重建脚本目录（index_build.py 所在目录）</span>
+                  <input
+                    className="input"
+                    aria-label="索引重建脚本目录"
+                    placeholder="留空表示未配置；发布重建不可用"
+                    value={values?.ragToolsDir ?? ''}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ ragToolsDir: event.target.value })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>Python 解释器</span>
+                  <input
+                    className="input"
+                    aria-label="Python 解释器"
+                    value={values?.ragPython ?? ''}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ ragPython: event.target.value })}
+                  />
+                </label>
+              </>
+            ) : (
+              <p className="settings-hint settings-field--wide">
+                内置引擎完全在本机运行，不读取 RAG2 桥地址、重建脚本或 Python 解释器；
+                旧桥相关字段已隐藏，仅在临时切到 external 时显示。
+              </p>
+            )}
           </div>
         ) : (
           <p className="settings-hint">
@@ -168,11 +200,11 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">AnythingLLM 工作区与索引参数</h3>
+          <h3 className="settings-card__title">检索引擎与索引参数</h3>
           <p className="settings-card__desc">
-            采用 AnythingLLM custom-documents 文件契约，以下参数与 AnythingLLM
-            工作区的嵌入/切块设置对应，默认使用 RAG2 推荐值；修改后保存重建索引生效。AnythingLLM
-            自身的模型、向量库与 API Key 仍由 AnythingLLM 管理。
+            内置引擎使用 custom-documents 文件契约、OpenAI 兼容嵌入端点（
+            {values?.llmUrl || '未配置'}
+            /v1/embeddings）与本地索引；修改切块/嵌入模型或窗口参数后保存并重建索引、重启应用生效。
           </p>
         </div>
         {values ? (
@@ -248,6 +280,66 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
                   }
                 />
               </label>
+              <label className="settings-field">
+                <span>召回块数上限（1–50）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={50}
+                  aria-label="召回块数上限"
+                  value={values.ragTopn}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ ragTopn: Number(event.target.value) })}
+                />
+              </label>
+              <label className="settings-field">
+                <span>候选池大小（1–200）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={200}
+                  aria-label="候选池大小"
+                  value={values.ragPool}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ ragPool: Number(event.target.value) })}
+                />
+              </label>
+              <label className="settings-field">
+                <span>相关度阈值（0–1，0 表示不启用）</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  aria-label="相关度阈值"
+                  value={values.ragMinScore}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ ragMinScore: Number(event.target.value) })}
+                />
+              </label>
+              <label className="settings-field">
+                <span>启用重排（失败自动回退 RRF）</span>
+                <input
+                  type="checkbox"
+                  aria-label="启用重排"
+                  checked={values.ragRerank}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ ragRerank: event.target.checked })}
+                />
+              </label>
+              <label className="settings-field">
+                <span>重排模型</span>
+                <input
+                  className="input"
+                  aria-label="重排模型"
+                  value={values.ragRerankModel}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ ragRerankModel: event.target.value })}
+                />
+              </label>
             </div>
             <div className="settings-inline-actions">
               <button
@@ -276,7 +368,8 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
         <div className="settings-card__head">
           <h3 className="settings-card__title">索引状态与维护</h3>
           <p className="settings-card__desc">
-            检测当前运行中的 RAG2 桥；索引重建会扫描已发布文档。
+            检测当前检索引擎；内置引擎重建会扫描已发布文档、调用嵌入端点并原子提交本地索引（ADR
+            0045）。
           </p>
         </div>
         <div className="settings-inline-actions">
@@ -317,6 +410,22 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
             <div>
               <dt>索引块数</dt>
               <dd>{status.chunks}</dd>
+            </div>
+            <div>
+              <dt>向量维度</dt>
+              <dd>{status.dim ?? '—'}</dd>
+            </div>
+            <div>
+              <dt>索引版本</dt>
+              <dd>{status.indexVersion || '—'}</dd>
+            </div>
+            <div>
+              <dt>最近构建时间</dt>
+              <dd>{status.builtAt || '—'}</dd>
+            </div>
+            <div>
+              <dt>上次错误</dt>
+              <dd>{status.lastError || '无'}</dd>
             </div>
             <div>
               <dt>索引漂移</dt>

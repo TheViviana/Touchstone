@@ -1,12 +1,15 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type {
   AskService,
   DiagnosticsService,
+  ImageService,
   JobQueue,
   KnowledgeService,
   PanoramaService,
   RagAdminService,
   SettingsService,
+  SpeechService,
+  SttService,
 } from '@services';
 import { createChatSessionStore } from '@services';
 import { ChatView } from './chat/ChatView';
@@ -20,6 +23,8 @@ import { useTheme } from './shell/useTheme';
 import { useAppearancePreferences } from './settings/preferences';
 import { LiquidBackdrop } from './backdrop/LiquidBackdrop';
 import { WorkspaceView, type WorkspaceViewProps } from './WorkspaceView';
+import { configureDictation } from './dictation/dictation-runtime';
+import { configureSpeech } from './speech/speech-runtime';
 
 export interface AppProps extends Omit<
   WorkspaceViewProps,
@@ -39,6 +44,12 @@ export interface AppProps extends Omit<
   ragAdmin?: RagAdminService;
   /** 组合根注入的项目全景服务；注入后在知识库视图提供全景入口。 */
   panorama?: PanoramaService;
+  /** 组合根注入的语音合成服务；注入后朗读与设置试听可用。 */
+  speech?: SpeechService;
+  /** 组合根注入的语音转写服务；注入后对话输入框与笔记工具栏可录音转写。 */
+  stt?: SttService;
+  /** 组合根注入的图像生成服务；注入后笔记工具栏与设置页可用。 */
+  image?: ImageService;
   /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
   onDragStart?: () => Promise<void>;
   /** 外链交给系统默认浏览器打开（桌面端由组合根注入 Rust 安全命令）。 */
@@ -67,6 +78,9 @@ export function App({
   diagnostics,
   ragAdmin,
   panorama,
+  speech,
+  image,
+  stt,
   onDragStart,
   onOpenExternal,
   ...workspaceProps
@@ -77,6 +91,12 @@ export function App({
   const [notice, setNotice] = useState('');
   const [jobsRefresh, setJobsRefresh] = useState(0);
   const [sessions] = useState(() => createChatSessionStore({ clock: chatClock, ids: chatIds }));
+  useEffect(() => {
+    configureSpeech(speech);
+  }, [speech]);
+  useEffect(() => {
+    configureDictation(stt);
+  }, [stt]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   // 两翼折叠状态放在壳层：顶栏按钮与工作台共享同一份，避免两处各存一套。
   const sidebar = useCollapsible('touchstone.sidebar.list');
@@ -124,6 +144,13 @@ export function App({
           diagnostics={diagnostics}
           knowledge={knowledge}
           ragAdmin={ragAdmin}
+          image={image}
+          speech={speech}
+          stt={stt}
+          onClearChats={() => {
+            sessions.clear();
+            setNotice('已清空对话历史');
+          }}
           knowledgeAvailable={knowledge !== undefined}
         />
         {route === 'chat' && ask ? (
@@ -161,6 +188,7 @@ export function App({
           <WorkspaceView
             {...workspaceProps}
             store={store}
+            image={image}
             onOpenExternal={onOpenExternal}
             sidebar={sidebar}
             rail={rail}

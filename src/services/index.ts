@@ -125,6 +125,20 @@ export type {
   ModuleRegistry,
   ModuleStatus,
 } from './module-registry';
+export { createIndexMaintenance, createIndexService } from './index-service';
+export type { IndexServiceDeps } from './index-service';
+export {
+  createBuiltinCitationSource,
+  createBuiltinRagBundle,
+  createRetrievalService,
+} from './retrieval-service';
+export type {
+  BuiltinCitationSourceDeps,
+  BuiltinRagBundle,
+  BuiltinRagBundleDeps,
+  RetrievalService,
+  RetrievalServiceDeps,
+} from './retrieval-service';
 export { createRagAdminService } from './rag-admin-service';
 export type { RagAdminService, RagAdminServiceDeps } from './rag-admin-service';
 export { createDiagnosticsService } from './diagnostics-service';
@@ -153,3 +167,56 @@ export {
 export type { ChatPreferences } from './chat-preferences';
 export { createModelAwareCitationSource } from './model-chat';
 export type { DirectModelPort, ModelAwareCitationDeps } from './model-chat';
+
+export {
+  DEFAULT_GREETING,
+  DEFAULT_PROFILE,
+  chatMemoryText,
+  editorMemoryText,
+  formatGreeting,
+  memoryStore,
+  parseImportedMarkdown,
+  profileStore,
+  promptLibrary,
+  skillLibrary,
+} from './assistant-library';
+export type {
+  AssistantScope,
+  LibraryPrompt,
+  MemoryEntry,
+  SkillItem,
+  UserProfile,
+} from './assistant-library';
+export { verdictRecords } from './verdict-records';
+export type { VerdictRecord } from './verdict-records';
+export {
+  IMAGE_COUNT_MAX,
+  IMAGE_COUNT_MIN,
+  IMAGE_SIZE_OPTIONS,
+  createImageService,
+} from './image-service';
+export type {
+  ImageGenerationView,
+  ImagePreview,
+  ImageService,
+  ImageServiceDeps,
+} from './image-service';
+export {
+  SPEECH_REQUEST_MAX_CHARS,
+  TTS_FORMAT_OPTIONS,
+  TTS_SPEED_MAX,
+  TTS_SPEED_MIN,
+  TTS_VOICE_OPTIONS,
+  createSpeechService,
+} from './speech-service';
+export type { SpeechService, SpeechServiceDeps } from './speech-service';
+export { STT_MAX_AUDIO_BYTES, STT_MAX_RECORD_SECONDS, createSttService } from './stt-service';
+export type { SttService, SttServiceDeps } from './stt-service';
+export {
+  applyRoutingFromConfig,
+  effectiveModel,
+  loadModelRouting,
+  saveModelRouting,
+} from './model-routing';
+export type { ModelRouteTask, ModelRouting } from './model-routing';
+export { resolveChatSystemPrompt } from './model-chat';

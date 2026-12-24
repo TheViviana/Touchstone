@@ -136,6 +136,18 @@ test('REG-001 新建笔记后可编辑并保存到仓库', async () => {
   expect(store.getSnapshot().dirty).toBe(false);
 });
 
+test('只改标题时左侧列表立即拿到新标题，不等保存落盘', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+  await store.open('n1');
+
+  store.updateTitle('新名字');
+
+  expect(store.search().find((note) => note.id === 'n1')?.title).toBe('新名字');
+  expect((await repository.read('n1')).title).toBe('备份策略');
+});
+
 test('REG-002 外部修改后保存进入冲突态，强制覆盖可恢复', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, clock, ids });

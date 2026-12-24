@@ -14,6 +14,15 @@ export interface SettingsService {
   mineruKeyStatus(): Promise<LlmKeyStatus>;
   saveMineruKey(key: string): Promise<void>;
   clearMineruKey(): Promise<void>;
+  imageKeyStatus(): Promise<LlmKeyStatus>;
+  saveImageKey(key: string): Promise<void>;
+  clearImageKey(): Promise<void>;
+  ttsKeyStatus(): Promise<LlmKeyStatus>;
+  saveTtsKey(key: string): Promise<void>;
+  clearTtsKey(): Promise<void>;
+  sttKeyStatus(): Promise<LlmKeyStatus>;
+  saveSttKey(key: string): Promise<void>;
+  clearSttKey(): Promise<void>;
   loadConfig(): Promise<AppConfigValues>;
   saveConfig(values: AppConfigValues): Promise<AppConfigValues>;
   /** 读取 oMLX `/v1/models` 供设置页选择；不可用时抛领域错误。 */
@@ -24,6 +33,8 @@ export interface SettingsServiceDeps {
   readonly secrets: SecretStore;
   readonly config?: AppConfigStore;
   readonly llmModels?: () => Promise<string[]>;
+  /** 配置保存成功后回调（用于同步运行时模型路由等内存态）。 */
+  readonly onConfigSaved?: (values: AppConfigValues) => void;
 }
 
 export const MAX_LLM_KEY_BYTES = 4096;
@@ -78,6 +89,15 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
     mineruKeyStatus: () => keyStatus(() => deps.secrets.hasMineruKey()),
     saveMineruKey: (key) => saveKey(key, (value) => deps.secrets.setMineruKey(value)),
     clearMineruKey: () => clearKey(() => deps.secrets.clearMineruKey()),
+    imageKeyStatus: () => keyStatus(() => deps.secrets.hasImageKey()),
+    saveImageKey: (key) => saveKey(key, (value) => deps.secrets.setImageKey(value)),
+    clearImageKey: () => clearKey(() => deps.secrets.clearImageKey()),
+    ttsKeyStatus: () => keyStatus(() => deps.secrets.hasTtsKey()),
+    saveTtsKey: (key) => saveKey(key, (value) => deps.secrets.setTtsKey(value)),
+    clearTtsKey: () => clearKey(() => deps.secrets.clearTtsKey()),
+    sttKeyStatus: () => keyStatus(() => deps.secrets.hasSttKey()),
+    saveSttKey: (key) => saveKey(key, (value) => deps.secrets.setSttKey(value)),
+    clearSttKey: () => clearKey(() => deps.secrets.clearSttKey()),
 
     async loadConfig() {
       if (!deps.config) {
@@ -95,7 +115,9 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
         throw new TouchstoneError('CONFIG_INVALID', '当前环境不支持写入配置文件');
       }
       try {
-        return await deps.config.save(values);
+        const saved = await deps.config.save(values);
+        deps.onConfigSaved?.(saved);
+        return saved;
       } catch (error) {
         throw mapConfigError(error);
       }

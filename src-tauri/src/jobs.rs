@@ -9,6 +9,9 @@ use std::path::Path;
 mod prune;
 pub use prune::prune;
 
+#[cfg(test)]
+mod edge_tests;
+
 const KINDS: &[&str] = &["import", "rebuild", "publish", "translate", "panorama"];
 const COLUMNS: &str = "id, kind, status, input_json, output_json, error, started_at, finished_at";
 const DEFAULT_LIMIT: u32 = 20;
@@ -552,6 +555,28 @@ mod tests {
         assert!(log_path(root.path(), &third.id).exists());
         assert_eq!(list(root.path(), None).unwrap().len(), 2);
         assert_eq!(prune(root.path(), RETENTION_DAYS, 2).unwrap(), 0);
+    }
+
+    #[test]
+    fn prune_marks_leftover_running_jobs_failed_on_startup() {
+        let root = setup();
+        let leftover = enqueue(root.path(), "import", "{}").unwrap();
+        let done = enqueue(root.path(), "import", "{}").unwrap();
+        finish(root.path(), &done.id, "succeeded", Some("{}"), None).unwrap();
+
+        prune(root.path(), RETENTION_DAYS, MAX_RETAINED_JOBS).unwrap();
+
+        let record = status_of(root.path(), &leftover.id).unwrap().unwrap();
+        assert_eq!(record.status, "failed");
+        assert_eq!(
+            record.error.as_deref(),
+            Some(crate::jobs::prune::INTERRUPTED_ERROR)
+        );
+        assert!(record.finished_at.is_some());
+        assert_eq!(
+            status_of(root.path(), &done.id).unwrap().unwrap().status,
+            "succeeded"
+        );
     }
 
     #[test]

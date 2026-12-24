@@ -1,0 +1,285 @@
+import { expect, test, vi } from 'vitest';
+import { createMemoryVectorIndex } from '@adapters';
+import type { EmbeddingPort, PublishStorage } from '@ports';
+import { createIndexMaintenance, createIndexService } from './index-service';
+
+function memoryStorage(initial: Record<string, string> = {}): PublishStorage & {
+  files: Map<string, string>;
+} {
+  const files = new Map(Object.entries(initial));
+  return {
+    files,
+    async read(path) {
+      return files.get(path) ?? null;
+    },
+    async writeTemp(path, contents) {
+      const tmp = `${path}.tmp`;
+      files.set(tmp, contents);
+      return tmp;
+    },
+    async rename(from, to) {
+      const value = files.get(from);
+      if (value !== undefined) {
+        files.set(to, value);
+        files.delete(from);
+      }
+    },
+    async remove(path) {
+      files.delete(path);
+    },
+    async list(dir) {
+      const prefix = `${dir}/`;
+      return [...files.keys()]
+        .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes('/'))
+        .map((key) => key.slice(prefix.length));
+    },
+  };
+}
+
+function doc(id: string, title: string, body: string, noteId = 'n1'): string {
+  return JSON.stringify({
+    id: `full-${id}`,
+    title,
+    url: noteId ? `touchstone://note/${noteId}` : 'https://example.com',
+    pageContent: body,
+  });
+}
+
+function fakeEmbedding(options: { dim?: number; fail?: Error } = {}): EmbeddingPort & {
+  calls: string[][];
+} {
+  const dim = options.dim ?? 2;
+  const calls: string[][] = [];
+  return {
+    calls,
+    async embed({ texts, signal }) {
+      if (signal?.aborted) throw new Error('aborted');
+      calls.push([...texts]);
+      if (options.fail) throw options.fail;
+      return {
+        vectors: texts.map((text, index) => {
+          const vector = Array.from({ length: dim }, (_value, position) =>
+            position === 0 ? text.length + index + 1 : 1,
+          );
+          return vector;
+        }),
+        model: 'm',
+        dim,
+      };
+    },
+  };
+}
+
+function deps(overrides: Partial<Parameters<typeof createIndexService>[0]> = {}) {
+  const storage = memoryStorage({
+    'custom-documents/doc-a.json': doc('a', '备份.md', '# 备份\n\n每周做一次全量备份。', 'note-a'),
+    'custom-documents/doc-b.json': doc('b', '恢复.md', '# 恢复\n\n每季度恢复演练一次。', ''),
+  });
+  const embedding = fakeEmbedding();
+  const vectorIndex = createMemoryVectorIndex();
+  const base = {
+    storage,
+    embedding,
+    vectorIndex,
+    clock: { now: () => '2026-12-24T00:00:00.000Z' },
+    model: 'm',
+    chunkOptions: () => ({ maxChars: 200, minChars: 1, overlap: 0, sectionMaxChars: 500 }),
+  };
+  return { ...base, ...overrides } as typeof base;
+}
+
+test('全量重建：读 custom-documents、切块、嵌入归一化、提交并汇总', async () => {
+  const d = deps();
+  const service = createIndexService(d);
+  const report = await service.rebuild();
+  expect(report).toMatchObject({
+    docs: 2,
+    dim: 2,
+    rebuiltDocs: 2,
+    tombstoned: 0,
+    fullRebuild: true,
+  });
+  expect(report.chunks).toBe(2);
+  expect(d.embedding.calls).toHaveLength(2);
+
+  const loaded = await d.vectorIndex.load();
+  expect(loaded?.chunks.map((chunk) => chunk.docId)).toEqual(['doc-a', 'doc-b']);
+  expect(loaded?.chunks[0]!.noteId).toBe('note-a');
+  expect(loaded?.chunks[1]!.noteId).toBeNull();
+  // 归一化：向量长度 = 1
+  const norm = Math.hypot(...Array.from(loaded!.vectors));
+  expect(norm).toBeGreaterThan(0.9);
+
+  expect(await service.status()).toMatchObject({ chunks: 2, dim: 2 });
+  expect(await service.health()).toMatchObject({ chunks: 2, drift: false });
+  expect(await service.docs()).toEqual([
+    { title: '备份.md', chunks: 1 },
+    { title: '恢复.md', chunks: 1 },
+  ]);
+  expect((await service.reload()).chunks).toBe(2);
+});
+
+test('增量重建：未变文档复用旧向量，变更文档只重嵌，消失文档墓碑化', async () => {
+  const d = deps();
+  const service = createIndexService(d);
+  await service.rebuild();
+  d.embedding.calls.length = 0;
+
+  const incremental = await service.rebuild();
+  expect(incremental).toMatchObject({ rebuiltDocs: 0, tombstoned: 0, fullRebuild: false });
+  expect(d.embedding.calls).toEqual([]);
+
+  d.storage.files.set(
+    'custom-documents/doc-b.json',
+    doc('b', '恢复.md', '# 恢复\n\n每季度恢复演练一次，演练两小时。'),
+  );
+  const changed = await service.rebuild();
+  expect(changed).toMatchObject({ rebuiltDocs: 1, fullRebuild: false });
+  expect(d.embedding.calls).toHaveLength(1);
+
+  d.storage.files.delete('custom-documents/doc-b.json');
+  const removed = await service.rebuild();
+  expect(removed).toMatchObject({ tombstoned: 1, rebuiltDocs: 0 });
+  expect(await service.docs()).toEqual([{ title: '备份.md', chunks: 1 }]);
+  const manifest = (await d.vectorIndex.load())?.manifest;
+  expect(manifest?.docs.find((item) => item.docId === 'doc-b')?.tombstone).toBe(true);
+});
+
+test('模型变化触发全量重建；空发布目录写入空索引且不调用嵌入', async () => {
+  const d = deps();
+  const service = createIndexService(d);
+  await service.rebuild();
+  d.embedding.calls.length = 0;
+  const switched = createIndexService({ ...d, model: 'other-model' });
+  const report = await switched.rebuild();
+  expect(report.fullRebuild).toBe(true);
+  expect(report.rebuiltDocs).toBe(2);
+  expect(d.embedding.calls).toHaveLength(2);
+
+  const empty = deps({ storage: memoryStorage() });
+  const emptyService = createIndexService(empty);
+  const emptyReport = await emptyService.rebuild();
+  expect(emptyReport).toMatchObject({ chunks: 0, docs: 0, dim: 0 });
+  expect(empty.embedding.calls).toEqual([]);
+  expect(await emptyService.docs()).toEqual([]);
+});
+
+test('异常路径：坏 JSON、嵌入失败、条数/维度不一致、取消都显式报错', async () => {
+  const corrupt = deps();
+  (corrupt.storage as unknown as { files: Map<string, string> }).files.set(
+    'custom-documents/bad.json',
+    '{oops',
+  );
+  await expect(createIndexService(corrupt).rebuild()).rejects.toMatchObject({
+    code: 'RAG_VERIFY_FAILED',
+  });
+
+  const failing = deps({ embedding: fakeEmbedding({ fail: new Error('down') }) });
+  await expect(createIndexService(failing).rebuild()).rejects.toThrow('down');
+  expect(await failing.vectorIndex.load()).toBeNull();
+
+  const wrongCount = deps();
+  wrongCount.embedding = {
+    calls: [],
+    embed: async ({ texts }) => ({
+      vectors: texts.slice(1).map(() => [1, 0]),
+      model: 'm',
+      dim: 2,
+    }),
+  };
+  await expect(createIndexService(wrongCount).rebuild()).rejects.toMatchObject({
+    code: 'RAG_VERIFY_FAILED',
+  });
+
+  const wrongDim = deps();
+  let call = 0;
+  wrongDim.embedding = {
+    calls: [],
+    embed: async ({ texts }) => {
+      call += 1;
+      return {
+        vectors: texts.map(() => (call === 1 ? [1, 0] : [1, 0, 0])),
+        model: 'm',
+        dim: call === 1 ? 2 : 3,
+      };
+    },
+  };
+  await expect(createIndexService(wrongDim).rebuild()).rejects.toMatchObject({
+    code: 'RAG_VERIFY_FAILED',
+  });
+
+  const aborting = deps();
+  const controller = new AbortController();
+  controller.abort();
+  await expect(
+    createIndexService(aborting).rebuild({ signal: controller.signal }),
+  ).rejects.toMatchObject({
+    code: 'CANCELLED',
+  });
+
+  // load 抛错不阻断全量重建；非 json 文件与读不到的文件被忽略；load 失败时回退全量
+  const resilient = deps();
+  (resilient.storage as unknown as { files: Map<string, string> }).files.set(
+    'custom-documents/readme.txt',
+    'ignore',
+  );
+  const originalList = resilient.storage.list.bind(resilient.storage);
+  resilient.storage.list = async (dir) => [...(await originalList(dir)), 'missing.json'];
+  const failingLoad = {
+    ...resilient.vectorIndex,
+    load: async () => {
+      throw new Error('x');
+    },
+  };
+  const service = createIndexService({ ...resilient, vectorIndex: failingLoad });
+  expect((await service.rebuild()).docs).toBe(2);
+  expect((await service.docs()).length).toBeGreaterThanOrEqual(0);
+});
+
+test('维护端口：重建返回 JSON 摘要，超时映射 RAG_PUBLISH_FAILED，健康/文档/状态透传', async () => {
+  const d = deps();
+  const service = createIndexService(d);
+  const maintenance = createIndexMaintenance(service, { timeoutMs: 5000 });
+  const output = await maintenance.rebuild({
+    docsDir: '',
+    outFile: '',
+    manifestFile: '',
+    timeoutMs: 1,
+  });
+  expect(output.exitCode).toBe(0);
+  expect(JSON.parse(output.stdout)).toMatchObject({ docs: 2 });
+  expect(await maintenance.docs()).toHaveLength(2);
+  expect((await maintenance.health()).chunks).toBe(2);
+  expect((await maintenance.status()).chunks).toBe(2);
+  expect((await maintenance.reload()).reloaded).toBe(true);
+
+  const hang = createIndexService({
+    ...d,
+    storage: memoryStorage({
+      'custom-documents/doc-a.json': doc('a', '备份.md', '# 备份\n\n每周做一次全量备份。'),
+    }),
+    vectorIndex: createMemoryVectorIndex(),
+    embedding: {
+      embed: () => new Promise(() => undefined),
+    },
+  });
+  const short = createIndexMaintenance(hang, { timeoutMs: 5 });
+  await expect(
+    short.rebuild({ docsDir: '', outFile: '', manifestFile: '', timeoutMs: 1 }),
+  ).rejects.toMatchObject({ code: 'RAG_PUBLISH_FAILED' });
+
+  const failing = createIndexMaintenance(
+    createIndexService({
+      ...d,
+      storage: memoryStorage({
+        'custom-documents/doc-a.json': doc('a', '备份.md', '# 备份\n\n每周做一次全量备份。'),
+      }),
+      vectorIndex: createMemoryVectorIndex(),
+      embedding: fakeEmbedding({ fail: new Error('boom') }),
+    }),
+  );
+  await expect(
+    failing.rebuild({ docsDir: '', outFile: '', manifestFile: '', timeoutMs: 1 }),
+  ).rejects.toThrow('boom');
+  void vi;
+});

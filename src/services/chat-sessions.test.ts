@@ -94,3 +94,18 @@ test('自定义分组：新建、去重、移动会话、删除分组后会话�
   expect(store.getSnapshot().groups).toEqual([]);
   expect(store.getSnapshot().sessions[0]?.groupId).toBeNull();
 });
+
+test('清空会话历史：移除全部会话、分组并清空当前选中', () => {
+  const store = createChatSessionStore({ clock, ids });
+  const sessionId = store.create('待清空');
+  store.append(sessionId, {
+    id: 'm1',
+    role: 'user',
+    text: '问题',
+    status: 'done',
+    at: clock.now(),
+  });
+  store.createGroup('分组');
+  store.clear();
+  expect(store.getSnapshot()).toEqual({ sessions: [], groups: [], activeId: null });
+});

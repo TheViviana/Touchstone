@@ -36,11 +36,15 @@ type Route =
   | { kind: 'rag'; path: string; body?: string; stream: boolean }
   | { kind: 'llm'; body: string; stream: boolean }
   | { kind: 'llm-models' }
+  | { kind: 'llm-embed'; body: string }
+  | { kind: 'llm-rerank'; body: string }
   | { kind: 'translate'; provider: 'google' | 'mymemory'; text: string; targetLang: string };
 
 const RAG_PATHS = new Set(['/health', '/docs', '/search', '/ask', '/reload', '/feedback']);
 const LLM_PATH = '/v1/chat/completions';
 const LLM_MODELS_PATH = '/v1/models';
+const LLM_EMBED_PATH = '/v1/embeddings';
+const LLM_RERANK_PATH = '/v1/rerank';
 const GOOGLE_HOST = 'translate.googleapis.com';
 const GOOGLE_PATH = '/translate_a/single';
 const MYMEMORY_HOST = 'api.mymemory.translated.net';
@@ -127,6 +131,16 @@ function classify(url: URL, init: RequestInit): Route {
     const body = requestBody(init);
     if (body === undefined) throw new Error('模型请求缺少请求体');
     return { kind: 'llm', body, stream: jsonField(body, 'stream') === true };
+  }
+  if (pathname === LLM_EMBED_PATH || pathname.endsWith('/v1/embeddings')) {
+    const body = requestBody(init);
+    if (body === undefined) throw new Error('嵌入请求缺少请求体');
+    return { kind: 'llm-embed', body };
+  }
+  if (pathname === LLM_RERANK_PATH || pathname.endsWith('/v1/rerank')) {
+    const body = requestBody(init);
+    if (body === undefined) throw new Error('重排请求缺少请求体');
+    return { kind: 'llm-rerank', body };
   }
   throw new Error(`不允许的外部请求：${url.origin}${url.pathname}`);
 }
@@ -338,6 +352,18 @@ export function createTauriHttpFetch(options: TauriHttpBridgeOptions = {}): Fetc
         invoke,
         'llm_models',
         { requestId },
+        requestId,
+        signal,
+      );
+      return toResponse(payload);
+    }
+
+    if (route.kind === 'llm-embed' || route.kind === 'llm-rerank') {
+      const command = route.kind === 'llm-embed' ? 'llm_embed' : 'llm_rerank';
+      const payload = await invokeWithAbort<RawResponse>(
+        invoke,
+        command,
+        { requestId, body: route.body },
         requestId,
         signal,
       );

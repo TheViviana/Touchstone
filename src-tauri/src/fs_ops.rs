@@ -6,6 +6,9 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+mod edge_tests;
+
 #[derive(Debug, Serialize)]
 pub struct WriteResult {
     pub hash: String,

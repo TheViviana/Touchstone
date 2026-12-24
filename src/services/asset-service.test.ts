@@ -58,3 +58,14 @@ test('按扩展名推断 MIME，未知扩展名回退为二进制流', async () 
   expect(blobs[0]?.type).toBe('image/png');
   expect(blobs[1]?.type).toBe('application/octet-stream');
 });
+
+test('未注入 URL 工厂时回落到全局 object URL 并在释放时回收', async () => {
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:global');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const resolver = createAssetResolver({ readBytes: async () => new Uint8Array([1]) });
+  await expect(resolver.resolve('attachments/a.png')).resolves.toBe('blob:global');
+  resolver.dispose();
+  expect(revoke).toHaveBeenCalledWith('blob:global');
+  create.mockRestore();
+  revoke.mockRestore();
+});

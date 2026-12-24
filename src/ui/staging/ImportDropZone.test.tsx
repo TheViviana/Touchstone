@@ -45,6 +45,21 @@ test('禁用时不触发导入', () => {
   expect(onImport).not.toHaveBeenCalled();
 });
 
+test('禁用时点击与拖入都提示正在导入，不再静默忽略', async () => {
+  const picker = pickerStub(['/tmp/a.md']);
+  const onImport = vi.fn();
+  render(<ImportDropZone onImport={onImport} picker={picker} disabled />);
+  const zone = screen.getByTestId('import-dropzone');
+
+  await userEvent.click(zone);
+  expect(picker.pick).not.toHaveBeenCalled();
+  expect(screen.getByText('正在导入，请等当前文件处理完成')).toBeInTheDocument();
+
+  fireEvent.drop(zone, drop(['/tmp/a.md']));
+  expect(onImport).not.toHaveBeenCalled();
+  expect(zone).toHaveAttribute('aria-disabled', 'true');
+});
+
 test('原生窗口拖放经订阅驱动高亮与导入', async () => {
   let handlers: FileDropHandlers | null = null;
   const subscribe = vi.fn(async (next: FileDropHandlers) => {

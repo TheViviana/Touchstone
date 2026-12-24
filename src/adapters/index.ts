@@ -47,6 +47,13 @@ export type { EpubBook, EpubChapter, OpenEpub } from './importers/epub';
 export { createPdfImporter, PDF_PARSER } from './importers/pdf';
 export { createBuiltinPdfEngine } from './importers/pdf-builtin-engine';
 export { createImporterRegistry } from './importers/registry';
+export { createTauriVectorIndex, RAG_STAGING_DIR } from './tauri/rag-index';
+export { createMemoryVectorIndex, createEmptyVectorStatus } from './memory/rag-index';
+export { createOpenAiEmbedding } from './rag/builtin/embedding';
+export type { OpenAiEmbeddingOptions } from './rag/builtin/embedding';
+export { createOpenAiRerank } from './rag/builtin/rerank';
+export type { OpenAiRerankOptions } from './rag/builtin/rerank';
+export { createKernelKeywordIndex } from './rag/builtin/keyword';
 export { createRag2Adapter } from './rag/rag2';
 export type {
   Rag2Adapter,
@@ -59,6 +66,21 @@ export type {
 export { createRagMaintenance } from './rag/maintenance';
 export type { MaintenanceBridge, MaintenanceBuild, RagMaintenanceOptions } from './rag/maintenance';
 export { createOmlxAdapter } from './llm/omlx';
+export { createOpenAiImageAdapter } from './llm/image-generation';
+export { createOpenAiSpeechAdapter } from './llm/speech';
+export { createOpenAiSttAdapter } from './llm/stt';
+export { assertMediaStatus, mapMediaError, parseModelsPayload } from './llm/media-errors';
+export { audioMediaType, decodeBase64, detectImageType, encodeBase64 } from './media-encode';
+export {
+  createTauriImageTransport,
+  createTauriSpeechTransport,
+  createTauriSttTransport,
+} from './tauri/media';
+export {
+  createFetchImageTransport,
+  createFetchSpeechTransport,
+  createFetchSttTransport,
+} from './http/media';
 export type { ChatMessage, ChatOptions, ChatResult, OmlxAdapter, OmlxOptions } from './llm/omlx';
 export { createTranslateChat } from './llm/translate-chat';
 export { createOmlxWritingModel } from './llm/writing-model';

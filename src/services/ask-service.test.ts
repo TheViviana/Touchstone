@@ -504,3 +504,36 @@ test('ask 优先用 locateMany 且同一笔记多引用只读一次正文', asyn
   expect(locate).not.toHaveBeenCalled();
   expect(readNote).toHaveBeenCalledTimes(1);
 });
+
+test('stream 透传提示词与回忆给流式端口，回退一次性回答时同样透传', async () => {
+  const seen: unknown[] = [];
+  const streaming: CitationSource = {
+    ask: async () => ({ answer: '未使用', citations: [] }),
+    streamAsk: async (_question, handlers) => {
+      seen.push(handlers.extraPrompt, handlers.memoryContext);
+      return { answer: '流式回答', citations: [] };
+    },
+    feedback: async () => {},
+  };
+  const streamAsk = createAskService({
+    rag: streaming,
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+  });
+  await streamAsk.stream('问题', { extraPrompt: '流式提示', memoryContext: '流式记忆' });
+  expect(seen).toEqual(['流式提示', '流式记忆']);
+
+  const ragAsk = vi.fn(async () => ({ answer: '一次性回答', citations: [] }));
+  const fallback = createAskService({
+    rag: { ask: ragAsk, feedback: async () => {} },
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+  });
+  await fallback.stream('问题', { extraPrompt: '回退提示', memoryContext: '回退记忆' });
+  expect(ragAsk).toHaveBeenCalledWith('问题', {
+    extraPrompt: '回退提示',
+    memoryContext: '回退记忆',
+  });
+});
