@@ -1472,10 +1472,34 @@ textarea.input {
 .editor-toolbar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   min-height: 40px;
   padding: 6px 8px 6px 12px;
+}
+
+/* 笔记工具单独占一行，避免与标题、视图切换、保存等主操作挤在同一行横向溢出。 */
+.note-tools {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  order: 2;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.note-tools__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.note-tools__status {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .editor-toolbar__actions {

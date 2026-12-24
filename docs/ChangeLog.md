@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-172 · 2026-12-25 · E2E/视觉快照/样式 · E2E 断言与视觉快照对齐内置 RAG 和当前界面，修复编辑器工具栏横向溢出
+
+- 依据：用户 2026-12-25 授权并指令「现在开始更新并恢复 pnpm test:e2e 全绿」；AGENTS.md 交付前检查；docs/06-TESTING.md 的浏览器假宿主 E2E 口径。
+- 改动文件：`e2e/builtin-host.ts`（新增：只拦 `/v1/models`、`/v1/embeddings`、`/v1/chat/completions` 的内置 RAG 假宿主，支持稳定字符哈希向量、SSE/JSON 与拖放导入/进入审核辅助，不访问真实 8000/8010）；`e2e/publish.spec.ts`、`e2e/workspace.spec.ts`（发布、对话问答、知识库用例改为内置引擎真实链路：先导入审核再发布真实笔记，经 `/v1/embeddings` 检索与 `/v1/chat/completions` 流式回答，引用检查器/回跳/撤回与知识库健康、分组、检索、答案校验均按当前界面断言；历史文档假造文档项随旧 `/ask` 假宿主移除）；`e2e/reading.spec.ts`（主要概念改为手动添加且提交后自动展开解释框）；`e2e/workbench.spec.ts`（空态文案更新、`ControlOrMeta` 跨平台快捷键、新增编辑卡无横向溢出断言）；`src/styles/app.css`（`.editor-toolbar` 允许折行、`.note-tools` 独立一行并折行，修复新增媒体工具与主操作同排导致编辑卡横向溢出裁切）；`e2e/visual.spec.ts-snapshots/{workbench-light,workbench-dark,reading-outline}-darwin.png`（按当前界面重建）；`Prompt.md` 第七节（CSS gzip 24844 B、覆盖率分支 89.10%）；`docs/baselines/coverage.json`（记录 CL-172 复测说明，基线保持 89.10%）；`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm test:e2e` → 19 passed（退出码 0）；`pnpm test:unit` → 209 文件 / 1464 用例全绿（退出码 0）；`pnpm test:coverage` → 209 文件 / 1464 用例全绿，行 98.30% / 语句 96.41% / 函数 96.87% / 分支 89.10%（退出码 0；复测分支 8131/9125）；`pnpm lint` → 0 error / 0 warning；`pnpm typecheck` → 0 error；`pnpm format:check` → 通过；`pnpm gate:coverage-delta` → ok；`pnpm gate:baseline` → ok；`pnpm gate:test-count` → ok（runtime 1464，source 1454，each 5）；`pnpm gate:bundle-size` → ok（js gzip 1347157 B，css gzip 24844 B）；`pnpm check` → all steps passed（Rust 189 passed）。
+- 结论：通过。E2E 19 条全绿；发布/对话/知识库不再依赖 external `/ask` 假响应，而是走内置 RAG 的真实浏览器内存装配；3 个视觉快照已按当前工具栏与卡片布局重建；修复了新增笔记工具挤压标题与保存按钮导致的横向溢出。
+- 遗留项：视觉快照仅更新 darwin 平台（CI 按既有口径跳过视觉快照）；浏览器 E2E 仍使用假模型宿主，不替代 Tauri 真机与真实模型服务冒烟；本批未 commit / 未 push。
+
 ### CL-171 · 2026-12-25 · Rust/kernel/ports/adapters/services/UI · 语音输入 STT 端到端（麦克风录音 + `/v1/audio/transcriptions`）
 
 - 依据：用户 2026-12-25 确认「仅发布《世界人权宣言》这一篇」且「接受麦克风权限与打包配置」，并因未找到可用转写服务要求先实现 STT；ADR 0046 决策段；`AGENTS.md` 分层与密钥规则。

@@ -34,7 +34,10 @@ test('打开文章后右栏显示七段文章关联，概念可写解释', async
   await expect(rail.getByText('指向 · 1')).toBeVisible();
   await expect(rail.locator('.graph__node')).toHaveCount(2);
 
-  await rail.getByRole('button', { name: '概念 备份', exact: true }).click();
+  // 主要概念已改为全部手动添加：提交后新概念自动展开解释框，直接写解释。
+  await rail.getByLabel('添加概念').fill('备份');
+  await rail.getByRole('button', { name: '添加', exact: true }).click();
+  await expect(rail.getByRole('button', { name: '概念 备份', exact: true })).toBeVisible();
   await rail.getByRole('textbox', { name: '备份 的解释' }).fill('每周一次全量');
   await expect(rail.getByRole('textbox', { name: '备份 的解释' })).toHaveValue('每周一次全量');
 });
