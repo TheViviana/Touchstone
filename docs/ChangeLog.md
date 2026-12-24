@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-155 · 2026-12-24 · 基线 · 按 CI 实测抬升 Rust 行覆盖率基线至 81.9420%
+
+- 依据：用户要求 M5 推送并等待 CI 通过后更新 Rust 覆盖率基线；CL-154 修复后 GitHub Actions `ci` run 51577589306（`c9c4e3b`）全部作业 success，Rust 作业输出 `rust-coverage: ok (lines 81.9420%, baseline 81.7508%)`。
+- 改动文件：`docs/baselines/rust-coverage.json`、`Prompt.md`、`src-tauri/src/config_save.rs`（补 `write_config_atomic` 无效父路径与重命名失败清理临时文件的回归测试，使本地 macOS 覆盖率也高于新基线）；`docs/ChangeLog.md`。
+- 验证命令与结果：GitHub Actions `ci` run 51577589306 → `dispatch`/`quality`/`rust`/`e2e`/`rag-regression-schema` success，`rag-regression-live` skipped；`pnpm gate:baseline` → `baseline: ok (覆盖率基线 98.1%/89.06%、Rust 81.942%、用例 1171 个)`；`pnpm gate:rust-coverage` → `rust-coverage: ok (lines 82.0441%, baseline 81.9420%)`；`cargo test --locked config_save` → 4 passed。
+- 结论：通过。Rust 行覆盖率基线由 81.7508% 抬升至 Linux CI 实测 4 位截断值 81.9420%，只拦下降；未发布 v1.0.0。
+- 遗留项：无。
+
 ### CL-154 · 2026-12-24 · M5/CI 修复 · 补 Rust 外链测试抬升覆盖率并更新引用 E2E 断言
 
 - 依据：GitHub Actions `ci` run 51576028146（`6b0403d`）中 `rust` 与 `e2e` 失败：Rust 行覆盖率 81.6663% 低于基线 81.7508%；`e2e/workspace.spec.ts` 仍按「只有单条引用」断言 `citation-open` 全局为 0，而新检查器默认平铺全部引用，历史引用与可打开引用并存。

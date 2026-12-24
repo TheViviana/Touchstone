@@ -248,4 +248,17 @@ mod tests {
         assert_eq!(error.code, "CONFIG_INVALID");
         assert_eq!(fs::read_to_string(&path).unwrap(), "not = [toml");
     }
+
+    #[test]
+    fn write_config_atomic_rejects_invalid_parent_and_cleans_tmp_on_rename_failure() {
+        let invalid = write_config_atomic(&PathBuf::new(), &AppConfig::default()).unwrap_err();
+        assert_eq!(invalid.code, "CONFIG_INVALID");
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("config.toml");
+        fs::create_dir(&target).unwrap();
+        assert!(write_config_atomic(&target, &AppConfig::default()).is_err());
+        assert!(target.is_dir());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 }
