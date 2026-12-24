@@ -6,20 +6,24 @@ import {
   createImporterRegistry,
   createMarkdownCleaner,
   createMarkdownImporter,
+  createMemoryDatabaseMaintenance,
   createMemoryGenerationStore,
   createMemoryImportStore,
   createMemoryJobQueue,
+  createMemoryPanoramaStore,
   createMemoryPromptPackStore,
   createMemoryNoteRepository,
   createMemoryPublishLock,
   createMemoryPublishStorage,
   createMemoryTranslationStore,
   createOmlxAdapter,
+  createOmlxPanoramaModel,
   createOmlxWritingModel,
   createOnlineTranslate,
   createPdfImporter,
   createRag2Adapter,
   createRagMaintenance,
+  createTauriDatabaseMaintenance,
   createTranslateChat,
   createTauriFileDrop,
   createTauriFilePicker,
@@ -30,6 +34,7 @@ import {
   createTauriImportStore,
   createTauriJobQueue,
   createTauriNoteRepository,
+  createTauriPanoramaStore,
   createTauriPdfEngines,
   createTauriProgramRunner,
   createTauriPromptPackStore,
@@ -42,13 +47,17 @@ import {
 } from '@adapters';
 import type { AppConfigPayload, InvokeFn, ServiceEndpoints, ViteEndpointsEnv } from '@adapters';
 import {
+  BUILTIN_MODULE_MANIFESTS,
   createAssetResolver,
   createAskService,
   createAttachmentService,
   createCleanService,
+  createDiagnosticsService,
   createImportService,
   createKnowledgeService,
+  createModuleRegistry,
   createNoteCitationLocator,
+  createPanoramaService,
   createPublishPipeline,
   createSettingsService,
   createStagingService,
@@ -113,6 +122,12 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     : createMemoryImportStore(memorySources ? { sources: memorySources } : {});
   const jobs = fs ? createTauriJobQueue(invoke) : createMemoryJobQueue({ clock, ids });
   const pdfImporter = createPdfImporter({ readBytes: (path) => importStore.readBytes(path) });
+  const markdownImporter = createMarkdownImporter({
+    readText: (path) => importStore.readText(path),
+  });
+  const htmlImporter = createHtmlImporter({ readText: (path) => importStore.readText(path) });
+  const epubImporter = createEpubImporter({ readBytes: (path) => importStore.readBytes(path) });
+  const markdownCleaner = createMarkdownCleaner();
   const builtinPdfEngine = createBuiltinPdfEngine(pdfImporter);
   // 引擎档位来自配置（pdf_engine），复用上面读到的 config，不再二次 invoke；读不到就保持 builtin。
   const pdfEngines = fs
@@ -121,12 +136,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   void pdfEngines?.ready;
   const imports = createImportService({
     store: importStore,
-    registry: createImporterRegistry([
-      createMarkdownImporter({ readText: (path) => importStore.readText(path) }),
-      createHtmlImporter({ readText: (path) => importStore.readText(path) }),
-      createEpubImporter({ readBytes: (path) => importStore.readBytes(path) }),
-      pdfImporter,
-    ]),
+    registry: createImporterRegistry([markdownImporter, htmlImporter, epubImporter, pdfImporter]),
     clock,
     ids,
     jobs,
@@ -137,7 +147,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     importStore,
     repository,
     clock,
-    cleaner: createMarkdownCleaner(),
+    cleaner: markdownCleaner,
   });
   // 手写链路：新建时记录保真基线，进入审核前由用户核对。
   const cleaning = createCleanService({ importStore, repository, clock });
@@ -249,9 +259,11 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   // 桌面端在 AI 模式开始前校验 Key 是否已保存，未配置直接提示而不发请求。
   // 译文落盘到 translations/<note-id>/<lang>.md 与对齐映射（ADR 0032）：Tauri 走原子写盘，预览走内存。
   const translationStore = fs ? createTauriTranslationStore(fs) : createMemoryTranslationStore();
+  const onlineTranslate = createOnlineTranslate(fetchOptions);
+  const translateChat = createTranslateChat({ baseUrl: endpoints.llmUrl, ...fetchOptions });
   const translate = createTranslateService({
-    online: createOnlineTranslate(fetchOptions),
-    chat: createTranslateChat({ baseUrl: endpoints.llmUrl, ...fetchOptions }),
+    online: onlineTranslate,
+    chat: translateChat,
     store: translationStore,
     clock,
     ...(secrets ? { secrets } : {}),
@@ -264,6 +276,66 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     model: createOmlxWritingModel(omlx),
     generations: fs ? createTauriGenerationStore(fs) : createMemoryGenerationStore(),
     ...(secrets ? { secrets } : {}),
+  });
+
+  // 内置模块注册表（ADR 0035）：清单只校验注入的入口表，不加载外部脚本；设置页展示解析结果。
+  const moduleRegistry = createModuleRegistry({
+    manifests: BUILTIN_MODULE_MANIFESTS,
+    entries: {
+      'importer.markdown': () => markdownImporter,
+      'importer.html': () => htmlImporter,
+      'importer.epub': () => epubImporter,
+      'importer.pdf': () => pdfImporter,
+      'cleaner.clean': () => markdownCleaner,
+      'translator.online': () => onlineTranslate,
+      'translator.omlx': () => translateChat,
+      'rag.provider': () => rag,
+    },
+  });
+
+  // 设置与诊断（ADR 0035）：聚合三个服务健康（RAG2 桥 / oMLX / MinerU）、索引漂移、路径、
+  // 日志位置与模块清单；数据库重建桌面端调 Rust `db_rebuild_from_markdown`，预览走内存计数。
+  const diagnostics = createDiagnosticsService({
+    workspacePath: workspaceRoot || '.',
+    logsPath: workspaceRoot ? `${workspaceRoot}/.touchstone/jobs` : '.touchstone/jobs',
+    rag: { health: () => rag.health() },
+    llm: { probe: () => omlx.probe() },
+    ...(pdfEngines
+      ? {
+          mineru: {
+            status: async () => {
+              const status = await pdfEngines.ready;
+              if (status.mode === 'builtin') {
+                return { status: 'off' as const, detail: '未启用（使用内置解析器）' };
+              }
+              return status.mineruAvailable
+                ? { status: 'ok' as const, detail: `MinerU 可用（${status.mode}）` }
+                : {
+                    status: 'warn' as const,
+                    detail: `MinerU 不可用：${status.reason ?? '未探测到'}`,
+                  };
+            },
+          },
+        }
+      : {}),
+    database: fs
+      ? createTauriDatabaseMaintenance(invoke)
+      : createMemoryDatabaseMaintenance(repository),
+    modules: moduleRegistry,
+    clock,
+  });
+
+  // 项目全景（ADR 0035）：只读已发布知识 + 可选 oMLX 推断（带 note_id 引用、失败降级），
+  // 快照落 projects/<id>/panorama.json 与 panorama.md；另存为笔记写 staging + 保真基线。
+  const panorama = createPanoramaService({
+    notes: repository,
+    publishLog: publisher,
+    store: fs ? createTauriPanoramaStore(fs) : createMemoryPanoramaStore(),
+    model: createOmlxPanoramaModel(omlx),
+    staging: importStore,
+    baseline: cleaning,
+    ids,
+    clock,
   });
 
   // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
@@ -285,6 +357,8 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       publish,
       translate,
       writing,
+      diagnostics,
+      panorama,
       ...(settings ? { settings } : {}),
       onDragStart: isTauri ? startWindowDrag : undefined,
       resolveAsset: (path) => assets.resolve(path),

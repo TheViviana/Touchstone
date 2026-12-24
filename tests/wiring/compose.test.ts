@@ -26,6 +26,8 @@ test('浏览器预览分支：不调用宿主 invoke，地址来自 Vite 环境�
   expect(composed.props.translate).toBeDefined();
   expect(composed.props.writing).toBeDefined();
   expect(composed.props.jobs).toBeDefined();
+  expect(composed.props.diagnostics).toBeDefined();
+  expect(composed.props.panorama).toBeDefined();
   expect(composed.props.settings).toBeUndefined();
 });
 
@@ -115,4 +117,81 @@ test('Tauri 分支：workspace_resolve 失败时也不阻塞装配', async () =>
 
   expect(composed.workspaceRoot).toBe('');
   expect(composed.endpoints.ragUrl).toBe('http://127.0.0.1:8010');
+});
+
+test('Tauri 分支：诊断快照聚合服务、路径与内置模块，MinerU 可用时为 ok', async () => {
+  const invoke = vi.fn<InvokeFn>(async (command) => {
+    if (command === 'config_load') {
+      return {
+        rag_url: 'http://127.0.0.1:1',
+        llm_url: 'http://127.0.0.1:2',
+        rag_tools_dir: '/opt/rag-tools',
+        rag_python: '/usr/bin/python3',
+        pdf_engine: 'auto',
+        mineru_bin: '/opt/mineru-kit',
+      };
+    }
+    if (command === 'workspace_resolve') return '/tmp/touchstone-vault';
+    if (command === 'mineru_probe') {
+      return { found: true, bin: '/opt/mineru-kit', versionOutput: 'mineru-kit 2.1.0' };
+    }
+    if (command === 'fs_list') return [];
+    return null;
+  }) as unknown as InvokeFn;
+
+  const composed = await composeApp({ isTauri: true, invoke, env: {} });
+  const snapshot = await composed.props.diagnostics!.snapshot();
+
+  expect(snapshot.services.map((service) => service.id)).toEqual(['rag', 'llm', 'mineru']);
+  expect(snapshot.services[2]).toEqual({
+    id: 'mineru',
+    name: 'MinerU',
+    status: 'ok',
+    detail: 'MinerU 可用（auto）',
+  });
+  expect(snapshot.workspacePath).toBe('/tmp/touchstone-vault');
+  expect(snapshot.logsPath).toBe('/tmp/touchstone-vault/.touchstone/jobs');
+  expect(snapshot.modules).toHaveLength(8);
+  expect(snapshot.modules.every((module) => module.enabled)).toBe(true);
+});
+
+test('Tauri 分支：MinerU 探测不可用时诊断降级为 warn；内置档显示未启用', async () => {
+  const unavailable = vi.fn<InvokeFn>(async (command) => {
+    if (command === 'config_load') {
+      return {
+        rag_url: 'http://127.0.0.1:1',
+        llm_url: 'http://127.0.0.1:2',
+        rag_tools_dir: '/opt/rag-tools',
+        rag_python: '/usr/bin/python3',
+        pdf_engine: 'mineru',
+      };
+    }
+    if (command === 'workspace_resolve') return '/tmp/vault';
+    if (command === 'mineru_probe') return { found: false, reason: '未找到 mineru-kit' };
+    if (command === 'fs_list') return [];
+    return null;
+  }) as unknown as InvokeFn;
+  const degraded = await composeApp({ isTauri: true, invoke: unavailable, env: {} });
+  const snapshot = await degraded.props.diagnostics!.snapshot();
+  expect(snapshot.services[2]).toEqual({
+    id: 'mineru',
+    name: 'MinerU',
+    status: 'warn',
+    detail: 'MinerU 不可用：未找到 mineru-kit',
+  });
+
+  const builtin = vi.fn<InvokeFn>(async (command) => {
+    if (command === 'config_load') return { pdf_engine: 'builtin' };
+    if (command === 'workspace_resolve') return '/tmp/vault';
+    if (command === 'fs_list') return [];
+    return null;
+  }) as unknown as InvokeFn;
+  const off = await composeApp({ isTauri: true, invoke: builtin, env: {} });
+  const offSnapshot = await off.props.diagnostics!.snapshot();
+  expect(offSnapshot.services[2]).toEqual({
+    id: 'mineru',
+    name: 'MinerU',
+    status: 'off',
+    detail: '未启用（使用内置解析器）',
+  });
 });

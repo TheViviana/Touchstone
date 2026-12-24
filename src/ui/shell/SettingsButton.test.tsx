@@ -98,3 +98,36 @@ test('钥匙串状态读取失败时禁用 AI 翻译，保存失败在浮层内�
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByRole('status')).toHaveTextContent('无法访问系统钥匙串（写入）：denied');
 });
+
+test('注入诊断服务后设置浮层显示系统状态与诊断分区', async () => {
+  const diagnostics = {
+    snapshot: vi.fn(async () => ({
+      services: [
+        {
+          id: 'rag' as const,
+          name: 'RAG2 桥',
+          status: 'ok' as const,
+          detail: '已连接，索引一致（8 块）',
+        },
+        { id: 'llm' as const, name: 'oMLX', status: 'ok' as const, detail: '可用' },
+        {
+          id: 'mineru' as const,
+          name: 'MinerU',
+          status: 'off' as const,
+          detail: '未启用（使用内置解析器）',
+        },
+      ],
+      index: { chunks: 8, drift: false, detail: '索引一致（8 块）' },
+      workspacePath: '/tmp/ws',
+      logsPath: '/tmp/ws/.touchstone/jobs',
+      modules: [],
+      checkedAt: '2026-12-24T12:00:00+08:00',
+    })),
+    rebuildDatabase: vi.fn(async () => ({ notes: 1, versions: 1, skipped: [] })),
+  };
+  render(<SettingsButton diagnostics={diagnostics} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  expect(await screen.findByTestId('service-health-rag')).toHaveTextContent('RAG2 桥：正常');
+  expect(screen.getByTestId('workspace-path')).toHaveTextContent('/tmp/ws');
+  expect(screen.getByTestId('rebuild-db')).toBeInTheDocument();
+});

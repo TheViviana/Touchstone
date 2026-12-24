@@ -61,6 +61,7 @@ pub fn run() {
             commands::jobs::run_job,
             commands::db::db_migrate,
             commands::db::db_stats,
+            commands::db::db_rebuild_from_markdown,
             commands::mineru::mineru_probe,
             commands::mineru::mineru_run,
             commands::mineru::mineru_cleanup,

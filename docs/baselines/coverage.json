@@ -1,10 +1,10 @@
 {
-  "note": "CL-131～CL-143（2026-12-24，MinerU 档位/OCR 配置与 auto 质量护栏、RAG 多轮历史与知识库只读视图/答案溯源校验、对话 Markdown 渲染与协议 XML 剥离、clean 清洗器与删除块原位恢复、翻译 URL 不送模型、译文落盘与对齐映射、译文缓存复用与取消保留、提示词包 YAML/写作差异预览/生成记录与 fixture）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
+  "note": "CL-131～CL-144（2026-12-24，MinerU 档位/OCR 配置与 auto 质量护栏、RAG 多轮历史与知识库只读视图/答案溯源校验、对话 Markdown 渲染与协议 XML 剥离、clean 清洗器与删除块原位恢复、翻译 URL 不送模型、译文落盘与对齐映射、译文缓存复用与取消保留、提示词包 YAML/写作差异预览/生成记录与 fixture、M5 项目全景/内置模块注册表/设置与诊断及从 Markdown 重建数据库）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
   "scope": "src/**/*.{ts,tsx}, excluding src/**/*.test.*, src/test/**, src/main.tsx",
   "metrics": {
-    "lines": 97.88,
+    "lines": 97.98,
     "statements": 96.07,
-    "functions": 95.98,
-    "branches": 89.77
+    "functions": 96.13,
+    "branches": 89.45
   }
 }

@@ -1,5 +1,12 @@
 import { useState, useSyncExternalStore } from 'react';
-import type { AskService, JobQueue, KnowledgeService, SettingsService } from '@services';
+import type {
+  AskService,
+  DiagnosticsService,
+  JobQueue,
+  KnowledgeService,
+  PanoramaService,
+  SettingsService,
+} from '@services';
 import { createChatSessionStore } from '@services';
 import { ChatView } from './chat/ChatView';
 import { KnowledgeView } from './knowledge/KnowledgeView';
@@ -22,6 +29,10 @@ export interface AppProps extends Omit<
   jobs?: JobQueue;
   /** 桌面端系统钥匙串设置服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
   settings?: SettingsService;
+  /** 组合根注入的设置页诊断服务；未注入时不显示系统状态与重建分区。 */
+  diagnostics?: DiagnosticsService;
+  /** 组合根注入的项目全景服务；注入后在知识库视图提供全景入口。 */
+  panorama?: PanoramaService;
   /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
   onDragStart?: () => Promise<void>;
 }
@@ -45,6 +56,8 @@ export function App({
   knowledge,
   jobs,
   settings,
+  diagnostics,
+  panorama,
   onDragStart,
   ...workspaceProps
 }: AppProps) {
@@ -81,7 +94,12 @@ export function App({
         onOpenPalette={route === 'workspace' ? palette.openPalette : undefined}
       />
       <div className="app-body">
-        <LeftNav route={route} settings={settings} knowledgeAvailable={knowledge !== undefined} />
+        <LeftNav
+          route={route}
+          settings={settings}
+          diagnostics={diagnostics}
+          knowledgeAvailable={knowledge !== undefined}
+        />
         {route === 'chat' && ask ? (
           <ChatView
             ask={ask}
@@ -101,7 +119,7 @@ export function App({
             <p className="empty-hint">问答服务未接入：无法连接 RAG 桥。</p>
           </section>
         ) : route === 'knowledge' && knowledge ? (
-          <KnowledgeView knowledge={knowledge} />
+          <KnowledgeView knowledge={knowledge} panorama={panorama} />
         ) : route === 'knowledge' ? (
           <section className="route-placeholder" aria-label="知识库">
             <p className="empty-hint">知识库服务未接入：无法连接 RAG 桥。</p>

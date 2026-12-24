@@ -1,0 +1,154 @@
+import type { Clock, DatabaseMaintenance, DbRebuildResult } from '@ports';
+import type { ModuleRegistry, ModuleStatus } from './module-registry';
+
+export type HealthState = 'ok' | 'warn' | 'off';
+
+export interface ServiceHealth {
+  readonly id: 'rag' | 'llm' | 'mineru';
+  readonly name: string;
+  readonly status: HealthState;
+  readonly detail: string;
+}
+
+export interface IndexHealth {
+  /** RAG 索引块数；RAG 不可达时为 null。 */
+  readonly chunks: number | null;
+  /** 是否与已发布知识漂移；不可达时为 null。 */
+  readonly drift: boolean | null;
+  readonly detail: string;
+}
+
+export interface DiagnosticsSnapshot {
+  readonly services: readonly ServiceHealth[];
+  readonly index: IndexHealth;
+  readonly workspacePath: string;
+  readonly logsPath: string;
+  readonly modules: readonly ModuleStatus[];
+  readonly checkedAt: string;
+}
+
+export interface DiagnosticsService {
+  /** 聚合三个服务健康、索引漂移、路径、日志位置与模块清单（ADR 0035）。 */
+  snapshot(): Promise<DiagnosticsSnapshot>;
+  /** 触发「从 Markdown 重建数据库」，原样返回结果供设置页展示。 */
+  rebuildDatabase(): Promise<DbRebuildResult>;
+}
+
+export interface DiagnosticsServiceDeps {
+  readonly workspacePath: string;
+  readonly logsPath: string;
+  readonly rag: {
+    health(): Promise<{ chunks: number; drift: boolean }>;
+  };
+  readonly llm: {
+    probe(): Promise<void>;
+  };
+  readonly mineru?: {
+    status(): Promise<{ status: HealthState; detail: string }>;
+  };
+  readonly database: DatabaseMaintenance;
+  readonly modules: ModuleRegistry;
+  readonly clock: Pick<Clock, 'now'>;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function createDiagnosticsService(deps: DiagnosticsServiceDeps): DiagnosticsService {
+  return {
+    async snapshot() {
+      const services: ServiceHealth[] = [];
+
+      let index: IndexHealth;
+      try {
+        const health = await deps.rag.health();
+        if (health.drift) {
+          index = {
+            chunks: health.chunks,
+            drift: true,
+            detail: `索引有漂移（${health.chunks} 块）`,
+          };
+          services.push({
+            id: 'rag',
+            name: 'RAG2 桥',
+            status: 'warn',
+            detail: `已连接，索引有漂移（${health.chunks} 块）`,
+          });
+        } else {
+          index = {
+            chunks: health.chunks,
+            drift: false,
+            detail: `索引一致（${health.chunks} 块）`,
+          };
+          services.push({
+            id: 'rag',
+            name: 'RAG2 桥',
+            status: 'ok',
+            detail: `已连接，索引一致（${health.chunks} 块）`,
+          });
+        }
+      } catch (error) {
+        const message = messageOf(error);
+        index = { chunks: null, drift: null, detail: `无法读取索引状态：${message}` };
+        services.push({
+          id: 'rag',
+          name: 'RAG2 桥',
+          status: 'warn',
+          detail: `无法连接：${message}`,
+        });
+      }
+
+      try {
+        await deps.llm.probe();
+        services.push({ id: 'llm', name: 'oMLX', status: 'ok', detail: '可用' });
+      } catch (error) {
+        services.push({
+          id: 'llm',
+          name: 'oMLX',
+          status: 'warn',
+          detail: `不可用：${messageOf(error)}`,
+        });
+      }
+
+      if (!deps.mineru) {
+        services.push({
+          id: 'mineru',
+          name: 'MinerU',
+          status: 'off',
+          detail: '未启用（使用内置解析器）',
+        });
+      } else {
+        try {
+          const status = await deps.mineru.status();
+          services.push({
+            id: 'mineru',
+            name: 'MinerU',
+            status: status.status,
+            detail: status.detail,
+          });
+        } catch (error) {
+          services.push({
+            id: 'mineru',
+            name: 'MinerU',
+            status: 'warn',
+            detail: `状态未知：${messageOf(error)}`,
+          });
+        }
+      }
+
+      return {
+        services,
+        index,
+        workspacePath: deps.workspacePath,
+        logsPath: deps.logsPath,
+        modules: await deps.modules.list(),
+        checkedAt: deps.clock.now(),
+      };
+    },
+
+    rebuildDatabase() {
+      return deps.database.rebuildFromMarkdown();
+    },
+  };
+}

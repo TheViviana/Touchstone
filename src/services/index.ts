@@ -115,3 +115,24 @@ export type {
   WritingService,
   WritingServiceDeps,
 } from './writing-service';
+export { BUILTIN_MODULE_MANIFESTS, MODULE_KINDS, createModuleRegistry } from './module-registry';
+export type {
+  ModuleEntryTable,
+  ModuleKind,
+  ModuleManifest,
+  ModuleRegistry,
+  ModuleStatus,
+} from './module-registry';
+export { createDiagnosticsService } from './diagnostics-service';
+export type {
+  DiagnosticsService,
+  DiagnosticsServiceDeps,
+  DiagnosticsSnapshot,
+  HealthState,
+  IndexHealth,
+  ServiceHealth,
+} from './diagnostics-service';
+export type { DatabaseMaintenance, DbRebuildResult, DbRebuildSkipped } from '@ports';
+export { createPanoramaService } from './panorama-service';
+export type { PanoramaRunResult, PanoramaService, PanoramaServiceDeps } from './panorama-service';
+export type { PanoramaModelNote, PanoramaModelPort, PanoramaStore } from '@ports';

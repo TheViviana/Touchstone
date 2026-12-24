@@ -1,0 +1,164 @@
+import { expect, test, vi } from 'vitest';
+import type { DatabaseMaintenance } from '@ports';
+import { createDiagnosticsService, type DiagnosticsServiceDeps } from './diagnostics-service';
+import { createModuleRegistry, type ModuleRegistry } from './module-registry';
+
+function deps(overrides: Partial<DiagnosticsServiceDeps> = {}): DiagnosticsServiceDeps {
+  const modules: ModuleRegistry = {
+    list: async () => [
+      {
+        id: 'importer-markdown',
+        kind: 'importer',
+        name: 'Markdown 导入器',
+        entry: 'importer.markdown',
+        enabled: true,
+      },
+    ],
+  };
+  const database: DatabaseMaintenance = {
+    rebuildFromMarkdown: vi.fn(async () => ({ notes: 3, versions: 3, skipped: [] })),
+  };
+  return {
+    workspacePath: '/tmp/workspace',
+    logsPath: '/tmp/workspace/.touchstone/jobs',
+    rag: { health: vi.fn(async () => ({ chunks: 128, drift: false })) },
+    llm: { probe: vi.fn(async () => undefined) },
+    mineru: { status: vi.fn(async () => ({ status: 'ok' as const, detail: 'MinerU 可用' })) },
+    database,
+    modules,
+    clock: { now: () => '2026-12-24T12:00:00+08:00' },
+    ...overrides,
+  };
+}
+
+test('快照聚合三个服务健康、索引漂移、路径、日志与模块清单', async () => {
+  const service = createDiagnosticsService(deps());
+  const snapshot = await service.snapshot();
+
+  expect(snapshot.services.map((item) => [item.id, item.status, item.detail])).toEqual([
+    ['rag', 'ok', '已连接，索引一致（128 块）'],
+    ['llm', 'ok', '可用'],
+    ['mineru', 'ok', 'MinerU 可用'],
+  ]);
+  expect(snapshot.index).toEqual({ chunks: 128, drift: false, detail: '索引一致（128 块）' });
+  expect(snapshot.workspacePath).toBe('/tmp/workspace');
+  expect(snapshot.logsPath).toBe('/tmp/workspace/.touchstone/jobs');
+  expect(snapshot.modules).toHaveLength(1);
+  expect(snapshot.checkedAt).toBe('2026-12-24T12:00:00+08:00');
+});
+
+test('索引漂移判为 warn；服务探测失败如实写原因而不抛错', async () => {
+  const service = createDiagnosticsService(
+    deps({
+      rag: { health: vi.fn(async () => ({ chunks: 9, drift: true })) },
+      llm: {
+        probe: vi.fn(async () => {
+          throw new Error('未配置 oMLX API Key');
+        }),
+      },
+      mineru: {
+        status: vi.fn(async () => ({ status: 'warn' as const, detail: 'MinerU 不可用：未安装' })),
+      },
+    }),
+  );
+  const snapshot = await service.snapshot();
+  expect(snapshot.services[0]).toMatchObject({ id: 'rag', status: 'warn' });
+  expect(snapshot.index).toMatchObject({ chunks: 9, drift: true });
+  expect(snapshot.services[1]).toMatchObject({
+    id: 'llm',
+    status: 'warn',
+    detail: '不可用：未配置 oMLX API Key',
+  });
+  expect(snapshot.services[2]).toMatchObject({ id: 'mineru', status: 'warn' });
+});
+
+test('RAG 不可达时索引未知；MinerU 未注入或探测抛错显示未启用/异常', async () => {
+  const unreachable = createDiagnosticsService(
+    deps({
+      rag: {
+        health: vi.fn(async () => {
+          throw new Error('连接被拒绝');
+        }),
+      },
+      mineru: undefined,
+    }),
+  );
+  const snapshot = await unreachable.snapshot();
+  expect(snapshot.services[0]).toMatchObject({
+    id: 'rag',
+    status: 'warn',
+    detail: '无法连接：连接被拒绝',
+  });
+  expect(snapshot.index).toEqual({
+    chunks: null,
+    drift: null,
+    detail: '无法读取索引状态：连接被拒绝',
+  });
+  expect(snapshot.services[2]).toEqual({
+    id: 'mineru',
+    name: 'MinerU',
+    status: 'off',
+    detail: '未启用（使用内置解析器）',
+  });
+
+  const failingMineru = createDiagnosticsService(
+    deps({
+      mineru: {
+        status: vi.fn(async () => {
+          throw '探针超时';
+        }),
+      },
+    }),
+  );
+  const second = await failingMineru.snapshot();
+  expect(second.services[2]).toMatchObject({
+    id: 'mineru',
+    status: 'warn',
+    detail: '状态未知：探针超时',
+  });
+});
+
+test('重建数据库透传适配器结果与错误', async () => {
+  const rebuild = vi.fn(async () => ({
+    notes: 2,
+    versions: 2,
+    skipped: [{ path: 'library/bad.md', reason: '笔记缺少 frontmatter' }],
+  }));
+  const service = createDiagnosticsService(deps({ database: { rebuildFromMarkdown: rebuild } }));
+  await expect(service.rebuildDatabase()).resolves.toEqual({
+    notes: 2,
+    versions: 2,
+    skipped: [{ path: 'library/bad.md', reason: '笔记缺少 frontmatter' }],
+  });
+  expect(rebuild).toHaveBeenCalledTimes(1);
+
+  const broken = createDiagnosticsService(
+    deps({
+      database: {
+        rebuildFromMarkdown: vi.fn(async () => {
+          throw new Error('磁盘只读');
+        }),
+      },
+    }),
+  );
+  await expect(broken.rebuildDatabase()).rejects.toThrow('磁盘只读');
+});
+
+test('模块清单来自注册表原样透传', async () => {
+  const registry = createModuleRegistry({
+    manifests: [{ id: 'x-importer', kind: 'importer', name: 'X', entry: 'missing' }],
+    entries: {},
+  });
+  const service = createDiagnosticsService(deps({ modules: registry }));
+  const snapshot = await service.snapshot();
+  expect(snapshot.modules).toEqual([
+    {
+      id: 'x-importer',
+      kind: 'importer',
+      name: 'X',
+      entry: 'missing',
+      enabled: false,
+      reason: '入口不存在：missing',
+    },
+  ]);
+});

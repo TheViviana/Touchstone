@@ -15,3 +15,4 @@ export * from './outline';
 export * from './prompt-pack';
 export * from './publish';
 export * from './translate';
+export * from './panorama';

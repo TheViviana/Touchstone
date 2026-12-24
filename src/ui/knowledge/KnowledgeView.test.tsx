@@ -221,3 +221,25 @@ test('答案校验展示未溯源句子、拒绝建议与失败错误', async ()
   await userEvent.click(screen.getByTestId('knowledge-verify-submit'));
   expect(await screen.findByRole('alert')).toHaveTextContent('RAG 返回 500');
 });
+
+test('注入全景服务后可通过「项目全景」按钮展开面板', async () => {
+  const panorama = {
+    load: vi.fn(async () => null),
+    run: vi.fn(async () => {
+      throw new Error('不触发');
+    }),
+    saveAsNote: vi.fn(async () => {
+      throw new Error('不触发');
+    }),
+  };
+  render(<KnowledgeView knowledge={service()} panorama={panorama} />);
+  await waitFor(() => {
+    expect(screen.getByTestId('knowledge-status')).toHaveTextContent('2440');
+  });
+  expect(screen.queryByTestId('panorama-panel')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('toggle-panorama'));
+  expect(await screen.findByTestId('panorama-panel')).toBeInTheDocument();
+  expect(screen.getByTestId('panorama-empty')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('toggle-panorama'));
+  expect(screen.queryByTestId('panorama-panel')).not.toBeInTheDocument();
+});

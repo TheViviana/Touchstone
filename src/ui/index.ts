@@ -20,3 +20,7 @@ export { PublishPanel } from './publish/PublishPanel';
 export type { PublishPanelProps } from './publish/PublishPanel';
 export { WritingPanel } from './write/WritingPanel';
 export type { WritingPanelProps } from './write/WritingPanel';
+export { DiagnosticsPanel } from './settings/DiagnosticsPanel';
+export type { DiagnosticsPanelProps } from './settings/DiagnosticsPanel';
+export { PanoramaPanel } from './panorama/PanoramaPanel';
+export type { PanoramaPanelProps } from './panorama/PanoramaPanel';

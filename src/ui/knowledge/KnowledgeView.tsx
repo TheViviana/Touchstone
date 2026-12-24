@@ -3,11 +3,15 @@ import type {
   KnowledgeHit,
   KnowledgeService,
   KnowledgeStatus,
+  PanoramaService,
 } from '@services';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PanoramaPanel } from '../panorama/PanoramaPanel';
 
 export interface KnowledgeViewProps {
   knowledge: KnowledgeService;
+  /** 组合根注入的全景服务；注入后在知识库视图提供「项目全景」入口。 */
+  panorama?: PanoramaService;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -29,7 +33,7 @@ function verdictLabel(verdict: string): string {
  * 知识库只读视图：索引健康、已索引文档与 `POST /search` 原文检索。
  * 不触发生成、不写索引；检索结果只展示桥返回的命中字段，缺分数保持「—」。
  */
-export function KnowledgeView({ knowledge }: KnowledgeViewProps) {
+export function KnowledgeView({ knowledge, panorama }: KnowledgeViewProps) {
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
   const [docs, setDocs] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -46,6 +50,7 @@ export function KnowledgeView({ knowledge }: KnowledgeViewProps) {
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<CitationVerifyResult | null>(null);
   const [verifyError, setVerifyError] = useState('');
+  const [panoramaOpen, setPanoramaOpen] = useState(false);
   const searchSeq = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -113,10 +118,30 @@ export function KnowledgeView({ knowledge }: KnowledgeViewProps) {
           <h2 className="card-title">知识库</h2>
           <p className="knowledge-head__hint">RAG2 桥索引状态与原文检索，不调用生成模型。</p>
         </div>
-        <button type="button" className="button" onClick={() => void refresh()} disabled={loading}>
-          {loading ? '刷新中…' : '刷新状态'}
-        </button>
+        <div className="knowledge-head__actions">
+          {panorama ? (
+            <button
+              type="button"
+              className="button"
+              data-testid="toggle-panorama"
+              aria-expanded={panoramaOpen}
+              onClick={() => setPanoramaOpen((value) => !value)}
+            >
+              {panoramaOpen ? '收起项目全景' : '项目全景'}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="button"
+            onClick={() => void refresh()}
+            disabled={loading}
+          >
+            {loading ? '刷新中…' : '刷新状态'}
+          </button>
+        </div>
       </header>
+
+      {panorama && panoramaOpen ? <PanoramaPanel panorama={panorama} /> : null}
 
       {loadError ? (
         <p className="error-banner" role="alert">

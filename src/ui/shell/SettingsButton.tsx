@@ -1,7 +1,8 @@
-import type { SettingsService } from '@services';
+import type { DiagnosticsService, SettingsService } from '@services';
 import { TRANSLATE_LANGUAGES, type TranslateLanguage } from '@kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslateSettings } from '../reading/translate-settings';
+import { DiagnosticsPanel } from '../settings/DiagnosticsPanel';
 import { Icon } from './Icon';
 
 type KeyStatus = 'checking' | 'configured' | 'missing' | 'error';
@@ -30,6 +31,8 @@ function aiHintOf(settings: SettingsService | undefined, status: KeyStatus): str
 export interface SettingsButtonProps {
   /** 桌面宿主注入的系统钥匙串服务；未注入（浏览器预览/组件测试）时不显示密钥分区。 */
   settings?: SettingsService;
+  /** 组合根注入的诊断服务；注入后在设置浮层显示系统状态与诊断分区。 */
+  diagnostics?: DiagnosticsService;
 }
 
 /**
@@ -37,7 +40,7 @@ export interface SettingsButtonProps {
  * 翻译方式与目标语言改动即保存；桌面端额外提供「模型与密钥」分区（ADR 0030），
  * API Key 只写不读：界面只显示是否已配置，不显示已保存的值。
  */
-export function SettingsButton({ settings }: SettingsButtonProps = {}) {
+export function SettingsButton({ settings, diagnostics }: SettingsButtonProps = {}) {
   const [open, setOpen] = useState(false);
   const [settingsState, updateSettings] = useTranslateSettings();
   const [keyStatus, setKeyStatus] = useState<KeyStatus>('checking');
@@ -220,6 +223,7 @@ export function SettingsButton({ settings }: SettingsButtonProps = {}) {
               </p>
             </>
           )}
+          {diagnostics && <DiagnosticsPanel diagnostics={diagnostics} />}
         </div>
       )}
     </div>
