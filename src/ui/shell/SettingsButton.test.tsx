@@ -241,16 +241,16 @@ test('未配置 oMLX Key 时禁用 AI 翻译并提示；保存后启用、清除
   );
 
   // 检测 oMLX 连接。
-  await userEvent.click(screen.getByRole('button', { name: '检测 oMLX 连接' }));
+  await userEvent.click(screen.getByRole('button', { name: '检测模型连接' }));
   expect(await screen.findByText('oMLX：可用 · 可用')).toBeInTheDocument();
   expect(diagnostics.snapshot).toHaveBeenCalledTimes(1);
 
-  await userEvent.type(screen.getByLabelText('oMLX API Key'), 'sk-test-key');
+  await userEvent.type(screen.getByLabelText('模型 API Key'), 'sk-test-key');
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
   await waitFor(() => expect(screen.getByTestId('llm-key-status')).toHaveTextContent('已配置'));
   expect(settings.saveLlmKey).toHaveBeenCalledWith('sk-test-key');
   expect(ai).toBeEnabled();
-  expect(screen.getByLabelText('oMLX API Key')).toHaveValue('');
+  expect(screen.getByLabelText('模型 API Key')).toHaveValue('');
   expect(screen.getByText('API Key 已保存到本地凭据文件')).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', { name: '清除' }));

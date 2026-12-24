@@ -26,11 +26,15 @@ export interface CitationStreamHandlers {
   signal?: AbortSignal;
   /** 同一会话的历史消息（仅 user/assistant 文本），用于多轮追问改写。 */
   history?: readonly CitationHistoryTurn[];
+  /** 对话模型选择：为空时走 RAG2 桥默认模型，指定时由应用直连当前模型服务。 */
+  model?: string;
 }
 
 /** 一次性问答的可选参数：多轮历史与桥的多轮改写一致。 */
 export interface CitationAskOptions {
   history?: readonly CitationHistoryTurn[];
+  /** 对话模型选择：为空时走 RAG2 桥默认模型，指定时由应用直连当前模型服务。 */
+  model?: string;
 }
 
 /**

@@ -41,7 +41,6 @@ import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
 import { WritingDock, WritingToggle } from './write/WritingDock';
 import { STATUS_LABEL, VERDICT_LABEL, VIEW_KEY, initialView } from './workspace-meta';
-
 interface PaletteControl {
   open: boolean;
   toggle(): void;
@@ -62,6 +61,7 @@ export interface WorkspaceViewProps {
   picker?: FilePicker;
   /** 图片地址解析；未注入时图片显示为缺失占位。 */
   resolveAsset?: (path: string) => Promise<string | null>;
+  onOpenExternal?: (url: string) => void; // 外链用系统默认浏览器打开
   /** 粘贴/拖入图片写入附件；未注入时不接管粘贴。 */
   onAttachImage?: (file: File) => Promise<string | null>;
   /** 组合根注入的发布管线；未注入时不渲染发布/撤回入口（纯阅读场景）。 */
@@ -88,6 +88,7 @@ export function WorkspaceView({
   fileDrop,
   palette,
   resolveAsset,
+  onOpenExternal,
   onAttachImage,
   publish,
   translate,
@@ -544,6 +545,7 @@ export function WorkspaceView({
               resolveAsset={resolveAsset}
               onOpenWiki={openWiki}
               onOpenTag={(tag) => setTagFilter(tag)}
+              onOpenExternal={onOpenExternal}
               notes={snapshot.notes.map((note) => ({ id: note.id, title: note.title }))}
               onBodyChange={(next) => store.updateBody(next)}
               onSave={() => void store.save()}

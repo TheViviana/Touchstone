@@ -133,23 +133,24 @@ function extraFakeSettings(
   };
 }
 
-test('oMLX 模型：可获取可用模型列表、手动填写并保存；失败给出提示', async () => {
+test('模型提供商与模型：自动发现问题并按推荐默认选中，可手动切换后保存；失败给出提示', async () => {
   const settings = extraFakeSettings({ models: ['中文主力MoE-日常对话/Agent', 'embed-model'] });
   render(<SettingsButton settings={settings} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
   await userEvent.click(screen.getByTestId('settings-nav-models'));
 
-  const modelInput = await screen.findByLabelText('oMLX 模型');
-  expect(modelInput).toHaveAttribute('list', 'omlx-model-list');
+  expect(await screen.findByLabelText('模型提供商')).toHaveValue('omlx');
+  const modelSelect = screen.getByLabelText('模型');
   await userEvent.click(screen.getByTestId('omlx-fetch-models'));
   expect(await screen.findByTestId('omlx-models-message')).toHaveTextContent(
-    '可用模型：中文主力MoE-日常对话/Agent、embed-model',
+    '可用模型：中文主力MoE-日常对话/Agent；默认已选 中文主力MoE-日常对话/Agent',
   );
-  await userEvent.type(modelInput, '中文主力MoE-日常对话/Agent');
+  await waitFor(() => expect(modelSelect).toHaveValue('中文主力MoE-日常对话/Agent'));
+  await userEvent.selectOptions(modelSelect, 'embed-model');
   await userEvent.click(screen.getByRole('button', { name: '保存模型配置' }));
   await waitFor(() =>
     expect(settings.saveConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ llmModel: '中文主力MoE-日常对话/Agent' }),
+      expect.objectContaining({ llmModel: 'embed-model' }),
     ),
   );
 
@@ -207,4 +208,34 @@ test('AnythingLLM 兼容索引参数：默认推荐值、恢复默认并保存',
       ragSectionMaxChars: 2000,
     }),
   );
+});
+
+test('模型提供商可切换为 API 并自动填充地址；对话生成参数可修改保存与恢复默认', async () => {
+  window.localStorage.clear();
+  const settings = extraFakeSettings();
+  render(<SettingsButton settings={settings} />);
+  await userEvent.click(screen.getByRole('button', { name: '设置' }));
+  await userEvent.click(screen.getByTestId('settings-nav-models'));
+
+  const provider = await screen.findByLabelText('模型提供商');
+  await userEvent.selectOptions(provider, 'deepseek');
+  expect(screen.getByLabelText('模型服务地址')).toHaveValue('https://api.deepseek.com');
+  expect(screen.getByTestId('llm-key-status')).toHaveTextContent('DeepSeek API API Key');
+
+  const temp = screen.getByLabelText('对话温度');
+  await userEvent.clear(temp);
+  await userEvent.type(temp, '0.8');
+  const prompt = screen.getByLabelText('系统提示词');
+  await userEvent.type(prompt, '先给结论');
+  await userEvent.click(screen.getByTestId('chat-prefs-save'));
+  expect(
+    JSON.parse(window.localStorage.getItem('touchstone.chat.preferences') ?? '{}'),
+  ).toMatchObject({
+    temperature: 0.8,
+    systemPrompt: '先给结论',
+  });
+
+  await userEvent.click(screen.getByTestId('chat-prefs-reset'));
+  expect(screen.getByLabelText('对话温度')).toHaveValue(0.3);
+  expect(screen.getByLabelText('系统提示词')).toHaveValue('');
 });

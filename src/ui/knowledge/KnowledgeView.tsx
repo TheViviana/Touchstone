@@ -14,6 +14,27 @@ export interface KnowledgeViewProps {
   knowledge: KnowledgeService;
   /** 组合根注入的全景服务；注入后在知识库视图提供「项目全景」入口。 */
   panorama?: PanoramaService;
+  /** 点击已索引文档名时切回工作台打开对应笔记（组合根负责定位与切换路由）。 */
+  onOpenDocument?: (doc: string) => void;
+}
+
+export interface KnowledgeDocGroup {
+  group: string;
+  docs: string[];
+}
+
+/** 已索引文档按路径分组：`目录/文件` 归入目录，没有目录的归入「未分组」。 */
+export function groupKnowledgeDocuments(docs: readonly string[]): KnowledgeDocGroup[] {
+  const groups = new Map<string, string[]>();
+  for (const doc of docs) {
+    const normalized = doc.replace(/\\/g, '/');
+    const slash = normalized.lastIndexOf('/');
+    const group = slash > 0 ? normalized.slice(0, slash) : '未分组';
+    const bucket = groups.get(group);
+    if (bucket) bucket.push(doc);
+    else groups.set(group, [doc]);
+  }
+  return [...groups.entries()].map(([group, items]) => ({ group, docs: items }));
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -35,7 +56,7 @@ function verdictLabel(verdict: string): string {
  * 知识库只读视图：索引健康、已索引文档与 `POST /search` 原文检索。
  * 不触发生成、不写索引；检索结果只展示桥返回的命中字段，缺分数保持「—」。
  */
-export function KnowledgeView({ knowledge, panorama }: KnowledgeViewProps) {
+export function KnowledgeView({ knowledge, panorama, onOpenDocument }: KnowledgeViewProps) {
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
   const [docs, setDocs] = useState<string[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -111,7 +132,7 @@ export function KnowledgeView({ knowledge, panorama }: KnowledgeViewProps) {
     }
   }
 
-  const visibleDocs = docs ? docs.slice(0, 50) : [];
+  const docGroups = docs ? groupKnowledgeDocuments(docs) : [];
 
   return (
     <section className="knowledge-view" aria-label="知识库" data-testid="knowledge-view">
@@ -346,17 +367,35 @@ export function KnowledgeView({ knowledge, panorama }: KnowledgeViewProps) {
       <div className="knowledge-docs" data-testid="knowledge-docs">
         <p className="knowledge-docs__summary">
           已索引文档：{docs ? docs.length : '—'} 篇
-          {docs && docs.length > visibleDocs.length ? `（仅显示前 ${visibleDocs.length} 篇）` : ''}
+          {docs && docs.length > 0 ? ' · 按目录分组，点击文件名打开笔记阅读或修改' : ''}
         </p>
-        {visibleDocs.length > 0 && (
-          <ul className="knowledge-doc-list">
-            {visibleDocs.map((doc) => (
-              <li key={doc} className="knowledge-doc-item" data-testid="knowledge-doc">
-                {doc}
-              </li>
-            ))}
-          </ul>
-        )}
+        {docGroups.map((entry) => (
+          <details
+            key={entry.group}
+            className="knowledge-doc-group"
+            data-testid="knowledge-doc-group"
+            open
+          >
+            <summary className="knowledge-doc-group__summary">
+              <span>{entry.group}</span>
+              <span className="knowledge-doc-group__count">{entry.docs.length} 篇</span>
+            </summary>
+            <ul className="knowledge-doc-list">
+              {entry.docs.map((doc) => (
+                <li key={doc} className="knowledge-doc-item" data-testid="knowledge-doc">
+                  <button
+                    type="button"
+                    className="knowledge-doc-item__name"
+                    title="在笔记中打开"
+                    onClick={() => onOpenDocument?.(doc)}
+                  >
+                    {doc}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))}
       </div>
     </section>
   );

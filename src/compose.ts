@@ -29,6 +29,7 @@ import {
   createTauriFileDrop,
   createTauriFilePicker,
   createTauriFileWatcher,
+  createTauriExternalOpener,
   createTauriFs,
   createTauriGenerationStore,
   createTauriHttpFetch,
@@ -56,6 +57,8 @@ import {
   createDiagnosticsService,
   createImportService,
   createKnowledgeService,
+  createModelAwareCitationSource,
+  loadChatPreferences,
   createModuleRegistry,
   createNoteCitationLocator,
   createPanoramaService,
@@ -66,6 +69,7 @@ import {
   createTranslateService,
   createWorkspaceStore,
   createWritingService,
+  syncIndexedDocuments,
 } from '@services';
 import type { AppProps } from '@ui';
 
@@ -209,6 +213,13 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     : '.touchstone/rag/chunks.jsonl';
 
   const publishStorage = fs ? createTauriPublishStorage({ fs }) : createMemoryPublishStorage();
+  if (fs) {
+    // 已进入索引但还没有笔记文件的历史文档（AnythingLLM custom-documents）同步成可编辑笔记；
+    // 不覆盖已有笔记，失败不阻断启动。
+    void syncIndexedDocuments({ storage: publishStorage, repository, clock, ids })
+      .then(() => workspace.load())
+      .catch(() => undefined);
+  }
   const publisher = createAnythingLlmPublisher({ storage: publishStorage, clock });
   const maintenance = createRagMaintenance({
     // 浏览器预览没有外部进程：重建视为本地演示索引成功，真实重建只在 Tauri 走 run_job。
@@ -246,6 +257,20 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     ...(endpoints.llmModel ? { model: endpoints.llmModel } : {}),
     ...fetchOptions,
   });
+
+  // 问答：默认走 RAG2 桥 `/ask`（SSE 流式）；用户在对话页选了具体模型时，
+  // 先 `/search` 检索原文再直连当前模型服务生成，保持引用可回跳（ADR 0038）。
+  const ask = createAskService({
+    rag: createModelAwareCitationSource({
+      rag,
+      model: omlx,
+      retrieval: rag,
+      prefs: loadChatPreferences,
+    }),
+    notes: repository,
+    locator: createNoteCitationLocator({ notes: repository, log: publisher }),
+    clock,
+  });
   const rebuildInput = {
     docsDir: workspaceRoot ? `${workspaceRoot}/custom-documents` : 'custom-documents',
     outFile: ragOutFile,
@@ -262,15 +287,6 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     maintenance,
     rebuild: rebuildInput,
     llm: omlx,
-  });
-
-  // 问答：桥的 `/ask` 默认 SSE 流式；引用 doc 是发布标题，经 publish-log 的当前/历史标题反查笔记，
-  // 查不到就是历史文档（只标注，不伪造回跳），版本提示用发布记录里冻结的 contentHash。
-  const ask = createAskService({
-    rag,
-    notes: repository,
-    locator: createNoteCitationLocator({ notes: repository, log: publisher }),
-    clock,
   });
 
   const knowledge = createKnowledgeService({ source: rag });
@@ -395,6 +411,13 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       ragAdmin,
       ...(settings ? { settings } : {}),
       onDragStart: isTauri ? startWindowDrag : undefined,
+      onOpenExternal: isTauri
+        ? (url: string) => {
+            void createTauriExternalOpener(invoke)(url).catch(() => undefined);
+          }
+        : (url: string) => {
+            globalThis.open?.(url, '_blank', 'noopener,noreferrer');
+          },
       resolveAsset: (path) => assets.resolve(path),
       onAttachImage: async (file) =>
         attachments.save({

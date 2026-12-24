@@ -53,6 +53,9 @@ interface ChatCompletionResponse {
 export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   const fetcher = options.fetch ?? (globalThis.fetch as FetchLike);
   const baseUrl = options.baseUrl.replace(/\/$/, '');
+  // 允许 Base URL 自带 /v1（OpenAI/DeepSeek/OpenRouter 等），避免拼出 /v1/v1。
+  const chatPath = /\/v1$/i.test(baseUrl) ? '/chat/completions' : '/v1/chat/completions';
+  const modelsPath = /\/v1$/i.test(baseUrl) ? '/models' : '/v1/models';
   const timeoutMs = options.timeoutMs ?? 30000;
 
   let cachedModel = options.model?.trim() ?? '';
@@ -89,7 +92,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
 
   function send(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
     return request(
-      '/v1/chat/completions',
+      chatPath,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -113,7 +116,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   }
 
   async function listModels(): Promise<string[]> {
-    const response = await request('/v1/models', { method: 'GET' });
+    const response = await request(modelsPath, { method: 'GET' });
     if (!response.ok) mapHttpError(response);
     let payload: ModelsResponse;
     try {

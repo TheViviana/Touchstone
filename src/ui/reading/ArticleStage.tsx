@@ -49,6 +49,8 @@ export interface ArticleStageProps {
   readonly resolveAsset?: (path: string) => Promise<string | null>;
   readonly onOpenWiki: (target: string, heading: string | null) => void;
   readonly onOpenTag: (tag: string) => void;
+  /** 外链交给系统默认浏览器打开；未注入时保留原生锚点。 */
+  readonly onOpenExternal?: (url: string) => void;
   readonly notes: ArticleNote[];
   readonly onBodyChange: (value: string) => void;
   readonly onSave: () => void;
@@ -67,6 +69,7 @@ export function ArticleStage({
   resolveAsset,
   onOpenWiki,
   onOpenTag,
+  onOpenExternal,
   notes,
   onBodyChange,
   onSave,
@@ -104,6 +107,7 @@ export function ArticleStage({
               resolveAsset={resolveAsset}
               onOpenWiki={onOpenWiki}
               onOpenTag={onOpenTag}
+              onOpenExternal={onOpenExternal}
               translation={translation}
             />
           </div>
@@ -150,6 +154,7 @@ export function ArticleStage({
                 resolveAsset={resolveAsset}
                 onOpenWiki={onOpenWiki}
                 onOpenTag={onOpenTag}
+                onOpenExternal={onOpenExternal}
                 translation={translation}
               />
             </div>

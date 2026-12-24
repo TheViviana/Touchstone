@@ -22,6 +22,10 @@ import { MathNode } from './MathNode';
 export interface RenderContext {
   onOpenWiki?: (target: string, heading: string | null) => void;
   onOpenTag?: (tag: string) => void;
+  /** 外链交给系统默认浏览器打开（桌面端由组合根注入）；未注入时保留原生锚点。 */
+  onOpenExternal?: (url: string) => void;
+  /** 回答里的 `[n]` 引用编号点击后定位右侧引用列表。 */
+  onCitation?: (index: number) => void;
   resolveAsset?: (path: string) => Promise<string | null>;
   definitions: Map<string, Definition>;
   footnoteNumbers: Map<string, number>;
@@ -128,9 +132,34 @@ function renderLink(node: Link | LinkReference, ctx: RenderContext, key: string)
     );
   }
   const url = node.type === 'link' ? node.url : ctx.definitions.get(node.identifier)?.url;
+  if (url && /^citation:(\d+)$/i.test(url)) {
+    const index = Number(url.slice('citation:'.length));
+    return (
+      <button
+        key={key}
+        type="button"
+        className="citation-inline-badge"
+        data-testid="citation-inline"
+        aria-label={`查看引用 ${index}`}
+        onClick={() => ctx.onCitation?.(index - 1)}
+      >
+        {index}
+      </button>
+    );
+  }
   if (url && /^(https?:|mailto:)/i.test(url)) {
     return (
-      <a key={key} href={url} target="_blank" rel="noreferrer">
+      <a
+        key={key}
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(event) => {
+          if (!ctx.onOpenExternal) return;
+          event.preventDefault();
+          ctx.onOpenExternal(url);
+        }}
+      >
         {renderChildren(node.children, ctx, key)}
       </a>
     );

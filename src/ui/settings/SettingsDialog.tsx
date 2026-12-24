@@ -42,7 +42,7 @@ const PAGES: readonly PageDef[] = [
     id: 'models',
     label: '模型与翻译',
     group: '连接与模型',
-    hint: 'oMLX 地址、Key 与翻译',
+    hint: '提供商、模型与翻译',
     keywords: '模型 omlx api key 翻译 目标语言 服务',
   },
   {

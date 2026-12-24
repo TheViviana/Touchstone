@@ -143,15 +143,24 @@ pub fn rag_endpoint(base: &str, path: &str) -> Result<Url, AppError> {
     rag_method(path)?;
     endpoint_with_path(base, path)
 }
-
+/// LLM 服务允许带路径前缀；固定路径拼在基地址后，基地址以 `/v1` 结尾时不重复追加。
+fn llm_endpoint_with_path(base: &str, path: &str) -> Result<Url, AppError> {
+    let mut url = parse_http_url(base.trim())?;
+    let base_path = url.path().trim_end_matches('/').to_string();
+    let suffix = if base_path.ends_with("/v1") {
+        path.strip_prefix("/v1").unwrap_or(path)
+    } else {
+        path
+    };
+    url.set_path(&format!("{base_path}{suffix}"));
+    Ok(url)
+}
 pub fn llm_endpoint(base: &str) -> Result<Url, AppError> {
-    endpoint_with_path(base, LLM_PATH)
+    llm_endpoint_with_path(base, LLM_PATH)
 }
-
 pub fn llm_models_endpoint(base: &str) -> Result<Url, AppError> {
-    endpoint_with_path(base, LLM_MODELS_PATH)
+    llm_endpoint_with_path(base, LLM_MODELS_PATH)
 }
-
 fn validate_json_body(body: Option<&str>) -> Result<Option<&str>, AppError> {
     let Some(text) = body else {
         return Ok(None);
@@ -167,7 +176,6 @@ fn validate_json_body(body: Option<&str>) -> Result<Option<&str>, AppError> {
     }
     Ok(Some(text))
 }
-
 pub fn validate_lang_code(code: &str) -> Result<(), AppError> {
     let valid = !code.is_empty()
         && code.len() <= 10

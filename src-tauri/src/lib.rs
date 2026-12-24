@@ -42,6 +42,7 @@ pub fn run() {
             commands::app::app_info,
             commands::app::config_load,
             commands::app::config_save,
+            commands::app::open_external_url,
             commands::app::workspace_resolve,
             commands::fs::fs_read_text,
             commands::fs::fs_read_bytes,

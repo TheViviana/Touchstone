@@ -469,3 +469,37 @@ test('对话隐藏模型泄露的协议标签，围栏代码块里的字面量�
   expect(answer.textContent).toContain('答案开头');
   expect(answer.textContent).toContain('答案结尾');
 });
+
+test('回答底部按来源形制展示全部引用，行内引用序号点击定位并在侧栏高亮，标题和章节可回跳', async () => {
+  const citations = [
+    citation({ doc: '第一文档.md', noteId: 'note-1', chunkId: 'c1', section: '一' }),
+    citation({ doc: '第二文档.md', noteId: 'note-2', chunkId: 'c2', section: '二' }),
+  ];
+  const stream = vi.fn(
+    async (_question: string, handlers: { onDelta?: (text: string) => void }) => {
+      handlers.onDelta?.('先看结论 [1]，再看补充 [2]。');
+      return message({ answer: '先看结论 [1]，再看补充 [2]。', citations });
+    },
+  );
+  const { onOpenNote } = setup(stream);
+
+  await ask();
+  await screen.findByText(/先看结论/);
+  expect(screen.getByText('来源')).toBeInTheDocument();
+  expect(screen.getAllByTestId('citation-chip')).toHaveLength(2);
+  // 不必点击，右侧已列出全部引用并默认高亮第一条。
+  expect(screen.getAllByTestId('citation-item')).toHaveLength(2);
+  expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'true');
+
+  await userEvent.click(screen.getAllByTestId('citation-chip')[1]!);
+  expect(screen.getAllByTestId('citation-item')[1]).toHaveAttribute('data-active', 'true');
+  expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'false');
+
+  await userEvent.click(screen.getAllByTestId('citation-inline')[0]!);
+  expect(screen.getAllByTestId('citation-item')[0]).toHaveAttribute('data-active', 'true');
+
+  await userEvent.click(screen.getAllByTestId('citation-title-button')[1]!);
+  expect(onOpenNote).toHaveBeenCalledWith('note-2');
+  await userEvent.click(screen.getAllByTestId('citation-section-button')[0]!);
+  expect(onOpenNote).toHaveBeenCalledWith('note-1');
+});

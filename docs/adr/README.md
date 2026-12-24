@@ -42,6 +42,7 @@
 | [ADR 0036](./0036-local-credential-file.md)                    | oMLX API Key 改存应用配置目录本地凭据文件，不再访问系统钥匙串               | 已实施 |
 | [ADR 0037](./0037-settings-center-and-appearance.md)           | 设置中心：居中模态窗口、外观主辅色与笔记/服务设置分层                       | 已实施 |
 | [ADR 0038](./0038-mineru-official-remote-api.md)               | MinerU 官方远程 API：经 mineru-kit --remote 显式授权上传                    | 已实施 |
+| [ADR 0039](./0039-model-discovery-citations-and-backdrop.md)   | 模型服务自动发现、直连问答与引用/索引交互、动态背景                         | 已实施 |
 
 ## 已被修订取代的条款
 

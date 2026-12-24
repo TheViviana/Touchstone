@@ -1,0 +1,208 @@
+import { TouchstoneError } from '@kernel';
+import type {
+  CitationAnswer,
+  CitationAskOptions,
+  CitationDocument,
+  CitationHistoryTurn,
+  CitationSource,
+  CitationStreamHandlers,
+} from '@ports';
+import type { ChatPreferences } from './chat-preferences';
+
+export interface DirectModelMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface DirectModelPort {
+  chat(options: {
+    messages: DirectModelMessage[];
+    model?: string;
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): Promise<{ content: string }>;
+  stream(options: {
+    messages: DirectModelMessage[];
+    model?: string;
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): AsyncGenerator<string>;
+}
+
+export interface ModelAwareCitationDeps {
+  /** 默认 RAG2 桥路径（检索 + 桥内生成 + 引用）。 */
+  readonly rag: CitationSource;
+  /** 当前配置的 OpenAI 兼容模型服务；只在用户显式选择模型时启用。 */
+  readonly model: DirectModelPort;
+  readonly prefs: () => ChatPreferences;
+}
+
+interface RetrievalPort {
+  search(
+    query: string,
+    options?: { topK?: number; expand?: boolean; filters?: boolean },
+  ): Promise<
+    Array<{
+      doc: string;
+      chunk_id: string;
+      text: string;
+      section?: string;
+      rr_score?: number;
+    }>
+  >;
+}
+
+const DEFAULT_SYSTEM_PROMPT = [
+  '你是砚（Touchstone）的知识库助手。',
+  '只能依据用户提供的资料回答，不要编造资料之外的事实。',
+  '引用资料时在对应句末用 [1]、[2] 这样的编号标注，编号必须对应给定资料编号。',
+  '如果资料不足以回答，请明确说明“资料中未提及”，不要猜测。',
+].join('\n');
+
+function sourceContext(hits: Array<{ doc: string; text: string; section?: string }>): string {
+  return hits
+    .map((hit, index) => {
+      const section = hit.section ? `｜章节：${hit.section}` : '';
+      return `[${index + 1}] 文档：${hit.doc}${section}\n${hit.text}`;
+    })
+    .join('\n\n');
+}
+
+function usedIndices(answer: string, count: number): number[] {
+  const found: number[] = [];
+  const pattern = /\[(\d+)\]/g;
+  for (const match of answer.matchAll(pattern)) {
+    const index = Number(match[1]) - 1;
+    if (index >= 0 && index < count && !found.includes(index)) found.push(index);
+  }
+  return found;
+}
+
+function toDocuments(
+  hits: Array<{
+    doc: string;
+    chunk_id: string;
+    text: string;
+    section?: string;
+    rr_score?: number;
+  }>,
+  answer: string,
+): CitationDocument[] {
+  const used = usedIndices(answer, hits.length);
+  const picked = used.length > 0 ? used.map((index) => hits[index]!) : hits;
+  return picked.map((hit) => ({
+    doc: hit.doc,
+    chunk_id: hit.chunk_id,
+    text: hit.text,
+    ...(hit.section ? { section: hit.section } : {}),
+    ...(typeof hit.rr_score === 'number' ? { rr_score: hit.rr_score } : {}),
+  }));
+}
+
+function buildMessages(
+  question: string,
+  hits: Array<{ doc: string; text: string; section?: string }>,
+  history: readonly CitationHistoryTurn[] | undefined,
+  prefs: ChatPreferences,
+): DirectModelMessage[] {
+  const system = prefs.systemPrompt.trim() || DEFAULT_SYSTEM_PROMPT;
+  const turns: DirectModelMessage[] = [
+    { role: 'system', content: `${system}\n\n参考资料：\n${sourceContext(hits)}` },
+  ];
+  for (const turn of (history ?? []).slice(-6)) {
+    if (turn.content.trim() !== '') {
+      turns.push({ role: turn.role, content: turn.content.trim().slice(0, 300) });
+    }
+  }
+  turns.push({ role: 'user', content: question });
+  return turns;
+}
+
+/**
+ * 模型感知的引用源：
+ * - 未选择模型（默认）→ 完全沿用 RAG2 桥的 /ask，保持原有引用与提示词效果；
+ * - 用户在对话里选了具体模型 → `/search` 检索原文后直连当前模型服务生成，并把命中映射回引用。
+ */
+export function createModelAwareCitationSource(
+  deps: ModelAwareCitationDeps & { readonly retrieval?: RetrievalPort },
+): CitationSource {
+  const retrieval = deps.retrieval ?? (deps.rag as unknown as Partial<RetrievalPort>);
+  if (typeof retrieval.search !== 'function') {
+    throw new TouchstoneError('STATE_INVALID', '模型直连问答缺少检索能力');
+  }
+
+  async function retrieve(question: string): Promise<
+    Array<{
+      doc: string;
+      chunk_id: string;
+      text: string;
+      section?: string;
+      rr_score?: number;
+    }>
+  > {
+    const prefs = deps.prefs();
+    return retrieval.search!(question, { topK: prefs.topK, expand: true });
+  }
+
+  async function directAsk(
+    question: string,
+    model: string,
+    history?: readonly CitationHistoryTurn[],
+    signal?: AbortSignal,
+    onDelta?: (text: string) => void,
+  ): Promise<CitationAnswer> {
+    const hits = await retrieve(question);
+    if (hits.length === 0) {
+      return { answer: '资料中未提及该问题的确切依据。', citations: [] };
+    }
+    const prefs = deps.prefs();
+    const messages = buildMessages(question, hits, history, prefs);
+    let answer = '';
+    const options = {
+      messages,
+      model,
+      temperature: prefs.temperature,
+      maxTokens: prefs.maxTokens,
+      ...(signal ? { signal } : {}),
+    };
+    if (onDelta) {
+      for await (const delta of deps.model.stream(options)) {
+        if (delta) {
+          answer += delta;
+          onDelta(delta);
+        }
+      }
+    } else {
+      answer = (await deps.model.chat(options)).content;
+    }
+    return {
+      answer,
+      citations: toDocuments(hits, answer),
+      trace_id: `model:${model}`,
+    };
+  }
+
+  return {
+    async ask(question: string, options?: CitationAskOptions) {
+      const model = options?.model?.trim() ?? '';
+      if (!model) return deps.rag.ask(question, options);
+      return directAsk(question, model, options?.history);
+    },
+
+    ...(deps.rag.streamAsk
+      ? {
+          async streamAsk(question: string, handlers: CitationStreamHandlers) {
+            const model = handlers.model?.trim() ?? '';
+            if (!model) return deps.rag.streamAsk!(question, handlers);
+            return directAsk(question, model, handlers.history, handlers.signal, handlers.onDelta);
+          },
+        }
+      : {}),
+
+    feedback(payload: Record<string, unknown>) {
+      return deps.rag.feedback(payload);
+    },
+  };
+}

@@ -139,3 +139,16 @@ export type { DatabaseMaintenance, DbRebuildResult, DbRebuildSkipped } from '@po
 export { createPanoramaService } from './panorama-service';
 export type { PanoramaRunResult, PanoramaService, PanoramaServiceDeps } from './panorama-service';
 export type { PanoramaModelNote, PanoramaModelPort, PanoramaStore } from '@ports';
+export { syncIndexedDocuments } from './indexed-doc-sync';
+export type { IndexedDocSyncDeps, IndexedDocSyncResult } from './indexed-doc-sync';
+export {
+  DEFAULT_CHAT_PREFERENCES,
+  loadChatPreferences,
+  loadSelectedChatModel,
+  sanitizeChatPreferences,
+  saveChatPreferences,
+  saveSelectedChatModel,
+} from './chat-preferences';
+export type { ChatPreferences } from './chat-preferences';
+export { createModelAwareCitationSource } from './model-chat';
+export type { DirectModelPort, ModelAwareCitationDeps } from './model-chat';

@@ -16,6 +16,8 @@ import { LeftNav } from './shell/LeftNav';
 import { TitleBar } from './shell/TitleBar';
 import { useCollapsible } from './shell/useCollapsible';
 import { useTheme } from './shell/useTheme';
+import { useAppearancePreferences } from './settings/preferences';
+import { LiquidBackdrop } from './backdrop/LiquidBackdrop';
 import { WorkspaceView, type WorkspaceViewProps } from './WorkspaceView';
 
 export interface AppProps extends Omit<
@@ -38,6 +40,8 @@ export interface AppProps extends Omit<
   panorama?: PanoramaService;
   /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
   onDragStart?: () => Promise<void>;
+  /** 外链交给系统默认浏览器打开（桌面端由组合根注入 Rust 安全命令）。 */
+  onOpenExternal?: (url: string) => void;
 }
 
 const chatClock = { now: () => new Date().toISOString() };
@@ -63,10 +67,12 @@ export function App({
   ragAdmin,
   panorama,
   onDragStart,
+  onOpenExternal,
   ...workspaceProps
 }: AppProps) {
   const route = useAppRoute();
   const [theme, toggleTheme] = useTheme();
+  const appearance = useAppearancePreferences();
   const [notice, setNotice] = useState('');
   const [jobsRefresh, setJobsRefresh] = useState(0);
   const [sessions] = useState(() => createChatSessionStore({ clock: chatClock, ids: chatIds }));
@@ -83,10 +89,29 @@ export function App({
     close: () => setPaletteOpen(false),
   };
 
-  const statusMessage = route === 'chat' ? notice || '答案与引用来自 RAG 桥' : '自动保存已开启';
+  const statusMessage = notice || (route === 'chat' ? '答案与引用来自 RAG 桥' : '自动保存已开启');
+
+  function openIndexedDocument(doc: string): void {
+    const normalized = doc.trim().replace(/\.md$/i, '');
+    const note = snapshot.notes.find((item) => {
+      const titles = [item.title, item.rag.publishedTitle ?? '']
+        .map((value) => value.trim().replace(/\.md$/i, ''))
+        .filter((value) => value !== '');
+      return titles.includes(normalized) || item.rag.docId === doc.trim();
+    });
+    if (!note) {
+      setNotice(`未找到已索引文档「${doc}」对应的笔记，请先在工作区同步索引`);
+      return;
+    }
+    void store.open(note.id).then(() => {
+      navigate('workspace');
+      setNotice('');
+    });
+  }
 
   return (
     <div className="app-shell">
+      <LiquidBackdrop enabled={appearance.material} theme={theme} />
       <TitleBar
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -110,9 +135,11 @@ export function App({
           <ChatView
             ask={ask}
             sessions={sessions}
+            settings={settings}
             rail={rail}
             sidebar={sidebar}
             onNotice={setNotice}
+            onOpenExternal={onOpenExternal}
             onOpenNote={(id) => {
               void store.open(id).then(() => {
                 navigate('workspace');
@@ -125,7 +152,11 @@ export function App({
             <p className="empty-hint">问答服务未接入：无法连接 RAG 桥。</p>
           </section>
         ) : route === 'knowledge' && knowledge ? (
-          <KnowledgeView knowledge={knowledge} panorama={panorama} />
+          <KnowledgeView
+            knowledge={knowledge}
+            panorama={panorama}
+            onOpenDocument={openIndexedDocument}
+          />
         ) : route === 'knowledge' ? (
           <section className="route-placeholder" aria-label="知识库">
             <p className="empty-hint">知识库服务未接入：无法连接 RAG 桥。</p>
@@ -134,6 +165,7 @@ export function App({
           <WorkspaceView
             {...workspaceProps}
             store={store}
+            onOpenExternal={onOpenExternal}
             sidebar={sidebar}
             rail={rail}
             palette={palette}

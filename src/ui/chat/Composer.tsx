@@ -118,27 +118,35 @@ export function MessageActions({
 
 export interface CitationChipsProps {
   citations: AskCitation[];
-  selected: AskCitation | null;
-  onSelect(citation: AskCitation): void;
+  /** 当前高亮的引用序号（0 起始）；未选中任何一条时为 null。 */
+  selectedIndex: number | null;
+  onSelect(index: number): void;
 }
 
-/** 答案里的引用编号：点选后送到右侧检查器，不直接跳页面。 */
-export function CitationChips({ citations, selected, onSelect }: CitationChipsProps) {
+/**
+ * 回答底部的来源区（AnythingLLM 形制）：左侧「来源」，右侧圆形数字徽标。
+ * 点选后高亮右侧边栏对应引用卡片，不直接跳页面；回跳由侧栏标题/章节入口完成。
+ */
+export function CitationChips({ citations, selectedIndex, onSelect }: CitationChipsProps) {
   if (citations.length === 0) return null;
   return (
-    <div className="chat-message__citations" aria-label="引用">
-      {citations.map((citation, index) => (
-        <button
-          key={`${citation.doc}-${citation.chunkId ?? ''}-${index}`}
-          type="button"
-          className="chip chip--index"
-          aria-pressed={selected === citation}
-          data-testid="citation-chip"
-          onClick={() => onSelect(citation)}
-        >
-          {index + 1}
-        </button>
-      ))}
+    <div className="chat-message__sources" aria-label="来源">
+      <span className="chat-message__sources-label">来源</span>
+      <div className="chat-message__citations">
+        {citations.map((citation, index) => (
+          <button
+            key={`${citation.doc}-${citation.chunkId ?? ''}-${index}`}
+            type="button"
+            className="citation-badge"
+            aria-label={`引用 ${index + 1}：${citation.doc}`}
+            aria-pressed={selectedIndex === index}
+            data-testid="citation-chip"
+            onClick={() => onSelect(index)}
+          >
+            {index + 1}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

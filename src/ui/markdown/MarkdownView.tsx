@@ -32,6 +32,10 @@ export interface MarkdownViewProps {
   document?: MarkdownDocument;
   onOpenWiki?: (target: string, heading: string | null) => void;
   onOpenTag?: (tag: string) => void;
+  /** 外链用系统默认浏览器打开；未注入时退回原生锚点行为。 */
+  onOpenExternal?: (url: string) => void;
+  /** 回答中的引用编号点击回调（0 起始索引）。 */
+  onCitation?: (index: number) => void;
   resolveAsset?: (path: string) => Promise<string | null>;
   /** 对照翻译：有值时按段落内联译文卡片，原文渲染结构不变。 */
   translation?: MarkdownTranslation | null;
@@ -64,6 +68,8 @@ function MarkdownViewInner({
   document,
   onOpenWiki,
   onOpenTag,
+  onOpenExternal,
+  onCitation,
   resolveAsset,
   translation = null,
   className,
@@ -84,11 +90,13 @@ function MarkdownViewInner({
     () => ({
       onOpenWiki,
       onOpenTag,
+      onOpenExternal,
+      onCitation,
       resolveAsset,
       definitions: analysis.definitions,
       footnoteNumbers: analysis.numbers,
     }),
-    [analysis, onOpenWiki, onOpenTag, resolveAsset],
+    [analysis, onOpenWiki, onOpenTag, onOpenExternal, onCitation, resolveAsset],
   );
 
   const body = doc.root.children.filter((node) => node.type !== 'footnoteDefinition');

@@ -201,3 +201,39 @@ test('Tauri 分支：MinerU 探测不可用时诊断降级为 warn；内置档�
     detail: '未启用（使用内置解析器）',
   });
 });
+
+test('外链配置：浏览器预览走 window.open，Tauri 走 Rust open_external_url 并吞掉失败', async () => {
+  const open = vi.fn();
+  vi.stubGlobal('open', open);
+  const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
+  preview.props.onOpenExternal?.('https://example.com');
+  expect(open).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer');
+  vi.unstubAllGlobals();
+
+  const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
+  const invoke = vi.fn<InvokeFn>(async (command, args) => {
+    calls.push({ command, args });
+    if (command === 'open_external_url') throw new Error('denied');
+    if (command === 'config_load') return null;
+    if (command === 'workspace_resolve') return '/tmp/vault';
+    if (command === 'fs_list') return [];
+    return null;
+  }) as unknown as InvokeFn;
+  const desktop = await composeApp({ isTauri: true, invoke, env: {} });
+  desktop.props.onOpenExternal?.('mailto:dev@example.com');
+  await Promise.resolve();
+
+  expect(calls).toContainEqual({
+    command: 'open_external_url',
+    args: { url: 'mailto:dev@example.com' },
+  });
+});
+
+test('预览分支的附件保存与资源解析回调可直接调用', async () => {
+  const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
+  const attachment = await preview.props.onAttachImage?.(
+    new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' }),
+  );
+  expect(attachment).toBeDefined();
+  await expect(preview.props.resolveAsset?.('attachments/missing.png')).resolves.toBeNull();
+});

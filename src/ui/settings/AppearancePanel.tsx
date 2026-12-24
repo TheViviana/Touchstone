@@ -118,7 +118,7 @@ export function AppearancePanel() {
           <span>
             <span className="settings-switch__title">液态玻璃材质</span>
             <span className="settings-switch__desc">
-              在支持的系统上为卡片增加半透明材质；默认关闭，正文与编辑区保持零装饰。
+              为设置窗口与浮层增加半透明模糊、边缘高光和背景透色；默认关闭，正文与编辑区保持零装饰。
             </span>
           </span>
         </label>

@@ -171,7 +171,10 @@ function createAskService(deps: AskServiceDeps): AskService {
       // 桥没有流式能力时退回一次性问答；此时用整段答案补一次回调，界面行为保持一致。
       const answer = deps.rag.streamAsk
         ? await deps.rag.streamAsk(trimmed, { ...handlers, onDelta })
-        : await deps.rag.ask(trimmed, { history: handlers.history });
+        : await deps.rag.ask(trimmed, {
+            ...(handlers.history ? { history: handlers.history } : {}),
+            ...(handlers.model ? { model: handlers.model } : {}),
+          });
       if (!emitted && answer.answer.length > 0) handlers.onDelta?.(answer.answer);
       return finish(trimmed, answer);
     },

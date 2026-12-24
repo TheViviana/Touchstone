@@ -243,3 +243,27 @@ test('注入全景服务后可通过「项目全景」按钮展开面板', async
   await userEvent.click(screen.getByTestId('toggle-panorama'));
   expect(screen.queryByTestId('panorama-panel')).not.toBeInTheDocument();
 });
+
+test('已索引文档按目录分组折叠展示（不截断 50 篇），点击文档名触发回跳', async () => {
+  const docs = Array.from({ length: 60 }, (_, index) =>
+    index < 40 ? `课程/第${String(index + 1).padStart(2, '0')}课.md` : `资料-${index}.md`,
+  );
+  const onOpenDocument = vi.fn();
+  render(
+    <KnowledgeView
+      knowledge={service({ documents: async () => docs })}
+      onOpenDocument={onOpenDocument}
+    />,
+  );
+
+  await waitFor(() => expect(screen.getAllByTestId('knowledge-doc')).toHaveLength(60));
+  const groups = screen.getAllByTestId('knowledge-doc-group');
+  expect(groups).toHaveLength(2);
+  expect(groups[0]).toHaveTextContent('课程');
+  expect(groups[0]).toHaveTextContent('40 篇');
+  expect(groups[1]).toHaveTextContent('未分组');
+  expect(screen.getByTestId('knowledge-docs')).not.toHaveTextContent('仅显示前');
+
+  await userEvent.click(screen.getAllByTestId('knowledge-doc')[0]!.querySelector('button')!);
+  expect(onOpenDocument).toHaveBeenCalledWith('课程/第01课.md');
+});

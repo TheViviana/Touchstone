@@ -117,15 +117,15 @@ function classify(url: URL, init: RequestInit): Route {
     const stream = pathname === '/ask' && jsonField(body, 'stream') === true;
     return { kind: 'rag', path: pathname, ...(body !== undefined ? { body } : {}), stream };
   }
-  if (pathname === LLM_MODELS_PATH) {
+  if (pathname === LLM_MODELS_PATH || pathname.endsWith('/v1/models')) {
     if ((init.method ?? 'GET').toUpperCase() !== 'GET') {
-      throw new Error('oMLX 模型列表只允许 GET');
+      throw new Error('模型列表只允许 GET');
     }
     return { kind: 'llm-models' };
   }
-  if (pathname === LLM_PATH) {
+  if (pathname === LLM_PATH || pathname.endsWith('/v1/chat/completions')) {
     const body = requestBody(init);
-    if (body === undefined) throw new Error('oMLX 请求缺少请求体');
+    if (body === undefined) throw new Error('模型请求缺少请求体');
     return { kind: 'llm', body, stream: jsonField(body, 'stream') === true };
   }
   throw new Error(`不允许的外部请求：${url.origin}${url.pathname}`);

@@ -91,3 +91,4 @@ export type {
 export { createTauriPanoramaStore } from './tauri/panorama-store';
 export { createMemoryPanoramaStore } from './memory/panorama-store';
 export { createOmlxPanoramaModel } from './llm/panorama-model';
+export { createTauriExternalOpener } from './tauri/external-link';

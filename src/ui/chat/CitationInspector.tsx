@@ -1,7 +1,13 @@
 import type { AskCitation } from '@services';
+import { useEffect, useRef } from 'react';
 
 export interface CitationInspectorProps {
-  citation: AskCitation | null;
+  /** 兼容单条调用：未传 citations 时按一条引用处理。 */
+  citation?: AskCitation | null;
+  /** 当前回答的全部引用；回答完成后默认全部列出，无需先点选。 */
+  citations?: AskCitation[];
+  /** 高亮条目（0 起始），由回答里的引用序号点击定位。 */
+  activeIndex?: number | null;
   onOpenNote(noteId: string): void;
   /** 顶栏右栏按钮折叠时整卡隐藏，不参与栅格。 */
   hidden?: boolean;
@@ -16,8 +22,27 @@ function field(label: string, value: string | number | null | undefined) {
   );
 }
 
-/** 引用检查器：只展示事实，历史文档与未定位片段都显式标注。 */
-export function CitationInspector({ citation, onOpenNote, hidden }: CitationInspectorProps) {
+function noteTarget(citation: AskCitation): string | null {
+  return citation.historical ? null : citation.noteId;
+}
+
+/** 引用检查器：默认展示当前回答的全部引用；标题/章节可直接回跳笔记。 */
+export function CitationInspector({
+  citation,
+  citations,
+  activeIndex = null,
+  onOpenNote,
+  hidden,
+}: CitationInspectorProps) {
+  const list = citations ?? (citation ? [citation] : []);
+  const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
+
+  useEffect(() => {
+    if (activeIndex === null) return;
+    const node = itemRefs.current[activeIndex];
+    node?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [activeIndex, list.length]);
+
   return (
     <aside
       className="citation-inspector"
@@ -25,43 +50,105 @@ export function CitationInspector({ citation, onOpenNote, hidden }: CitationInsp
       aria-label="引用详情"
       data-testid="citation-inspector"
     >
-      <h2 className="card-title">引用</h2>
-      {!citation ? (
-        <p className="empty-hint">点选答案里的引用编号，这里显示标题、章节、块 ID 与原文。</p>
+      <h2 className="card-title">
+        引用
+        {list.length > 0 ? (
+          <span className="citation-inspector__count">{list.length} 条</span>
+        ) : null}
+      </h2>
+      {list.length === 0 ? (
+        <p className="empty-hint">
+          回答完成后，全部引用会显示在这里；点选答案里的引用编号可定位到对应条目。
+        </p>
       ) : (
-        <>
-          <dl className="citation-inspector__facts">
-            {field('标题', citation.doc)}
-            {field('章节', citation.section)}
-            {field('块 ID', citation.chunkId)}
-            {field('重排分', citation.rrScore === undefined ? null : citation.rrScore.toFixed(3))}
-          </dl>
-          {citation.historical ? (
-            <p className="citation-inspector__notice">历史文档，无对应笔记</p>
-          ) : (
-            <button
-              type="button"
-              className="button"
-              data-testid="citation-open"
-              onClick={() => onOpenNote(citation.noteId!)}
-            >
-              打开笔记
-            </button>
-          )}
-          {citation.stale && (
-            <p className="citation-inspector__notice">正文已改动，当前展示基于旧版本</p>
-          )}
-          <div className="citation-inspector__snippet">
-            <h3 className="citation-inspector__snippet-title">原文</h3>
-            {citation.snippet ? (
-              <pre className="citation-inspector__pre">{citation.text ?? '—'}</pre>
-            ) : (
-              <p className="empty-hint">
-                原文未定位：{citation.text ?? '桥未返回片段内容，仅能核对元数据。'}
-              </p>
-            )}
-          </div>
-        </>
+        <ol className="citation-inspector__list">
+          {list.map((item, index) => {
+            const target = noteTarget(item);
+            const active = activeIndex === index;
+            return (
+              <li
+                key={`${item.doc}-${item.chunkId ?? ''}-${index}`}
+                ref={(node) => {
+                  itemRefs.current[index] = node;
+                }}
+                className={`citation-inspector__item${active ? ' citation-inspector__item--active' : ''}`}
+                data-testid="citation-item"
+                data-active={active ? 'true' : 'false'}
+                aria-current={active ? 'true' : undefined}
+              >
+                <div className="citation-inspector__item-head">
+                  <span className="citation-badge citation-badge--static" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  {target ? (
+                    <button
+                      type="button"
+                      className="citation-inspector__title-button"
+                      data-testid="citation-title-button"
+                      title="打开对应笔记"
+                      onClick={() => onOpenNote(target)}
+                    >
+                      {item.doc}
+                    </button>
+                  ) : (
+                    <span className="citation-inspector__title">{item.doc}</span>
+                  )}
+                </div>
+                <dl className="citation-inspector__facts">
+                  <div className="citation-inspector__field">
+                    <dt>章节</dt>
+                    <dd>
+                      {item.section ? (
+                        target ? (
+                          <button
+                            type="button"
+                            className="citation-inspector__section-button"
+                            data-testid="citation-section-button"
+                            title="打开对应笔记"
+                            onClick={() => onOpenNote(target)}
+                          >
+                            {item.section}
+                          </button>
+                        ) : (
+                          item.section
+                        )
+                      ) : (
+                        '—'
+                      )}
+                    </dd>
+                  </div>
+                  {field('块 ID', item.chunkId)}
+                  {field('重排分', item.rrScore === undefined ? null : item.rrScore.toFixed(3))}
+                </dl>
+                {item.historical ? (
+                  <p className="citation-inspector__notice">历史文档，无对应笔记</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="button citation-inspector__open"
+                    data-testid="citation-open"
+                    onClick={() => onOpenNote(item.noteId!)}
+                  >
+                    打开笔记
+                  </button>
+                )}
+                {item.stale && (
+                  <p className="citation-inspector__notice">正文已改动，当前展示基于旧版本</p>
+                )}
+                <div className="citation-inspector__snippet">
+                  <h3 className="citation-inspector__snippet-title">原文</h3>
+                  {item.snippet ? (
+                    <pre className="citation-inspector__pre">{item.text ?? '—'}</pre>
+                  ) : (
+                    <p className="empty-hint">
+                      原文未定位：{item.text ?? '桥未返回片段内容，仅能核对元数据。'}
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </aside>
   );

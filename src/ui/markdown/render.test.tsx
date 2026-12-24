@@ -380,3 +380,38 @@ test('footnoteDefinitions 去重并收集定义，collectDefinitions 递归嵌�
   expect((definitions.get('d1') as Definition | undefined)?.url).toBe('https://example.com/d1');
   expect((footnotes.definitions.get('fn-a') as FootnoteDefinition).identifier).toBe('fn-a');
 });
+
+test('外链点击交给系统打开回调并阻止默认导航；未注入时保留原生锚点', () => {
+  const onOpenExternal = vi.fn();
+  const node = {
+    type: 'link',
+    url: 'https://example.com/a',
+    children: [text('外链')],
+  } as unknown as Nodes;
+  const withHandler = renderNodes([node], ctx({ onOpenExternal }));
+  const link = withHandler.container.querySelector('a')!;
+  expect(link).toHaveAttribute('href', 'https://example.com/a');
+  expect(link).toHaveAttribute('target', '_blank');
+  fireEvent.click(link);
+  expect(onOpenExternal).toHaveBeenCalledWith('https://example.com/a');
+  // jsdom 中 preventDefault 生效后事件不应触发导航标记。
+  withHandler.unmount();
+
+  const fallback = renderNodes([node]);
+  fireEvent.click(fallback.container.querySelector('a')!);
+  expect(onOpenExternal).toHaveBeenCalledTimes(1);
+});
+
+test('citation 链接渲染为圆形序号按钮并回调 0 起始索引', () => {
+  const onCitation = vi.fn();
+  const node = {
+    type: 'link',
+    url: 'citation:2',
+    children: [text('2')],
+  } as unknown as Nodes;
+  const view = renderNodes([node], ctx({ onCitation }));
+  const badge = view.container.querySelector('[data-testid="citation-inline"]')!;
+  expect(badge).toHaveTextContent('2');
+  fireEvent.click(badge);
+  expect(onCitation).toHaveBeenCalledWith(1);
+});

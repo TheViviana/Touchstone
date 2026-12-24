@@ -206,6 +206,21 @@ fn rag_path_whitelist_and_methods_are_fixed() {
     assert_eq!(llm.as_str(), "http://127.0.0.1:8000/v1/chat/completions");
     let models = llm_models_endpoint("http://127.0.0.1:8000").unwrap();
     assert_eq!(models.as_str(), "http://127.0.0.1:8000/v1/models");
+    let openrouter = llm_endpoint("https://openrouter.ai/api/v1").unwrap();
+    assert_eq!(
+        openrouter.as_str(),
+        "https://openrouter.ai/api/v1/chat/completions"
+    );
+    let openrouter_models = llm_models_endpoint("https://openrouter.ai/api/v1/").unwrap();
+    assert_eq!(
+        openrouter_models.as_str(),
+        "https://openrouter.ai/api/v1/models"
+    );
+    let gateway = llm_endpoint("https://gateway.example.com/openai").unwrap();
+    assert_eq!(
+        gateway.as_str(),
+        "https://gateway.example.com/openai/v1/chat/completions"
+    );
 }
 
 #[test]

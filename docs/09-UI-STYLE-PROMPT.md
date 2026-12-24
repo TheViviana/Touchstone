@@ -33,7 +33,7 @@
 5. **一切控件 28px 高、字号只取六档。** 按钮不许 30/32/36；字号不许出现 10.5 / 11.5 / 12.5 / 13.5。
 6. **左导航是线性 SVG 图标，不是字符。** 36×36 图标按钮、18px 内联 SVG（`stroke-width="1.6"`、`fill="none"`、圆头圆角），图标下面不放文字。
 7. **折叠 = 栏位消失。** 收起知识库/审核台的按钮是**编辑卡工具栏两端的两枚独立 28px 图标按钮**（常驻可见）；收起后 `display: none` 整个栏位，网格列同步减少，**不保留 44px 竖条、不保留竖排文字**。面板节点仍挂载（用 `hidden`），保住滚动位置与单测。
-8. **玻璃默认关。** 所有浮层默认不透明（`--pop-bg = --surface-1`、`--pop-blur: none`）；令牌保留，仅在 `html[data-material="on"]` 时启用半透明 + `blur(22px) saturate(1.3)`，并受 `prefers-reduced-transparency: reduce` 强制关闭。
+8. **玻璃默认关。** 所有浮层默认不透明（`--pop-bg = --surface-1`、`--pop-blur: none`）；令牌保留，仅在 `html[data-material="on"]` 时启用半透明 + `blur(30px) saturate(1.9) brightness(1.04)`、高光与主题色折光，并受 `prefers-reduced-transparency: reduce` 强制关闭。
 
 **边界**：只改视觉；不改路由、服务、端口、数据契约；不新增运行时依赖（图标内联 SVG）；不删改 `data-testid` / `role` / `aria-pressed`；四个折叠按钮的可访问名保持「收起知识库 / 展开知识库 / 收起阅读与审核 / 展开阅读与审核」（随状态切换，按钮位置从栏内移到编辑卡工具栏，`App.test.tsx` 无需改断言）。
 
@@ -552,8 +552,9 @@ body {
 - 三张卡同一栅格：会话 240px 卡片 + 消息 1fr 卡片 + 引用 316px 卡片，gap 6。
 - 会话卡：头 36（`会话` 13/600 + `＋ 新建` soft 28）→ 会话行 30（同列表行规则）→ 底部操作行。
 - 消息卡：头 36（会话名 13/600）→ 消息流 `padding: 12px 16px`，内容最大宽 680 居中 → 输入区贴在卡底（`border-top` 分隔，内 `padding: 8px 12px`）：输入盒 `--surface-2` + 1px `--line` + 圆角 10 + `padding: 8px 10px`，focus-within 边 `--accent`；发送按钮 28×28 `--accent` 圆角 7 图标按钮。
-- 消息：用户 = 右对齐 `--accent-soft` 底、圆角 10（右下 4）、`padding: 8px 10px`、字 13；助手 = 无气泡、正文 13/1.6、上方作者行 11 `--text-tertiary`；引用角标 16×16 圆角 4 `--surface-3` 底 11 等宽。
-- 引用检查器卡：头 36 + 引用条目（内嵌卡，gap 6）。
+- 消息：用户 = 右对齐 `--accent-soft` 底、圆角 10（右下 4）、`padding: 8px 10px`、字 13；助手 = 无气泡、正文 13/1.6、上方作者行 11 `--text-tertiary`；回答底部「来源」后为圆形数字徽标，行内引用 `[n]` 渲染为同色圆形小徽标（浅色底 `#f9e9e6` / 字 `#a92a20`，深色底 `#3a1c1a` / 字 `#ff8f83`），点击互相定位并高亮右侧引用条目。
+- 消息卡头右侧放模型选择器（单行 28 高、`--surface-2` 底、圆角 7），下拉列出自动选项与自动发现模型，并带「管理模型」入口；不允许手工输入模型名。
+- 引用检查器卡：头 36 + 当前回答全部引用条目（内嵌卡，gap 6），激活项用 `--accent` 边框、soft 底与轻微光晕；无对应笔记的历史引用显示「历史文档，无对应笔记」。
 
 ### 7.5 浮层、命令面板、Toast、灯箱
 
@@ -602,6 +603,8 @@ body {
 
 令牌保留，不删除；但**只有通过 `--pop-bg` / `--pop-blur` 这一个出口生效**，浮层统一写 `background: var(--pop-bg); backdrop-filter: var(--pop-blur)`，不再各自写 `--glass-*`。旧 `--glass-rim` / `--glass-edge` / `--glass-shadow` / `--glass-blur` / `--glass-selected` 可以留着给需要边缘高光的组件用，但默认关时不得产生半透明或模糊。
 
+开启 `html[data-material='on']` 时，应用壳额外挂载全屏 `.liquid-backdrop`（移植自 Crucible 的余烬流体 WebGL 画布，限定 30fps、页面变低像素上限、`prefers-reduced-motion` 只画静帧）；关闭时画布不渲染、无 GPU 开销。动态背景只透出在顶栏、状态栏与浮层后面，正文卡片与编辑区保持不透明以保证可读。
+
 ```css
 /* index.html: <html lang="zh-CN" data-theme="light" data-material="off"> */
 html[data-material='off'],
@@ -611,30 +614,68 @@ html:not([data-material]) {
   --glass-rim: transparent;
   --glass-edge: transparent;
   --glass-blur: 0px;
+  --glass-sheen: transparent;
+  --glass-scrim: var(--scrim);
+  --glass-nav-bg: var(--surface-2);
+  --glass-card-bg: var(--surface-2);
 }
 
 html[data-material='on'] {
-  --pop-bg: color-mix(in srgb, var(--surface-1) 84%, transparent);
-  --pop-blur: blur(22px) saturate(1.3);
-  --glass-rim: rgb(255 255 255 / 18%);
-  --glass-edge: rgb(255 255 255 / 8%);
-  --glass-blur: 22px;
+  --glass-sheen: rgb(255 255 255 / 68%);
+  --pop-bg:
+    radial-gradient(130% 100% at 0% 0%, var(--glass-sheen) 0%, transparent 42%),
+    radial-gradient(
+      110% 90% at 100% 100%,
+      color-mix(in srgb, var(--accent) 16%, transparent) 0%,
+      transparent 52%
+    ),
+    color-mix(in srgb, var(--surface-1) 54%, transparent);
+  --pop-blur: blur(30px) saturate(1.9) brightness(1.04);
+  --glass-rim: rgb(255 255 255 / 78%);
+  --glass-edge: rgb(255 255 255 / 28%);
+  --glass-blur: 30px;
+  --glass-scrim: color-mix(in srgb, var(--scrim) 32%, transparent);
+  --glass-nav-bg: color-mix(in srgb, var(--surface-2) 38%, transparent);
+  --glass-card-bg: color-mix(in srgb, var(--surface-2) 54%, transparent);
+}
+
+/* 深色不叠白：高光减半，保留通透与边缘轮廓 */
+html[data-theme='dark'][data-material='on'] {
+  --glass-sheen: rgb(255 255 255 / 24%);
+  --pop-bg:
+    radial-gradient(130% 100% at 0% 0%, var(--glass-sheen) 0%, transparent 42%),
+    radial-gradient(
+      110% 90% at 100% 100%,
+      color-mix(in srgb, var(--accent) 18%, transparent) 0%,
+      transparent 52%
+    ),
+    color-mix(in srgb, var(--surface-1) 48%, transparent);
+  --glass-rim: rgb(255 255 255 / 48%);
+  --glass-edge: rgb(255 255 255 / 20%);
+  --glass-nav-bg: color-mix(in srgb, var(--surface-2) 36%, transparent);
+  --glass-card-bg: color-mix(in srgb, var(--surface-2) 48%, transparent);
 }
 
 /* 系统要求降低透明度时无条件回落到不透明 */
 @media (prefers-reduced-transparency: reduce) {
-  html[data-material='on'] {
+  html[data-material='on'],
+  html[data-theme='dark'][data-material='on'] {
+    --glass-sheen: transparent;
     --pop-bg: var(--surface-1);
     --pop-blur: none;
     --glass-rim: transparent;
     --glass-edge: transparent;
     --glass-blur: 0px;
+    --glass-scrim: var(--scrim);
+    --glass-nav-bg: var(--surface-2);
+    --glass-card-bg: var(--surface-2);
   }
 }
 ```
 
-- 打开方式：暂不做设置界面，只认 `<html data-material>`（命令面板里可加一条「切换窗口材质」调试命令，非必需）。默认必须是 `off`。
-- `off` 下**任何元素都没有 `backdrop-filter`**；`on` 下只作用于浮层、命令面板、灯箱、Toast，**卡片永远不透明**。
+- 打开方式：设置中心「外观与窗口」开关，只认 `<html data-material>`；默认必须是 `off`。
+- `off` 下**任何元素都没有 `backdrop-filter`**；`on` 下只作用于浮层、命令面板、灯箱、Toast 与设置窗口自身。设置窗口的导航与分组卡片使用 `--glass-nav-bg` / `--glass-card-bg` 令牌，`off` 时回落到不透明 `--surface-2`；工作台正文卡片与编辑区始终不透明。
+- `--pop-bg` 由「左上白色高光 + 右下主题色折光 + 54% 底色」叠加；遮罩用 `--glass-scrim`，开启时降低遮罩不透明度让背景透出；所有浮层补 `-webkit-backdrop-filter` 适配 macOS WKWebView。
 - 删除旧灯箱/命令面板上写死的 `backdrop-filter: blur(var(--glass-blur))` 与 `--glass-bg-strong`，统一改成 `--pop-bg` / `--pop-blur`。
 
 ---
@@ -710,5 +751,5 @@ html[data-material='on'] {
 > **布局**：`.app-shell` 三行 `36px / 1fr / 28px` + 6px gap + 6px padding；顶栏卡左内边距 `var(--titlebar-lead)`（macOS 72px，其余 12px），交通灯由系统按 `trafficLightPosition {x:18,y:26}` 绘制（实测落点 18/18），与品牌、28px 图标按钮共用一条 24px 中线，禁止画假交通灯、禁止 `-webkit-app-region`；顶栏、左导航（52px）、知识库（244）、编辑卡（1fr）、审核台（316）、状态栏都是卡片；状态栏由 `App.tsx` 统一渲染成 28px 圆角卡；知识库统计做 4 个等宽内嵌小卡；拖放区与空态用虚线内嵌卡居中。
 > **折叠**：删除 44px 折叠条与竖排标签；在编辑卡工具栏最左、最右各放一枚常驻 28×28 图标按钮控制知识库/审核台显隐（可访问名随状态在 收起/展开知识库、收起/展开阅读与审核 之间切换，`aria-pressed` 同步）；收起时 `<aside hidden>` 且网格列模板去掉该列，编辑卡补位，**不留空栏、不做宽度动画**。
 > **控件**：按钮五型（accent 实心 / soft 橙软底 / 默认白底 1px 边 / ghost 透明 / danger 红，均 28 高、12px、圆角 7）；视图切换、结论检验、审核台页签用 seg（28 高轨道 `--surface-3` + 2px 内边距 + 22 高选中块白底 `--shadow-control`）；输入 28 高 focus 橙边 + 2px 橙 6% 外环；笔记标题 18/600 隐形边框；chip 22、pill 18、tag 20；列表行 30 高圆角 7 无边框、hover `--hover`、选中 `--accent-soft` 底 + `--accent-ink`。
-> **玻璃开关**：保留 `--glass-*` 令牌；浮层统一用 `--pop-bg` / `--pop-blur`；`html[data-material="off"]` 时不透明无模糊，`on` 时 `color-mix(surface-1 84%)` + `blur(22px) saturate(1.3)`；`prefers-reduced-transparency` 强制回不透明；卡片永不透明。
+> **玻璃开关**：保留 `--glass-*` 令牌；浮层与设置窗口统一用 `--pop-bg` / `--pop-blur` / `--glass-scrim`；`html[data-material="off"]` 时不透明无模糊，`on` 时半透明底色 + 高光 + 主题色折光 + `blur(30px) saturate(1.9) brightness(1.04)`；设置窗口导航/分组卡片随之透色；`prefers-reduced-transparency` 强制回不透明；工作台正文卡片与编辑区始终不透明。
 > **动效**：140ms `cubic-bezier(.2,.75,.25,1)`，只过渡颜色/边框/阴影/透明度，禁 `transition: all`。做完跑 `pnpm check`、`pnpm test:e2e`，核对 1440×900 深浅与 1024×768 无溢出。

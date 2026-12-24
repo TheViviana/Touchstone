@@ -1,14 +1,18 @@
-import type { AskCitation, ChatMessage } from '@services';
+import type { ChatMessage } from '@services';
 import { useEffect, useRef } from 'react';
 import { MarkdownView } from '../markdown/MarkdownView';
+import { linkCitationMarkers } from './citation-markers';
 import { CitationChips, MessageActions } from './Composer';
 import { stripModelProtocolXml } from './protocol-xml';
 
 export interface MessageListProps {
   messages: ChatMessage[];
   streamingId: string | null;
-  selected: AskCitation | null;
-  onSelectCitation(citation: AskCitation): void;
+  /** 当前在右侧展示引用的回答消息 id；无选中时由 ChatView 取最近一条含引用的回答。 */
+  activeMessageId: string | null;
+  activeCitationIndex: number | null;
+  onSelectCitation(messageId: string, index: number): void;
+  onOpenExternal?: (url: string) => void;
   onStop(): void;
   onRegenerate(message: ChatMessage): void;
   onCopy(text: string): void;
@@ -18,8 +22,10 @@ export interface MessageListProps {
 export function MessageList({
   messages,
   streamingId,
-  selected,
+  activeMessageId,
+  activeCitationIndex,
   onSelectCitation,
+  onOpenExternal,
   onStop,
   onRegenerate,
   onCopy,
@@ -64,6 +70,7 @@ export function MessageList({
                   <MarkdownView
                     source={stripModelProtocolXml(message.text)}
                     className="chat-message__markdown"
+                    onOpenExternal={onOpenExternal}
                   />
                 ) : (
                   <p className="chat-message__text">检索中…</p>
@@ -77,15 +84,20 @@ export function MessageList({
             ) : (
               <>
                 <MarkdownView
-                  source={stripModelProtocolXml(message.answer?.answer ?? message.text)}
+                  source={linkCitationMarkers(
+                    stripModelProtocolXml(message.answer?.answer ?? message.text),
+                    message.answer?.citations.length ?? 0,
+                  )}
                   className="chat-message__markdown"
+                  onOpenExternal={onOpenExternal}
+                  onCitation={(index) => onSelectCitation(message.id, index)}
                 />
                 {message.status === 'stopped' && <p className="chat-message__meta">已停止生成</p>}
                 {message.answer && (
                   <CitationChips
                     citations={message.answer.citations}
-                    selected={selected}
-                    onSelect={onSelectCitation}
+                    selectedIndex={activeMessageId === message.id ? activeCitationIndex : null}
+                    onSelect={(index) => onSelectCitation(message.id, index)}
                   />
                 )}
               </>
