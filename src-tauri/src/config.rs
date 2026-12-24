@@ -579,6 +579,17 @@ mod tests {
         assert!(parsed.rag_tools_dir.is_empty());
         assert_eq!(parsed.rag_python, "python3");
     }
+
+    #[test]
+    fn normalize_config_trims_model_and_rag_fields() {
+        let mut config = AppConfig::default();
+        config.llm_model = "  m1  ".into();
+        config.rag_embed_model = " bge ".into();
+        normalize_config(&mut config).unwrap();
+        assert_eq!(config.llm_model, "m1");
+        assert_eq!(config.rag_embed_model, "bge");
+        validate_config(&config).unwrap();
+    }
 }
 
 #[cfg(test)]

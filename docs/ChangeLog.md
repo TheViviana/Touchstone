@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-150 · 2026-12-24 · 基线 · 按 CI 实测抬升 Rust 行覆盖率基线至 81.7508%
+
+- 依据：用户要求 M5 推送并等待 CI 通过后更新 Rust 覆盖率基线；CL-149 约定。
+- 改动文件：`docs/baselines/rust-coverage.json`、`Prompt.md`、`docs/ChangeLog.md`、`src-tauri/src/config.rs`（补 `normalize_config` 内联回归测试，覆盖新字段空白裁剪并保持本地 Linux/macOS 差异下仍高于新基线）。
+- 验证命令与结果：GitHub Actions `ci` run 51561562584（`6bee5c0`）→ 所有作业 success，Rust 作业输出 `rust-coverage: ok (lines 81.7508%, baseline 80.0000%)`；`pnpm gate:baseline` → 通过；`pnpm gate:file-size` → 通过；`pnpm gate:rust-coverage` → `ok (lines 81.7648%, baseline 81.7508%)`。
+- 结论：通过。Rust 行覆盖率基线由 80.0000% 抬升至 Linux CI 实测 4 位截断值 81.7508%，只拦下降。
+- 遗留项：无。
+
 ### CL-149 · 2026-12-24 · M5/设置与RAG · 修复 oMLX 404、知识库白屏与设置关闭按钮，补齐模型选择与 AnythingLLM 风格索引参数
 
 - 依据：用户反馈（oMLX 返回 404；RAG 设置缺 AnythingLLM 软件式配置且需默认最优可手改；设置窗口关闭按钮多余；点击「知识库索引与原文检索」白屏）；ADR 0037 修订记录。
