@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-160 · 2026-12-24 · 外观/液态玻璃 · 材质改为边缘收口：正面平整、厚度分层与单一状态
+
+- 依据：用户要求用 Solid Glass 技能优化液态玻璃材质；ADR 0044（新增），修订 ADR 0043 的正面渐变高光边与 `saturate`/`brightness` 提色模糊；ADR 0041 的开关语义与圆角约束不变。
+- 改动文件：`src/styles/tokens.css`（删除 `--glass-panel-sheen`、`--glass-inner-sheen`、`--glass-rim-gradient`、`--glass-sheen`；新增 `--glass-inner`/`--glass-under`/`--glass-shade`/`--glass-contact`/`--glass-lift`/`--glass-control`/`--glass-state*`/`--glass-pop-shadow`/`--glass-content-bg`；浅色 surface 58/70/80%、rail 52%、chrome 64%、浮层 94%，深色 52/64/74/46/58%、浮层 93%；浅色 `blur(24px) saturate(1.2)`、深色 `blur(26px)` 不提色；正文面板 78/68%；`off` 与 `prefers-reduced-transparency` 分支补全新令牌回落实色）；`src/styles/app.css`（窗口面板去掉 `background-image` 与 `::after` 渐变亮边，改为 `--glass-panel-shadow` 边缘收口；内嵌卡只留顶缘光与外缘发丝；浮层统一 `--glass-pop-shadow`；新增正文面板厚度、单一状态、浅玻璃输入框与默认按钮；删除 `mask-composite` 亮边伪元素）；`tests/config/material-css.test.ts`（重写两条材质契约：厚度比例、无渐变、旧令牌彻底移除、边缘收口、浮层最厚、单一状态与按钮排除 `aria-pressed`）；`e2e/workspace.spec.ts`（液态玻璃用例改为断言窗口/卡片无背景渐变、`::after` 不存在、24px/12px 模糊与圆角缝隙）；文档：`docs/adr/0044-solid-glass-edged-material.md`（新增）、`docs/adr/README.md`、`docs/09-UI-STYLE-PROMPT.md`（§1 规则 8、§8 全部重写）、`docs/04-USER-GUIDE.md`、`docs/ChangeLog.md`。
+- 验证命令与结果：截图 `/tmp/glass-solid-{light,dark}-{workspace,settings}.png` 确认浅/深色玻璃正面平整、只在边缘见光、正文面板比侧栏更实；`pnpm format`、`pnpm lint`、`pnpm typecheck` → 通过；`pnpm test:coverage` → 172 文件 / 1210 运行时用例全部通过，行 98.18% / 语句 96.12% / 函数 96.44% / 分支 88.99%；`pnpm gate:coverage-delta` → `ok (lines 98.18%, baseline 98.18%)`；`pnpm gate:test-count` → `ok (runtime 1210, source 1200, each 5)`；`pnpm build` → 成功 2.23 s；`pnpm gate:bundle-size` → `js gzip 1306996 B, css gzip 23734 B`；`pnpm test:e2e` → 19 passed（含液态玻璃无渐变/无伪元素/24px 与 12px 模糊断言、4 条视觉快照）；`pnpm gate:baseline` → ok；`pnpm gate:docs`、`gate:adr`（44 docs）、`gate:file-size`、`gate:deps`、`gate:license`、`gate:flaky`、`gate:ipc`、`gate:reg` → 通过。
+- 结论：通过。液态玻璃从「正面发光」改为「边缘见光」，深色不再被饱和模糊放大橙色，浮层最厚、内嵌卡最薄、正文面板更稳；关闭材质或系统降低透明度时保持原实色与原圆角。未提交、未推送、未发布 v1.0.0。
+- 遗留项：macOS WKWebView 实机观感与嵌套模糊性能待发布前复核；本轮改动尚未提交与推送。
+
 ### CL-159 · 2026-12-24 · 外观/侧栏 · 液态玻璃真实磨砂与大圆角、固定弹层 Portal、标签筛选多行折叠
 
 - 依据：用户提供 Gizmo 风格玻璃参考图要求液态玻璃接近强局部模糊 + 亮边高光 + 层叠深度且不换 Crucible 动态背景；同时反馈左侧标签分组看不全；ADR 0043（新增，修订 ADR 0041 的窗口禁用 `backdrop-filter` 约束），用户指南与 UI 风格提示词同步。
