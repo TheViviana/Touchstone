@@ -267,19 +267,20 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
       gap: root.getPropertyValue('--gap').trim(),
     };
   });
-  expect(styles.sidebar?.image).toContain('gradient');
-  expect(styles.editor?.image).toContain('gradient');
-  expect(styles.card?.image).toContain('gradient');
+  // 面保持平整：窗口与卡片不再铺渐变，只保留半透明底与边缘收口。
+  expect(styles.sidebar?.image).toBe('none');
+  expect(styles.editor?.image).toBe('none');
+  expect(styles.card?.image).toBe('none');
   expect(styles.sidebar?.bg).toMatch(/\/\s*0?\.\d+\)/);
   expect(styles.backdrop).toContain('blur(1px)');
   expect(styles.radius).toBe('20px');
   expect(styles.gap).toBe('8px');
   expect(styles.sidebar?.radius).toBe('20px');
-  expect(styles.sidebar?.backdrop).toContain('blur(28px)');
-  expect(styles.editor?.backdrop).toContain('blur(28px)');
-  expect(styles.card?.backdrop).toContain('blur(10px)');
-  expect(styles.sidebar?.afterContent).not.toBe('none');
-  expect(styles.sidebar?.afterImage).toContain('gradient');
+  expect(styles.sidebar?.backdrop).toContain('blur(24px)');
+  expect(styles.editor?.backdrop).toContain('blur(24px)');
+  expect(styles.card?.backdrop).toContain('blur(12px)');
+  // 旧的 ::after 渐变亮边已移除，边缘改由 box-shadow 收口。
+  expect(styles.sidebar?.afterContent).toBe('none');
 
   await page.getByRole('button', { name: '设置', exact: true }).click();
   const dialog = page.getByTestId('settings-dialog');

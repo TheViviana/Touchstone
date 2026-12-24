@@ -169,28 +169,39 @@
   --chart-4: #eca0c2;
 }
 
-/* ===== 液态玻璃：默认关闭不透明；开启后窗口真实磨砂 + 大圆角 + 渐变高光边 =====
-   ADR 0041 / 0043：固定弹层已 Portal 到 body，窗口可以安全使用 backdrop-filter；
-   流体背景组件与配色不变，仅把其 CSS 模糊降到 1px，让窗口内部模糊、窗口外清晰。 */
+/* ===== 液态玻璃：默认关闭不透明；开启后大圆角玻璃板，质感只在边缘见光 =====
+   ADR 0041 / 0043 / 0044：固定弹层已 Portal 到 body，窗口可以安全使用 backdrop-filter；
+   流体背景组件与配色不变，仅把其 CSS 模糊降到 1px，让窗口内部模糊、窗口外清晰。
+   材质遵循四条：① 只在边缘收口（顶缘一线光 + 内侧一线 + 外缘发丝 + 下方短影），
+   正面不做渐变；② 厚重不轻盈，模糊只柔化背景、不替背景提色；③ 厚度即层次，
+   面板 < 卡片 < 浮层，越厚越不透明；④ 悬停、选中、展开共用同一块薄玻璃。 */
 html[data-material='off'],
 html:not([data-material]) {
   --pop-bg: var(--surface-1);
   --pop-blur: none;
   --glass-rim: transparent;
+  --glass-inner: transparent;
   --glass-edge: transparent;
+  --glass-under: transparent;
+  --glass-shade: transparent;
+  --glass-contact: transparent;
+  --glass-lift: transparent;
   --glass-blur: 0px;
-  --glass-sheen: transparent;
+  --glass-control: var(--surface-1);
+  --glass-control-rim: transparent;
+  --glass-state: var(--hover);
+  --glass-state-rim: transparent;
+  --glass-state-edge: transparent;
   --glass-scrim: var(--scrim);
   --glass-nav-bg: var(--surface-2);
   --glass-card-bg: var(--surface-2);
-  --glass-panel-sheen: none;
+  --glass-content-bg: var(--surface-1);
   --glass-panel-blur: none;
   --glass-border: var(--line);
   --glass-panel-shadow: var(--specular);
-  --glass-rim-gradient: linear-gradient(transparent, transparent);
   --glass-inner-blur: none;
-  --glass-inner-sheen: none;
   --glass-inner-shadow: none;
+  --glass-pop-shadow: var(--shadow-pop);
 }
 
 /* 材质开启时窗口悬浮为更大的圆角玻璃板，缝隙露出动态背景。 */
@@ -200,114 +211,98 @@ html[data-material='on'] {
   --gap: 8px;
 }
 
-/* 浅色：乳白通透玻璃 + 左上强高光 + 右下主题色折光 */
+/* 浅色：白玻璃在日光下呈烟灰色，正面平整，只在边缘见光。 */
 html[data-material='on'],
 html[data-theme='light'][data-material='on'] {
-  --surface-1: color-mix(in srgb, var(--surface-1-solid) 34%, transparent);
-  --surface-2: color-mix(in srgb, var(--surface-2-solid) 28%, transparent);
-  --surface-3: color-mix(in srgb, var(--surface-3-solid) 36%, transparent);
-  --rail-surface: color-mix(in srgb, var(--rail-surface-solid) 32%, transparent);
-  --chrome-surface: color-mix(in srgb, var(--chrome-surface-solid) 34%, transparent);
-  --glass-sheen: rgb(255 255 255 / 78%);
-  --glass-blur: 28px;
-  --pop-bg:
-    radial-gradient(120% 95% at 8% 0%, rgb(255 255 255 / 70%) 0%, transparent 46%),
-    radial-gradient(
-      110% 90% at 100% 100%,
-      color-mix(in srgb, var(--accent) 16%, transparent) 0%,
-      transparent 55%
-    ),
-    color-mix(in srgb, var(--surface-1-solid) 42%, transparent);
-  --pop-blur: blur(30px) saturate(1.9) brightness(1.05);
-  --glass-panel-blur: blur(var(--glass-blur)) saturate(1.85) brightness(1.05);
-  --glass-inner-blur: blur(10px) saturate(1.45);
-  --glass-rim: rgb(255 255 255 / 88%);
-  --glass-edge: rgb(255 255 255 / 28%);
-  --glass-scrim: color-mix(in srgb, var(--scrim) 26%, transparent);
-  --glass-nav-bg: color-mix(in srgb, var(--surface-2-solid) 26%, transparent);
-  --glass-card-bg: color-mix(in srgb, var(--surface-2-solid) 28%, transparent);
-  --glass-panel-sheen:
-    radial-gradient(120% 90% at 8% 0%, rgb(255 255 255 / 44%) 0%, transparent 52%),
-    linear-gradient(135deg, rgb(255 255 255 / 18%) 0%, transparent 40%),
-    radial-gradient(
-      100% 85% at 100% 100%,
-      color-mix(in srgb, var(--accent) 14%, transparent) 0%,
-      transparent 56%
-    );
-  --glass-border: rgb(255 255 255 / 56%);
+  /* 厚度：面板 < 卡片 < 内嵌槽；越靠前越薄，越靠后越实。 */
+  --surface-1: color-mix(in srgb, var(--surface-1-solid) 58%, transparent);
+  --surface-2: color-mix(in srgb, var(--surface-2-solid) 70%, transparent);
+  --surface-3: color-mix(in srgb, var(--surface-3-solid) 80%, transparent);
+  --rail-surface: color-mix(in srgb, var(--rail-surface-solid) 52%, transparent);
+  --chrome-surface: color-mix(in srgb, var(--chrome-surface-solid) 64%, transparent);
+
+  /* 浮层最厚：几乎不透明，只留一线背景。 */
+  --pop-bg: color-mix(in srgb, var(--surface-1-solid) 94%, transparent);
+  --pop-blur: blur(22px);
+
+  /* 边缘收口：顶缘一线光、内侧一线、外缘发丝、下方短影。 */
+  --glass-rim: rgb(255 255 255 / 90%);
+  --glass-inner: rgb(255 255 255 / 26%);
+  --glass-edge: rgb(24 34 48 / 13%);
+  --glass-under: rgb(24 34 48 / 7%);
+  --glass-shade: rgb(48 36 18 / 26%);
+  --glass-contact: rgb(48 36 18 / 9%);
+  --glass-lift: rgb(48 36 18 / 12%);
+
+  /* 模糊只柔化背景，轻微提纯，不做亮度增益。 */
+  --glass-blur: 24px;
+  --glass-panel-blur: blur(var(--glass-blur)) saturate(1.2);
+  --glass-inner-blur: blur(12px);
+
+  /* 控件与唯一状态：同一块薄玻璃。 */
+  --glass-control: rgb(255 255 255 / 44%);
+  --glass-control-rim: rgb(255 255 255 / 80%);
+  --glass-state: rgb(28 38 52 / 7%);
+  --glass-state-rim: rgb(255 255 255 / 86%);
+  --glass-state-edge: rgb(24 34 48 / 12%);
+
+  --glass-scrim: color-mix(in srgb, var(--scrim) 72%, transparent);
+  --glass-nav-bg: color-mix(in srgb, var(--surface-2-solid) 46%, transparent);
+  --glass-card-bg: color-mix(in srgb, var(--surface-2-solid) 70%, transparent);
+  /* 正文面板再厚一档：长篇阅读不能坐在流动的背景上。 */
+  --glass-content-bg: color-mix(in srgb, var(--surface-1-solid) 78%, transparent);
+  --glass-border: transparent;
   --glass-panel-shadow:
-    0 20px 48px rgb(60 42 20 / 16%), 0 2px 8px rgb(60 42 20 / 8%),
-    inset 0 1px 0 rgb(255 255 255 / 88%), inset 0 0 0 1px rgb(255 255 255 / 24%),
-    inset 0 -20px 36px rgb(255 255 255 / 10%);
-  --glass-rim-gradient: linear-gradient(
-    135deg,
-    rgb(255 255 255 / 95%) 0%,
-    rgb(255 255 255 / 28%) 24%,
-    transparent 48%,
-    transparent 64%,
-    color-mix(in srgb, var(--accent) 26%, transparent) 82%,
-    rgb(255 255 255 / 62%) 100%
-  );
-  --glass-inner-sheen:
-    radial-gradient(120% 100% at 0% 0%, rgb(255 255 255 / 28%) 0%, transparent 56%),
-    linear-gradient(150deg, rgb(255 255 255 / 14%), transparent 48%);
-  --glass-inner-shadow:
-    0 6px 16px rgb(60 42 20 / 8%), inset 0 1px 0 rgb(255 255 255 / 72%),
-    inset 0 0 0 1px rgb(255 255 255 / 20%);
+    inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-inner), 0 0 0 1px var(--glass-edge),
+    0 1px 2px var(--glass-contact), 0 14px 30px -18px var(--glass-shade);
+  --glass-inner-shadow: inset 0 1px 0 rgb(255 255 255 / 72%), 0 0 0 1px var(--glass-edge);
+  --glass-pop-shadow:
+    inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 var(--glass-under), 0 0 0 1px var(--glass-edge),
+    0 24px 56px -20px var(--glass-shade), 0 6px 16px -8px var(--glass-lift);
 }
 
-/* 深色：暖调深色玻璃，背景色透出并保留顶部亮边与主题色折光 */
+/* 深色：烟灰玻璃，模糊中性不提色，层次靠厚度而不是高光。 */
 html[data-theme='dark'][data-material='on'] {
-  --surface-1: color-mix(in srgb, var(--surface-1-solid) 38%, transparent);
-  --surface-2: color-mix(in srgb, var(--surface-2-solid) 30%, transparent);
-  --surface-3: color-mix(in srgb, var(--surface-3-solid) 38%, transparent);
-  --rail-surface: color-mix(in srgb, var(--rail-surface-solid) 34%, transparent);
-  --chrome-surface: color-mix(in srgb, var(--chrome-surface-solid) 36%, transparent);
-  --glass-sheen: rgb(255 255 255 / 30%);
-  --glass-blur: 30px;
-  --pop-bg:
-    radial-gradient(130% 100% at 8% 0%, rgb(255 255 255 / 20%) 0%, transparent 44%),
-    radial-gradient(
-      110% 90% at 100% 100%,
-      color-mix(in srgb, var(--accent) 24%, transparent) 0%,
-      transparent 56%
-    ),
-    color-mix(in srgb, var(--surface-1-solid) 42%, transparent);
-  --pop-blur: blur(32px) saturate(2.05) brightness(1.08);
-  --glass-panel-blur: blur(var(--glass-blur)) saturate(2) brightness(1.06);
-  --glass-inner-blur: blur(11px) saturate(1.55);
-  --glass-rim: rgb(255 255 255 / 52%);
-  --glass-edge: rgb(255 255 255 / 16%);
-  --glass-scrim: color-mix(in srgb, var(--scrim) 36%, transparent);
-  --glass-nav-bg: color-mix(in srgb, var(--surface-2-solid) 28%, transparent);
-  --glass-card-bg: color-mix(in srgb, var(--surface-2-solid) 30%, transparent);
-  --glass-panel-sheen:
-    radial-gradient(120% 90% at 8% 0%, rgb(255 255 255 / 22%) 0%, transparent 48%),
-    linear-gradient(140deg, rgb(255 255 255 / 9%) 0%, transparent 42%),
-    radial-gradient(
-      95% 80% at 100% 100%,
-      color-mix(in srgb, var(--accent) 22%, transparent) 0%,
-      transparent 58%
-    );
-  --glass-border: rgb(255 255 255 / 24%);
+  --surface-1: color-mix(in srgb, var(--surface-1-solid) 52%, transparent);
+  --surface-2: color-mix(in srgb, var(--surface-2-solid) 64%, transparent);
+  --surface-3: color-mix(in srgb, var(--surface-3-solid) 74%, transparent);
+  --rail-surface: color-mix(in srgb, var(--rail-surface-solid) 46%, transparent);
+  --chrome-surface: color-mix(in srgb, var(--chrome-surface-solid) 58%, transparent);
+
+  --pop-bg: color-mix(in srgb, var(--surface-1-solid) 93%, transparent);
+  --pop-blur: blur(24px);
+
+  --glass-rim: rgb(255 255 255 / 17%);
+  --glass-inner: rgb(255 255 255 / 5%);
+  --glass-edge: rgb(255 255 255 / 8%);
+  --glass-under: transparent;
+  --glass-shade: rgb(0 0 0 / 56%);
+  --glass-contact: rgb(0 0 0 / 14%);
+  --glass-lift: rgb(0 0 0 / 24%);
+
+  /* 深色是材质的基准：只模糊，不叠加饱和度与亮度增益。 */
+  --glass-blur: 26px;
+  --glass-panel-blur: blur(var(--glass-blur));
+  --glass-inner-blur: blur(13px);
+
+  --glass-control: rgb(255 255 255 / 7%);
+  --glass-control-rim: rgb(255 255 255 / 12%);
+  --glass-state: rgb(255 255 255 / 8%);
+  --glass-state-rim: rgb(255 255 255 / 12%);
+  --glass-state-edge: rgb(255 255 255 / 8%);
+
+  --glass-scrim: color-mix(in srgb, var(--scrim) 84%, transparent);
+  --glass-nav-bg: color-mix(in srgb, var(--surface-2-solid) 40%, transparent);
+  --glass-card-bg: color-mix(in srgb, var(--surface-2-solid) 64%, transparent);
+  --glass-content-bg: color-mix(in srgb, var(--surface-1-solid) 68%, transparent);
+  --glass-border: transparent;
   --glass-panel-shadow:
-    0 24px 56px rgb(0 0 0 / 44%), 0 4px 12px rgb(0 0 0 / 24%), inset 0 1px 0 rgb(255 255 255 / 36%),
-    inset 0 0 0 1px rgb(255 255 255 / 9%), inset 0 -24px 40px rgb(0 0 0 / 16%);
-  --glass-rim-gradient: linear-gradient(
-    135deg,
-    rgb(255 255 255 / 72%) 0%,
-    rgb(255 255 255 / 18%) 25%,
-    transparent 48%,
-    transparent 64%,
-    color-mix(in srgb, var(--accent) 30%, transparent) 82%,
-    rgb(255 255 255 / 38%) 100%
-  );
-  --glass-inner-sheen:
-    radial-gradient(120% 100% at 0% 0%, rgb(255 255 255 / 14%) 0%, transparent 54%),
-    linear-gradient(150deg, rgb(255 255 255 / 6%), transparent 46%);
-  --glass-inner-shadow:
-    0 8px 18px rgb(0 0 0 / 18%), inset 0 1px 0 rgb(255 255 255 / 24%),
-    inset 0 0 0 1px rgb(255 255 255 / 8%);
+    inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-inner), 0 0 0 1px var(--glass-edge),
+    0 1px 2px var(--glass-contact), 0 16px 32px -18px var(--glass-shade);
+  --glass-inner-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 0 0 1px var(--glass-edge);
+  --glass-pop-shadow:
+    inset 0 1px 0 var(--glass-rim), 0 0 0 1px var(--glass-edge),
+    0 26px 60px -20px var(--glass-shade), 0 6px 16px -8px var(--glass-lift);
 }
 
 /* 系统要求降低透明度时无条件回落到不透明，并恢复原始圆角与缝隙 */
@@ -323,23 +318,31 @@ html[data-theme='dark'][data-material='on'] {
     --surface-3: var(--surface-3-solid);
     --rail-surface: var(--rail-surface-solid);
     --chrome-surface: var(--chrome-surface-solid);
-    --glass-sheen: transparent;
     --pop-bg: var(--surface-1-solid);
     --pop-blur: none;
     --glass-rim: transparent;
+    --glass-inner: transparent;
     --glass-edge: transparent;
+    --glass-under: transparent;
+    --glass-shade: transparent;
+    --glass-contact: transparent;
+    --glass-lift: transparent;
     --glass-blur: 0px;
+    --glass-control: var(--surface-1-solid);
+    --glass-control-rim: transparent;
+    --glass-state: var(--hover);
+    --glass-state-rim: transparent;
+    --glass-state-edge: transparent;
     --glass-scrim: var(--scrim);
     --glass-nav-bg: var(--surface-2-solid);
     --glass-card-bg: var(--surface-2-solid);
-    --glass-panel-sheen: none;
+    --glass-content-bg: var(--surface-1-solid);
     --glass-panel-blur: none;
     --glass-border: var(--line);
     --glass-panel-shadow: var(--specular);
-    --glass-rim-gradient: linear-gradient(transparent, transparent);
     --glass-inner-blur: none;
-    --glass-inner-sheen: none;
     --glass-inner-shadow: none;
+    --glass-pop-shadow: var(--shadow-pop);
   }
 }
 

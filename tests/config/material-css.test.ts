@@ -36,50 +36,66 @@ test('设置模态与浮层统一消费液态玻璃令牌，遮罩不写死模�
   }
 });
 
-test('液态玻璃默认关闭不透明，开启才真实磨砂、大圆角并带渐变高光边', () => {
+test('液态玻璃默认关闭不透明，开启后大圆角、厚度分层且正面不铺渐变', () => {
   const off = blockOf(tokensCss, "html[data-material='off'],\nhtml:not([data-material])");
   expect(off).toContain('--pop-bg: var(--surface-1)');
   expect(off).toContain('--pop-blur: none');
   expect(off).toContain('--glass-panel-blur: none');
   expect(off).toContain('--glass-inner-blur: none');
-  expect(off).toContain('--glass-rim-gradient: linear-gradient(transparent, transparent)');
+  expect(off).toContain('--glass-rim: transparent');
   expect(off).toContain('--glass-scrim: var(--scrim)');
   expect(off).toContain('--glass-card-bg: var(--surface-2)');
   const radius = blockOf(tokensCss, "html[data-material='on']");
   expect(radius).toContain('--r-card: 20px');
   expect(radius).toContain('--r-inner: 14px');
   expect(radius).toContain('--gap: 8px');
+
   const on = blockOf(
     tokensCss,
     "html[data-material='on'],\nhtml[data-theme='light'][data-material='on']",
   );
-  expect(on).toContain('radial-gradient');
-  expect(on).toContain('color-mix(in srgb, var(--accent) 16%, transparent)');
-  expect(on).toContain('--glass-blur: 28px');
-  expect(on).toContain('--pop-blur: blur(30px) saturate(1.9) brightness(1.05)');
+  // 厚度：面板 58% < 卡片 70% < 内嵌槽 80%，浮层 94% 最厚。
+  expect(on).toContain('--surface-1: color-mix(in srgb, var(--surface-1-solid) 58%, transparent)');
+  expect(on).toContain('--surface-2: color-mix(in srgb, var(--surface-2-solid) 70%, transparent)');
+  expect(on).toContain('--surface-3: color-mix(in srgb, var(--surface-3-solid) 80%, transparent)');
   expect(on).toContain(
-    '--glass-panel-blur: blur(var(--glass-blur)) saturate(1.85) brightness(1.05)',
+    '--rail-surface: color-mix(in srgb, var(--rail-surface-solid) 52%, transparent)',
   );
-  expect(on).toContain('--glass-inner-blur: blur(10px) saturate(1.45)');
-  expect(on).toContain('--surface-1: color-mix(in srgb, var(--surface-1-solid) 34%, transparent)');
-  expect(on).toContain('--surface-2: color-mix(in srgb, var(--surface-2-solid) 28%, transparent)');
-  expect(on).toContain(
-    '--glass-nav-bg: color-mix(in srgb, var(--surface-2-solid) 26%, transparent)',
-  );
-  expect(on).toContain(
-    '--glass-card-bg: color-mix(in srgb, var(--surface-2-solid) 28%, transparent)',
-  );
-  expect(on).toContain('--glass-panel-sheen:');
-  expect(on).toContain('--glass-rim-gradient:');
-  expect(on).toContain('--glass-inner-sheen:');
+  expect(on).toContain('--pop-bg: color-mix(in srgb, var(--surface-1-solid) 94%, transparent)');
+  // 面保持平整：材质块内不得出现任何渐变。
+  expect(on).not.toContain('gradient');
+  expect(on).toContain('--glass-blur: 24px');
+  expect(on).toContain('--pop-blur: blur(22px)');
+  expect(on).toContain('--glass-panel-blur: blur(var(--glass-blur)) saturate(1.2)');
+  expect(on).toContain('--glass-inner-blur: blur(12px)');
+  // 边缘收口：顶缘一线光 + 内侧一线 + 外缘发丝 + 下方短影。
+  expect(on).toContain('--glass-rim: rgb(255 255 255 / 90%)');
+  expect(on).toContain('--glass-inner: rgb(255 255 255 / 26%)');
+  expect(on).toContain('--glass-edge: rgb(24 34 48 / 13%)');
+  expect(on).toContain('inset 0 1px 0 var(--glass-rim)');
+  expect(on).toContain('0 0 0 1px var(--glass-edge)');
+  expect(on).toContain('--glass-state: rgb(28 38 52 / 7%)');
+
   const dark = blockOf(tokensCss, "html[data-theme='dark'][data-material='on']");
-  expect(dark).toContain('--glass-blur: 30px');
-  expect(dark).toContain('--pop-blur: blur(32px) saturate(2.05) brightness(1.08)');
   expect(dark).toContain(
-    '--glass-panel-blur: blur(var(--glass-blur)) saturate(2) brightness(1.06)',
+    '--surface-1: color-mix(in srgb, var(--surface-1-solid) 52%, transparent)',
   );
-  expect(dark).toContain('--glass-inner-blur: blur(11px) saturate(1.55)');
-  expect(dark).toContain('--glass-rim-gradient:');
+  expect(dark).toContain(
+    '--surface-2: color-mix(in srgb, var(--surface-2-solid) 64%, transparent)',
+  );
+  expect(dark).toContain('--pop-bg: color-mix(in srgb, var(--surface-1-solid) 93%, transparent)');
+  expect(dark).not.toContain('gradient');
+  expect(dark).toContain('--glass-blur: 26px');
+  expect(dark).toContain('--pop-blur: blur(24px)');
+  // 深色是材质基准：只模糊，不叠饱和度与亮度增益。
+  expect(dark).toContain('--glass-panel-blur: blur(var(--glass-blur))');
+  expect(dark).not.toContain('saturate');
+  expect(dark).not.toContain('brightness');
+  expect(dark).toContain('--glass-inner-blur: blur(13px)');
+
+  expect(tokensCss).not.toContain('glass-panel-sheen');
+  expect(tokensCss).not.toContain('glass-inner-sheen');
+  expect(tokensCss).not.toContain('glass-rim-gradient');
   expect(tokensCss).toContain('@media (prefers-reduced-transparency: reduce)');
   expect(tokensCss).toMatch(
     /prefers-reduced-transparency: reduce[\s\S]*--glass-card-bg: var\(--surface-2-solid\)/,
@@ -88,13 +104,17 @@ test('液态玻璃默认关闭不透明，开启才真实磨砂、大圆角并�
     /prefers-reduced-transparency: reduce[\s\S]*--surface-1: var\(--surface-1-solid\)/,
   );
   expect(tokensCss).toMatch(/prefers-reduced-transparency: reduce[\s\S]*--glass-panel-blur: none/);
+  expect(tokensCss).toMatch(
+    /prefers-reduced-transparency: reduce[\s\S]*--glass-panel-shadow: var\(--specular\)/,
+  );
   expect(tokensCss).toMatch(/prefers-reduced-transparency: reduce[\s\S]*--r-card: 12px/);
 });
 
-test('液态玻璃开启后窗口真实磨砂并带渐变高光边，内嵌卡片叠轻模糊，固定弹层已 Portal 到 body', () => {
+test('液态玻璃开启后窗口、内嵌卡与浮层按厚度收口，状态共用一块薄玻璃', () => {
   const start = appCss.indexOf("html[data-material='on'] .app-titlebar");
   expect(start).toBeGreaterThan(-1);
-  const windowEnd = appCss.indexOf('/* 渐变玻璃边缘', start);
+  const windowEnd = appCss.indexOf('/* 面板内嵌卡片', start);
+  expect(windowEnd).toBeGreaterThan(start);
   const windows = appCss.slice(start, windowEnd).replace(/\/\*[\s\S]*?\*\//g, '');
   for (const selector of [
     '.app-titlebar',
@@ -113,7 +133,8 @@ test('液态玻璃开启后窗口真实磨砂并带渐变高光边，内嵌卡�
   ]) {
     expect(windows, selector).toContain(`html[data-material='on'] ${selector}`);
   }
-  expect(windows).toContain('background-image: var(--glass-panel-sheen)');
+  // 面保持平整：窗口只消费边缘收口与模糊，不再背景渐变。
+  expect(windows).not.toContain('background-image');
   expect(windows).toContain('border-color: var(--glass-border)');
   expect(windows).toContain('box-shadow: var(--glass-panel-shadow)');
   expect(windows).toContain('backdrop-filter: var(--glass-panel-blur)');
@@ -121,26 +142,46 @@ test('液态玻璃开启后窗口真实磨砂并带渐变高光边，内嵌卡�
   // 窗口自身不再创建 isolation（会压叠 fixed 后代）；固定弹层改由 Portal 迁到 body。
   expect(windows).not.toContain('isolation');
 
-  const rimEnd = appCss.indexOf('/* 面板内嵌卡片', windowEnd);
-  const rim = appCss.slice(windowEnd, rimEnd);
-  expect(rim).toContain('background: var(--glass-rim-gradient)');
-  expect(rim).toContain('mask-composite: exclude');
-  expect(rim).toContain('-webkit-mask-composite: xor');
-  expect(rim).toContain('pointer-events: none');
-  for (const selector of [
-    '.sidebar::after',
-    '.editor-modal__panel::after',
-    '.settings-modal::after',
-  ]) {
-    expect(rim, selector).toContain(`html[data-material='on'] ${selector}`);
-  }
-
-  const inner = appCss.slice(rimEnd);
-  expect(inner).toContain('background-image: var(--glass-inner-sheen)');
+  const popoverStart = appCss.indexOf('/* 浮层最厚', windowEnd);
+  expect(popoverStart).toBeGreaterThan(windowEnd);
+  const inner = appCss.slice(windowEnd, popoverStart);
   expect(inner).toContain('box-shadow: var(--glass-inner-shadow)');
   expect(inner).toContain('backdrop-filter: var(--glass-inner-blur)');
   expect(inner).toContain('-webkit-backdrop-filter: var(--glass-inner-blur)');
+  expect(inner).not.toContain('background-image');
   expect(inner).toContain("html[data-material='on'] .settings-card:not(.settings-card--note)");
+
+  const stateStart = appCss.indexOf('/* 单一状态', popoverStart);
+  expect(stateStart).toBeGreaterThan(popoverStart);
+  const popovers = appCss.slice(popoverStart, stateStart);
+  for (const selector of [
+    '.settings-modal',
+    '.rail__pending-pop',
+    '.outline-tip',
+    '.task-menu__popover',
+    '.palette',
+    '.model-picker__menu',
+    '.editor-modal__panel',
+  ]) {
+    expect(popovers, selector).toContain(`html[data-material='on'] ${selector}`);
+  }
+  expect(popovers).toContain('box-shadow: var(--glass-pop-shadow)');
+  expect(popovers).not.toContain('background-image');
+
+  const controls = appCss.slice(stateStart);
+  expect(controls).toContain('background-color: var(--glass-state)');
+  expect(controls).toContain('--glass-state-rim');
+  expect(controls).toContain('.left-nav__item--active');
+  expect(controls).toContain("aria-pressed='true'");
+  // 默认按钮规则必须排除已按下的图标按钮，主色底不能被浅玻璃覆盖。
+  expect(controls).toMatch(/\.button:not\([\s\S]*?\[aria-pressed='true'\]/);
+  expect(controls).toContain('background-color: var(--glass-control)');
+  expect(controls).not.toContain('mask-composite');
+
+  // 旧的渐变面与伪元素亮边必须彻底移除。
+  expect(appCss).not.toContain('glass-rim-gradient');
+  expect(appCss).not.toContain('glass-panel-sheen');
+  expect(appCss).not.toContain('glass-inner-sheen');
   expect(blockOf(appCss, '.model-picker__menu')).toContain('background: var(--pop-bg)');
   expect(blockOf(appCss, '.model-picker__menu')).toContain('backdrop-filter: var(--pop-blur)');
   expect(blockOf(appCss, '.settings-modal')).toContain('backdrop-filter: var(--pop-blur)');

@@ -72,7 +72,7 @@
 
 html[data-material='on'] .settings-modal {
   border-color: var(--glass-border);
-  box-shadow: var(--shadow-window), var(--glass-panel-shadow);
+  box-shadow: var(--glass-pop-shadow);
 }
 
 .settings-nav {
@@ -4915,12 +4915,8 @@ html[data-material='on'] body {
 html[data-material='on'] .app-shell {
   background: transparent;
 }
-html[data-material='on'] .app-titlebar,
-html[data-material='on'] .app-statusbar {
-  background: var(--glass-card-bg);
-}
-
-/* 材质开启：窗口级面板成为真实磨砂玻璃板。
+/* 材质开启：窗口级面板成为厚玻璃板（ADR 0044）。
+   面保持平整，质感只出现在边缘：顶缘一线光、内侧一线、外缘一枚发丝、下方一道短影。
    固定弹层（设置/暂存编辑/图片灯箱）已 Portal 到 body，窗口不再包含 fixed 后代，
    因此可以安全使用 backdrop-filter，不会劫持弹层定位。 */
 html[data-material='on'] .app-titlebar,
@@ -4937,47 +4933,19 @@ html[data-material='on'] .route-placeholder,
 html[data-material='on'] .panorama-panel,
 html[data-material='on'] .editor-modal__panel {
   position: relative;
-  background-image: var(--glass-panel-sheen);
   border-color: var(--glass-border);
   box-shadow: var(--glass-panel-shadow);
   backdrop-filter: var(--glass-panel-blur);
   -webkit-backdrop-filter: var(--glass-panel-blur);
 }
 
-/* 渐变玻璃边缘：左上强高光 → 透明 → 右下主题色折光，模拟参考图的玻璃厚度与折射边。 */
-html[data-material='on'] .app-titlebar::after,
-html[data-material='on'] .app-statusbar::after,
-html[data-material='on'] .left-nav::after,
-html[data-material='on'] .sidebar::after,
-html[data-material='on'] .editor::after,
-html[data-material='on'] .rail::after,
-html[data-material='on'] .chat-sessions::after,
-html[data-material='on'] .chat-main::after,
-html[data-material='on'] .citation-inspector::after,
-html[data-material='on'] .knowledge-view::after,
-html[data-material='on'] .route-placeholder::after,
-html[data-material='on'] .panorama-panel::after,
-html[data-material='on'] .editor-modal__panel::after,
-html[data-material='on'] .settings-modal::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  padding: 1px;
-  border-radius: inherit;
-  background: var(--glass-rim-gradient);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
+/* 正文面板（编辑区与会话主区）再厚一档，长篇阅读不随背景流动（ADR 0044）。 */
+html[data-material='on'] .editor,
+html[data-material='on'] .chat-main {
+  background-color: var(--glass-content-bg);
 }
 
-/* 面板内嵌卡片：半透底 + 轻一层背景模糊 + 高光与描边，形成层叠玻璃而不是实心块。 */
+/* 面板内嵌卡片：比面板更实一层，只补顶缘一线光与外缘发丝，不铺面渐变。 */
 html[data-material='on'] .inner-card,
 html[data-material='on'] .stat,
 html[data-material='on'] .settings-card:not(.settings-card--note),
@@ -5002,11 +4970,106 @@ html[data-material='on'] .panorama-node,
 html[data-material='on'] .panorama-inference,
 html[data-material='on'] .panorama-edge,
 html[data-material='on'] .panorama-doc__body {
-  background-image: var(--glass-inner-sheen);
   border-color: var(--glass-border);
   box-shadow: var(--glass-inner-shadow);
   backdrop-filter: var(--glass-inner-blur);
   -webkit-backdrop-filter: var(--glass-inner-blur);
+}
+
+/* 浮层最厚：设置窗口、命令面板、任务菜单、模型菜单与暂存编辑弹窗统一收口。 */
+html[data-material='on'] .settings-modal,
+html[data-material='on'] .rail__pending-pop,
+html[data-material='on'] .outline-tip,
+html[data-material='on'] .task-menu__popover,
+html[data-material='on'] .palette,
+html[data-material='on'] .model-picker__menu,
+html[data-material='on'] .editor-modal__panel {
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-pop-shadow);
+}
+
+/* 单一状态：悬停、选中、展开共用同一块薄玻璃——只加顶缘一线光与外缘发丝，
+   不再各自造渐变、重投影或发光；主色仍只表达「当前选中」。 */
+html[data-material='on']
+  :is(
+    .left-nav__item:hover:not(:disabled),
+    .note-item:hover:not(.note-item--active),
+    .settings-nav__item:hover:not([aria-current='page']),
+    .settings-choice:hover,
+    .rail-link:hover,
+    .rail__pending-item:hover,
+    .palette__item:hover,
+    .model-picker__option:hover
+  ) {
+  border-color: var(--glass-border);
+  background-color: var(--glass-state);
+  box-shadow:
+    inset 0 1px 0 var(--glass-state-rim),
+    0 0 0 1px var(--glass-state-edge);
+}
+
+html[data-material='on']
+  :is(
+    .left-nav__item--active,
+    .note-item--active,
+    .seg__btn[aria-pressed='true'],
+    .button--icon[aria-pressed='true'],
+    .concept[data-open='true']
+  ) {
+  box-shadow:
+    inset 0 1px 0 var(--glass-state-rim),
+    0 0 0 1px var(--glass-state-edge);
+}
+
+/* 带主色边或主色底的选中项保留主色，只补顶缘一线光，避免多出第二道外圈。 */
+html[data-material='on']
+  :is(
+    .settings-nav__item[aria-current='page'],
+    .settings-choice[aria-checked='true'],
+    .chip[aria-pressed='true']
+  ) {
+  box-shadow: inset 0 1px 0 var(--glass-state-rim);
+}
+
+/* 输入框是浅玻璃槽：面平整，顶缘一线光，外缘发丝；焦点仍由主色边承担。 */
+html[data-material='on'] :is(.input, .chat-composer__input):not(:focus),
+html[data-material='on'] .settings-nav__search:not(:focus-within) {
+  border-color: var(--glass-edge);
+  background-color: var(--glass-control);
+  box-shadow: inset 0 1px 0 var(--glass-control-rim);
+}
+
+html[data-material='on'] :is(.input, .chat-composer__input):not(:focus):hover,
+html[data-material='on'] .settings-nav__search:not(:focus-within):hover {
+  border-color: var(--glass-state-edge);
+}
+
+/* 默认按钮是浅玻璃控件：不抢主操作的主色，只保留顶缘一线光与一枚接触影。 */
+html[data-material='on']
+  .button:not(.button--accent):not(.button--soft):not(.button--ghost):not(.button--danger):not(
+    [aria-pressed='true']
+  ) {
+  border-color: var(--glass-edge);
+  background-color: var(--glass-control);
+  box-shadow:
+    inset 0 1px 0 var(--glass-control-rim),
+    0 1px 2px var(--glass-contact);
+}
+
+html[data-material='on']
+  .button:not(.button--accent):not(.button--soft):not(.button--ghost):not(.button--danger):not(
+    [aria-pressed='true']
+  ):hover:not(:disabled) {
+  border-color: var(--glass-state-edge);
+  background-color: var(--glass-state);
+}
+
+html[data-material='on']
+  .button:not(.button--accent):not(.button--soft):not(.button--ghost):not(.button--danger):not(
+    [aria-pressed='true']
+  ):active:not(:disabled) {
+  background-color: var(--glass-state);
+  box-shadow: inset 0 1px 0 var(--glass-control-rim);
 }
 
 /* ---------- 回答引用：AnythingLLM 形制来源区（文档图标）+ 圆形红色编号徽标 ---------- */
