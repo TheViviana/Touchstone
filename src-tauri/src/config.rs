@@ -582,9 +582,11 @@ mod tests {
 
     #[test]
     fn normalize_config_trims_model_and_rag_fields() {
-        let mut config = AppConfig::default();
-        config.llm_model = "  m1  ".into();
-        config.rag_embed_model = " bge ".into();
+        let mut config = AppConfig {
+            llm_model: "  m1  ".into(),
+            rag_embed_model: " bge ".into(),
+            ..AppConfig::default()
+        };
         normalize_config(&mut config).unwrap();
         assert_eq!(config.llm_model, "m1");
         assert_eq!(config.rag_embed_model, "bge");
