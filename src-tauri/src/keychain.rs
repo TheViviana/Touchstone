@@ -13,12 +13,55 @@ pub trait SecretBackend {
     fn delete(&self) -> Result<(), String>;
 }
 
-pub struct SystemKeychain;
+trait KeyringEntry {
+    fn get_password(&self) -> Result<String, keyring::Error>;
+    fn set_password(&self, password: &str) -> Result<(), keyring::Error>;
+    fn delete_credential(&self) -> Result<(), keyring::Error>;
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl KeyringEntry for keyring::Entry {
+    fn get_password(&self) -> Result<String, keyring::Error> {
+        keyring::Entry::get_password(self)
+    }
+
+    fn set_password(&self, password: &str) -> Result<(), keyring::Error> {
+        keyring::Entry::set_password(self, password)
+    }
+
+    fn delete_credential(&self) -> Result<(), keyring::Error> {
+        keyring::Entry::delete_credential(self)
+    }
+}
+
+/// 系统钥匙串后端。`open` 允许在无桌面钥匙串的 CI 里注入内存条目，生产路径仍走平台条目。
+pub struct SystemKeychain {
+    open: Box<dyn Fn() -> Result<Box<dyn KeyringEntry>, String>>,
+}
+
+impl SystemKeychain {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn platform() -> Self {
+        Self {
+            open: Box::new(|| {
+                keyring::Entry::new(KEYCHAIN_SERVICE, OMLX_ACCOUNT)
+                    .map(|entry| Box::new(entry) as Box<dyn KeyringEntry>)
+                    .map_err(|error| error.to_string())
+            }),
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn platform() -> Self {
+        Self {
+            open: Box::new(|| Err("当前平台不支持系统钥匙串".to_string())),
+        }
+    }
+}
 
 impl SecretBackend for SystemKeychain {
     fn read(&self) -> Result<Option<String>, String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, OMLX_ACCOUNT)
-            .map_err(|error| error.to_string())?;
+        let entry = (self.open)()?;
         match entry.get_password() {
             Ok(secret) => Ok(Some(secret)),
             Err(keyring::Error::NoEntry) => Ok(None),
@@ -27,16 +70,14 @@ impl SecretBackend for SystemKeychain {
     }
 
     fn write(&self, secret: &str) -> Result<(), String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, OMLX_ACCOUNT)
-            .map_err(|error| error.to_string())?;
+        let entry = (self.open)()?;
         entry
             .set_password(secret)
             .map_err(|error| error.to_string())
     }
 
     fn delete(&self) -> Result<(), String> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, OMLX_ACCOUNT)
-            .map_err(|error| error.to_string())?;
+        let entry = (self.open)()?;
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) => Err(error.to_string()),
@@ -95,19 +136,19 @@ pub fn require_llm_key_with(backend: &dyn SecretBackend) -> Result<String, AppEr
 }
 
 pub fn llm_key_status() -> Result<bool, AppError> {
-    llm_key_status_with(&SystemKeychain)
+    llm_key_status_with(&SystemKeychain::platform())
 }
 
 pub fn set_llm_key(key: &str) -> Result<(), AppError> {
-    set_llm_key_with(&SystemKeychain, key)
+    set_llm_key_with(&SystemKeychain::platform(), key)
 }
 
 pub fn clear_llm_key() -> Result<(), AppError> {
-    clear_llm_key_with(&SystemKeychain)
+    clear_llm_key_with(&SystemKeychain::platform())
 }
 
 pub fn require_llm_key() -> Result<String, AppError> {
-    require_llm_key_with(&SystemKeychain)
+    require_llm_key_with(&SystemKeychain::platform())
 }
 
 #[cfg(test)]
@@ -213,25 +254,127 @@ mod tests {
         }
     }
 
+    struct FakeEntry {
+        stored: std::rc::Rc<RefCell<Option<String>>>,
+        fail: Option<&'static str>,
+    }
+
+    impl FakeEntry {
+        fn empty() -> Self {
+            Self {
+                stored: std::rc::Rc::new(RefCell::new(None)),
+                fail: None,
+            }
+        }
+
+        fn failing(operation: &'static str) -> Self {
+            Self {
+                stored: std::rc::Rc::new(RefCell::new(None)),
+                fail: Some(operation),
+            }
+        }
+    }
+
+    impl KeyringEntry for FakeEntry {
+        fn get_password(&self) -> Result<String, keyring::Error> {
+            if self.fail == Some("read") {
+                return Err(keyring::Error::BadStoreFormat("denied".into()));
+            }
+            self.stored.borrow().clone().ok_or(keyring::Error::NoEntry)
+        }
+
+        fn set_password(&self, password: &str) -> Result<(), keyring::Error> {
+            if self.fail == Some("write") {
+                return Err(keyring::Error::BadStoreFormat("denied".into()));
+            }
+            *self.stored.borrow_mut() = Some(password.to_string());
+            Ok(())
+        }
+
+        fn delete_credential(&self) -> Result<(), keyring::Error> {
+            if self.fail == Some("delete") {
+                return Err(keyring::Error::BadStoreFormat("denied".into()));
+            }
+            let existed = self.stored.borrow_mut().take().is_some();
+            if existed {
+                Ok(())
+            } else {
+                Err(keyring::Error::NoEntry)
+            }
+        }
+    }
+
     #[test]
     fn system_keychain_wraps_platform_entry() {
-        // Linux 无 Secret Service 的 CI 无法初始化平台后端；系统包装冒烟仅在可用平台执行，
-        // 读写统一映射由上方 FakeBackend 用例稳定覆盖。
-        if keyring::Entry::store_status().is_err() {
-            return;
-        }
-        // 触发 keyring v1 的默认存储初始化后换成内存 mock，避免测试读写真实系统钥匙串。
-        let _ = keyring::Entry::new(KEYCHAIN_SERVICE, OMLX_ACCOUNT);
-        keyring_core::set_default_store(keyring_core::mock::Store::new().unwrap());
-
-        assert!(!llm_key_status().unwrap());
-        set_llm_key("  sk-mock  ").unwrap();
-        assert!(llm_key_status().unwrap());
-        assert_eq!(require_llm_key().unwrap(), "sk-mock");
-        clear_llm_key().unwrap();
-        assert!(!llm_key_status().unwrap());
+        let shared = FakeEntry::empty();
+        let shared_stored = std::rc::Rc::clone(&shared.stored);
+        let backend = SystemKeychain {
+            open: Box::new(move || {
+                Ok(Box::new(FakeEntry {
+                    stored: std::rc::Rc::clone(&shared_stored),
+                    fail: None,
+                }) as Box<dyn KeyringEntry>)
+            }),
+        };
+        assert!(!llm_key_status_with(&backend).unwrap());
+        set_llm_key_with(&backend, "  sk-mock  ").unwrap();
+        assert!(llm_key_status_with(&backend).unwrap());
+        assert_eq!(require_llm_key_with(&backend).unwrap(), "sk-mock");
+        clear_llm_key_with(&backend).unwrap();
+        assert!(!llm_key_status_with(&backend).unwrap());
         // 重复删除不存在条目仍视为成功。
-        clear_llm_key().unwrap();
+        clear_llm_key_with(&backend).unwrap();
+
+        let read_fail = SystemKeychain {
+            open: Box::new(|| Ok(Box::new(FakeEntry::failing("read")) as Box<dyn KeyringEntry>)),
+        };
+        assert_eq!(
+            llm_key_status_with(&read_fail).unwrap_err().code,
+            "LLM_AUTH_FAILED"
+        );
+        let write_fail = SystemKeychain {
+            open: Box::new(|| Ok(Box::new(FakeEntry::failing("write")) as Box<dyn KeyringEntry>)),
+        };
+        assert_eq!(
+            set_llm_key_with(&write_fail, "sk").unwrap_err().code,
+            "LLM_AUTH_FAILED"
+        );
+        let delete_fail = SystemKeychain {
+            open: Box::new(|| Ok(Box::new(FakeEntry::failing("delete")) as Box<dyn KeyringEntry>)),
+        };
+        assert_eq!(
+            clear_llm_key_with(&delete_fail).unwrap_err().code,
+            "LLM_AUTH_FAILED"
+        );
+        let open_fail = SystemKeychain {
+            open: Box::new(|| Err("no store".into())),
+        };
+        assert_eq!(
+            llm_key_status_with(&open_fail).unwrap_err().code,
+            "LLM_AUTH_FAILED"
+        );
+    }
+
+    #[test]
+    fn platform_wrappers_route_through_system_backend() {
+        if keyring::Entry::store_status().is_ok() {
+            // 平台钥匙串可用时先触发默认存储初始化，再换成内存 mock，避免读写真实钥匙串。
+            let _ = keyring::Entry::new(KEYCHAIN_SERVICE, OMLX_ACCOUNT);
+            keyring_core::set_default_store(keyring_core::mock::Store::new().unwrap());
+            assert!(!llm_key_status().unwrap());
+            set_llm_key("  sk-platform  ").unwrap();
+            assert!(llm_key_status().unwrap());
+            assert_eq!(require_llm_key().unwrap(), "sk-platform");
+            clear_llm_key().unwrap();
+            assert!(!llm_key_status().unwrap());
+            clear_llm_key().unwrap();
+        } else {
+            // 无平台钥匙串的 Linux CI：公开包装统一映射为 LLM_AUTH_FAILED，不 panic。
+            assert_eq!(llm_key_status().unwrap_err().code, "LLM_AUTH_FAILED");
+            assert_eq!(set_llm_key("sk").unwrap_err().code, "LLM_AUTH_FAILED");
+            assert_eq!(clear_llm_key().unwrap_err().code, "LLM_AUTH_FAILED");
+            assert_eq!(require_llm_key().unwrap_err().code, "LLM_AUTH_FAILED");
+        }
     }
 
     #[test]

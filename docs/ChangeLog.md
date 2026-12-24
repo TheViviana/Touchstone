@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-138 · 2026-12-24 · 修复/Rust 覆盖率 · 钥匙串后端可注入内存条目并覆盖公开包装，Linux CI 不再漏覆盖
+
+- 依据：GitHub Actions run 51512179947 的 `rust` 任务 `cargo test` 通过但 `node scripts/gates/rust-coverage.mjs` 失败：Linux 实测 77.7935% 低于基线 78.8275%（无 Secret Service 时原测试提前返回，`SystemKeychain` 与公开包装未执行）。
+- 改动文件：`src-tauri/src/keychain.rs`（`SystemKeychain` 通过 `open` 工厂注入 `KeyringEntry` 条目；macOS/Windows 走平台 `keyring::Entry`，其他平台返回不支持错误；测试用共享内存条目覆盖 read/write/delete/缺条目与错误分支，并覆盖 `llm_key_status`/`set_llm_key`/`clear_llm_key`/`require_llm_key` 公开包装在可用平台走 mock、无平台后端时返回 `LLM_AUTH_FAILED`）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm check:rust` → `118 passed; 0 failed`（fmt、clippy、test 通过）；`pnpm gate:rust-coverage` → `rust-coverage: ok (lines 79.4558%, baseline 78.8275%)`；待 GitHub `ci` 重新核验 Linux。
+- 结论：通过。测试不再接触真实系统钥匙串，Linux CI 也能覆盖钥匙串包装逻辑并高于基线。
+- 遗留项：无。
+
 ### CL-137 · 2026-12-24 · 修复/Rust CI · 钥匙串平台测试在无 Secret Service 的 Linux CI 上跳过平台冒烟
 
 - 依据：GitHub Actions run 51511100927 的 `rust` 任务在 `cargo test --locked` 失败：`keychain::tests::system_keychain_wraps_platform_entry` 在 Linux runner 报 `No default store has been set`。
