@@ -66,6 +66,44 @@ test('打开一次后角标清零，新任务到达才重新出现', async () =>
   await waitFor(() => expect(container.querySelector('.task-badge')).toHaveTextContent('1'));
 });
 
+test('列表在卸载后才返回或失败时不更新状态', async () => {
+  let resolveList: (value: never[]) => void = () => {};
+  const pending = {
+    list: vi.fn(() => new Promise<never[]>((resolve) => (resolveList = resolve))),
+  } as unknown as JobQueue;
+  const first = render(<TaskMenu jobs={pending} />);
+  first.unmount();
+  resolveList([]);
+  await Promise.resolve();
+
+  let rejectList: (error: Error) => void = () => {};
+  const failing = {
+    list: vi.fn(() => new Promise<never[]>((_resolve, reject) => (rejectList = reject))),
+  } as unknown as JobQueue;
+  const second = render(<TaskMenu jobs={failing} />);
+  second.unmount();
+  rejectList(new Error('late failure'));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(failing.list).toHaveBeenCalled();
+});
+
+test('浮层内点击与非 Esc 按键不关闭，Esc 才关闭', async () => {
+  const jobs = createMemoryJobQueue({ clock, ids });
+  render(<TaskMenu jobs={jobs} />);
+  await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
+  const dialog = screen.getByRole('dialog', { name: '最近任务' });
+
+  fireEvent.pointerDown(dialog);
+  fireEvent.keyDown(document, { key: 'Enter' });
+  expect(dialog).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: '最近任务' })).not.toBeInTheDocument(),
+  );
+});
+
 test('任务队列读取失败时角标为 0，入口仍可打开', async () => {
   const jobs = {
     list: vi.fn().mockRejectedValue(new Error('db locked')),

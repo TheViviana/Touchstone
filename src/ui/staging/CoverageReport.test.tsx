@@ -182,7 +182,7 @@ test('MinerU 报告显示引擎档位与删除块的页号坐标', () => {
   );
 
   expect(screen.getByTestId('coverage-engine')).toHaveTextContent('MinerU 2.1.0 · pipeline');
-  expect(screen.getByTestId('removed-block')).toHaveTextContent('第 2 页');
+  expect(screen.getAllByTestId('removed-block')[0]).toHaveTextContent('第 2 页');
   expect(screen.getByTestId('removed-block')).toHaveTextContent('10,20,300,40');
 });
 
@@ -215,6 +215,43 @@ test('警告逐条展示，导入来源标注为导入', () => {
 
   expect(screen.getByTestId('coverage-warnings')).toHaveTextContent('第 3 页无文本层');
   expect(screen.getByTestId('coverage-origin')).toHaveTextContent('导入');
+});
+
+test('旧版缺失可选字段、未知模式、缺省引擎档位与无坐标删除块都有兜底', () => {
+  const legacy = {
+    mode: 'legacy',
+    origin: 'import',
+    output: { ...FULL, images: 0 },
+    ratios: {
+      chars: 0.5,
+      headings: 0.5,
+      images: 0.5,
+      tables: 0.5,
+      tableRows: 0.5,
+      tableCells: 0.5,
+      footnotes: 0.5,
+    },
+    verdict: 'needs-confirmation',
+    unmeasured: [
+      { metric: 'links', reason: 'unreachable' },
+      { metric: 'images', reason: 'absent' },
+      { metric: 'footnotes', reason: 'absent' },
+    ],
+    acknowledged: [{ metric: 'footnotes', reason: '已确认', confirmedAt: '2026-12-24' }],
+    removedBlocks: [
+      { kind: 'header', text: '页眉', page: 2, reason: '页眉', confirmed: false },
+      { kind: 'footer', text: '页脚', reason: '未定位', confirmed: false },
+    ],
+    engine: { id: 'builtin', version: '1.0.0' },
+  } as unknown as CoverageReport;
+
+  render(<CoverageReportView report={legacy} />);
+
+  expect(screen.getByTestId('coverage-engine')).toHaveTextContent('内置解析 1.0.0');
+  expect(screen.getAllByTestId('removed-block')[0]).toHaveTextContent('第 2 页');
+  expect(screen.getAllByTestId('removed-block')[1]).toHaveTextContent('位置未记录');
+  expect(enterReviewBlocked(legacy, { blockedHint: '先保存' })).toContain('先保存');
+  expect(enterReviewBlocked(legacy)).not.toBe('');
 });
 
 test('阻断原因覆盖不同分支：无失败项细节、指标未确认与外部原因', () => {

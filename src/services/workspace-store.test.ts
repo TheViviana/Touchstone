@@ -397,6 +397,24 @@ test('REG-022 新建笔记生成手写保真基线并回填 cleaning', async () 
   expect(store.getSnapshot().active?.cleaning.report).toBe('.touchstone/coverage/note-1.json');
 });
 
+test('无活动笔记时编辑、另存、覆盖与重新加载均安全空转', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const store = createWorkspaceStore({ repository, clock, ids });
+  await store.load();
+
+  store.updateTitle('标题');
+  store.updateBody('正文');
+  store.setVerdict('supported');
+  store.setStatus('reviewed');
+  await store.saveCopy();
+  await store.overwrite();
+  await store.reloadActive();
+  await store.open('missing');
+
+  expect(store.getSnapshot().active).toBeNull();
+  expect(store.getSnapshot().dirty).toBe(false);
+});
+
 test('REG-023 基线生成失败时不新建笔记并给出原因', async () => {
   const repository = createMemoryNoteRepository([], clock);
   const record = vi.fn().mockRejectedValue(new TouchstoneError('WORKSPACE_INVALID', '磁盘只读'));

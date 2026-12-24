@@ -23,3 +23,14 @@ test('读取已保存的浅色偏好', () => {
   const { result } = renderHook(() => useTheme());
   expect(result.current[0]).toBe('light');
 });
+
+test('无存储偏好时沿用根节点深色，并可切换回浅色', () => {
+  document.documentElement.dataset.theme = 'dark';
+  const { result } = renderHook(() => useTheme());
+  expect(result.current[0]).toBe('dark');
+
+  act(() => result.current[1]());
+  expect(result.current[0]).toBe('light');
+  expect(document.documentElement.dataset.theme).toBe('light');
+  expect(window.localStorage.getItem('touchstone.theme')).toBe('light');
+});

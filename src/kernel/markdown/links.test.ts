@@ -19,6 +19,12 @@ test('行号按原文计算，代码块不会让后续行号前移', () => {
   expect(extractWikiLinks(body)[0]?.line).toBe(6);
 });
 
+test('只有章节没有目标时忽略该引用', () => {
+  expect(extractWikiLinks('前 [[#只有章节]] 后 [[正常]]')).toMatchObject([
+    { target: '正常', heading: null, alias: null, embed: false, line: 1 },
+  ]);
+});
+
 test('别名、章节与嵌入标记完整保留', () => {
   const [link] = extractWikiLinks('![[卡片#封面|封面图]]');
   expect(link).toMatchObject({

@@ -68,6 +68,45 @@ test('空表格保留原始 HTML，转换失败记 limitations 而不是丢表',
   ]);
 });
 
+test('非法的 colspan/rowspan 按 1 处理，不破坏网格', () => {
+  const markdown = tableToMarkdown(
+    tableOf(
+      '<table><tr><th colspan="abc">头</th></tr>' +
+        '<tr><td rowspan="0">值</td><td>相邻</td></tr></table>',
+    ),
+  );
+
+  expect(markdown).toBe('| 头 |  |\n| --- | --- |\n| 值 | 相邻 |');
+});
+
+test('行内转换覆盖换行、空强调、无地址链接与无提取地址的图片', () => {
+  const { document } = parseHTML(
+    '<html><body><p>前<br>后' +
+      '<strong> </strong><strong>粗</strong>' +
+      '<em> </em><em>斜</em>' +
+      '<del> </del><del>删</del>' +
+      '<code> </code><code>码</code>' +
+      '<a>无地址</a><a href="https://example.com/e"></a>' +
+      '<img alt="无地址"><img src="https://example.com/c.png">' +
+      '<!-- 注释 --></p></body></html>',
+  );
+
+  const markdown = inlineMarkdown(document.querySelector('p')!);
+
+  expect(markdown).toContain('前 后');
+  expect(markdown).toContain('**粗**');
+  expect(markdown).toContain('_斜_');
+  expect(markdown).toContain('~~删~~');
+  expect(markdown).toContain('`码`');
+  expect(markdown).toContain('无地址');
+  expect(markdown).toContain('![](https://example.com/c.png)');
+  expect(markdown).not.toContain('* *');
+  expect(markdown).not.toContain('__');
+  expect(markdown).not.toContain('``');
+  expect(markdown).not.toContain('[](https://example.com/e)');
+  expect(markdown).not.toContain('注释');
+});
+
 test('行内渲染保留链接与强调，空 href 与懒加载图片按真实地址处理', () => {
   const { document } = parseHTML(
     '<html><body><p><a href="">空</a> <a href="https://example.com/a">有</a> ' +

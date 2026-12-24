@@ -35,7 +35,7 @@ const HTML_ENTITIES: Record<string, string> = {
 function decodeEntities(value: string): string {
   return value.replace(
     /&(?:nbsp|amp|lt|gt|quot|#39|mdash|ndash|hellip);/g,
-    (entity) => HTML_ENTITIES[entity] ?? entity,
+    (entity) => HTML_ENTITIES[entity]!,
   );
 }
 
@@ -82,8 +82,8 @@ function lcsOps(before: string[], after: string[]): DiffLine[] {
     for (let j = after.length - 1; j >= 0; j -= 1) {
       dp[i * cols + j] =
         before[i] === after[j]
-          ? (dp[(i + 1) * cols + j + 1] ?? 0) + 1
-          : Math.max(dp[(i + 1) * cols + j] ?? 0, dp[i * cols + j + 1] ?? 0);
+          ? dp[(i + 1) * cols + j + 1]! + 1
+          : Math.max(dp[(i + 1) * cols + j]!, dp[i * cols + j + 1]!);
     }
   }
 
@@ -92,23 +92,23 @@ function lcsOps(before: string[], after: string[]): DiffLine[] {
   let j = 0;
   while (i < before.length && j < after.length) {
     if (before[i] === after[j]) {
-      ops.push({ kind: 'context', text: before[i] ?? '' });
+      ops.push({ kind: 'context', text: before[i]! });
       i += 1;
       j += 1;
-    } else if ((dp[(i + 1) * cols + j] ?? 0) >= (dp[i * cols + j + 1] ?? 0)) {
-      ops.push({ kind: 'remove', text: before[i] ?? '' });
+    } else if (dp[(i + 1) * cols + j]! >= dp[i * cols + j + 1]!) {
+      ops.push({ kind: 'remove', text: before[i]! });
       i += 1;
     } else {
-      ops.push({ kind: 'add', text: after[j] ?? '' });
+      ops.push({ kind: 'add', text: after[j]! });
       j += 1;
     }
   }
   while (i < before.length) {
-    ops.push({ kind: 'remove', text: before[i] ?? '' });
+    ops.push({ kind: 'remove', text: before[i]! });
     i += 1;
   }
   while (j < after.length) {
-    ops.push({ kind: 'add', text: after[j] ?? '' });
+    ops.push({ kind: 'add', text: after[j]! });
     j += 1;
   }
   return ops;
@@ -129,7 +129,7 @@ function keepChanged(ops: DiffLine[]): DiffLine[] {
   for (let index = 0; index < ops.length; index += 1) {
     if (!keep[index]) continue;
     if (last >= 0 && index > last + 1) lines.push({ kind: 'gap', text: '⋯' });
-    lines.push(ops[index] ?? { kind: 'context', text: '' });
+    lines.push(ops[index]!);
     last = index;
     if (lines.length >= MAX_OUTPUT_LINES) break;
   }

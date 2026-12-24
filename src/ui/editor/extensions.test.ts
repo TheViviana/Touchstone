@@ -84,6 +84,27 @@ test('拖入图片与粘贴同样落附件', async () => {
   expect(event.defaultPrevented).toBe(true);
 });
 
+test('无文件载荷的粘贴与拖入不拦截默认行为', () => {
+  const attach = vi.fn(async () => 'attachments/1.png');
+  const view = mount({ getNotes: () => [], onAttachImage: attach });
+  for (const type of ['paste', 'drop']) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    view.contentDOM.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  }
+  expect(attach).not.toHaveBeenCalled();
+});
+
+test('文件名无主体时替代文本回退为图片', async () => {
+  const attach = vi.fn(async () => 'attachments/1.png');
+  const view = mount({ getNotes: () => [], onAttachImage: attach });
+  const image = new File(['x'], '.png', { type: 'image/png' });
+
+  dispatchWith(view, 'paste', 'clipboardData', [image]);
+
+  await vi.waitFor(() => expect(view.state.doc.toString()).toBe('![图片](attachments/1.png)'));
+});
+
 test('附件写入失败时不插入任何内容', async () => {
   const attach = vi.fn(async () => null);
   const view = mount({ getNotes: () => [], onAttachImage: attach });

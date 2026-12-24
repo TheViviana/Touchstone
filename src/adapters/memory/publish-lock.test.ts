@@ -9,6 +9,7 @@ test('内存发布锁互斥，释放后可再次获取', async () => {
   await expect(lock.acquire()).rejects.toMatchObject({ code: 'STATE_INVALID' });
 
   await lease.release();
+  await lease.release();
   await expect(lock.acquire()).resolves.toBeDefined();
 });
 

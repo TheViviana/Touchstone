@@ -133,6 +133,38 @@ test('没有标题时用文件名回退；空正文报 IMPORT_NO_TEXT；读取�
   ).rejects.toMatchObject({ code: 'IMPORT_PARSE_FAILED' });
 });
 
+test('图片缺少地址、内联图片损坏、空元素与源偏移无法定位都如实告警', async () => {
+  const result = await importHtml(
+    '<body><nav>   </nav><main><h1>图</h1>' +
+      '<p><img alt="无地址" /></p>' +
+      '<p><img src="data:image/png;base64,@@@" alt="损坏" /></p>' +
+      '</main><SCRIPT>bad()</SCRIPT></body>',
+  );
+
+  expect(result.warnings).toEqual(
+    expect.arrayContaining(['图片缺少可用地址，已保留原引用', '内联图片无法解码，已保留原引用']),
+  );
+  const emptyNav = result.removedBlocks?.find((block) => block.kind === 'nav');
+  expect(emptyNav?.text).toBe('<nav>   </nav>');
+  const script = result.removedBlocks?.find((block) => block.kind === 'script');
+  expect(script?.sourceOffset).toEqual([0, 0]);
+  expect(script?.reason).toContain('原文未定位');
+});
+
+test('没有扩展名的路径用原文件名，originalPath 为空时回退实际路径；仅剩删除块时正文为空', async () => {
+  const noExt = await importHtml('<body><p>正文。</p></body>', '/tmp/备份指南');
+  expect(noExt.title).toBe('备份指南');
+
+  const emptyOriginal = await createHtmlImporter({
+    readText: async () => '<body><p>正文。</p></body>',
+  }).import({ path: 'inbox/originals/路径.html', sha256: 'sha', originalPath: '' });
+  expect(emptyOriginal.title).toBe('路径');
+
+  await expect(
+    importHtml('<body><nav>只有导航</nav><footer>只有页脚</footer></body>', '/tmp/a.html'),
+  ).rejects.toMatchObject({ code: 'IMPORT_NO_TEXT' });
+});
+
 function importFixture(name: string) {
   const path = `${fixtures}/html/${name}`;
   return createHtmlImporter({ readText: async (target) => readFileSync(target, 'utf8') }).import({

@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-127 · 2026-12-24 · 工程化/测试 · 复跑答案级 live 评测并清掉剩余单文件分支覆盖低位
+
+- 依据：用户要求解决 CL-126 遗留项（`test:answer-eval --live` 未复跑、20 个单文件分支覆盖率低于 80%），并核对远端分支是否已合并进 `main`；`docs/ChangeLog.md` CL-126 遗留项与 `docs/08-RAG-REGRESSION.md` 的 live 评测口径。
+- 改动文件：新增测试 `src/adapters/importers/markdown-convert.test.ts`、`src/kernel/markdown/transform.test.ts`、`src/ui/chat/CitationInspector.test.tsx`；补充测试 `src/adapters/importers/html-table.test.ts`、`html.test.ts`、`src/adapters/llm/omlx.test.ts`、`src/adapters/memory/publish-lock.test.ts`、`src/kernel/markdown-count.test.ts`、`src/kernel/markdown/links.test.ts`、`src/services/clean-service.test.ts`、`src/services/workspace-store.test.ts`、`src/ui/editor/completion.test.ts`、`extensions.test.ts`、`src/ui/markdown/html.test.tsx`、`src/ui/reading/ArticleOutline.test.tsx`、`useTranslation.test.ts`、`src/ui/shell/TaskMenu.test.tsx`、`useTheme.test.tsx`、`src/ui/staging/CoverageReport.test.tsx`；清理不可达空值兜底 `src/kernel/markdown/links.ts`、`src/ui/staging/preview-diff.ts`；同步 `Prompt.md`、`docs/baselines/coverage.json`、`docs/baselines/rag-answer-history.jsonl`（live 追加）、`docs/ChangeLog.md`。
+- 验证命令与结果：`node scripts/rag-answer-eval.mjs --live` → `accuracy=0.9355 (29/31) citationHitRate=0.8824 (15/17)`，历史追加 `status=passed`，退出码 0；`pnpm test:coverage` → 122 文件 / 921 用例通过，行 97.56% / 语句 95.70% / 函数 95.43% / 分支 89.31%，全部单文件分支覆盖率 ≥ 80%，退出码 0；`pnpm test:gates` → 通过；`pnpm typecheck`、`pnpm lint` → 通过；`pnpm build` → 成功，2.15 s，665 modules；`pnpm gate:bundle-size` → js gzip 1260714 B；`pnpm gate:baseline`、`pnpm gate:coverage-delta`、`pnpm gate:changelog`、`pnpm gate:docs`、`pnpm release:check:final` → 通过；`node scripts/check.mjs --ci` → `[check] all steps passed`，退出码 0。
+- 结论：通过。CL-126 两项遗留均已关闭；远端分支经 `git fetch --prune origin` 与 `git branch -r --merged origin/main` 核对后，除 `origin/main` 外无已合并分支，3 个 `dependabot/*` 分支对应 PR 均为 CLOSED 且未合并、内容未进入 `main`，按条件保留未删除。
+- 遗留项：远端 3 个未合并的 `dependabot/*` 分支（`sha2-0.11.3`、`pnpm/action-setup-6`、`tooling-de113aed64`）PR 已关闭但未合并，如确认放弃应单独删除。
+
 ### CL-126 · 2026-12-24 · 工程化/测试 · 组合根抽 composeApp 工厂、抬升单文件分支覆盖、CI 触发矩阵分派与 live 回归复跑
 
 - 依据：用户要求完成 `src/main.tsx` 抽 `composeApp` 工厂、抬升单文件分支低位覆盖、`trigger:matrix` 接入 CI 强制分派并复跑 `--live` RAG 回归；`docs/06-TESTING.md` 与 `docs/08-RAG-REGRESSION.md §八` 记录的组合根不可测与触发矩阵未接线项。

@@ -96,6 +96,58 @@ test('外部取消会中止底层请求并映射为 LLM_STREAM_ABORTED', async (
   });
 });
 
+test('403 映射为鉴权失败，其他非 2xx 映射为不可用', async () => {
+  const forbidden = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => new Response('forbidden', { status: 403 }),
+  });
+  await expect(forbidden.chat({ messages: [] })).rejects.toMatchObject({ code: 'LLM_AUTH_FAILED' });
+
+  const broken = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => new Response('oops', { status: 500 }),
+  });
+  await expect(broken.chat({ messages: [] })).rejects.toMatchObject({
+    code: 'LLM_UNAVAILABLE',
+  });
+});
+
+test('缺少 message.content 报不可用，model 字段缺失时逐级回退', async () => {
+  const missing = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => new Response('{"choices":[{}]}', { status: 200 }),
+  });
+  await expect(missing.chat({ messages: [] })).rejects.toMatchObject({
+    code: 'LLM_UNAVAILABLE',
+  });
+
+  const noModel = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => new Response('{"choices":[{"message":{"content":"ok"}}]}', { status: 200 }),
+  });
+  await expect(noModel.chat({ messages: [], model: 'm1' })).resolves.toMatchObject({ model: 'm1' });
+  await expect(noModel.chat({ messages: [] })).resolves.toMatchObject({ model: 'default' });
+});
+
+test('stream 没有 body 报不可用，流结束但无 DONE 也能正常收尾', async () => {
+  const noBody = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () => new Response(null, { status: 200 }),
+  });
+  await expect(async () => {
+    for await (const chunk of noBody.stream({ messages: [] })) void chunk;
+  }).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE' });
+
+  const ended = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    fetch: async () =>
+      new Response('data: {"choices":[{"delta":{"content":"尾"}}]}\n', { status: 200 }),
+  });
+  const chunks: string[] = [];
+  for await (const chunk of ended.stream({ messages: [] })) chunks.push(chunk);
+  expect(chunks).toEqual(['尾']);
+});
+
 test('stream 解析 SSE 增量', async () => {
   const body = [
     'data: {"choices":[{"delta":{"content":"你"}}]}',

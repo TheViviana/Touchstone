@@ -145,6 +145,23 @@ test('切换笔记清空译文并中止旧请求', async () => {
   expect(fixture.cancel).toHaveBeenCalled();
 });
 
+test('未开始即取消与收到服务端错误码时状态处理正确', async () => {
+  const fixture = rig();
+  const onNotice = vi.fn();
+  const { result } = renderHook(() =>
+    useTranslation({ service: fixture.service, text: '甲。', noteId: 'n1', onNotice }),
+  );
+
+  act(() => result.current.cancel());
+  expect(result.current.state).toBeNull();
+
+  act(() => result.current.start());
+  await act(async () => fixture.reject(new TouchstoneError('STATE_INVALID', '服务异常')));
+  expect(result.current.state?.status).toBe('error');
+  expect(result.current.state?.error).toBe('服务异常');
+  expect(onNotice).toHaveBeenCalledWith('服务异常');
+});
+
 test('未接入翻译服务时只提示，不进入翻译态', () => {
   const onNotice = vi.fn();
   const { result } = renderHook(() =>

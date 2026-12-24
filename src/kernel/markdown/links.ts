@@ -34,7 +34,7 @@ export function extractWikiLinks(body: string): WikiLinkRef[] {
       heading: (headingRaw ?? '').trim() || null,
       embed: raw.startsWith('!'),
       raw,
-      line: lineOf(source, match.index ?? 0),
+      line: lineOf(source, match.index!),
     });
   }
   return links;

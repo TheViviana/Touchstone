@@ -17,6 +17,18 @@ test('空查询返回上限内的全部笔记', () => {
   expect(filterWikiNotes(notes, '', 2)).toHaveLength(2);
 });
 
+test('仅标题中段或编号命中时不按前缀优先，无命中时补全返回空', () => {
+  expect(filterWikiNotes(notes, '手册').map((note) => note.id)).toEqual(['n3']);
+  expect(filterWikiNotes(notes, 'n').map((note) => note.id)).toEqual(['n1', 'n2', 'n3']);
+
+  const source = wikiCompletionSource(notes);
+  const none = source({
+    matchBefore: () => ({ from: 0, to: 4, text: '[[不存在' }),
+    explicit: false,
+  } as unknown as Parameters<typeof source>[0]);
+  expect(none).toBeNull();
+});
+
 test('[[ 之后给出补全，输入别名或章节后停止', () => {
   const source = wikiCompletionSource(notes);
   const found = source({

@@ -1,10 +1,10 @@
 {
-  "note": "CL-126（2026-12-24，组合根抽 composeApp 工厂并抬升单文件分支覆盖）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
+  "note": "CL-127（2026-12-24，复跑答案级 live 评测并抬升剩余单文件分支覆盖）后的真实覆盖率基线（全源码口径：src/**，排除测试、test setup 与 main 组合根）。每次里程碑验收时抬升到实测值，只拦下降。",
   "scope": "src/**/*.{ts,tsx}, excluding src/**/*.test.*, src/test/**, src/main.tsx",
   "metrics": {
-    "lines": 96.98,
-    "statements": 94.61,
-    "functions": 94.89,
-    "branches": 86.25
+    "lines": 97.56,
+    "statements": 95.7,
+    "functions": 95.43,
+    "branches": 89.31
   }
 }

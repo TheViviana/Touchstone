@@ -34,6 +34,22 @@ test('不配对的结束标签整体按文本输出', () => {
   expect(container.textContent).toBe('文本</kbd>末尾');
 });
 
+test('无法解析的标签片段按原文输出', () => {
+  const { container } = renderNode('a <> b');
+
+  expect(container.textContent).toBe('a <> b');
+});
+
+test('自闭合白名单标签与错配结束标签均安全处理', () => {
+  const selfClosing = renderNode('<kbd/>');
+  expect(selfClosing.container.querySelector('kbd')).not.toBeNull();
+  selfClosing.unmount();
+
+  const mismatched = renderNode('<b>粗</i>');
+  expect(mismatched.container.querySelector('b')).toBeNull();
+  expect(mismatched.container.textContent).toBe('<b>粗</i>');
+});
+
 test('空白输入返回空内容', () => {
   const { container } = renderNode('   ');
 

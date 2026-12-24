@@ -161,6 +161,15 @@ test('reviewBaseline 读回库内笔记与基线报告', async () => {
   expect(review.report?.verdict).toBe('pass');
 });
 
+test('尚未生成基线时 reviewBaseline 返回空报告', async () => {
+  const { cleaning } = setup([note()]);
+
+  const review = await cleaning.reviewBaseline('note-1');
+
+  expect(review.note.id).toBe('note-1');
+  expect(review.report).toBeNull();
+});
+
 test('不存在的笔记 reviewBaseline 报 STATE_INVALID', async () => {
   const { cleaning } = setup();
 

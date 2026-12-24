@@ -102,6 +102,37 @@ test('单个标题与缺失滚动容器时热区滚轮、点击都安全', async
   );
 });
 
+test('宿主缺失或编辑模式缺少行坐标时滚轮与滚动监听安全降级', async () => {
+  const raf = vi
+    .spyOn(window, 'requestAnimationFrame')
+    .mockImplementation((callback: FrameRequestCallback) => {
+      setTimeout(() => callback(performance.now()), 0);
+      return 1;
+    });
+  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
+
+  const hostRef = createRef<HTMLElement>();
+  const items = parseArticleOutline('# 总览\n\n## 部署');
+  const { container, rerender } = render(
+    <ArticleOutline items={items} mode="edit" hostRef={hostRef} />,
+  );
+  const zone = container.querySelector<HTMLElement>('.outline-zone');
+  if (zone === null) throw new Error('缺少热区');
+  fireEvent.wheel(zone, { deltaY: 40 });
+  await tick();
+
+  const host = document.createElement('div');
+  host.innerHTML = '<h1 data-heading-id="a">总览</h1><h2 data-heading-id="b">部署</h2>';
+  hostRef.current = host;
+  rerender(<ArticleOutline items={items} mode="edit" hostRef={hostRef} getLineTop={() => null} />);
+  await tick();
+  fireEvent.scroll(host);
+  await tick();
+
+  expect(screen.getByRole('navigation', { name: '文章大纲' })).toBeInTheDocument();
+  raf.mockRestore();
+});
+
 test('没有标题时不渲染点阵', () => {
   const hostRef = createRef<HTMLElement>();
   const { container } = render(<ArticleOutline items={[]} mode="read" hostRef={hostRef} />);

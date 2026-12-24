@@ -122,3 +122,32 @@ test('围栏里的 <table> 是代码，不计入结构', () => {
   expect(counts).toMatchObject({ tables: 0, tableRows: 0, tableCells: 0 });
   expect(counts.chars).toBe(countText('<table><tr><td>x</td></tr></table>'));
 });
+
+test('空链接文字按原样计字符，空单元格、非法 colspan、空链接与未知实体都有兜底', () => {
+  const counts = countMarkdown(
+    '[](https://example.com/empty)\n\n' +
+      '<table><tr><td colspan="0">&unknown;</td></tr>' +
+      '<tr><td><a href="">无地址</a><a href="https://example.com/b"> </a>' +
+      '<a href="https://example.com/c">有效</a></td><td></td></tr></table>\n',
+  );
+
+  expect(counts.links).toBe(1);
+  expect(counts.tables).toBe(1);
+  expect(counts.tableCells).toBe(3);
+  expect(counts.chars).toBe(countText('[](https://example.com/empty)&unknown;无地址有效'));
+
+  expect(countMarkdown('| |\n| - |\n')).toMatchObject({ tables: 1, tableCells: 1 });
+});
+
+test('未闭合的围栏、缺少结束标签的表格区域与没有分隔行的管道段落按正文处理', () => {
+  const fence = countMarkdown('```\n未闭合');
+  expect(fence.chars).toBe(countText('未闭合'));
+
+  const unclosedTable = countMarkdown('<table><tr><td>孤立</td></tr>');
+  expect(unclosedTable).toMatchObject({ tables: 1, tableRows: 0, tableCells: 1 });
+  expect(unclosedTable.chars).toBeGreaterThan(0);
+
+  const pipeParagraph = countMarkdown('| 甲 |\n| 乙 |\n');
+  expect(pipeParagraph).toMatchObject({ tables: 0, tableCells: 0 });
+  expect(pipeParagraph.chars).toBe(countText('甲乙'));
+});
