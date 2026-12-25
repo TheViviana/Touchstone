@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-195 · 2026-12-25 · RAG 答案级 live 复测 · 隔离桥重建索引后 31/31 通过
+
+- 依据：用户 2026-12-25 要求单独重跑一次答案级 live 评测；CL-194 遗留项；`docs/08-RAG-REGRESSION.md` 答案级评测口径（真实写入只允许隔离桥 8011，生产 8010 只读）。
+- 改动文件：`docs/baselines/rag-answer-history.jsonl`（追加 2026-12-25 记录：`correct=31`、`accuracy=1`、`citationHitRate=0.8824`、`misses=[]`、`status=passed`）；`Prompt.md` 第七节「RAG 答案级评测」行（答案组满足率 1.0000（31/31）、引用命中率 0.8824（15/17），注明隔离 8011 旧桥重建 2440 块索引）；`docs/ChangeLog.md`。
+- 验证命令与结果：临时目录重建旧 RAG2 索引（120 篇源文档）：`python3 ~/RAG2/output/tools/index_build.py --out /tmp/ts-answer-eval/chunks.jsonl --sections-out /tmp/ts-answer-eval/sections.jsonl --base-url http://127.0.0.1:8000/v1 --model bge-m3-mlx-4bit` → `exported 2440 chunks from 120 docs`、`sections=1315 l1=123 l2=1192`、`vector_dim=1024 embed_s=63.9`；隔离启动旧桥于 8011（`--chunks /tmp/ts-answer-eval/chunks.jsonl`、`BRIDGE_SECTIONS_PATH=/tmp/ts-answer-eval/sections.jsonl`、`--rerank` 等参数与生产桥一致）→ `/health` 返回 `chunks=2440`、`sections=1315`、`drift=false`、`rerank=true`、`rerank_model=bge-reranker-v2-m3`；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm test:answer-eval --live` → `rag-answer-eval: accuracy=1 (31/31) citationHitRate=0.8824 (15/17)`，历史追加 `status=passed`，退出码 0；`pnpm format:check` / `pnpm gate:docs` / `pnpm gate:changelog`（CL-001..CL-195）/ `pnpm release:check` → `release-check: ok (0.5.0)` 通过；`pnpm release:check:final` 因 `docs/releases/0.5.0.md` 仍为草稿（预存占位符 `<产物路径>`）未通过，与本次改动无关。
+- 结论：答案级 live 评测通过（答案准确率门槛 0.8、引用命中率门槛 0.85 均满足）；答案正确率由 29/31 提升到 31/31，引用命中率与历史基线 0.8824（15/17）持平。
+- 遗留项：本次评测指向隔离 8011 的旧 RAG2 桥（`/ask` 端点）；内置引擎应用进程内无 `/ask` HTTP 端点，未直接对内置问答链路做答案级 live 评测；临时 8011 进程与 `/tmp/ts-answer-eval` 已清理。
+
 ### CL-194 · 2026-12-25 · 内置检索增强 · 补齐重排、章节补充与多子查询拆分链路并达标 live 0.9565
 
 - 依据：`docs/benchmarks/rag-builtin.md` §5.3 对内置引擎 31 题 live 覆盖未达 0.95 的差异定位（缺章节补充、多子查询拆分、标题与章节入索引）；ADR 0045；用户 2026-12-25 要求根据 `rag-builtin.md` 建议补齐内置引擎链路。
