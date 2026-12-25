@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-187 · 2026-12-25 · 文档/流程 · 补跨里程碑评审记录（CL-183～CL-186 汇总）
+
+- 依据：`docs/03-COMMITS.md` 第四节「评审留痕以里程碑为单位」；用户 2026-12-25 要求补评审记录并推送。
+- 改动文件：新增 `docs/reviews/2026-12-25-cross-milestone-review.md`（评审人 / 范围 / 实测基线 / 发现与处置 F1–F9 / 决策 D1–D4 / 验收对照 / 遗留 R1–R6 / 结论）；`docs/03-COMMITS.md` 第四节「当前保留」清单补该文件。
+- 验证命令与结果：`pnpm gate:docs` → `docs: ok`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-187)`；`pnpm format:check` → `All matched files use Prettier code style!`；`git log --oneline -3` → `da18d58`、`7072846` 已落盘。
+- 结论：通过。评审记录如实标注未执行项（`--live` 回归、真机冒烟、10 万块基准），M6 仍为 🔄 未验收。
+- 遗留项：推送远端后需在 CI 复核 `quality` / `rust` 两个 job；R1–R6 见评审记录第五节。
+
 ### CL-186 · 2026-12-25 · 架构/服务/界面 · 组合根契约定型：存储后端实例化、服务工厂化与 AppServices 注入（ADR 0049）
 
 - 依据：`docs/adr/0049-composition-root-contract.md` 决策 1～7（源自 CL-183/CL-184 审查结论 P1-2～P1-6）；用户 2026-12-25 选择「一次到位」。
