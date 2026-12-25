@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { CONFIG, fakeSettings } from '../../test/settings-button-helpers';
 import { renderWithServices } from '../../test/render';
 import { createTestServices } from '../../test/services';
-import { configureSpeech, resetSpeechPlayer } from '../speech/speech-runtime';
+import { configureSpeech } from '../speech/speech-runtime';
 import { ImagePanel } from './ImagePanel';
 import { PromptVariablesCard } from './PromptVariablesCard';
 import { RoutingPanel } from './RoutingPanel';
@@ -68,7 +68,7 @@ function fakeStt(overrides: Partial<SttService> = {}): SttService {
 
 afterEach(() => {
   window.localStorage.clear();
-  resetSpeechPlayer();
+  configureSpeech(undefined);
   vi.restoreAllMocks();
 });
 

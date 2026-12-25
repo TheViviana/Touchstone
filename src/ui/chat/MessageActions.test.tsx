@@ -2,7 +2,7 @@ import type { ChatMessage, SpeechService } from '@services';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
-import { configureSpeech, getSpeechSnapshot, resetSpeechPlayer } from '../speech/speech-runtime';
+import { configureSpeech, getSpeechSnapshot } from '../speech/speech-runtime';
 import { MessageActions } from './Composer';
 
 function service(overrides: Partial<SpeechService> = {}): SpeechService {
@@ -41,8 +41,7 @@ function actions(message: ChatMessage, streaming = false) {
 }
 
 afterEach(() => {
-  configureSpeech(undefined, { play: vi.fn(async () => undefined), stop: vi.fn() });
-  resetSpeechPlayer();
+  configureSpeech(undefined);
   vi.clearAllMocks();
 });
 

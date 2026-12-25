@@ -400,7 +400,12 @@ test('规格缺少代码阈值时必须被拒绝', () => {
       cssTotalGzipBytes: 61440,
       jsChunkGzipBytes: 512000,
     },
-    coverage: { kernelServicesMinPct: 90, overallMinPct: 80, maxDropPoints: 0.5 },
+    coverage: {
+      kernelServicesMinPct: 90,
+      overallMinPct: 80,
+      branchMinPct: 80,
+      maxDropPoints: 0.5,
+    },
     cleaning: {
       fidelityMinChars: 0.999,
       fidelityMinCharsPdf: 0.995,
@@ -409,7 +414,7 @@ test('规格缺少代码阈值时必须被拒绝', () => {
       cleanMinFootnotes: 0.95,
       structureConfirmMinRatio: 0.5,
     },
-    rag: { items: 31, retrievalMin: 0.95 },
+    rag: { items: 31, retrievalMin: 0.95, answerMin: 0.8, citationHitMin: 0.85 },
     publishTimeoutSeconds: 180,
   });
   assert.deepEqual(missing, [
@@ -419,6 +424,7 @@ test('规格缺少代码阈值时必须被拒绝', () => {
     'jsChunkGzip',
     'coverageKernelServicesMinPct',
     'coverageOverallMinPct',
+    'coverageBranchMinPct',
     'coverageMaxDropPoints',
     'cleaningFidelityMinChars',
     'cleaningFidelityMinCharsPdf',
@@ -428,6 +434,8 @@ test('规格缺少代码阈值时必须被拒绝', () => {
     'cleaningStructureConfirmMinRatio',
     'ragRetrievalMin',
     'ragItems',
+    'ragAnswerMin',
+    'ragCitationHitMin',
     'publishTimeoutSeconds',
   ]);
 });

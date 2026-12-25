@@ -6,7 +6,6 @@ import {
   hasSpeechService,
   isSpeaking,
   playAudioPreview,
-  resetSpeechPlayer,
   speakText,
   stopSpeech,
   stopSpeechScope,
@@ -51,9 +50,7 @@ function player(
 }
 
 afterEach(() => {
-  stopSpeech();
-  configureSpeech(undefined, player());
-  resetSpeechPlayer();
+  configureSpeech(undefined);
   vi.restoreAllMocks();
 });
 
@@ -286,7 +283,6 @@ test('播放中停止会结算播放任务，不留下永不完成的等待方',
   URL.createObjectURL = vi.fn(() => 'blob:test');
   URL.revokeObjectURL = vi.fn();
   try {
-    resetSpeechPlayer();
     configureSpeech(service());
     const outcomes: string[] = [];
     void playAudioPreview(new Uint8Array([9]), 'audio/wav').then(
@@ -338,7 +334,6 @@ test('默认播放器使用 HTMLAudioElement 与 Object URL，不支持时给出
   URL.createObjectURL = vi.fn(() => 'blob:test');
   URL.revokeObjectURL = vi.fn();
   try {
-    resetSpeechPlayer();
     configureSpeech(service());
     await speakText('chat:ok', '你好');
     expect(getSpeechSnapshot().status).toBe('idle');
@@ -354,7 +349,6 @@ test('默认播放器使用 HTMLAudioElement 与 Object URL，不支持时给出
     expect(URL.revokeObjectURL).toHaveBeenCalled();
 
     URL.createObjectURL = undefined as unknown as typeof URL.createObjectURL;
-    resetSpeechPlayer();
     await speakText('chat:unsupported', '你好');
     expect(getSpeechSnapshot().error).toBe('当前环境不支持音频播放');
   } finally {

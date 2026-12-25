@@ -18,6 +18,7 @@ export function checkThresholdText(text, config = CONFIG) {
     ['jsChunkGzip', kb(config.bundle.jsChunkGzipBytes)],
     ['coverageKernelServicesMinPct', `${config.coverage.kernelServicesMinPct}%`],
     ['coverageOverallMinPct', `${config.coverage.overallMinPct}%`],
+    ['coverageBranchMinPct', `分支 ≥ ${config.coverage.branchMinPct}%`],
     ['coverageMaxDropPoints', String(config.coverage.maxDropPoints)],
     ['cleaningFidelityMinChars', String(config.cleaning.fidelityMinChars)],
     ['cleaningFidelityMinCharsPdf', String(config.cleaning.fidelityMinCharsPdf)],
@@ -27,6 +28,8 @@ export function checkThresholdText(text, config = CONFIG) {
     ['cleaningStructureConfirmMinRatio', String(config.cleaning.structureConfirmMinRatio)],
     ['ragRetrievalMin', String(config.rag.retrievalMin)],
     ['ragItems', String(config.rag.items)],
+    ['ragAnswerMin', `答案组满足率 ≥ ${config.rag.answerMin}`],
+    ['ragCitationHitMin', `引用命中率 ≥ ${config.rag.citationHitMin}`],
     ['publishTimeoutSeconds', String(config.publishTimeoutSeconds)],
   ];
   return expected.filter(([, token]) => !text.includes(token)).map(([name]) => name);

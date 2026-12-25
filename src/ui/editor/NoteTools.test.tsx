@@ -2,7 +2,7 @@ import type { ImageService, SpeechService, WorkspaceStore } from '@services';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
-import { configureSpeech, getSpeechSnapshot, resetSpeechPlayer } from '../speech/speech-runtime';
+import { configureSpeech, getSpeechSnapshot } from '../speech/speech-runtime';
 import { insertMarkdownAtCursor, selectedTextForSpeech } from './active-editor';
 import { NoteTools } from './NoteTools';
 
@@ -63,8 +63,7 @@ function fakeImage(overrides: Partial<ImageService> = {}): ImageService {
 afterEach(async () => {
   const { configureDictation } = await import('../dictation/dictation-runtime');
   configureDictation(undefined);
-  configureSpeech(undefined, { play: vi.fn(async () => undefined), stop: vi.fn() });
-  resetSpeechPlayer();
+  configureSpeech(undefined);
   vi.clearAllMocks();
 });
 

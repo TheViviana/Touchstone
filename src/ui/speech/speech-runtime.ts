@@ -108,11 +108,7 @@ function scopeOf(taskId: string): string {
 export function configureSpeech(service?: SpeechService, player?: AudioPlayer): void {
   stopSpeech();
   configured = service;
-  if (player) activePlayer = player;
-}
-
-export function resetSpeechPlayer(): void {
-  activePlayer = createDefaultPlayer();
+  activePlayer = player ?? createDefaultPlayer();
 }
 
 export function subscribeSpeech(listener: () => void): () => void {
