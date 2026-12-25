@@ -141,7 +141,7 @@ describe('标题反查矩阵（仅 published 记录参与回跳）', () => {
   });
 });
 
-describe('删除守卫矩阵（读 publish-log，不看笔记 frontmatter）', () => {
+describe('删除守卫兜底矩阵（未注入自动撤回时读 publish-log，不看笔记 frontmatter）', () => {
   const deleteCases: ReadonlyArray<readonly [string, PublishStatus | null, boolean, string]> = [
     ['已发布', 'published', false, '先撤回发布'],
     ['不一致', 'failed', false, '不一致'],

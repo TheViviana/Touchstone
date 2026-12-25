@@ -120,5 +120,28 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
     async findRecordByNoteId(noteId) {
       return (await readRecords()).find((record) => record.noteId === noteId) ?? null;
     },
+
+    async purgeNote({ note, otherBodies }) {
+      const trashIfExists = async (path: string) => {
+        const info = await fs.stat(path);
+        if (info.exists && info.isFile) await fs.moveToTrash(path);
+      };
+      const records = await readRecords();
+      const mine = records.filter((record) => record.noteId === note.id);
+      const others = records.filter((record) => record.noteId !== note.id);
+      for (const record of mine) {
+        await trashIfExists(`${RECORD_DIR}/${record.id}.json`);
+        if (others.some((other) => other.originalPath === record.originalPath)) continue;
+        if (record.originalPath) await trashIfExists(record.originalPath);
+      }
+      await trashIfExists(coveragePath(note.id));
+      await trashIfExists(`staging/${note.id}.md`);
+      const otherText = otherBodies.join('\n');
+      const attachments = new Set<string>(note.body.match(/attachments\/[A-Za-z0-9._-]+/g) ?? []);
+      for (const path of attachments) {
+        if (otherText.includes(path)) continue;
+        await trashIfExists(path);
+      }
+    },
   };
 }

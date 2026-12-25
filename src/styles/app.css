@@ -1499,7 +1499,13 @@ textarea.input {
 
 .note-tools__status {
   flex-basis: 100%;
+  width: fit-content;
   margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  font-size: var(--fs-11);
 }
 
 .editor-toolbar__actions {
@@ -2236,6 +2242,59 @@ textarea.input {
   color: var(--text-secondary);
   font-size: var(--fs-12);
   line-height: 1.65;
+}
+
+.rail-summary-view,
+.rail-summary-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rail-summary__input {
+  width: 100%;
+  min-height: 76px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-12);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.rail-summary__input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.rail-summary__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail-summary__btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-11);
+}
+
+.rail-summary__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.rail-summary__link:hover {
+  color: var(--accent-ink);
 }
 
 /* 概念：全部手动添加，点开写解释，textarea 下边缘可拖拽改高度。 */
@@ -3072,6 +3131,102 @@ textarea.editor-modal__body {
   user-select: text;
 }
 
+.popover-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 工具栏浮窗：与最近任务浮层共用同一套圆角、描边、投影与磨砂，不再把面板挤进正文布局。 */
+.popover {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(70vh, calc(100vh - 16px));
+  padding: 12px;
+  overflow: auto;
+  background: var(--pop-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  animation: pop-in var(--dur) var(--ease);
+  user-select: text;
+}
+
+.popover--image {
+  width: min(420px, calc(100vw - 16px));
+}
+
+.popover--writing {
+  width: min(680px, calc(100vw - 16px));
+}
+
+.popover .writing-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.popover .writing-panel__yaml {
+  min-height: 132px;
+}
+
+.image-gen-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.image-gen-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.image-gen-panel__head strong {
+  color: var(--text-primary);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.image-gen-panel__previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.image-gen-panel__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+.image-gen-panel__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.job-log__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .job-log {
   display: flex;
   flex-direction: column;
@@ -3134,6 +3289,12 @@ textarea.editor-modal__body {
   color: var(--text-secondary);
   font-size: var(--reading-font-size, var(--fs-13));
   line-height: var(--reading-line-height, 1.75);
+}
+
+/* 长 PDF 转出的 Markdown 有大量顶层块：屏外块跳过布局与绘制，滚动时再按需渲染。 */
+.markdown-view > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1.75em;
 }
 
 .markdown-view h1,
@@ -5192,6 +5353,7 @@ html[data-material='on'] .settings-modal,
 html[data-material='on'] .rail__pending-pop,
 html[data-material='on'] .outline-tip,
 html[data-material='on'] .task-menu__popover,
+html[data-material='on'] .popover,
 html[data-material='on'] .palette,
 html[data-material='on'] .model-picker__menu,
 html[data-material='on'] .editor-modal__panel {

@@ -63,6 +63,76 @@ test('已发布笔记不能直接删除，给出可操作原因', async () => {
   expect(await repository.list()).toHaveLength(1);
 });
 
+test('已发布笔记直接删除时先自动撤回再清理删除', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const order: string[] = [];
+  const withdraw = vi.fn(async () => {
+    order.push('withdraw');
+  });
+  const purge = vi.fn(async () => {
+    order.push('purge');
+  });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: async () => [{ noteId: 'n1', status: 'published' }],
+    lifecycle: () => ({ purge }),
+    withdraw,
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(true);
+
+  expect(withdraw).toHaveBeenCalledWith('n1');
+  expect(purge).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
+  expect(order).toEqual(['withdraw', 'purge']);
+  expect(store.getSnapshot().message).toContain('已撤回发布并删除');
+  expect(store.getSnapshot().error).toBeNull();
+  expect(await repository.list()).toEqual([]);
+});
+
+test('删除时自动撤回失败会保留笔记并显示明确原因', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const purge = vi.fn(async () => undefined);
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: async () => [{ noteId: 'n1', status: 'published' }],
+    lifecycle: () => ({ purge }),
+    withdraw: async () => {
+      throw new TouchstoneError('RAG_PUBLISH_FAILED', '索引重建失败');
+    },
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(false);
+
+  expect(purge).not.toHaveBeenCalled();
+  expect(store.getSnapshot().error).toContain('撤回发布失败，笔记未删除');
+  expect(store.getSnapshot().error).toContain('索引重建失败');
+  expect(await repository.list()).toHaveLength(1);
+});
+
+test('不一致发布记录即使注入了撤回能力也拒绝删除', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const withdraw = vi.fn(async () => undefined);
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: async () => [{ noteId: 'n1', status: 'failed' }],
+    withdraw,
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(false);
+  expect(withdraw).not.toHaveBeenCalled();
+  expect(store.getSnapshot().error).toContain('不一致');
+  expect(await repository.list()).toHaveLength(1);
+});
+
 test('撤回发布后的笔记可以删除', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({
@@ -475,4 +545,43 @@ test('REG-023 基线生成失败时不新建笔记并给出原因', async () => 
   expect(store.getSnapshot().error).toBe('磁盘只读');
   expect(store.getSnapshot().active).toBeNull();
   expect(await repository.list()).toEqual([]);
+});
+
+test('装配了删除清理时先清理 RAG/导入残留再移入回收站，并给出清理提示', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const purge = vi.fn(async () => undefined);
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: async () => [{ noteId: 'n1', status: 'withdrawn' }],
+    lifecycle: () => ({ purge }),
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(true);
+
+  expect(purge).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
+  expect(store.getSnapshot().message).toContain('清理 RAG');
+  expect(await repository.list()).toEqual([]);
+});
+
+test('清理失败时保留笔记并展示错误，便于重试', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: noPublishedRecords,
+    lifecycle: () => ({
+      purge: async () => {
+        throw new TouchstoneError('STATE_INVALID', 'publish-log 无法移除');
+      },
+    }),
+  });
+  await store.load();
+
+  await expect(store.remove('n1')).resolves.toBe(false);
+  expect(store.getSnapshot().error).toContain('publish-log 无法移除');
+  expect(await repository.list()).toHaveLength(1);
 });

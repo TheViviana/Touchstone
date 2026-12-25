@@ -176,9 +176,16 @@ function cleanTerm(raw: string): string {
 
 /** 文章简介：取第一个可读段落（跳过标题、分隔线与表格），超长截断。 */
 export function articleSummary(body: string, length = 160): string {
-  const source = stripCode(body);
-  for (const raw of source.split('\n')) {
-    const line = raw.trim();
+  // 摘要只需要第一段可读文本：逐行跳过代码围栏，不对整篇长 PDF 做一遍全文 stripCode。
+  let inFence = false;
+  for (const raw of body.split('\n')) {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('```')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const line = trimmed.replace(/`[^`\n]*`/g, ' ').trim();
     if (!line) continue;
     if (HEADING_LINE.test(line) || RULE_LINE.test(line)) continue;
     if (line.startsWith('|')) continue;

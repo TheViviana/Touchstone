@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 mod prune;
-pub use prune::prune;
+pub use prune::{clear_finished, prune};
 mod run;
 pub use run::{run_program, ProgramOutput};
 
@@ -453,5 +453,56 @@ mod tests {
         assert!(!orphan.exists());
         assert!(log_path(root.path(), &active.id).exists());
         assert!(status_of(root.path(), &active.id).unwrap().is_some());
+    }
+
+    #[test]
+    fn interrupted_jobs_age_from_start_time_and_clear_discards_them_directly() {
+        let root = setup();
+        let old = enqueue(root.path(), "import", "{}").unwrap();
+        let recent = enqueue(root.path(), "rebuild", "{}").unwrap();
+        let old_started = (chrono::Utc::now() - chrono::Duration::days(40)).to_rfc3339();
+        {
+            let connection = connection(root.path()).unwrap();
+            connection
+                .execute(
+                    "UPDATE jobs SET started_at = ?1 WHERE id = ?2",
+                    params![old_started, old.id],
+                )
+                .unwrap();
+        }
+
+        let removed = prune(root.path(), RETENTION_DAYS, MAX_RETAINED_JOBS).unwrap();
+
+        // 超过 30 天的中断任务按开始时间直接清掉；未过期的中断任务保留为失败记录。
+        assert_eq!(removed, 1);
+        assert!(status_of(root.path(), &old.id).unwrap().is_none());
+        assert!(!log_path(root.path(), &old.id).exists());
+        let kept = status_of(root.path(), &recent.id).unwrap().unwrap();
+        assert_eq!(kept.status, "failed");
+        assert_eq!(
+            kept.error.as_deref(),
+            Some(crate::jobs::prune::INTERRUPTED_ERROR)
+        );
+        assert!(log_path(root.path(), &recent.id).exists());
+
+        // 点击「清空记录」直接把中断记录（SQLite 行与 jsonl）丢弃，不是只清界面。
+        assert_eq!(clear_finished(root.path()).unwrap(), 1);
+        assert!(status_of(root.path(), &recent.id).unwrap().is_none());
+        assert!(!log_path(root.path(), &recent.id).exists());
+    }
+
+    #[test]
+    fn clear_finished_removes_done_jobs_and_keeps_running() {
+        let root = setup();
+        let done = enqueue(root.path(), "import", "{}").unwrap();
+        finish(root.path(), &done.id, "failed", None, Some("boom")).unwrap();
+        let running = enqueue(root.path(), "publish", "{}").unwrap();
+
+        assert_eq!(clear_finished(root.path()).unwrap(), 1);
+        assert!(status_of(root.path(), &done.id).unwrap().is_none());
+        assert!(!log_path(root.path(), &done.id).exists());
+        assert!(status_of(root.path(), &running.id).unwrap().is_some());
+        assert!(log_path(root.path(), &running.id).exists());
+        assert_eq!(clear_finished(root.path()).unwrap(), 0);
     }
 }

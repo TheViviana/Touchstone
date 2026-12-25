@@ -153,5 +153,26 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
     async findRecordByNoteId(noteId) {
       return records.find((record) => record.noteId === noteId) ?? null;
     },
+
+    async purgeNote({ note, otherBodies }) {
+      const mine = records.filter((record) => record.noteId === note.id);
+      const others = records.filter((record) => record.noteId !== note.id);
+      for (const record of mine) {
+        const index = records.indexOf(record);
+        if (index >= 0) records.splice(index, 1);
+        if (others.some((other) => other.originalPath === record.originalPath)) continue;
+        files.delete(record.originalPath);
+        const at = originalPaths.indexOf(record.originalPath);
+        if (at >= 0) originalPaths.splice(at, 1);
+      }
+      reports.delete(note.id);
+      staged.delete(note.id);
+      files.delete(coveragePath(note.id));
+      const otherText = otherBodies.join('\n');
+      for (const path of new Set(note.body.match(/attachments\/[A-Za-z0-9._-]+/g) ?? [])) {
+        if (otherText.includes(path)) continue;
+        files.delete(path);
+      }
+    },
   };
 }

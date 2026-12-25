@@ -28,6 +28,8 @@ import {
   createPublishPipeline,
   createRagAdminService,
   createRetrievalService,
+  rebuildIndex,
+  reloadIndex,
   resolveChatSystemPrompt,
   syncIndexedDocuments,
 } from '@services';
@@ -225,6 +227,36 @@ export async function buildRagStack(input: RagStackInput) {
       })
     : createIndexMaintenance(indexService, { timeoutMs: rebuildInput.timeoutMs });
 
+  // 删除已发布/历史索引文档后，按剩余 custom-documents 增量重建并重载：
+  // 删除只会减少文档，旧向量直接复用，不需要重新嵌入；但索引必须重建才能从
+  // manifest / 检索块中移除已删文章，避免「知识库索引与原文检索」残留标题。
+  const syncIndex = async (): Promise<void> => {
+    await rebuildIndex(maintenance, rebuildInput);
+    await reloadIndex(maintenance);
+  };
+
+  // 启动时纠正历史残留：若内置索引仍留有已不存在的发布文档（或旧墓碑/孤儿块），
+  // 增量重建一次并重载；仅处理「索引多出文档」，不替未发布文档补建索引。
+  const reconcileBuiltinIndex = async (): Promise<void> => {
+    const loaded = await vectorIndex.load();
+    if (!loaded) return;
+    const files = await publishStorage.list('custom-documents');
+    const publishedIds = new Set(
+      files
+        .filter((file) => file.toLowerCase().endsWith('.json'))
+        .map((file) => file.replace(/\.json$/i, '')),
+    );
+    const staleDoc = loaded.manifest.docs.some(
+      (doc) => doc.tombstone || !publishedIds.has(doc.docId),
+    );
+    const orphanChunk = loaded.chunks.some((chunk) => !publishedIds.has(chunk.docId));
+    if (!staleDoc && !orphanChunk) return;
+    await syncIndex();
+  };
+  if (fs && !externalRag) {
+    await reconcileBuiltinIndex().catch(() => undefined);
+  }
+
   // 问答：默认内置检索 + 引用；external 过渡期走旧桥 `/ask`。
   // 用户选了具体模型时，两者都经模型感知引用源：先检索原文再直连当前模型服务生成（ADR 0038）。
   const citationSource = externalRag
@@ -282,5 +314,6 @@ export async function buildRagStack(input: RagStackInput) {
     ask,
     ragAdmin,
     publish,
+    syncIndex,
   };
 }

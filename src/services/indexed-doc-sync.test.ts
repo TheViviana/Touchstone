@@ -67,6 +67,32 @@ test('已索引 JSON 文档同步为可编辑笔记，已存在的按标题或 d
   expect(second.skipped).toBeGreaterThanOrEqual(2);
 });
 
+test('发布文档 url 指向已有笔记时按 noteId 跳过，不因标题带路径前缀生成重复笔记', async () => {
+  const storage = createMemoryPublishStorage();
+  const raw = JSON.stringify({
+    title: '砚/未分类/世界人权宣言.md',
+    pageContent: '# 世界人权宣言',
+    url: 'touchstone://note/note-1',
+  });
+  await storage.writeTemp('custom-documents/kb-linked.json', raw);
+  await storage.rename('custom-documents/kb-linked.json.tmp-1', 'custom-documents/kb-linked.json');
+  const repo = createMemoryNoteRepository(
+    [
+      existingNote({
+        id: 'note-1',
+        title: '世界人权宣言',
+        rag: { ...existingNote().rag, docId: null },
+      }),
+    ],
+    clock,
+  );
+
+  const result = await syncIndexedDocuments({ storage, repository: repo, clock, ids });
+
+  expect(result).toEqual({ created: 0, skipped: 1, failed: 0 });
+  expect((await repo.list()).map((note) => note.id)).toEqual(['note-1']);
+});
+
 test('列表异常或空列表返回零结果', async () => {
   const repo = createMemoryNoteRepository([], clock);
   const empty = await syncIndexedDocuments({

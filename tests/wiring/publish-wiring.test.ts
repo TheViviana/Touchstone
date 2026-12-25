@@ -18,7 +18,7 @@ import { expect, test } from 'vitest';
 /**
  * 装配级契约：按 `src/main.tsx` 的真实组合方式把发布管线、工作台状态仓与问答服务装在一起，
  * 只把外部进程（Tauri / RAG2 / oMLX）换成内存实现。单测各自隔离时都绿、装配漏注入才出问题的
- * 缺陷（如删除守卫读不到 publish-log）由这一层兜住。
+ * 缺陷（如删除时读不到 publish-log）由这一层兜住。
  */
 
 const clock = { now: () => '2026-12-24T09:00:00.000Z' };
@@ -112,12 +112,15 @@ function assemble(initialNotes: Note[]) {
     rebuild: REBUILD,
     llm: { probe: async () => undefined },
   });
-  // 与 main.tsx 同一份装配：删除守卫读发布链路同一份 publish-log。
+  // 与 main.tsx 同一份装配：删除时读发布链路同一份 publish-log，并在已发布时先自动撤回。
   const workspace = createWorkspaceStore({
     repository,
     clock,
     ids,
     publishRecords: () => publisher.list(),
+    withdraw: async (noteId) => {
+      await publish.withdraw(noteId);
+    },
   });
   const rag: CitationSource = {
     async ask() {
@@ -143,20 +146,21 @@ function assemble(initialNotes: Note[]) {
   return { repository, storage, publisher, publish, workspace, ask, fake, docPath };
 }
 
-test('装配级：发布后被删除守卫拦截，撤回后可删除', async () => {
-  const { publish, workspace, repository, storage, docPath } = assemble([sample()]);
+test('装配级：已发布笔记直接删除会自动撤回发布并移出索引', async () => {
+  const { publish, workspace, repository, storage, docPath, fake } = assemble([sample()]);
   await workspace.load();
   await workspace.open('note-1');
 
   await publish.publish(sample());
   expect((await storage.read(docPath)) ?? '').toContain(TITLE);
-  await expect(workspace.remove('note-1')).resolves.toBe(false);
-  expect(workspace.getSnapshot().error).toContain('先撤回发布');
-  expect(await repository.list()).toHaveLength(1);
+  expect(fake.indexedTitles()).toHaveLength(1);
 
-  await publish.withdraw('note-1');
   await expect(workspace.remove('note-1')).resolves.toBe(true);
+  expect(workspace.getSnapshot().message).toContain('已撤回发布并删除');
   expect(await repository.list()).toHaveLength(0);
+  expect(await storage.read(docPath)).toBeNull();
+  expect(fake.indexedTitles()).toEqual([]);
+  expect((await publish.records())[0]?.status).toBe('withdrawn');
 });
 
 test('装配级：重发失败回滚保持已发布旧版，随后可再次成功发布', async () => {

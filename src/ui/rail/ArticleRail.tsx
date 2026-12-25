@@ -8,7 +8,7 @@ import type { KnowledgeIndex } from '@kernel';
 import { articleSummary, buildArticleInsights, extractInlineTags } from '@kernel';
 import type { ConceptNotesService } from '@services';
 import type { ReactNode } from 'react';
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { ConceptsPanel } from './ConceptsPanel';
 import { LocalGraphPanel } from './LocalGraphPanel';
 
@@ -17,6 +17,8 @@ interface ArticleRailNote {
   title: string;
   body: string;
   tags: string[];
+  /** 用户手写的文章简介；缺省时按正文自动摘要。 */
+  summary?: string;
 }
 
 export interface ArticleRailProps {
@@ -29,6 +31,8 @@ export interface ArticleRailProps {
   onBack(): void;
   /** 组合根注入的概念落盘服务；未注入时概念面板用内存态。 */
   concepts?: ConceptNotesService;
+  /** 保存手写简介；传 undefined 恢复自动摘要。未注入时简介只读。 */
+  onSummaryChange?(summary: string | undefined): void;
 }
 
 interface SectionProps {
@@ -51,6 +55,91 @@ function Section({ title, count, hint, children }: SectionProps) {
   );
 }
 
+/** 简介支持手写覆盖与恢复自动摘要：编辑态只改草稿，点保存才写回笔记。 */
+function SummaryBlock({
+  custom,
+  auto,
+  onSummaryChange,
+}: {
+  custom: string | undefined;
+  auto: string;
+  onSummaryChange?: (summary: string | undefined) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const hasCustom = custom !== undefined && custom.trim() !== '';
+  const effective = hasCustom ? custom : auto;
+
+  const startEdit = () => {
+    setDraft(effective);
+    setEditing(true);
+  };
+  const save = () => {
+    const trimmed = draft.trim();
+    onSummaryChange?.(trimmed === '' ? undefined : trimmed);
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <div className="rail-summary-edit">
+        <textarea
+          className="rail-summary__input"
+          aria-label="编辑文章简介"
+          rows={4}
+          maxLength={600}
+          value={draft}
+          autoFocus
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <div className="rail-summary__actions">
+          <button type="button" className="button rail-summary__btn" onClick={save}>
+            保存
+          </button>
+          <button
+            type="button"
+            className="button rail-summary__btn"
+            onClick={() => setEditing(false)}
+          >
+            取消
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rail-summary-view">
+      {effective ? (
+        <p className="rail-summary">{effective}</p>
+      ) : (
+        <p className="rail-empty">正文还没有可摘要的段落。</p>
+      )}
+      {onSummaryChange && (
+        <div className="rail-summary__actions">
+          <button
+            type="button"
+            className="rail-summary__link"
+            aria-label="编辑文章简介"
+            onClick={startEdit}
+          >
+            编辑
+          </button>
+          {hasCustom && (
+            <button
+              type="button"
+              className="rail-summary__link"
+              onClick={() => onSummaryChange(undefined)}
+            >
+              恢复自动摘要
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ArticleRail({
   note,
   knowledge,
@@ -59,6 +148,7 @@ export function ArticleRail({
   onOpenTag,
   onBack,
   concepts,
+  onSummaryChange,
 }: ArticleRailProps) {
   const deferredBody = useDeferredValue(note.body);
   const insights = useMemo(() => buildArticleInsights(knowledge, note.id), [knowledge, note.id]);
@@ -165,11 +255,12 @@ export function ArticleRail({
       </Section>
 
       <Section title="文章简介">
-        {summary ? (
-          <p className="rail-summary">{summary}</p>
-        ) : (
-          <p className="rail-empty">正文还没有可摘要的段落。</p>
-        )}
+        <SummaryBlock
+          key={note.id}
+          custom={note.summary}
+          auto={summary}
+          {...(onSummaryChange ? { onSummaryChange } : {})}
+        />
       </Section>
 
       <Section title="主要概念">

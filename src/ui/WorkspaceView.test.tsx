@@ -165,6 +165,7 @@ function fakeStore(snapshot: Partial<WorkspaceSnapshot> = {}) {
     updateBody: vi.fn(),
     setVerdict: vi.fn(),
     setStatus: vi.fn(),
+    setSummary: vi.fn(),
     setQuery: vi.fn(),
     remove: vi.fn(async () => true),
     save: vi.fn(async () => true),
@@ -368,6 +369,24 @@ test('发布记录成功时下发给列表标记', async () => {
   };
   renderView(store, { publish: pipeline });
   await waitFor(() => expect(captured.noteList?.publishStatus).toEqual({ n1: 'published' }));
+});
+
+test('已发布笔记的删除确认提示会先自动撤回，确认按钮为撤回并删除', async () => {
+  const { store } = fakeStore();
+  const pipeline: PublishPipeline = {
+    publish: vi.fn(),
+    withdraw: vi.fn(),
+    records: vi.fn(async () => [{ noteId: 'n1', status: 'published' }] as never),
+  };
+  renderView(store, { publish: pipeline });
+  await waitFor(() => expect(captured.noteList?.publishStatus).toEqual({ n1: 'published' }));
+
+  await userEvent.click(screen.getByTestId('delete-note'));
+  expect(screen.getByTestId('delete-confirm')).toHaveTextContent('先自动撤回发布');
+  const confirm = screen.getByTestId('delete-confirm-yes');
+  expect(confirm).toHaveTextContent('撤回并删除');
+  await userEvent.click(confirm);
+  expect(store.remove).toHaveBeenCalledWith('n1');
 });
 
 test('站内跳转、返回栈与未找到笔记提示', async () => {

@@ -121,3 +121,51 @@ test('有返回栈时出现返回按钮，点击回到上一篇', async () => {
   await userEvent.click(screen.getByRole('button', { name: '返回上一篇' }));
   expect(onBack).toHaveBeenCalled();
 });
+
+test('文章简介可编辑保存，手写简介可一键恢复自动摘要', async () => {
+  const onSummaryChange = vi.fn();
+  const { rerender } = render(<ArticleRail {...props({ onSummaryChange })} />);
+
+  await userEvent.click(screen.getByRole('button', { name: '编辑文章简介' }));
+  const editor = screen.getByRole('textbox', { name: '编辑文章简介' });
+  expect(editor).toHaveValue('备份每周一次，详见部署手册。');
+  await userEvent.clear(editor);
+  await userEvent.type(editor, '  团队备份规范摘要  ');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  expect(onSummaryChange).toHaveBeenCalledWith('团队备份规范摘要');
+  expect(screen.queryByRole('textbox', { name: '编辑文章简介' })).not.toBeInTheDocument();
+
+  rerender(
+    <ArticleRail
+      {...props({
+        onSummaryChange,
+        note: {
+          id: 'n1',
+          title: '中心笔记',
+          body: '# 中心笔记\n\n**备份**每周一次，详见部署手册。',
+          tags: ['运维'],
+          summary: '团队备份规范摘要',
+        },
+      })}
+    />,
+  );
+  expect(screen.getByText('团队备份规范摘要')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '恢复自动摘要' }));
+  expect(onSummaryChange).toHaveBeenLastCalledWith(undefined);
+});
+
+test('简介编辑可取消，清空保存等于恢复自动摘要', async () => {
+  const onSummaryChange = vi.fn();
+  render(<ArticleRail {...props({ onSummaryChange })} />);
+
+  await userEvent.click(screen.getByRole('button', { name: '编辑文章简介' }));
+  await userEvent.type(screen.getByRole('textbox', { name: '编辑文章简介' }), '临时');
+  await userEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(onSummaryChange).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: '编辑文章简介' }));
+  await userEvent.clear(screen.getByRole('textbox', { name: '编辑文章简介' }));
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(onSummaryChange).toHaveBeenCalledWith(undefined);
+});

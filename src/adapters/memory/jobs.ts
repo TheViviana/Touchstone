@@ -64,6 +64,16 @@ export function createMemoryJobQueue(options: MemoryJobQueueOptions = {}): JobQu
       return records.get(id) ?? null;
     },
 
+    async clear() {
+      let removed = 0;
+      for (const [id, record] of records) {
+        if (record.status === 'running') continue;
+        records.delete(id);
+        removed += 1;
+      }
+      return removed;
+    },
+
     async list(limit) {
       // 同一时刻建的任务靠插入顺序兜底：倒序后再稳定排序，保证最新建的在前。
       return [...records.values()]

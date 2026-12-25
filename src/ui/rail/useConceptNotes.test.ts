@@ -15,6 +15,9 @@ function memoryService(initial: Record<string, ConceptNotesState> = {}) {
     save: vi.fn(async (noteId: string, state: ConceptNotesState) => {
       data.set(noteId, state);
     }),
+    remove: vi.fn(async (noteId: string) => {
+      data.delete(noteId);
+    }),
   };
   return { service, data };
 }
@@ -75,6 +78,7 @@ test('写盘失败不改本地状态也不抛错', async () => {
     save: vi.fn(async () => {
       throw new Error('磁盘只读');
     }),
+    remove: vi.fn(async () => undefined),
   };
   const { result } = renderHook(() => useConceptNotes('n1', service));
   await waitFor(() => expect(service.load).toHaveBeenCalled());
@@ -89,6 +93,7 @@ test('载入失败退回空状态；载入期间已编辑则不被旧快照覆�
       throw new Error('读取失败');
     }),
     save: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
   };
   const broken = renderHook(() => useConceptNotes('n1', failing));
   await waitFor(() => expect(failing.load).toHaveBeenCalled());
@@ -103,6 +108,7 @@ test('载入失败退回空状态；载入期间已编辑则不被旧快照覆�
         }),
     ),
     save: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
   };
   const { result: edited } = renderHook(() => useConceptNotes('n1', slow));
   act(() => edited.current.add('A'));

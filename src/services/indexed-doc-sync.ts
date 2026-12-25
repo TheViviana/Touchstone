@@ -24,6 +24,13 @@ interface CustomDocument {
   title?: unknown;
   pageContent?: unknown;
   published?: unknown;
+  url?: unknown;
+}
+
+function noteIdOfUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^touchstone:\/\/note\/(.+)$/.exec(value.trim());
+  return match ? match[1]! : null;
 }
 
 function normalizeTitle(value: string): string {
@@ -53,6 +60,7 @@ export async function syncIndexedDocuments(
     existing.map((meta) => deps.repository.read(meta.id).catch(() => null)),
   );
   const known = new Set<string>();
+  const knownIds = new Set<string>(existing.map((meta) => meta.id));
   for (const note of existingNotes) {
     if (!note) continue;
     for (const key of keysOf(note.title)) known.add(key);
@@ -65,7 +73,7 @@ export async function syncIndexedDocuments(
   const now = deps.clock.now();
   for (const file of files) {
     const stem = file.replace(/\.json$/i, '');
-    if (known.has(stem)) {
+    if (known.has(stem) || knownIds.has(stem)) {
       result.skipped += 1;
       continue;
     }
@@ -80,6 +88,13 @@ export async function syncIndexedDocuments(
       const body = typeof parsed.pageContent === 'string' ? parsed.pageContent : '';
       if (!title || !body.trim()) {
         result.failed += 1;
+        continue;
+      }
+      // 历史发布文档带 `url: touchstone://note/<noteId>`：对应笔记还在就跳过，
+      // 避免笔记改过标题后因路径前缀不同被误判成缺失而生成重复笔记。
+      const linkedNoteId = noteIdOfUrl(parsed.url);
+      if (linkedNoteId && knownIds.has(linkedNoteId)) {
+        result.skipped += 1;
         continue;
       }
       if (keysOf(title).some((key) => known.has(key))) {
@@ -111,6 +126,7 @@ export async function syncIndexedDocuments(
         body,
       };
       await deps.repository.write(note);
+      knownIds.add(note.id);
       for (const key of keysOf(title)) known.add(key);
       known.add(stem);
       result.created += 1;

@@ -12,6 +12,9 @@ function memoryService(): ConceptNotesService {
     save: async (noteId, state) => {
       data.set(noteId, state);
     },
+    remove: async (noteId) => {
+      data.delete(noteId);
+    },
   };
 }
 

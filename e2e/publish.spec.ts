@@ -55,10 +55,12 @@ test('导入 → 审核 → 发布 → 重建/重载/无漂移/文档命中 → 
   await expect(page.getByTestId('publish-status')).toContainText(`已发布（${DOC_TITLE}）`);
   await expect(page.getByTestId('note-publish').filter({ hasText: 'RAG 已发布' })).toBeVisible();
 
-  // 已发布笔记的删除守卫：发布态以 publish-log 为准，直接删除被拒并给出可操作原因。
+  // 已发布笔记的删除确认：明确提示会先自动撤回发布，取消则保留笔记继续后续流程。
   await page.getByTestId('delete-note').click();
-  await page.getByTestId('delete-confirm-yes').click();
-  await expect(page.getByText('已发布笔记需先撤回发布再删除')).toBeVisible();
+  await expect(page.getByTestId('delete-confirm')).toContainText('先自动撤回发布');
+  await expect(page.getByTestId('delete-confirm-yes')).toHaveText('撤回并删除');
+  await page.getByTestId('delete-confirm').getByRole('button', { name: '取消' }).click();
+  await expect(page.getByTestId('delete-confirm')).toHaveCount(0);
   await expect(page.getByTestId('note-row').filter({ hasText: '备份手册' })).toBeVisible();
 
   // 提问：内置引擎经 `/v1/embeddings` 检索 + `/v1/chat/completions` 流式回答，点引用打开原文。

@@ -10,6 +10,8 @@ import type { ConceptRecordStore, KeyValueStore } from '@ports';
 export interface ConceptNotesService {
   load(noteId: string): Promise<ConceptNotesState>;
   save(noteId: string, state: ConceptNotesState): Promise<void>;
+  /** 笔记删除时一并清掉概念记录（移入回收站，幂等）。 */
+  remove(noteId: string): Promise<void>;
 }
 
 const LEGACY_V2_PREFIX = 'touchstone.concepts.v2.';
@@ -76,6 +78,10 @@ export function createConceptNotesService(deps: {
 
     async save(noteId, state) {
       await deps.store.save(noteId, serializeConceptNotes(state));
+    },
+
+    async remove(noteId) {
+      await deps.store.remove(noteId);
     },
   };
 }

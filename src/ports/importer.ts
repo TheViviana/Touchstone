@@ -95,6 +95,11 @@ export interface ImportStore {
   discardStaging(noteId: string): Promise<string>;
   /** 重转要用导入记录里的原件位置；没有记录时返回 null。 */
   findRecordByNoteId(noteId: string): Promise<ImportRecord | null>;
+  /**
+   * 笔记删除时清理导入残留：导入记录、覆盖报告、暂存稿、该笔记独享的附件与原件。
+   * 均移入回收站（30 天后自动清理）；原件与附件仍被其他笔记引用时保留。
+   */
+  purgeNote(input: { note: Note; otherBodies: readonly string[] }): Promise<void>;
 }
 
 /** clean 清洗器的纯文本产物：清洗后正文、用于计数的保留文本与可恢复删除块。 */

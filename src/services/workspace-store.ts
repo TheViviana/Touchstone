@@ -9,6 +9,7 @@ import type {
   PublishRecord,
 } from '@ports';
 import type { ManualBaseline } from './clean-service';
+import type { NoteLifecycle } from './note-lifecycle';
 
 export interface WorkspaceSnapshot {
   status: 'loading' | 'ready' | 'error';
@@ -32,8 +33,10 @@ export interface WorkspaceStore {
   updateBody(body: string): void;
   setVerdict(verdict: Verdict): void;
   setStatus(status: NoteStatus): void;
+  /** 手写文章简介；传 undefined 恢复按正文自动摘要。 */
+  setSummary(summary: string | undefined): void;
   setQuery(query: string): void;
-  /** 删除笔记到回收站；已发布笔记必须先撤回，返回是否真的删掉。 */
+  /** 删除笔记到回收站；已发布笔记会先自动撤回发布再删除，返回是否真的删掉。 */
   remove(id: string): Promise<boolean>;
   save(): Promise<boolean>;
   saveCopy(): Promise<void>;
@@ -55,6 +58,16 @@ export interface WorkspaceDeps {
    * 该依赖是必需项：删除守卫不能因为"某个组合根忘了接"而静默失效。
    */
   publishRecords: () => Promise<readonly Pick<PublishRecord, 'noteId' | 'status'>[]>;
+  /**
+   * 删除笔记时的彻底清理（RAG 发布记录、原件、导入残留、附件与概念）。
+   * 组合根在 RAG 栈装配完成后回填；测试未注入时退回只移入回收站的旧行为。
+   */
+  lifecycle?: () => NoteLifecycle | null;
+  /**
+   * 已发布笔记直接删除时先执行撤回发布（移出文档、重建/重载索引、校验）。
+   * 未注入时退回旧的“先撤回再删除”拒绝提示；失败记录 `failed` 始终拒绝。
+   */
+  withdraw?: (noteId: string) => Promise<void>;
 }
 
 /**
@@ -341,6 +354,15 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       set({ active: { ...snapshot.active, status }, dirty: true, message: '未保存' });
     },
 
+    setSummary(summary) {
+      if (!snapshot.active) return;
+      revision += 1;
+      const next = { ...snapshot.active };
+      if (summary === undefined) delete next.summary;
+      else next.summary = summary;
+      set({ active: next, dirty: true, message: '未保存' });
+    },
+
     setQuery(query) {
       set({ query });
     },
@@ -366,17 +388,33 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         (record) =>
           record.noteId === id && (record.status === 'published' || record.status === 'failed'),
       );
-      if (blocking) {
+      if (blocking?.status === 'failed') {
         set({
-          error:
-            blocking.status === 'published'
-              ? '已发布笔记需先撤回发布再删除'
-              : '发布记录处于不一致状态，需先处置后再删除',
+          error: '发布记录处于不一致状态，需先处置后再删除',
           message: '删除失败',
         });
         return false;
       }
+      let withdrew = false;
+      if (blocking?.status === 'published') {
+        if (!deps.withdraw) {
+          set({ error: '已发布笔记需先撤回发布再删除', message: '删除失败' });
+          return false;
+        }
+        try {
+          await deps.withdraw(id);
+          withdrew = true;
+        } catch (error) {
+          set({
+            error: `撤回发布失败，笔记未删除：${toTouchstoneError(error).message}`,
+            message: '删除失败',
+          });
+          return false;
+        }
+      }
       try {
+        const lifecycle = deps.lifecycle?.() ?? null;
+        if (lifecycle) await lifecycle.purge(target);
         const trash = await deps.repository.remove(id);
         const wasActive = snapshot.active?.id === id;
         if (wasActive) {
@@ -386,7 +424,13 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         set({
           notes: snapshot.notes.filter((note) => note.id !== id),
           ...(wasActive ? { active: null, dirty: false, conflict: false } : {}),
-          message: `已删除，移入 ${trash}`,
+          message: withdrew
+            ? lifecycle
+              ? '已撤回发布并删除，RAG 记录与索引已清理'
+              : '已撤回发布并删除'
+            : lifecycle
+              ? '已删除，并清理 RAG 记录、原件与导入残留'
+              : `已删除，移入 ${trash}`,
           error: null,
         });
         return true;
@@ -408,6 +452,8 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         title: `${active.title}（副本）`,
         createdAt: now,
         updatedAt: now,
+        // 副本正文以新笔记为准：清掉手写简介，右栏回到按正文自动摘要。
+        summary: undefined,
         // 副本是新笔记：不继承原笔记的发布身份，否则会被误当成已发布文档。
         rag: {
           docId: null,

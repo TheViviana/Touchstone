@@ -12,6 +12,7 @@ export function toNoteMeta(note: Note): NoteMeta {
     status: note.status,
     verdict: note.verdict,
     tags: note.tags,
+    ...(note.summary !== undefined ? { summary: note.summary } : {}),
     source: note.source,
     cleaning: note.cleaning,
     rag: note.rag,

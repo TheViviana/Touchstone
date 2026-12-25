@@ -101,3 +101,15 @@ test('list 按 startedAt 倒序并截断到 limit', async () => {
   expect((await jobs.list(2)).map((item) => item.input.index)).toEqual([3, 2]);
   expect(await jobs.list(0)).toHaveLength(1);
 });
+
+test('clear 只清掉已收尾任务，进行中的任务保留', async () => {
+  const jobs = setup();
+  const done = await jobs.enqueue({ kind: 'import', input: {} });
+  await jobs.finish({ id: done.id, status: 'succeeded', output: { noteIds: [] } });
+  const running = await jobs.enqueue({ kind: 'publish', input: {} });
+
+  expect(await jobs.clear()).toBe(1);
+  expect(await jobs.status(done.id)).toBeNull();
+  expect(await jobs.status(running.id)).toMatchObject({ status: 'running' });
+  expect(await jobs.clear()).toBe(0);
+});

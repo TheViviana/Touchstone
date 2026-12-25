@@ -24,8 +24,10 @@ import {
   createChatPreferences,
   createConceptNotesService,
   createModelRouting,
+  createNoteLifecycle,
   createWorkspaceStore,
 } from '@services';
+import type { NoteLifecycle } from '@services';
 import type { AppProps } from '@ui';
 import { buildAssistStack } from './compose-assist';
 import { buildImportStack } from './compose-import';
@@ -123,6 +125,8 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   // 发布记录来源：工作区要先于检索链路建好，用一个可后置赋值的引用承接，
   // 避免闭包指向尚未初始化的 const（TDZ）；未装配完成时删除守卫按"读不到记录"拒绝删除。
   let publisher: Awaited<ReturnType<typeof buildRagStack>>['publisher'] | null = null;
+  let noteLifecycle: NoteLifecycle | null = null;
+  let withdrawPublished: ((noteId: string) => Promise<void>) | null = null;
   const workspace = createWorkspaceStore({
     repository,
     clock,
@@ -132,6 +136,11 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     publishRecords: () => {
       if (!publisher) throw new Error('发布链路尚未装配，无法确认发布状态');
       return publisher.list();
+    },
+    lifecycle: () => noteLifecycle,
+    withdraw: async (noteId) => {
+      if (!withdrawPublished) throw new Error('发布链路尚未装配，无法撤回发布');
+      await withdrawPublished(noteId);
     },
   });
   void workspace.load();
@@ -176,6 +185,17 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     promptContext,
   });
   publisher = ragStack.publisher;
+  withdrawPublished = async (noteId) => {
+    await ragStack.publish.withdraw(noteId);
+  };
+  // 删除清理需要发布器与导入存储同时就绪：放在 RAG 栈之后回填，避免循环依赖。
+  noteLifecycle = createNoteLifecycle({
+    repository,
+    importStore: imports.importStore,
+    concepts,
+    publisher: ragStack.publisher,
+    syncIndex: ragStack.syncIndex,
+  });
 
   // 外围服务（ADR 0035 / 0036）：设置、翻译、写作、媒体、诊断与项目全景。
   const assist = buildAssistStack({

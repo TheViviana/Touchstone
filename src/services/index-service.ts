@@ -223,21 +223,6 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
       chunks: chunkCounts.get(doc.docId) ?? 0,
       tombstone: false,
     }));
-    if (previous) {
-      for (const tombstoneId of plan.tombstoned) {
-        if (docs.some((doc) => doc.docId === tombstoneId)) continue;
-        const old = previous.manifest.docs.find((doc) => doc.docId === tombstoneId);
-        manifestDocs.push({
-          docId: tombstoneId,
-          noteId: old?.noteId ?? null,
-          title: old?.title ?? tombstoneId,
-          contentHash: old?.contentHash ?? '',
-          chunks: 0,
-          tombstone: true,
-        });
-      }
-    }
-
     if (chunks.length === 0) dim = 0;
     const manifest: RagManifest = buildManifest({
       model: embeddedModel,

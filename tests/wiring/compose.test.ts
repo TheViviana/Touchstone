@@ -44,6 +44,52 @@ test('浏览器预览分支：无内存源文件时仍可装配', async () => {
   expect(composed.props.store.getSnapshot().status).not.toBe('error');
 });
 
+test('浏览器预览装配：已发布笔记直接删除会经组合根先撤回发布再删除', async () => {
+  const fetchStub = vi.fn(async (url: string) => {
+    if (url.endsWith('/embeddings')) {
+      return new Response(
+        JSON.stringify({ model: 'preview-embed', data: [{ index: 0, embedding: [1, 0] }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (url.endsWith('/models')) {
+      return new Response(JSON.stringify({ data: [{ id: 'preview-chat' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response('{}', { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchStub);
+  try {
+    const composed = await composeApp({
+      isTauri: false,
+      invoke: vi.fn<InvokeFn>(),
+      env: { VITE_TOUCHSTONE_LLM_URL: 'http://preview:8000' },
+    });
+    const store = composed.props.store;
+    await store.load();
+    await store.create();
+    store.updateTitle('预览笔记');
+    store.updateBody('# 预览笔记\n\n组合根删除会自动撤回。\n');
+    store.setStatus('reviewed');
+    await expect(store.save()).resolves.toBe(true);
+    const note = store.getSnapshot().active;
+    expect(note).not.toBeNull();
+    await expect(composed.props.publish!.publish(note!)).resolves.toMatchObject({
+      record: { status: 'published' },
+    });
+
+    await expect(store.remove(note!.id)).resolves.toBe(true);
+    expect(store.getSnapshot().message).toContain('已撤回发布并删除');
+    expect(store.getSnapshot().error).toBeNull();
+    expect(store.getSnapshot().notes).toEqual([]);
+    expect(await composed.props.publish!.records()).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test('Tauri 分支：读取配置与工作区根目录，注入 Rust 桥与原生拖放/选择器', async () => {
   const calls: { command: string; args?: Record<string, unknown> }[] = [];
   const invoke = vi.fn<InvokeFn>(async (command, args) => {

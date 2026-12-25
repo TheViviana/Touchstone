@@ -117,7 +117,10 @@ export interface AnythingLlmOptions {
   trashDir?: string;
 }
 
-export interface AnythingLlmPublisher extends RagPublisher, PublishLog, PublishLogWriter {}
+export interface AnythingLlmPublisher extends RagPublisher, PublishLog, PublishLogWriter {
+  /** 删除笔记后的彻底清理：移除发布记录与该文档的所有落盘副本（不重建索引）。 */
+  purge(docId: string): Promise<void>;
+}
 
 /**
  * AnythingLLM 文件契约适配器：文档写入、发布记录（publish-log）读写与撤回都走同一个
@@ -282,6 +285,18 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
     },
 
     async remove(docId: string): Promise<void> {
+      await storage.remove(logPathOf(docId));
+    },
+
+    async purge(docId: string) {
+      const record = await readRecord(docId);
+      if (record) {
+        await storage.remove(record.docPath);
+        if (record.previousDocPath && record.previousDocPath !== record.docPath) {
+          await storage.remove(record.previousDocPath);
+        }
+      }
+      await storage.remove(docPathOf(docId));
       await storage.remove(logPathOf(docId));
     },
 

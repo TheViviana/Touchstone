@@ -38,5 +38,9 @@ export function createTauriJobQueue(
     list(limit) {
       return call<JobRecord[]>('job_list', { limit: limit ?? DEFAULT_LIMIT });
     },
+
+    clear() {
+      return call<number>('job_clear', {});
+    },
   };
 }

@@ -3,7 +3,9 @@
  * 从 WorkspaceView 拆出以守住单文件 600 行门禁。
  */
 import type { WorkspaceStore, WritingService } from '@services';
+import { useRef, useState } from 'react';
 import { Icon } from '../shell/Icon';
+import { Popover } from '../shell/Popover';
 import { WritingPanel } from './WritingPanel';
 
 export interface WritingToggleProps {
@@ -34,6 +36,41 @@ export interface WritingDockProps {
   body: string;
   onClose(): void;
   onNotice(message: string): void;
+}
+
+/** 工具栏写作入口：按钮 + 锚定浮窗，面板不再挤占正文布局。 */
+export interface WritingToolProps {
+  service: WritingService;
+  store: WorkspaceStore;
+  noteId: string;
+  body: string;
+  onNotice(message: string): void;
+}
+
+export function WritingTool({ service, store, noteId, body, onNotice }: WritingToolProps) {
+  const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  return (
+    <div className="popover-anchor" ref={anchorRef}>
+      <WritingToggle open={open} onToggle={() => setOpen((value) => !value)} />
+      <Popover
+        open={open}
+        onClose={() => setOpen(false)}
+        anchorRef={anchorRef}
+        label="AI 写作"
+        className="popover--writing"
+      >
+        <WritingDock
+          service={service}
+          store={store}
+          noteId={noteId}
+          body={body}
+          onClose={() => setOpen(false)}
+          onNotice={onNotice}
+        />
+      </Popover>
+    </div>
+  );
 }
 
 export function WritingDock({ service, store, noteId, body, onClose, onNotice }: WritingDockProps) {

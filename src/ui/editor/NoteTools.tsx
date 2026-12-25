@@ -1,9 +1,10 @@
 import type { ImageService, WorkspaceStore } from '@services';
-import { useSyncExternalStore, useState } from 'react';
+import { useRef, useSyncExternalStore, useState } from 'react';
 import { useSpeechScope, useSpeechSnapshot } from '../speech/useSpeech';
 import { stopSpeechScope, toggleSpeech } from '../speech/speech-runtime';
 import { insertMarkdownAtCursor, selectedTextForSpeech } from './active-editor';
 import { DictationButton } from '../dictation/DictationButton';
+import { Popover } from '../shell/Popover';
 import { ImageGenPanel } from './ImageGenPanel';
 
 export interface NoteToolsProps {
@@ -18,6 +19,7 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
   const speech = useSpeechSnapshot();
   useSpeechScope('note');
   const [genOpen, setGenOpen] = useState(false);
+  const genAnchorRef = useRef<HTMLDivElement | null>(null);
   const active = snapshot.active;
   if (!active) return null;
   const body = active.body;
@@ -50,15 +52,35 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
     <div className="note-tools" data-testid="note-tools">
       <div className="note-tools__actions">
         {image ? (
-          <button
-            type="button"
-            className="button button--ghost"
-            data-testid="note-image-gen"
-            aria-expanded={genOpen}
-            onClick={() => setGenOpen((value) => !value)}
-          >
-            生成配图
-          </button>
+          <div className="popover-anchor" ref={genAnchorRef}>
+            <button
+              type="button"
+              className="button button--ghost"
+              data-testid="note-image-gen"
+              aria-expanded={genOpen}
+              aria-haspopup="dialog"
+              onClick={() => setGenOpen((value) => !value)}
+            >
+              生成配图
+            </button>
+            <Popover
+              open={genOpen}
+              onClose={() => setGenOpen(false)}
+              anchorRef={genAnchorRef}
+              label="生成配图"
+              align="left"
+              className="popover--image"
+            >
+              <ImageGenPanel
+                image={image}
+                noteTitle={active.title}
+                noteBody={body}
+                onInsert={insert}
+                onNotice={onNotice}
+                onClose={() => setGenOpen(false)}
+              />
+            </Popover>
+          </div>
         ) : null}
         <DictationButton
           scope="note"
@@ -100,16 +122,6 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
         >
           {speech.status === 'error' ? `朗读失败：${speech.error}` : speech.message}
         </p>
-      ) : null}
-      {genOpen && image ? (
-        <ImageGenPanel
-          image={image}
-          noteTitle={active.title}
-          noteBody={body}
-          onInsert={insert}
-          onNotice={onNotice}
-          onClose={() => setGenOpen(false)}
-        />
       ) : null}
     </div>
   );

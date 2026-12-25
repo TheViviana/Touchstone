@@ -66,3 +66,9 @@ test('coverage 超出 0..1 被拒绝并给出嵌套路径', () => {
     parseNoteMeta({ ...VALID, cleaning: { ...VALID.cleaning, coverage: 1.2 } }),
   ).toThrowError(/cleaning\.coverage/);
 });
+
+test('summary 可选：旧笔记缺省仍可解析，写入后随 frontmatter 往返保留', () => {
+  expect(parseNoteMeta(VALID).summary).toBeUndefined();
+  const withSummary = parseNoteMeta({ ...VALID, summary: '手写简介' });
+  expect(withSummary.summary).toBe('手写简介');
+});

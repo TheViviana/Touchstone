@@ -69,6 +69,7 @@ pub fn run() {
             commands::jobs::job_finish,
             commands::jobs::job_status,
             commands::jobs::job_list,
+            commands::jobs::job_clear,
             commands::jobs::run_job,
             commands::db::db_migrate,
             commands::db::db_stats,

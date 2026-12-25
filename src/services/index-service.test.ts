@@ -143,7 +143,9 @@ test('增量重建：未变文档复用旧向量，变更文档只重嵌，消�
   expect(removed).toMatchObject({ tombstoned: 1, rebuiltDocs: 0 });
   expect(await service.docs()).toEqual([{ title: '备份.md', chunks: 1 }]);
   const manifest = (await d.vectorIndex.load())?.manifest;
-  expect(manifest?.docs.find((item) => item.docId === 'doc-b')?.tombstone).toBe(true);
+  // 墓碑只计入本次摘要，不写进 manifest：否则已删文档会随重建次数无限累积。
+  expect(manifest?.docs.map((item) => item.docId)).toEqual(['doc-a']);
+  expect(removed.tombstoned).toBe(1);
 });
 
 test('模型变化触发全量重建；空发布目录写入空索引且不调用嵌入', async () => {

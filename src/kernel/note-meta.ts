@@ -51,6 +51,8 @@ export const noteMetaSchema = z
     status: z.enum(NOTE_STATUSES),
     verdict: z.enum(VERDICTS),
     tags: z.array(z.string()),
+    /** 用户手写的文章简介；缺省时右栏按正文自动摘要，旧笔记没有该字段仍可解析。 */
+    summary: z.string().optional(),
     source: sourceSchema,
     cleaning: cleaningSchema,
     rag: ragSchema,

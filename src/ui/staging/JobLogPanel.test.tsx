@@ -29,8 +29,9 @@ function fakeQueue(records: JobRecord[]) {
     },
     status: async () => null,
     list,
+    clear: vi.fn(async () => 0),
   };
-  return { queue, list };
+  return { queue, list, clear: vi.mocked(queue.clear) };
 }
 
 test('加载后按列表展示任务的时间、类型与状态', async () => {
@@ -78,4 +79,19 @@ test('失败任务展示错误信息，running 不展示错误', async () => {
   expect(rows[0]).toHaveTextContent('扫描件没有文本层');
   expect(rows[1]).toHaveTextContent('进行中');
   expect(screen.getAllByTestId('job-row')).toHaveLength(2);
+});
+
+test('只存在进行中任务时清空记录按钮禁用；有已收尾任务时可清空并刷新', async () => {
+  const runningOnly = fakeQueue([record({ id: 'job-r', status: 'running', finishedAt: null })]);
+  const first = render(<JobLogPanel jobs={runningOnly.queue} />);
+  await screen.findByTestId('job-row');
+  expect(screen.getByRole('button', { name: '清空记录' })).toBeDisabled();
+  first.unmount();
+
+  const { queue, list, clear } = fakeQueue([record()]);
+  render(<JobLogPanel jobs={queue} />);
+  await screen.findByTestId('job-row');
+  await userEvent.click(screen.getByRole('button', { name: '清空记录' }));
+  expect(clear).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
 });

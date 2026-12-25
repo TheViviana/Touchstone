@@ -75,6 +75,8 @@ export type { ChatSessionStoreDeps } from './chat-sessions';
 export type { ChatHistoryStore } from '@ports';
 export { createConceptNotesService } from './concept-notes';
 export type { ConceptNotesService } from './concept-notes';
+export { createNoteLifecycle } from './note-lifecycle';
+export type { NoteLifecycle, NoteLifecycleDeps } from './note-lifecycle';
 export { createKnowledgeService } from './knowledge-service';
 export type {
   KnowledgeHit,

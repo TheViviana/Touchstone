@@ -16,21 +16,29 @@ pub fn prune(root: &Path, retention_days: i64, max_records: usize) -> Result<usi
     recover_interrupted(&connection)?;
     let cutoff = chrono::Utc::now() - chrono::Duration::days(retention_days.max(0));
     let mut statement = connection.prepare(
-        "SELECT id, started_at, finished_at FROM jobs ORDER BY started_at DESC, rowid DESC",
+        "SELECT id, status, started_at, finished_at, error FROM jobs ORDER BY started_at DESC, rowid DESC",
     )?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
-            row.get::<_, Option<String>>(2)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, Option<String>>(3)?,
+            row.get::<_, Option<String>>(4)?,
         ))
     })?;
 
     let mut doomed: Vec<String> = Vec::new();
     let mut kept = 0usize;
     for row in rows {
-        let (id, started_at, finished_at) = row?;
-        let reference = finished_at.as_deref().unwrap_or(&started_at);
+        let (id, status, started_at, finished_at, error) = row?;
+        // 重启收尾的中断任务用原始开始时间计算保留期：不能被重启时刻刷新成再保 30 天。
+        let interrupted = status == "failed" && error.as_deref() == Some(INTERRUPTED_ERROR);
+        let reference = if interrupted {
+            started_at.as_str()
+        } else {
+            finished_at.as_deref().unwrap_or(&started_at)
+        };
         let timestamp = chrono::DateTime::parse_from_rfc3339(reference)
             .map(|value| value.with_timezone(&chrono::Utc))
             .ok();
@@ -65,6 +73,38 @@ pub fn prune(root: &Path, retention_days: i64, max_records: usize) -> Result<usi
     }
     prune_orphan_logs(root, &connection)?;
     Ok(deleted.len())
+}
+
+/// 用户手动清理：删除所有已收尾（非 running）的任务记录与对应 jsonl，保留仍在跑的任务。
+/// 与启动清理共用孤儿日志对账，删日志失败不会留下永远扫不掉的残片。
+pub fn clear_finished(root: &Path) -> Result<usize, AppError> {
+    ensure_layout(root)?;
+    let mut connection = connection(root)?;
+    let doomed: Vec<String> = {
+        let mut statement = connection.prepare("SELECT id FROM jobs WHERE status != 'running'")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+    if doomed.is_empty() {
+        prune_orphan_logs(root, &connection)?;
+        return Ok(0);
+    }
+    let transaction = connection.transaction()?;
+    let mut deleted = 0usize;
+    for id in &doomed {
+        deleted += transaction.execute("DELETE FROM jobs WHERE id = ?1", params![id])?;
+    }
+    transaction.commit()?;
+    for id in &doomed {
+        let path = resolve_inside(root, &format!(".touchstone/jobs/{id}.jsonl"))?;
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => {}
+        }
+    }
+    prune_orphan_logs(root, &connection)?;
+    Ok(deleted)
 }
 
 fn recover_interrupted(connection: &Connection) -> Result<usize, AppError> {

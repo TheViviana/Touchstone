@@ -17,4 +17,9 @@ export interface JobQueue {
   status(id: string): Promise<JobRecord | null>;
   /** `startedAt` 倒序，`limit` 默认 20、上限 100。 */
   list(limit?: number): Promise<JobRecord[]>;
+  /**
+   * 清理已收尾任务的历史记录（SQLite 行与 jsonl 日志）；仍在进行中的任务保留。
+   * 返回实际删除的条数。启动时另有 30 天 / 200 条的自动清理，手动清理用于立即清空。
+   */
+  clear(): Promise<number>;
 }

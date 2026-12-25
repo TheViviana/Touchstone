@@ -301,3 +301,60 @@ test('附件按内容哈希写入 attachments，命名规则与内存实现一�
   expect(written).toEqual({ path: `attachments/${sha}.png`, sha256: sha });
   expect(files.has(`attachments/${sha}.png`)).toBe(true);
 });
+
+test('purgeNote 清理导入记录、覆盖报告、暂存稿、独享原件与附件，保留仍被其他笔记引用的文件', async () => {
+  const note = {
+    ...sample(),
+    body: '# 备份笔记\n\n![图](attachments/unique.png)\n![共用](attachments/shared.png)',
+  };
+  const { fs, files } = fakeFs({
+    'inbox/originals/abc.md': '原始 Markdown',
+    'staging/note-1.md': '暂存稿',
+    '.touchstone/coverage/note-1.json': '{}',
+    'attachments/unique.png': 'u',
+    'attachments/shared.png': 's',
+  });
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+  await store.writeRecord({
+    id: 'import-1',
+    noteId: 'note-1',
+    title: '备份笔记',
+    sha256: 'abc',
+    kind: 'markdown',
+    originalPath: 'inbox/originals/abc.md',
+    sourcePath: '/tmp/a.md',
+    parser: { id: 'markdown', version: '1.0.0' },
+    createdAt: clock.now(),
+  });
+
+  await store.purgeNote({ note, otherBodies: ['另一篇也引用 ![共用](attachments/shared.png)'] });
+
+  expect(files.has('inbox/imports/import-1.json')).toBe(false);
+  expect(files.has('inbox/originals/abc.md')).toBe(false);
+  expect(files.has('.touchstone/coverage/note-1.json')).toBe(false);
+  expect(files.has('staging/note-1.md')).toBe(false);
+  expect(files.has('attachments/unique.png')).toBe(false);
+  expect(files.has('attachments/shared.png')).toBe(true);
+});
+
+test('purgeNote 不再删除仍被其他导入记录引用的共享原件', async () => {
+  const { fs, files } = fakeFs({ 'inbox/originals/abc.md': '原始 Markdown' });
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+  const base = {
+    title: '备份笔记',
+    sha256: 'abc',
+    kind: 'markdown' as const,
+    originalPath: 'inbox/originals/abc.md',
+    sourcePath: '/tmp/a.md',
+    parser: { id: 'markdown', version: '1.0.0' },
+    createdAt: clock.now(),
+  };
+  await store.writeRecord({ ...base, id: 'import-1', noteId: 'note-1' });
+  await store.writeRecord({ ...base, id: 'import-2', noteId: 'note-2' });
+
+  await store.purgeNote({ note: sample(), otherBodies: [] });
+
+  expect(files.has('inbox/imports/import-1.json')).toBe(false);
+  expect(files.has('inbox/imports/import-2.json')).toBe(true);
+  expect(files.has('inbox/originals/abc.md')).toBe(true);
+});

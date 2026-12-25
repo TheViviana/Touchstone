@@ -1,5 +1,7 @@
 import type { CoverageCounts, CoverageLimitation, UnmeasuredMetric } from '@kernel';
 import { countText, zeroCounts } from '@kernel';
+import type { ReflowLine, ReflowState } from './pdf-reflow';
+import { createReflowState, reflowPageLines } from './pdf-reflow';
 
 export interface PdfTextItem {
   text: string;
@@ -53,6 +55,8 @@ interface Line {
   size: number;
   y: number;
   x: number;
+  /** 行右边缘，重排时用来判断是否排满一行。 */
+  right: number;
   items: PdfTextItem[];
 }
 
@@ -127,6 +131,7 @@ function groupLines(items: readonly PdfTextItem[]): Line[] {
       size: Math.max(...segment.map((item) => item.height)),
       y: first.y,
       x: first.x,
+      right: Math.max(...segment.map((item) => item.x + item.width)),
       items: segment,
     });
   };
@@ -445,21 +450,31 @@ function detectTables(
   return tables;
 }
 
+/** 单页排版：先按行给出分类所需的几何信息，再交给 `pdf-reflow` 做标题/目录/正文重排。 */
 function renderPage(
   page: PdfPageInput,
   levels: Map<string, number>,
   tables: readonly TableBlock[],
+  reflow: ReflowState,
 ): string {
   const lines = groupLines(page.layout.items);
-  const multiColumn = multiColumnText(page.layout);
-  const blocks: { y: number; x: number; text: string }[] = [];
+  const entries: ReflowLine[] = [];
   const rendered = new Set<TableBlock>();
   for (const line of lines) {
     const table = tables.find((block) => inside(block.bbox, line.items[0]!));
     if (table) {
       if (!rendered.has(table)) {
         rendered.add(table);
-        blocks.push({ y: line.y, x: table.bbox.x1, text: tableMarkdown(table) });
+        entries.push({
+          text: '',
+          markdown: '',
+          level: null,
+          x: table.bbox.x1,
+          y: line.y,
+          right: table.bbox.x2,
+          size: line.size,
+          table: tableMarkdown(table),
+        });
       }
       continue;
     }
@@ -467,18 +482,17 @@ function renderPage(
     const text = lineMarkdown(line.items);
     // 正文里以 # 开头的行不是标题，转义后计数侧才不会把它当 ATX。
     const body = level === undefined ? text.replace(/^(\s{0,3})(#{1,6}\s)/, '$1\\$2') : text;
-    blocks.push({
-      y: line.y,
+    entries.push({
+      text: line.text,
+      markdown: level === undefined ? body : `${'#'.repeat(level)} ${body}`,
+      level: level ?? null,
       x: line.x,
-      text: level === undefined ? body : `${'#'.repeat(level)} ${body}`,
+      y: line.y,
+      right: line.right,
+      size: line.size,
     });
   }
-
-  // 多列版式按栏读（先左栏到底，再右栏）；单栏仍按 y 从上到下。
-  blocks.sort((left, right) =>
-    multiColumn ? left.x - right.x || right.y - left.y : right.y - left.y,
-  );
-  return blocks.map((block) => block.text).join('\n\n');
+  return reflowPageLines(entries, reflow);
 }
 
 type CoverageMetricKey = 'tables' | 'images';
@@ -500,12 +514,13 @@ export function buildPdfMarkdown(
   const source = zeroCounts();
   const sections: string[] = [];
   const imagePages: number[] = [];
+  const reflow = createReflowState();
 
   for (const page of pages) {
     const lines = groupLines(page.layout.items);
     const visibleChars = lines.reduce((total, line) => total + countText(line.text), 0);
     const tables = detectTables(page, { warnings, limitations, unreachable });
-    const rendered = renderPage(page, levels, tables);
+    const rendered = renderPage(page, levels, tables, reflow);
     // 被跳过的空页/装饰页不能计入源侧，否则源侧会凭空多出链接、图片与表格。
     if (visibleChars < MIN_PAGE_CHARS && rendered === '') continue;
 

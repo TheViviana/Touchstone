@@ -44,7 +44,7 @@ import { Icon } from './shell/Icon';
 import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
 import { VerdictBar } from './verdict/VerdictBar';
-import { WritingDock, WritingToggle } from './write/WritingDock';
+import { WritingTool } from './write/WritingDock';
 import { usePublishStatus } from './workspace/usePublishStatus';
 import { useReturnStack } from './workspace/useReturnStack';
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts';
@@ -116,7 +116,6 @@ export function WorkspaceView({
   const [pendingDelete, setPendingDelete] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
-  const [writingOpen, setWritingOpen] = useState(false);
   const [showOutline, setShowOutline] = useState(true);
   const [notice, setNotice] = useState('');
   const splitScrollRef = useRef<HTMLDivElement | null>(null);
@@ -125,9 +124,10 @@ export function WorkspaceView({
   const activeId = active?.id ?? null;
   const deferredBody = useDeferredValue(body);
   useEditorMemory(activeId, active?.title ?? '', deferredBody, active?.tags ?? []);
+  // 编辑模式不渲染 Markdown 预览：长 PDF 转出的几十万字不必解析成 mdast，切到阅读/分栏再算。
   const doc = useMemo(
-    () => (activeId ? parseMarkdownDocument(deferredBody) : null),
-    [activeId, deferredBody],
+    () => (activeId && viewMode !== 'edit' ? parseMarkdownDocument(deferredBody) : null),
+    [activeId, deferredBody, viewMode],
   );
   const deferredNotes = useDeferredValue(snapshot.notes);
   const knowledge = useMemo(
@@ -172,7 +172,8 @@ export function WorkspaceView({
     onNotice: setNotice,
     onStarted: () => setViewMode('read'),
   });
-  const outlineItems = useMemo(() => parseArticleOutline(body), [body]);
+  // 大纲按延迟后的正文计算，避免每个按键都对整篇长 PDF 做一次逐行扫描。
+  const outlineItems = useMemo(() => parseArticleOutline(deferredBody), [deferredBody]);
   useEffect(() => {
     // 视图偏好不持久化也能继续使用。
     writePref(VIEW_KEY, viewMode);
@@ -184,6 +185,7 @@ export function WorkspaceView({
     publish,
     snapshot.notes.length,
   );
+  const activePublished = active ? publishStatus[active.id] === 'published' : false;
 
   useEffect(() => {
     setPendingDelete(false);
@@ -367,9 +369,12 @@ export function WorkspaceView({
                   onDismiss={translation.dismiss}
                 />
                 {writing && (
-                  <WritingToggle
-                    open={writingOpen}
-                    onToggle={() => setWritingOpen((value) => !value)}
+                  <WritingTool
+                    service={writing}
+                    store={store}
+                    noteId={active.id}
+                    body={body}
+                    onNotice={setNotice}
                   />
                 )}
                 <span className="toolbar__sep" aria-hidden="true" />
@@ -392,16 +397,6 @@ export function WorkspaceView({
                 </button>
               </div>
             </div>
-            {writing && writingOpen && (
-              <WritingDock
-                service={writing}
-                store={store}
-                noteId={active.id}
-                body={body}
-                onClose={() => setWritingOpen(false)}
-                onNotice={setNotice}
-              />
-            )}
             <div className="editor-statusbar">
               {publish && (
                 <PublishPanel pipeline={publish} note={active} onChanged={refreshPublishStatus} />
@@ -451,7 +446,11 @@ export function WorkspaceView({
             )}
             {pendingDelete && (
               <div className="conflict-banner" role="alert" data-testid="delete-confirm">
-                <span>删除后笔记移入回收站，界面不再显示；原件与导入记录保留。</span>
+                <span>
+                  {activePublished
+                    ? '这篇笔记已发布到知识库。确认删除会先自动撤回发布，再清理 RAG 索引、原件、导入记录、覆盖报告与附件引用。'
+                    : '删除后会同步清理 RAG 索引、原件、导入记录、覆盖报告与附件引用。'}
+                </span>
                 <button className="button" onClick={() => setPendingDelete(false)}>
                   取消
                 </button>
@@ -463,7 +462,7 @@ export function WorkspaceView({
                     void store.remove(active.id);
                   }}
                 >
-                  确认删除
+                  {activePublished ? '撤回并删除' : '确认删除'}
                 </button>
               </div>
             )}
@@ -511,12 +510,14 @@ export function WorkspaceView({
                   title: active.title,
                   body,
                   tags: active.tags,
+                  ...(active.summary !== undefined ? { summary: active.summary } : {}),
                 },
                 knowledge,
                 backTitle,
                 onOpenNote: (id) => void navigate(id),
                 onOpenTag: (tag) => setTagFilter(tag),
                 onBack: goBack,
+                onSummaryChange: (summary) => store.setSummary(summary),
                 ...(concepts ? { concepts } : {}),
               }
             : null
