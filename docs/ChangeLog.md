@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-196 · 2026-12-25 · 发布说明 · 回填 0.5.0 真实桌面产物与 SHA-256，通过 final 发布检查
+
+- 依据：用户 2026-12-25 要求修复 `release:check:final` 的发布说明占位符问题；`scripts/gates/release-notes.mjs` 要求占位符清理、最终提交号、SHA-256 与桌面产物路径存在。
+- 改动文件：`docs/releases/0.5.0.md`（提交号回填为 `f3a7e5f`；删除 `<产物路径>` 草稿占位；记录 `pnpm exec tauri build` 实际产物 `src-tauri/target/release/bundle/dmg/Touchstone_0.5.0_aarch64.dmg`（8.9 MiB / 9,364,069 B）、SHA-256 `e8b579a8404cfcfd68ede49970e72ca91203c8b4144be1cff86346d3cd3e833f` 及 `Touchstone.app`）；`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm exec tauri build` → 成功，产出 `src-tauri/target/release/bundle/macos/Touchstone.app`（22.19 MiB）与 `src-tauri/target/release/bundle/dmg/Touchstone_0.5.0_aarch64.dmg`（8.93 MiB），退出码 0；`shasum -a 256 src-tauri/target/release/bundle/dmg/Touchstone_0.5.0_aarch64.dmg` → `e8b579a8404cfcfd68ede49970e72ca91203c8b4144be1cff86346d3cd3e833f`；`pnpm release:check:final` → `release-check: ok (0.5.0)`，退出码 0；`pnpm format:check` / `pnpm gate:docs` / `pnpm gate:changelog`（CL-001..CL-196）/ `pnpm gate:versions` / `pnpm gate:file-size` → 全通过。
+- 结论：发布说明草稿占位符已清除，补入真实产物路径与哈希，`release:check:final` 通过。
+- 遗留项：桌面产物保留在本机 `src-tauri/target/release/bundle/`（不入库）；如需分发需另行按发布流程上传。
+
 ### CL-195 · 2026-12-25 · RAG 答案级 live 复测 · 隔离桥重建索引后 31/31 通过
 
 - 依据：用户 2026-12-25 要求单独重跑一次答案级 live 评测；CL-194 遗留项；`docs/08-RAG-REGRESSION.md` 答案级评测口径（真实写入只允许隔离桥 8011，生产 8010 只读）。
