@@ -165,8 +165,8 @@ export function createRetrievalService(deps: RetrievalServiceDeps): RetrievalSer
       }
     }
 
-    const scoreOf = (hit: FusedHit): number =>
-      hit.sourceScores.rerank ?? hit.sourceScores.vector ?? hit.sourceScores.bm25 ?? hit.score;
+    /** 无重排时用 RRF 分数；不得混用 BM25/向量的原始分数量纲，否则排序与阈值都会被污染。 */
+    const scoreOf = (hit: FusedHit): number => hit.sourceScores.rerank ?? hit.score;
     let candidates = fused;
     if (settings.minScore > 0) {
       const kept = candidates.filter((hit) => scoreOf(hit) >= settings.minScore);

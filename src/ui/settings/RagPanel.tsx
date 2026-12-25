@@ -424,6 +424,10 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
               <dd>{status.builtAt || '—'}</dd>
             </div>
             <div>
+              <dt>索引加载耗时</dt>
+              <dd>{typeof status.loadMs === 'number' ? `${status.loadMs} ms` : '—'}</dd>
+            </div>
+            <div>
               <dt>上次错误</dt>
               <dd>{status.lastError || '无'}</dd>
             </div>

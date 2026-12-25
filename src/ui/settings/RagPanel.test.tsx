@@ -101,6 +101,23 @@ test('RAG 面板：内置维护动作把结果摘要显示给用户', async () =
   ).toBeInTheDocument();
 });
 
+test('RAG 面板：状态区显示索引块数与加载耗时', async () => {
+  const status = vi.fn(async () => ({
+    chunks: 100000,
+    dim: 1024,
+    indexVersion: '1',
+    builtAt: '2026-12-25T00:00:00.000Z',
+    drift: false,
+    strategy: 'bm25+vector',
+    loadMs: 123,
+  }));
+  render(<RagPanel config={form()} knowledge={{ status } as never} />);
+
+  await userEvent.click(screen.getByRole('button', { name: '测试连接' }));
+  expect(await screen.findByText('100000')).toBeInTheDocument();
+  expect(screen.getByText('索引加载耗时').nextElementSibling).toHaveTextContent('123 ms');
+});
+
 test('内置引擎隐藏旧 RAG2 桥字段，切到 external 后才显示并可编辑', () => {
   const update = vi.fn();
   const { rerender } = render(<RagPanel config={form(update)} />);

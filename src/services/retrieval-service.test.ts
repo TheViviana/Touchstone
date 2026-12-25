@@ -110,6 +110,74 @@ test('混合检索：向量 + BM25 融合，命中带来源与融合分，trace 
   expect(second.hits[0]!.doc).toBe('恢复演练.md');
 });
 
+test('混合检索按 RRF 排序：纯 BM25 命中不得用原始分数量纲压过双路命中', async () => {
+  const chunk = (id: string, docId: string, title: string, text: string): RagChunk => ({
+    id,
+    docId,
+    noteId: null,
+    title,
+    section: '',
+    text,
+    start: 0,
+    end: text.length,
+    ordinal: 0,
+    hash: id,
+  });
+  const chunks = [
+    chunk('a', 'doc-a', 'A.md', '备份 备份 备份 备份 备份'),
+    chunk('b', 'doc-b', 'B.md', '备份 恢复 演练'),
+    chunk('c', 'doc-c', 'C.md', '其他内容'),
+  ];
+  const vectorIndex = createMemoryVectorIndex();
+  await vectorIndex.commit({
+    manifest: {
+      version: 1,
+      indexVersion: '1',
+      model: 'm',
+      dim: 2,
+      chunkCount: 3,
+      docCount: 3,
+      builtAt: 't',
+      fingerprint: '',
+      docs: chunks.map((item) => ({
+        docId: item.docId,
+        noteId: null,
+        title: item.title,
+        contentHash: item.hash,
+        chunks: 1,
+        tombstone: false,
+      })),
+    },
+    chunks,
+    vectors: Float32Array.from([0, 1, 1, 0, 0.8, 0.6]),
+  });
+  const service = createRetrievalService({
+    embedding: {
+      async embed({ texts }) {
+        return {
+          vectors: texts.map(() => [0.98, 0.2]),
+          model: 'm',
+          dim: 2,
+        };
+      },
+    },
+    vectorIndex,
+    keyword: createKernelKeywordIndex(),
+    settings: () => ({
+      topK: 5,
+      pool: 2,
+      minScore: 0,
+      rerank: false,
+      budgetChars: 5000,
+      maxSubQueries: 3,
+    }),
+  });
+  const outcome = await service.search('备份');
+  // B 同时命中 BM25 与向量，RRF 应排第一；A 只有 BM25（原始分更高）不得反超。
+  expect(outcome.hits.map((hit) => hit.doc)).toEqual(['B.md', 'A.md', 'C.md']);
+  expect(outcome.hits[0]!.score).toBe(outcome.hits[0]!.rr_score);
+});
+
 test('abstain：off、空查询、空索引、无命中、低于阈值', async () => {
   const d = await setup();
   const off = await makeService(d, 'off').search('备份');
