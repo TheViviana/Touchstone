@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-193 · 2026-12-25 · M6 环境依赖实测 · 冷启动全链路通过、10 万块基准回填与混合检索排序缺陷修复
+
+- 依据：用户 2026-12-25 要求执行 M6 环境依赖；Plan.md M6 剩余实测项；`docs/benchmarks/rag-builtin.md` §4；ADR 0045「无重排时使用 RRF 确定性分数」。
+- 改动文件：`src/services/retrieval-service.ts`（`scoreOf` 改为 `sourceScores.rerank ?? hit.score`，无重排时统一用 RRF 分数，不再混用 BM25/向量原始分数量纲导致排序与阈值污染）；`src/services/retrieval-service.test.ts`（新增混合检索按 RRF 排序回归用例）；`src/ui/settings/RagPanel.tsx`（索引状态区展示「索引加载耗时」）；`src/ui/settings/RagPanel.test.tsx`（新增状态区块数与加载耗时断言）；`scripts/rag-builtin-bridge.mjs`（新增 `--rerank-model` 与 `--embed-batch-size` 选项、health 回显重排模型、manifest 文档块数由 O(n²) 过滤改为一次 Map 统计）；`Prompt.md`（阶段说明与第七节 223 文件 / 1525 用例、运行时 1535、覆盖率 98.40% / 96.55% / 97.08% / 89.34%）；`docs/baselines/coverage.json`（分支基线抬至 89.34%）；`docs/benchmarks/rag-builtin.md`（新增 §5 2026-12-25 实测记录）；`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm test:coverage` → 223 文件 / 1535 运行时用例、98.40% 行 / 96.55% 语句 / 97.08% 函数 / 89.34% 分支；`pnpm gate:test-count` → `runtime 1535, source 1525, files 223, each 5`；真机停服冷启动（临时工作区 `/tmp/ts-m6-vault`，`launchctl bootout` 停 `com.user.ragbridge` 与 `com.user.omlxguard` 且 8010/3001 无监听后启动 `pnpm tauri dev`）→ 导入 `fixtures/import/html/article.html`（导入处理完成）→ 清洗正文（指标与原件一致，无删除块与告警）→ 进入审核（Backup Guide 已审核·待验证）→ 发布（发布成功：重建完成退出码 0 · 重载完成，指纹 c93237abefdb234d · drift=false · 文档命中 /docs）→ 切模型「轻量常驻主力-可辅助其他模型」后问答「Backup Guide 里备份分为哪几类？」得到答案并含 citation-chip（查看引用 1）→ 引用回跳原文 → 撤回（撤回成功：重建完成退出码 0 · 重载完成，指纹 0dbca0231867c43f · drift=false · 已确认移出 /docs，编辑器正文保留）；停服服务随后已恢复；10 万块基准（500 篇 × 200 节合成语料逐块真实嵌入 `bge-m3-mlx-4bit`）：内置桥 2741 块 p95 21.2 ms、100000 块 p95 175.1 ms（`TOUCHSTONE_RAG_URL=… pnpm perf:rag`，20 轮），应用内 `rag_index_status` 100000 块 / 1024 维 / 加载耗时 3016 ms / 无漂移 / 已加载与磁盘指纹一致（40cf7f4264e652b0），主进程 RSS 581 MB（空工作区对照 166 MB，增量约 415 MB），全量重建等价链路 219090 ms；内置引擎 31 题 live 预跑（默认 RRF）9/23 = 0.3913、开启重排 17/23 = 0.7391，均低于 0.95，未写入通过证据。
+- 结论：M6 环境两项实测通过（真机停服冷启动全链路、10 万块基准回填），并修复一处会污染内置检索排序的混排分数量纲缺陷；但内置引擎检索覆盖仍未达 0.95，M6 暂不关闭。
+- 遗留项：内置检索需补齐标题/章节入索引、多子查询拆分、章节补充与重排候选均衡等链路后才可达到历史 0.9565 基线（详见 `docs/benchmarks/rag-builtin.md` §5.3）；冷启动验收中 oMLX 自动默认模型 `GLM-4.7-Flash-4bit` 超出本机可用内存返回 507，需在设置显式选择可用模型（验收时已选「轻量常驻主力-可辅助其他模型」，验收后已恢复原配置）。
+
 ### CL-192 · 2026-12-25 · 工程化收尾 · 门禁阈值补齐、依赖审计入 CI 与语音测试出口收敛
 
 - 依据：CL-191 遗留项与用户 2026-12-25 要求处理剩余问题；`scripts/gates/docs.mjs` 的 `checkThresholdText` 原先未校验 `coverage.branchMinPct`、`rag.answerMin`、`rag.citationHitMin`；`docs/06-TESTING.md` 第五、六节；ADR 0047。
