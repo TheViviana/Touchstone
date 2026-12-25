@@ -32,6 +32,68 @@
 
 ## 四、记录（倒序）
 
+### CL-182 · 2026-12-25 · 工程控制/测试 · Rust 覆盖率基线抬到实测值，任务浮层与命令面板补计算样式断言
+
+- 依据：CL-181 的两条遗留项（Rust 覆盖率已升到 82.1089% 但基线仍停在 81.9420%；浮层的正向材质只由源码禁令守，缺可观察断言）；ADR 0010「行覆盖率单向棘轮」。
+- 改动文件：`docs/baselines/rust-coverage.json`（`lines` 81.942 → 82.1089，并在 note 里记下 CL-182 的实测来源）、`Prompt.md` 第七节（Rust 行覆盖率差量基线改为 82.1089%）、`e2e/workspace.spec.ts`（液态玻璃用例补任务浮层 `.task-menu__popover` 与命令面板 `.palette` 的计算样式断言：`background-image` 为 `none`、`backdrop-filter` 含 `blur(`、底色为半透明）。
+- 验证命令与结果：`pnpm gate:rust-coverage` → `ok (lines 82.1089%, baseline 82.1089%)`；`pnpm gate:baseline` → `ok (覆盖率基线 98.35%/89.2%、Rust 82.1089%、用例 1501 个）`；`pnpm test:e2e` → `19 passed (16.1s)`；`pnpm check` → `[check] all steps passed`。
+- 结论：通过。Rust 覆盖率棘轮抬到本机实测值，材质正向断言从源码字符串进一步迁到浏览器计算样式。
+- 遗留项：模型选择菜单（`.model-picker__menu`）在对话视图内，材质由同一对 `--pop-bg` / `--pop-blur` 令牌驱动，本次未单独加计算样式断言，仍由视觉快照与源码禁令覆盖。
+
+### CL-181 · 2026-12-25 · 安全/测试 · HTTP 出口禁跟随重定向、CSP img-src 例外入档，CSS 源码伪覆盖收敛
+
+- 依据：本轮全量审查的「安全 + 伪覆盖」结论（用户 2026-12-25 选择继续处理批次 D）；`docs/02-MODULES.md` 三、9（WebView 不出网）与新增三、10；ADR 0028（外部 HTTP 下沉 Rust）。
+- 改动文件：
+  - `src-tauri/src/http_egress/client.rs`（新增：共享 `reqwest::Client` 从 `http_egress.rs` 拆出，显式 `.redirect(Policy::none())`——3xx 原样交给上层，避免被上游引到 `rag_endpoint`/`llm_endpoint` 白名单以外的地址）、`src-tauri/src/http_egress.rs`（602 → 591 行：改 `mod client; pub use client::client;`，删掉不再需要的 `OnceLock` 导入）、`src-tauri/src/http_egress/redirect_tests.rs`（新增：真起两个本地 HTTP 服务，断言 302 原样返回而非 200 跟随）、`src-tauri/src/http_egress/tests.rs`（619 → 599 行：`block_on`/`serve_raw` 提升为 `pub(super)` 供新用例复用，重定向用例移出）。
+  - `tests/config/tauri-config.test.ts`（新增 CSP 取源锁定用例：`img-src` 允许集合逐项比对，`script-src`/`object-src`/`frame-ancestors` 仍为最小集）、`docs/02-MODULES.md`（三、10：`img-src` 的 `http(s):` 只为笔记内嵌远端图片，是唯一放宽的取源指令，允许集合由测试锁定）。
+  - `tests/config/material-css.test.ts`（5 条用例保留，断言收敛为禁令与结构锚点：材质块禁渐变/饱和/亮度、旧渐变令牌禁回流、材质关闭时禁 `blur(`/`color-mix`、窗口与浮层禁 `background-image`/`isolation`/`mask-composite`、遮罩禁写死模糊；正向取值交给 E2E 计算样式）、`e2e/workspace.spec.ts`（液态玻璃用例补设置弹窗 `background-image`/`backdrop-filter`/半透明底的计算样式断言）。
+  - `Prompt.md` 第七节（用例 218/1501、运行时 1511、JS 体积 1349396 B）。
+- 验证命令与结果：`cargo test --lib redirects_are_not_followed` → `1 passed`；`pnpm check` → `[check] all steps passed`（Rust 194 用例全绿）；`pnpm test:e2e` → `19 passed (14.8s)`（含修改后的液态玻璃用例）；`pnpm gate:test-count` → `ok (runtime 1511, source 1501, files 218, each 5)`；`pnpm gate:baseline` → `ok (覆盖率基线 98.35%/89.2%、Rust 81.942%、用例 1501 个）`；`pnpm gate:bundle-size` → `ok (js gzip 1349396 B, css gzip 24844 B)`；`pnpm gate:rust-coverage` → `ok (lines 82.1089%, baseline 81.9420%)`；`pnpm gate:file-size` → `ok`。
+- 结论：通过。出站请求不再可能被 3xx 带离白名单；`img-src` 的口子从「没人解释的默认值」变成「文档 + 测试共同锁定的显式例外」；材质断言从读源码字符串改为可观察的计算样式，源码层只守不能回退的红线。
+- 遗留项：E2E 只补了设置弹窗的计算样式，任务浮层/命令面板/模型菜单的正向材质仍靠视觉快照与源码禁令守住；Rust 行覆盖率升到 82.1089%，基线仍停在 81.942%，下次改动再一并抬。
+
+### CL-180 · 2026-12-25 · 数据安全（批次 C）· 概念解释与对话历史落工作区文件，新增记录端口与迁移
+
+- 依据：本轮全量审查的「数据安全」结论（用户 2026-12-25 选择继续处理批次 C）；`Prompt.md` 5.1 工作区目录与 9.7 对话视图契约（本批先改契约再改代码）；ADR 0048。
+- 改动文件：
+  - `src/kernel/assistant-records.ts`（新增：`conceptFilePath`、`CHAT_HISTORY_PATH`、`CONCEPT_TERMS_LIMIT`/`CONCEPT_TERM_LENGTH`、`normalizeConceptTerms`、`parseConceptNotes`、`parseLegacyConceptNotes`、`serializeConceptNotes`；纯函数零 IO，读入时丢弃 `__proto__` 等原型键）、`src/kernel/index.ts`、`src/kernel/assistant-records.test.ts`（新增）。
+  - `src/ports/assistant-records.ts`（新增：`ConceptRecordStore`、`ChatHistoryStore` 只搬运不透明文本）、`src/ports/index.ts`。
+  - `src/adapters/tauri/assistant-records.ts`（新增：`fs.readText`/`fs.writeAtomic`/`fs.moveToTrash`）、`src/adapters/memory/assistant-records.ts`（新增：测试与预览内存实现）、`src/adapters/browser/assistant-records.ts`（新增：浏览器预览落 localStorage 键，刷新后仍在）、`src/adapters/index.ts`。
+  - `src/services/concept-notes.ts`（新增：文件优先，缺失时把 `touchstone.concepts.v2/v1` 旧键迁进工作区，写盘成功才删旧键，写盘失败保留旧键下次重试）、`src/services/chat-sessions.ts`（构造后异步恢复 `.touchstone/chat/sessions.json`，流式消息归一为 `stopped`，损坏条目只丢那一条；变更去抖 400ms 串行落盘，新增 `flush()`）、`src/services/index.ts`（导出 `createConceptNotesService`/`ConceptNotesService`/`ChatHistoryStore`）、新增 `src/services/concept-notes.test.ts` 与 `chat-sessions.test.ts` 的恢复/落盘用例。
+  - `src/ui/rail/useConceptNotes.ts`（改为消费 `ConceptNotesService`，异步载入期间已编辑则不被旧快照覆盖，未注入服务时退化为内存态；删除本地 storage 读写）、`src/ui/rail/ConceptsPanel.tsx`、`src/ui/rail/ArticleRail.tsx`、`src/ui/WorkspaceView.tsx`、`src/ui/App.tsx`（`chatHistory` 注入会话存储）、`src/compose.ts`（装配两个 store：桌面端 Tauri、预览 `localStorage`）。
+  - `Prompt.md`（5.1 增加 `concepts/<note-id>.json` 与 `.touchstone/chat/sessions.json`；9.7 会话列表改为持久化）、`docs/adr/0048-assistant-records-persistence.md`（新增）、`docs/adr/README.md`（登记 0048，并把 ADR 0024 的旧存储条款标为被修订）、`docs/baselines/coverage.json`（基线 98.35% / 89.2%）。
+- 验证命令与结果：`pnpm typecheck` → 退出码 0；`pnpm exec vitest run`（本批 8 个测试文件）→ `8 passed`，38 个用例全绿；`pnpm test:coverage` → 218 文件 / 1511 passed，行 98.35%、语句 96.48%、函数 97.02%、分支 89.2%；`pnpm gate:coverage-delta` → `ok (lines 98.35%, baseline 98.35%)`；`pnpm gate:test-count` → `ok (runtime 1511, source 1501, files 218, each 5)`；`pnpm gate:baseline` → `ok`；`pnpm gate:deps`、`gate:file-size`、`gate:docs`、`gate:adr` → 全部 ok（`adr: ok (48 docs)`）；`pnpm lint` → 0 error / 0 warning；`pnpm build` → 成功，`pnpm gate:bundle-size` → `js gzip 1349396 B, css gzip 24844 B`。
+- 结论：通过。用户手写的概念解释与对话历史不再只存在于浏览器存储或内存，旧 localStorage 数据一次性迁到工作区；概念不写进 Markdown，正文哈希与发布态判定不受影响。
+- 遗留项：对话历史按整份 JSON 覆盖写，多窗口同时编辑同一工作区时最后写入者获胜（不做合并）；概念文件删除走回收站，30 天后由既有清理策略回收。
+
+### CL-179 · 2026-12-25 · 解耦（批次 B）· 助手资料库按域拆分、WorkspaceView 抽钩子、组合根按链路拆分
+
+- 依据：本轮全量审查的「解耦」结论（用户 2026-12-25 选择继续处理批次 B）；`AGENTS.md` 三、源码单文件 ≤ 600 行；`docs/02-MODULES.md` 第一节「非层位置」；`tests/config/tauri-config.test.ts` 原先对 `src/compose.ts` 做源码字符串断言（本轮随拆分改为行为断言）。
+- 改动文件：
+  - `src/kernel/assistant-text.ts`（新增：`parseImportedMarkdown`/`formatGreeting`/`editorMemoryText`/`chatMemoryText` 与 `UserProfile`、`DEFAULT_GREETING`、`DEFAULT_PROFILE`，纯函数零 IO）、`src/kernel/index.ts`（导出新模块）、`src/kernel/assistant-text.test.ts`（新增：从服务层测试迁入并补 `title` frontmatter 用例）。
+  - `src/services/assistant-common.ts`（新增：`AssistantScope`、`str`/`nowIso`/`nextId`）、`src/services/assistant-library.ts`（494 → 提示词库与技能库）、`src/services/assistant-memory.ts`（新增：回忆库）、`src/services/assistant-profile.ts`（新增：个人资料）、`src/services/index.ts`（导出形状保持：文本函数改由 `@kernel` 转出）、`src/services/assistant-library.test.ts`（按域拆开导入，`formatGreeting`/回忆文本用例迁至 kernel）。
+  - `src/ui/workspace/usePublishStatus.ts`、`useReturnStack.ts`、`useWorkspaceShortcuts.ts`（新增：发布状态、返回栈与快捷键从 `WorkspaceView` 抽出）、`src/ui/WorkspaceView.tsx`（599 → 534 行：改用三个钩子；`noteStats` 结果按快照 memo）。
+  - `src/compose-import.ts`、`src/compose-rag.ts`、`src/compose-assist.ts`（新增：导入链路 / 检索与发布 / 外围服务）、`src/compose.ts`（593 → 213 行：只保留顺序与共享状态）、`src/adapters/index.ts`（导出 `FetchLike` 供组合根声明出网端口）、`tests/config/tauri-config.test.ts`（两条源码字符串断言改为行为断言：Tauri 分支出网只走 `invoke` 且不碰全局 `fetch`；删除守卫与发布记录共用同一份 publish-log）、`docs/02-MODULES.md`（非层位置改为四个组合根文件）、`Prompt.md` 第七节（用例 213/1477、覆盖率与体积实测）、`docs/baselines/coverage.json`（基线抬到 98.35% / 89.16%）。
+- 验证命令与结果：`pnpm test:coverage` → 213 文件 / 1487 passed，All files 行 98.35%、语句 96.48%、函数 97.00%、分支 89.16%；`pnpm gate:coverage-delta` → `ok (lines 98.35%, baseline 98.35%)`；`pnpm gate:test-count` → `ok (runtime 1487, source 1477, files 213, each 5)`；`pnpm gate:baseline` → `ok (覆盖率基线 98.35%/89.16%、Rust 81.942%、用例 1477 个)`；`pnpm gate:deps` → `deps: ok`；`pnpm gate:file-size` → `file-size: ok`；`pnpm gate:docs` → `docs: ok`；`pnpm lint` → 0 error / 0 warning；`pnpm typecheck` → 0 error；`pnpm build` 成功，`pnpm gate:bundle-size` → `js gzip 1348315 B, css gzip 24844 B`。
+- 结论：通过。源码单文件全部回到上限以下（最大 534 行），组合根拆成三条链路后每个文件只关心自己的装配顺序；原先靠读源码字符串守住的装配约束改由行为断言守住。
+- 遗留项：`src/compose-rag.ts` 覆盖率为 76.6% 行（懒回调如 `getBaseUrl`/`getModel`/外部桥分支未被单测驱动），`src/compose-assist.ts` 未单独统计；后续补 behaviour 用例时按需抬升。
+
+### CL-178 · 2026-12-25 · 工程控制/脚本/文档 · 单测只跑一遍、纯逻辑测试去 DOM、CI 取消旧运行并提供 builtin live 取证桥
+
+- 依据：本轮全量审查的批次 A 结论（用户 2026-12-25 选择「效率批次」并要求 M6 live 先给脚本与清单）；`docs/06-TESTING.md` 第三、六之二节；`docs/08-RAG-REGRESSION.md`；ADR 0045 默认引擎。
+- 改动文件：`vite.config.ts`（拆 `node`/`dom` 两个 project，kernel 与性质测试用 node 环境，避免每个文件新建 jsdom）；`package.json`（`test:unit`/`test:coverage` 顺带产出 `reports/vitest-report.json`，新增 `rag:bridge`）；`scripts/gates/test-count.mjs`（复用新鲜报告、报告过期才重跑，并新增 `TEST_FILE_DRIFT` 校验收集文件数）；`scripts/gates/gates.test.mjs`（新增文件数守恒用例）；`.github/workflows/ci.yml`（`concurrency` 按分支取消 PR 旧运行）；`scripts/rag-builtin-bridge.mjs`（新增：只读内置引擎 HTTP 桥，暴露 `POST /search` 与 `GET /health`）；`docs/06-TESTING.md`、`docs/08-RAG-REGRESSION.md`（新增第九节取证清单）、`docs/benchmarks/rag-builtin.md`（采集命令）。
+- 验证命令与结果：`pnpm test:unit` → 212 文件 / 1486 passed，写出 `reports/vitest-report.json`；`pnpm gate:test-count` → `ok (runtime 1486, source 1476, files 212, each 5)`，耗时 0.16s（原先内部重跑约 26s）；`pnpm test:gates` → 123 passed；`node scripts/check.mjs --ci` → `[check] all steps passed`（行覆盖 98.32%，`coverage-delta` ok，`baseline` ok，`release:check` 仅剩 external live 证据一条 WARN）；`pnpm exec eslint scripts/rag-builtin-bridge.mjs` 与 `prettier --check` 均通过；桥脚本用临时工作区自测：启动行 `文档 1 ｜ 块 2 ｜ 模式 bm25`，`POST /search` 返回 `doc=砚/测试/索引哨兵.md` 两条命中，`/health` 返回 `{"ok":true,"engine":"builtin","chunks":2,"dim":0,"mode":"bm25"}`，`SIGTERM` 正常收尾。
+- 结论：通过。`pnpm check` 与 CI 现在只跑一次单测；新增 `TEST_FILE_DRIFT` 堵住「新增测试目录被 project 漏收」的静默漏测；builtin 引擎从此可以本地取证，不必再靠 external 旧记录。
+- 遗留项：`release:check` 仍报 external 引擎证据不一致，需在具备真实嵌入端点与本机知识库的环境按 `docs/08-RAG-REGRESSION.md` 第九节跑一次 builtin live 并回填 `docs/benchmarks/rag-builtin.md`。
+
+### CL-177 · 2026-12-25 · 文档/ports/adapters/services · 修正 M6 状态漂移并把对话偏好收回键值端口
+
+- 依据：本轮全量审查（用户 2026-12-25「全量审查并把小问题直接修掉」）；`docs/02-MODULES.md` 第三节禁令 5（状态唯一写入口）与 CL-175 的存储端口收敛；CL-176 的 M6 状态修正只改了章节标题，遗漏表格行与文件头。
+- 改动文件：`Plan.md`（里程碑表 M6 `✅`→`🔄`、文件头「M0～M6 全部完成」改为「M6 已实施未验收」）；`src/ports/key-value.ts`（`KeyValueStore` 增加 `remove`）；`src/adapters/browser/key-value.ts`（浏览器与内存实现补 `remove`）；`src/services/local-store.ts`（默认内存后端补 `remove`，新增 `removeRawValue`）；`src/services/chat-preferences.ts`（对话偏好与模型选择改走 `readRawValue`/`writeRawValue`/`removeRawValue`，不再直触 `globalThis.localStorage`）；`src/services/local-store.test.ts`（补 `removeRawValue` 失败分支断言）。
+- 验证命令与结果：`pnpm typecheck` → 退出码 0；`pnpm exec vitest run src/services/local-store.test.ts src/services/chat-preferences.test.ts` → 全绿（改动文件行覆盖 100%）；`pnpm test:coverage` → 212 文件 / 1486 passed，行 98.32%/分支 89.15%；`pnpm gate:coverage-delta` → `ok (lines 98.32%, baseline 98.32%)`；`pnpm gate:test-count` → `ok (runtime 1486, source 1476, each 5)`；`pnpm lint` → 0 error/warning；`pnpm gate:deps`/`gate:file-size`/`gate:docs`/`gate:changelog` → 全部 ok。
+- 结论：通过。services 层已无直接读写 `localStorage` 的路径，Plan.md 的 M6 状态在文件头、概览表与章节三处一致。
+- 遗留项：审查发现的其余结构性问题（解耦、门禁与测试效率、文档单点事实）待用户决策后再改。
+
 ### CL-176 · 2026-12-25 · 工程控制/文档/ADR · 覆盖率与发布门禁 fail-closed、flaky 限时豁免、RAG live 引擎证据与 IPC E2E 延期
 
 - 依据：本轮全量审查结论（用户 2026-12-25「按建议顺序全部执行」）；`docs/06-TESTING.md` 第二、四节；`docs/07-RELEASE.md` 发布准入；ADR 0045 默认引擎。

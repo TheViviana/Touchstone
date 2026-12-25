@@ -36,7 +36,7 @@
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。`pnpm gate:flaky` 自动扫描 `src/`、`tests/`、`e2e/` 中的 `test.skip/only/fixme/todo/fails`/`xtest`/`xit`/`xdescribe`：命中项按 `docs/flaky.md` 登记表里的「文件 > 用例名」匹配，只有未过期且状态不是「已修复」的才放行；未登记、已过期分别报 `SKIPPED_CASE` / `FLAKY_EXPIRED`。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
-- 用例数守恒：`pnpm gate:test-count` 跑一遍 Vitest 取 `numTotalTests`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数比对；运行时少于声明、或超出声明却没有 `each`/`for` 展开，输出 `TEST_COUNT_DRIFT` 并退出 1。当前文件数与用例数不写进文档——以 `pnpm test:unit` / `pnpm test:coverage` / `pnpm gate:test-count` 的真实输出为准（手抄必然漂移）。
+- 用例数守恒：`pnpm gate:test-count` 取 Vitest 的 `numTotalTests` 与 `testResults.length`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数、磁盘上的用例文件数比对；运行时少于声明、超出声明却没有 `each`/`for` 展开（`TEST_COUNT_DRIFT`），或被某个 project 漏收导致文件数不符（`TEST_FILE_DRIFT`）都退出 1。报告由 `test:unit`/`test:coverage` 顺带写入 `reports/vitest-report.json`，门禁优先复用（要求比所有用例文件都新），缺失或过期才自己重跑一遍，避免同一套单测在 `pnpm check` 里跑两遍。当前文件数与用例数不写进文档——以 `pnpm test:unit` / `pnpm test:coverage` / `pnpm gate:test-count` 的真实输出为准（手抄必然漂移）。
 
 ## 四、覆盖率
 
@@ -72,7 +72,7 @@
 
 ## 六之二、`pnpm check` 的边界
 
-- 门禁顺序的单一来源是 `scripts/check.mjs`：`pnpm check` 跑全部 web 步骤 + `check:rust`；CI quality job 跑 `node scripts/check.mjs --ci`（用 `test:coverage` 取代 `test:unit`，避免同一套单测跑两遍，另加 `gate:coverage-delta`，不含 Rust，Rust 由独立 job 跑）；`node scripts/check.mjs --rust-only` 只跑 Rust。
+- 门禁顺序的单一来源是 `scripts/check.mjs`：`pnpm check` 跑全部 web 步骤 + `check:rust`；CI quality job 跑 `node scripts/check.mjs --ci`（用 `test:coverage` 取代 `test:unit`，另加 `gate:coverage-delta`，不含 Rust，Rust 由独立 job 跑）；`node scripts/check.mjs --rust-only` 只跑 Rust。两条路径都只跑一次单测：`gate:test-count` 复用 `test:unit`/`test:coverage` 写出的 `reports/vitest-report.json`，仅在报告缺失或早于任一用例文件时重跑。
 - web 步骤：format / lint（typescript-eslint type-aware + react-hooks）/ typecheck / `gate:versions` / `gate:deps` / `gate:file-size` / `gate:docs` / `gate:license` / `gate:adr` / `gate:changelog` / `gate:flaky` / `gate:ipc` / `gate:reg` / `test:gates` /（本地 `test:unit`；`--ci` 时 `test:coverage`、`gate:coverage-delta`）/ `gate:test-count` / `test:import` / `test:contract` / `test:rag-regression` / build / `gate:bundle-size` / `gate:baseline` / `release:check`，最后 `check:rust`。其中 `release:check` 按日常口径跑（版本同源、发布说明存在、覆盖率不低于基线、最近一次 RAG/答案级评测与豁免判定），不再是"发布前另跑"；`gate:baseline` 在 build 之后跑，把 `Prompt.md` 第七节的数字与 `docs/baselines/*.json`、`dist/` 体积、源码用例声明数逐项比对，任一项不符输出 `BASELINE_DRIFT` 并退出 1；体积一项按规格值的 1%（CSS 2%，且不低于 2048 B / 0.06 kB）留容差，用来吸收 macOS 与 Linux 构建产物几 KB 的差异，几十 KB 级的"规格整列过期"仍会被拦住。
 - `release:check` 的覆盖率与基线断言不再静默：缺少 `coverage/coverage-summary.json` 时日常口径打印 `release-check: WARN`，`--release` 口径直接阻断；`docs/baselines/*.json` 缺失或损坏一律按失败处理（`gate:baseline`、`gate:coverage-delta` 同口径）。
 - **`pnpm check` 不包含**：`test:e2e`、`gate:rust-coverage`、`test:rag-regression --live`、`test:answer-eval --live`。这些属发布级或需真实桥的检查，发布前按 `docs/07-RELEASE.md §二` 单独跑；CI quality job 通过 `--ci` 已覆盖 JS 覆盖率三项，E2E 由独立 job 跑（视觉快照在 CI 跳过）。

@@ -15,7 +15,8 @@
 
 非层位置：
 
-- `src/main.tsx` 与 `src/compose.ts`：组合根（`main.tsx` 只做宿主探测与挂载，`compose.ts` 的 `composeApp` 工厂负责装配），唯一允许同时 import `adapters`、`services`、`ui` 的位置。
+- `src/main.tsx`：唯一入口，只做宿主探测与挂载，调用 `compose.ts` 的 `composeApp`。
+- `src/compose.ts` 与 `src/compose-{import,rag,assist}.ts`：组合根，唯一允许同时 import `adapters`、`services`、`ui` 的位置。`compose.ts` 只负责顺序与共享状态（配置 → 仓储 → 导入 → 工作区 → 检索与发布 → 外围服务），三条链路各自一个文件：`compose-import`（原件留存/导入器/暂存/保真基线/附件）、`compose-rag`（检索、问答、发布与索引维护）、`compose-assist`（设置、翻译、写作、媒体、诊断、全景）。
 - `src/test/`：测试夹具与 setup，不受层规则约束。
 - `src-tauri/`：Rust 宿主，独立依赖图，由 `gate:deps` 的 Rust 规则约束。
 
@@ -75,6 +76,7 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块/BM25/RRF/预算 → a
 7. **theme 独立**：不依赖 kernel/services。
 8. **Rust 宿主不承载业务规则**：只做文件、路径、数据库、进程、窗口、配置写入（`config_save`）、本地凭据文件（ADR 0036/0038）、索引文件存储与近邻查询（ADR 0045）与错误映射；LLM 请求的 Bearer 鉴权头与 MinerU 官方 API 的 `MINERU_API_KEY` 只在 Rust 侧从本地凭据读取并注入，Key 不进入 WebView、argv 或日志；`mineru_run` 只接受固定区段 argv（`parse/--output/--format zip/--tier/--ocr-mode/--remote`），拒绝 `--api-key`/`--remote-url`（ADR 0012/0038）。`run_job` 只接受白名单固定形态（索引重建，见 ADR 0026），不做「透传任意命令」的通用执行器。
 9. **WebView 不出网**：桌面端外部 HTTP 请求只经 Rust 受约束命令（`rag_http` / `rag_ask_stream` / `llm_http` / `llm_chat_stream` / `llm_models` / `llm_embed` / `llm_rerank` / `translate_http`，ADR 0028/0045/0046）与媒体出口（`image_models` / `image_generate` / `image_fetch` / `tts_models` / `tts_speech` / `stt_models` / `stt_transcribe`，ADR 0046；图片 URL 下载不带鉴权头、专用媒体 Key 缺失回退模型服务 Key；STT 专用 Key 按 `stt → tts → omlx` 回落，经 `stt_key_status` / `stt_key_set` / `stt_key_clear` 管理；macOS 麦克风用途说明在 `src-tauri/Info.plist` 的 `NSMicrophoneUsageDescription`），base URL 由 Rust 读取配置，前端不得直连外网；Tauri 分支经 `http-bridge` 注入 `FetchLike`，`connect-src` 仅保留 IPC 自身。oMLX API Key 只存应用配置目录的本地凭据文件（0600），经 `llm_key_status` / `llm_key_set` / `llm_key_clear` 管理（ADR 0036）。
+10. **`img-src` 的 http(s) 例外**：CSP 的 `img-src` 放行 `https:` 与 `http:`，只为笔记正文里指向远端图片的 `<img>` 能显示（导入 HTML/PDF 时保留原图地址）；这是唯一放宽的取源指令，`connect-src` / `script-src` / `object-src` / `frame-ancestors` 仍为最小集。允许集合由 `tests/config/tauri-config.test.ts` 锁定，增删必须同时改本节与测试。
 
 ## 四、强制方式
 

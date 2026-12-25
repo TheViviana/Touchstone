@@ -123,4 +123,35 @@ pnpm test:answer-eval --live
 - 发布失败回滚一致性：已有单测（`publish-verifier.test.ts`、`publish-pipeline.test.ts`）、`publish-wiring.test.ts`（重发重建失败回滚保持旧版并能再次发布）与 `isolated-smoke.test.ts`（重建失败回滚仍可召回）覆盖；真机人工烟雾保留。
 - 触发矩阵自动化：`pnpm trigger:matrix` 输出建议命令；CI 已按 PR diff 调用 `scripts/trigger-matrix.mjs --dispatch` 强制分派 `quality` / `rust` / `e2e`（未命中规则或映射缺失时回退全量，push/定时/手动触发直接全量）。`--live` RAG 回归仍需本机 8010 桥，未由 PR 自动触发。
 - 导入器的双模式回归：四个导入器已有金样逐字对比（`src/adapters/importers/*.test.ts`）与源/输出字符比实测（CL-021）；删除块的记账、逐块确认与恢复已实现，但只有 HTML 导入器记账，恢复追加在正文末尾（CL-025）。`clean` 清洗器与 `fidelity`/`clean` 双模式的真实样本回归仍未实现，缺失期间不得用 `fidelity` 单模式绿灯宣称清洗已验证。
+
+## 九、内置引擎（builtin）live 证据清单
+
+默认引擎是 `builtin`（ADR 0045），它跑在应用进程内，没有 HTTP 端点；`pnpm test:rag-regression --live` 与 `pnpm perf:rag` 都靠 `POST /search` 取结果。`scripts/rag-builtin-bridge.mjs`（`pnpm rag:bridge`）就是补这一段：它用 Vite `ssrLoadModule` 加载真实的切块、BM25、嵌入、向量索引与 `createRetrievalService`，把 `<workspace>/custom-documents` 建成内存索引后暴露与旧桥一致的只读接口，不写任何索引文件。
+
+### 前置
+
+- 知识库已有真实发布文档（`custom-documents/*.json` 非空），gold 集里的文档标题能在其中命中。
+- 嵌入端点（OpenAI 兼容 `/v1/embeddings`）可用时用默认模式；不可用时只能显式 `--no-embed`，此时**只有 BM25**，结果不能当作向量检索证据写进历史。
+
+### 步骤
+
+```bash
+# 1. 起桥（默认 8011，刻意避开生产桥 8010）；输出会打印文档数、块数、模式与嵌入模型
+pnpm rag:bridge --workspace <工作区根目录>
+
+# 2. 31 题 live 检索回归：证据按引擎与提交号写入历史
+TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 \
+  TOUCHSTONE_COMMIT=$(git rev-parse --short HEAD) \
+  node scripts/rag-regression.mjs --live --engine builtin
+
+# 3. 检索 p95（默认 20 轮，查询可用 PERF_QUERY 指定）
+TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm perf:rag
+```
+
+### 记录与判定
+
+- 证据字段：`engine=builtin`、提交号、嵌入模型名、块数与维度（桥的启动行 + `/health`）、`retCov` 与阈值、p95 与阈值、执行日期与机器。缺任一项视为未验证。
+- 通过条件：`rag-regression --live` 的 `retCov` 不低于阈值且历史行 `status=passed`；`perf:rag` 退出码 0。两条都过了才能改 `Plan.md` 的 M6 状态。
+- 10 万块基准按 `docs/benchmarks/rag-builtin.md` 的口径在同一个桥上量：块数用 `/health` 的 `chunks` 核对，加载与写入耗时取自应用内诊断页（`rag_index_status`），检索 p95 取自步骤 3。
+- 失败处理：嵌入不可达时桥会直接退出并提示，不要用 `--no-embed` 的结果冒充向量证据；`retCov` 不达标先查切块与文档标题是否与 gold 集一致，再查 `custom-documents` 是否有正文为空的文档（桥会在 stderr 列出被跳过的文件）。
 - Tauri WebView ↔ IPC 真实磁盘端到端：macOS WKWebView 无 WebDriver，Linux 需 `tauri-driver` + WebKitWebDriver + xvfb；当前 E2E 走 Memory 仓库，Rust 真实磁盘链路由 `cargo test` 的临时目录用例覆盖（`fs_ops`/`db`），但**不覆盖 IPC 序列化与 WKWebView 交互**。接入时作为独立 CI job，不在本机冒充绿色。
