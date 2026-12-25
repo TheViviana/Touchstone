@@ -1,16 +1,5 @@
-import {
-  TouchstoneError,
-  abstainMessage,
-  applyRerank,
-  assembleContext,
-  decideAbstain,
-  renderPromptVariables,
-  rrfFuse,
-  splitSubQueries,
-  verifyAnswer,
-} from '@kernel';
-import type { PromptVariableValues } from '@kernel';
-import type { FusedHit, ChunkOptions, RagChunk } from '@kernel';
+import { TouchstoneError, abstainMessage, renderPromptVariables, verifyAnswer } from '@kernel';
+import type { ChunkOptions, PromptVariableValues } from '@kernel';
 import type {
   CitationAnswer,
   CitationAskOptions,
@@ -24,192 +13,23 @@ import type {
   CitationStreamHandlers,
   CitationVerifyRequest,
   Clock,
-  EmbeddingPort,
-  KeywordIndexPort,
   RagChatMessage,
   RagChatPort,
-  RerankPort,
   RetrievalOutcome,
   RetrievalPort,
-  RetrievalSettings,
-  VectorIndexPort,
 } from '@ports';
+import { createRetrievalSearch } from './retrieval-search';
+import type { RetrievalServiceDeps } from './retrieval-search';
 
-export interface RetrievalServiceDeps {
-  embedding: EmbeddingPort;
-  vectorIndex: VectorIndexPort;
-  keyword: KeywordIndexPort;
-  rerank?: RerankPort;
-  settings: () => RetrievalSettings;
-  engine?: () => 'builtin' | 'external' | 'off';
-  model?: string;
-  now?: () => number;
-}
+export type { RetrievalServiceDeps };
 
 export interface RetrievalService extends RetrievalPort {
   search(query: string, options?: { topK?: number }): Promise<RetrievalOutcome>;
 }
 
-function normalize(vector: number[]): number[] {
-  let norm = 0;
-  for (const value of vector) norm += value * value;
-  const length = Math.sqrt(norm);
-  if (length === 0) return vector.slice();
-  return vector.map((value) => value / length);
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function outcomeOf(
-  query: string,
-  started: number,
-  reason: RetrievalOutcome['abstain_reason'],
-  warnings: string[] = [],
-): RetrievalOutcome {
-  return {
-    query,
-    hits: [],
-    no_evidence: true,
-    abstain_reason: reason,
-    warnings,
-    elapsedMs: (globalThis.performance?.now() ?? Date.now()) - started,
-    trace: [],
-  };
-}
-
-/**
- * 内置检索：嵌入查询 → 向量/BM25 双路召回 → RRF 融合 → 可选重排（失败降级并记 warning）
- * → 预算拼装 → abstain 判定。查询路由按问号/分号拆多子查询，各自检索后统一融合。
- */
+/** 内置检索：查询计划/召回/重排/章节补充/扩展拼装见 retrieval-search.ts。 */
 export function createRetrievalService(deps: RetrievalServiceDeps): RetrievalService {
-  const now = deps.now ?? (() => globalThis.performance?.now() ?? Date.now());
-  let cache: { fp: string; chunks: RagChunk[]; byId: Map<string, RagChunk> } | null = null;
-
-  async function ensureChunks(fp: string): Promise<RagChunk[] | null> {
-    if (cache && cache.fp === fp) return cache.chunks;
-    const data = await deps.vectorIndex.load();
-    if (!data) return null;
-    deps.keyword.build(data.chunks);
-    cache = {
-      fp,
-      chunks: data.chunks,
-      byId: new Map(data.chunks.map((chunk) => [chunk.id, chunk])),
-    };
-    return cache.chunks;
-  }
-
-  async function search(query: string, options?: { topK?: number }): Promise<RetrievalOutcome> {
-    const started = now();
-    const trimmed = query.trim();
-    const settings = deps.settings();
-    if (deps.engine?.() === 'off') return outcomeOf(trimmed, started, 'engine-off');
-    if (trimmed === '') return outcomeOf(trimmed, started, 'no-hit');
-
-    const status = await deps.vectorIndex.status();
-    if (status.chunks === 0) return outcomeOf(trimmed, started, 'empty-index');
-    const chunks = await ensureChunks(status.loadedFp || status.strategy);
-    if (!chunks || chunks.length === 0) return outcomeOf(trimmed, started, 'empty-index');
-
-    const subQueries = splitSubQueries(trimmed, Math.max(1, settings.maxSubQueries));
-    const embedded = await deps.embedding.embed({
-      texts: subQueries,
-      ...(deps.model ? { model: deps.model } : {}),
-    });
-    if (embedded.vectors.length !== subQueries.length) {
-      throw new TouchstoneError('RAG_VERIFY_FAILED', '查询嵌入条数与子查询数不一致');
-    }
-
-    const lists: Array<{
-      source: 'bm25' | 'vector';
-      items: Array<{ id: string; score?: number }>;
-    }> = [];
-    for (let index = 0; index < subQueries.length; index += 1) {
-      const subQuery = subQueries[index]!;
-      const vectorHits = await deps.vectorIndex.search({
-        vector: normalize(embedded.vectors[index]!),
-        topK: Math.max(1, settings.pool),
-      });
-      lists.push({
-        source: 'vector',
-        items: vectorHits.map((hit) => ({ id: hit.chunkId, score: hit.score })),
-      });
-      const bm25Hits = deps.keyword.search(subQuery, Math.max(1, settings.pool));
-      lists.push({
-        source: 'bm25',
-        items: bm25Hits.map((hit) => ({ id: hit.chunk.id, score: hit.score })),
-      });
-    }
-
-    let fused: FusedHit[] = rrfFuse(lists).filter((hit) => cache?.byId.has(hit.id));
-    const warnings: string[] = [];
-    if (settings.rerank && deps.rerank && fused.length > 0) {
-      const pool = fused.slice(0, Math.max(1, settings.pool));
-      try {
-        const reranked = await deps.rerank.rerank({
-          query: trimmed,
-          documents: pool.map((hit) => cache!.byId.get(hit.id)!.text),
-          topN: pool.length,
-        });
-        if (reranked === null) {
-          warnings.push('重排不可用，已回退 RRF 分数');
-        } else {
-          const mapped = reranked
-            .map((item) => ({ id: pool[item.index]?.id ?? '', score: item.score }))
-            .filter((item) => item.id !== '');
-          fused = applyRerank(fused, mapped);
-        }
-      } catch (error) {
-        warnings.push(`重排失败，已回退 RRF 分数：${messageOf(error)}`);
-      }
-    }
-
-    /** 无重排时用 RRF 分数；不得混用 BM25/向量的原始分数量纲，否则排序与阈值都会被污染。 */
-    const scoreOf = (hit: FusedHit): number => hit.sourceScores.rerank ?? hit.score;
-    let candidates = fused;
-    if (settings.minScore > 0) {
-      const kept = candidates.filter((hit) => scoreOf(hit) >= settings.minScore);
-      if (candidates.length > 0 && kept.length === 0) {
-        return outcomeOf(trimmed, started, 'below-threshold', warnings);
-      }
-      candidates = kept;
-    }
-    if (candidates.length === 0) return outcomeOf(trimmed, started, 'no-hit', warnings);
-
-    const context = assembleContext(
-      candidates.map((hit) => ({
-        chunk: cache!.byId.get(hit.id)!,
-        score: scoreOf(hit),
-        rrScore: hit.score,
-        sources: hit.sources,
-      })),
-      settings.budgetChars,
-      options?.topK ?? settings.topK,
-    );
-    const decision = decideAbstain({
-      indexEmpty: false,
-      hits: context.hits,
-      minScore: settings.minScore,
-    });
-    const elapsedMs = now() - started;
-    return {
-      query: trimmed,
-      hits: context.hits,
-      no_evidence: decision.abstain,
-      abstain_reason: decision.reason,
-      warnings,
-      elapsedMs,
-      trace: context.hits.map((hit) => ({
-        chunk_id: hit.chunk_id,
-        doc: hit.doc,
-        score: hit.score ?? 0,
-        sources: hit.sources ?? [],
-        elapsedMs,
-      })),
-    };
-  }
-
+  const search = createRetrievalSearch(deps);
   return {
     search,
 

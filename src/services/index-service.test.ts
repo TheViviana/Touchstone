@@ -101,6 +101,7 @@ test('全量重建：读 custom-documents、切块、嵌入归一化、提交并
   });
   expect(report.chunks).toBe(2);
   expect(d.embedding.calls).toHaveLength(2);
+  expect(d.embedding.calls.flat().some((text) => text.startsWith('备份.md\n备份\n'))).toBe(true);
 
   const loaded = await d.vectorIndex.load();
   expect(loaded?.chunks.map((chunk) => chunk.docId)).toEqual(['doc-a', 'doc-b']);

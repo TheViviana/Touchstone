@@ -3,6 +3,7 @@ import {
   buildManifest,
   chunkConfigFingerprint,
   chunkDocument,
+  chunkIndexText,
   fnv1a64,
   planIncrementalRebuild,
   toRebuildSummary,
@@ -182,7 +183,7 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
       try {
         embedded = await raceAbort(
           deps.embedding.embed({
-            texts: docChunks.map((chunk) => chunk.text),
+            texts: docChunks.map((chunk) => chunkIndexText(chunk)),
             signal,
           }),
           signal,

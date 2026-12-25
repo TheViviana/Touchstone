@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import { createBm25Index, searchBm25, BM25_B, BM25_K1 } from './bm25';
 import { chunkDocument } from './chunk';
-import { assembleContext, abstainMessage, decideAbstain, splitSubQueries } from './context';
-import { applyRerank, rrfFuse } from './fusion';
+import {
+  assembleContext,
+  assembleRerankedContext,
+  abstainMessage,
+  decideAbstain,
+  planQueryVariants,
+  splitSubQueries,
+} from './context';
+import { applyRerank, balancedUnion, rrfFuse } from './fusion';
 import { chunkIdFor, fnv1a64 } from './hash';
 import {
   buildManifest,
@@ -10,6 +17,8 @@ import {
   planIncrementalRebuild,
   validateManifest,
 } from './manifest';
+import { buildSectionIndex, rankSectionChildren, searchSectionIndex } from './sections';
+import { chunkIndexText } from './text';
 import { tokenize, uniqueTokens } from './tokenize';
 import { toRebuildSummary } from './report';
 import { DEFAULT_CHUNK_OPTIONS } from './types';
@@ -210,6 +219,154 @@ describe('查询路由、上下文预算与 abstain', () => {
       '问题二',
       '问题三',
     ]);
+  });
+
+  test('多面查询拆出原查询与分面子查询，保留领域前缀', () => {
+    const multi = planQueryVariants(
+      '仓库根目录的 .gitignore 模板和 Global 平台模板分别要覆盖哪些内容？',
+      3,
+    );
+    expect(multi).toEqual([
+      {
+        query: '仓库根目录的 .gitignore 模板和 Global 平台模板分别要覆盖哪些内容？',
+        primary: true,
+      },
+      { query: '仓库根目录的 .gitignore 模板要覆盖哪些内容', primary: false },
+      { query: 'Global 平台模板要覆盖哪些内容', primary: false },
+    ]);
+    const scoped = planQueryVariants(
+      'MIT 课程里做文本筛选和列处理，grep 与 awk 各自的典型用法是什么？',
+      3,
+    );
+    expect(scoped.map((variant) => variant.query)).toEqual([
+      'MIT 课程里做文本筛选和列处理，grep 与 awk 各自的典型用法是什么？',
+      'MIT 课程里 grep 的典型用法是什么',
+      'MIT 课程里 awk 的典型用法是什么',
+    ]);
+    expect(planQueryVariants('单一问题')).toEqual([{ query: '单一问题', primary: true }]);
+    expect(
+      planQueryVariants('Twelve-Factor 应用里日志该怎么处理、进程又该按什么原则设计？').map(
+        (variant) => variant.query,
+      ),
+    ).toEqual([
+      'Twelve-Factor 应用里日志该怎么处理、进程又该按什么原则设计？',
+      'Twelve-Factor 应用里日志该怎么处理',
+      'Twelve-Factor 进程又该按什么原则设计',
+    ]);
+    expect(planQueryVariants('备份、恢复分别需要做什么？').map((variant) => variant.query)).toEqual(
+      ['备份、恢复分别需要做什么？', '备份分别需要做什么', '恢复分别需要做什么'],
+    );
+    for (const query of ['？', '甲和乙各自', '甲乙和分别如何', '甲乙和丙丁各自', '、']) {
+      expect(planQueryVariants(query)).toEqual([{ query, primary: true }]);
+    }
+  });
+
+  test('索引文本包含标题与章节路径，平衡并集交替取并去重', () => {
+    const chunk = { ...sample('正文', 0), title: '文档.md', section: '文档 / 章节' };
+    expect(chunkIndexText(chunk)).toBe('文档.md\n文档 / 章节\n正文');
+    expect(balancedUnion(['a', 'b', 'c'], ['b', 'd'], 3)).toEqual(['a', 'b', 'd']);
+    expect(balancedUnion(['a'], ['b'], 0)).toEqual([]);
+    expect(balancedUnion(['a', 'a'], ['b'], 3)).toEqual(['a', 'b']);
+  });
+
+  test('重排上下文合并相邻选中块，并对高分命中扩展相邻块', () => {
+    const make = (ordinal: number, text: string, docId = 'doc-1', title = '文档.md'): RagChunk => ({
+      ...sample(text, ordinal, title),
+      docId,
+      id: `${docId}-${ordinal}`,
+    });
+    const chunks = [
+      make(0, '零号块'),
+      make(1, '一号块'),
+      make(2, '二号块'),
+      make(0, '另一篇', 'doc-2', '另一篇.md'),
+    ];
+    const item = (chunk: RagChunk, score: number) => ({
+      chunk,
+      score,
+      rrScore: 0.1,
+      sources: ['rerank'] as const,
+    });
+    const merged = assembleRerankedContext(
+      chunks,
+      [item(chunks[0]!, 0.9), item(chunks[1]!, 0.8), item(chunks[2]!, 0.7)],
+      1000,
+      8,
+      { mergeAdjacent: true },
+    );
+    expect(merged.hits).toHaveLength(1);
+    expect(merged.hits[0]!.text).toBe('零号块\n\n一号块\n\n二号块');
+    expect(merged.hits[0]!.rr_score).toBe(0.1);
+
+    const expanded = assembleRerankedContext(
+      chunks,
+      [item(chunks[0]!, 0.95), item(chunks[3]!, 0.5)],
+      1000,
+      8,
+      { mergeAdjacent: true, expandRadius: 1, expandMinScore: 0.9, expandMaxExtraChars: 100 },
+    );
+    expect(expanded.hits).toHaveLength(2);
+    expect(expanded.hits[0]!.text).toContain('零号块');
+    expect(expanded.hits[0]!.text).toContain('一号块');
+    expect(expanded.hits[1]!.text).toBe('另一篇');
+
+    const plain = assembleRerankedContext(
+      chunks,
+      [item(chunks[0]!, 0.9), item(chunks[0]!, 0.85), item(chunks[2]!, 0.8), item(chunks[3]!, 0.7)],
+      4,
+      8,
+    );
+    expect(plain.hits).toHaveLength(1);
+    expect(plain.hits[0]!.text).toBe('零号块');
+    const adjacent = assembleRerankedContext(
+      chunks,
+      [item(chunks[0]!, 0.9), item(chunks[2]!, 0.8)],
+      1000,
+      8,
+      { mergeAdjacent: true },
+    );
+    expect(adjacent.hits).toHaveLength(2);
+    const wide = assembleRerankedContext(
+      chunks,
+      [item(chunks[0]!, 0.95), item(chunks[1]!, 0.93)],
+      1000,
+      8,
+      { mergeAdjacent: true, expandRadius: 1, expandMinScore: 0.9, expandMaxExtraChars: 100 },
+    );
+    expect(wide.hits[0]!.text).toBe('零号块\n\n一号块\n\n二号块');
+    const capped = assembleRerankedContext(
+      chunks,
+      [item(chunks[0]!, 0.95), item(chunks[1]!, 0.93)],
+      1000,
+      8,
+      { mergeAdjacent: true, expandRadius: 1, expandMinScore: 0.9, expandMaxExtraChars: 2 },
+    );
+    expect(capped.hits[0]!.text).toBe('零号块\n\n一号块');
+  });
+
+  test('章节索引聚合文档级与二级章节，支持章节检索与子块排序', () => {
+    const first = { ...sample('甲', 0), id: 'c0', docId: 'd1', title: 'T.md', section: 'A / B' };
+    const second = { ...sample('乙', 1), id: 'c1', docId: 'd1', title: 'T.md', section: 'A / C' };
+    const third = { ...sample('丙', 0), id: 'c2', docId: 'd2', title: 'U.md', section: 'X' };
+    const vectors = Float32Array.from([1, 0, 0, 1, 1, 0]);
+    const index = buildSectionIndex([first, second, third], vectors, 2);
+    expect(index.sections.map((section) => `${section.key}:${section.children.length}`)).toEqual([
+      'd1::doc:2',
+      'd1::p2::A / B:1',
+      'd1::p2::A / C:1',
+      'd2::doc:1',
+      'd2::p2::X:1',
+    ]);
+    const docSection = index.byKey.get('d1::doc')!;
+    expect(docSection.text).toContain('A / B | A / C');
+    expect(docSection.vector[0]).toBeCloseTo(Math.SQRT1_2);
+    const hits = searchSectionIndex(index, 'A', [1, 0], 2);
+    expect(hits).toHaveLength(2);
+    expect(hits[0]!.score).toBeGreaterThan(0);
+    expect(rankSectionChildren(docSection, vectors, 2, [0, 1], 1)).toEqual([1]);
+    const zeroIndex = buildSectionIndex([first], new Float32Array([0, 0]), 2);
+    expect(zeroIndex.sections[0]!.vector).toEqual([0, 0]);
+    expect(searchSectionIndex(zeroIndex, 'A', [0, 0], 1)).toHaveLength(1);
   });
 
   test('上下文按预算/去重/topK 拼装且按分数排序', () => {

@@ -52,6 +52,30 @@ export function rrfFuse(lists: readonly RankedList[], k = RRF_K): FusedHit[] {
   return [...accumulator.values()].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 }
 
+/**
+ * 双路候选平衡并集：BM25 与向量名次交替取，避免某一路长尾挤掉另一路的高分候选。
+ * 相同 id 只保留首次出现，结果数量不超过 limit。
+ */
+export function balancedUnion(
+  first: readonly string[],
+  second: readonly string[],
+  limit: number,
+): string[] {
+  if (limit <= 0) return [];
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const max = Math.max(first.length, second.length);
+  for (let rank = 0; rank < max && ids.length < limit; rank += 1) {
+    for (const id of [first[rank], second[rank]]) {
+      if (id === undefined || seen.has(id)) continue;
+      seen.add(id);
+      ids.push(id);
+      if (ids.length >= limit) break;
+    }
+  }
+  return ids;
+}
+
 /** 重排结果覆盖融合顺序：保留 RRF 作为回退与来源标记。 */
 export function applyRerank(
   fused: readonly FusedHit[],

@@ -209,19 +209,32 @@ async function loadModules() {
     server: { middlewareMode: true, ws: false },
   });
   const load = (specifier) => vite.ssrLoadModule(specifier);
-  const [chunk, manifest, types, hash, memoryIndex, keyword, embedding, rerank, retrieval] =
+  const [chunk, manifest, types, hash, text, memoryIndex, keyword, embedding, rerank, retrieval] =
     await Promise.all([
       load('/src/kernel/rag/chunk.ts'),
       load('/src/kernel/rag/manifest.ts'),
       load('/src/kernel/rag/types.ts'),
       load('/src/kernel/rag/hash.ts'),
+      load('/src/kernel/rag/text.ts'),
       load('/src/adapters/memory/rag-index.ts'),
       load('/src/adapters/rag/builtin/keyword.ts'),
       load('/src/adapters/rag/builtin/embedding.ts'),
       load('/src/adapters/rag/builtin/rerank.ts'),
       load('/src/services/retrieval-service.ts'),
     ]);
-  return { vite, chunk, manifest, types, hash, memoryIndex, keyword, embedding, rerank, retrieval };
+  return {
+    vite,
+    chunk,
+    manifest,
+    types,
+    hash,
+    text,
+    memoryIndex,
+    keyword,
+    embedding,
+    rerank,
+    retrieval,
+  };
 }
 
 /**
@@ -236,7 +249,9 @@ async function buildVectorIndex(options, modules, docs, chunks) {
   });
   let embedded;
   try {
-    embedded = await embedding.embed({ texts: chunks.map((chunk) => chunk.text) });
+    embedded = await embedding.embed({
+      texts: chunks.map((chunk) => modules.text.chunkIndexText(chunk)),
+    });
   } catch (error) {
     throw new Error(
       `嵌入失败（模型 ${options.embedModel}，端点 ${options.llmUrl}）：${errorText(error)}\n` +

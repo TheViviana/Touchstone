@@ -2,9 +2,12 @@ import { fnv1a64 } from './hash';
 import type { ChunkOptions, RagChunk, RagManifest, RagManifestDoc } from './types';
 
 export const RAG_INDEX_VERSION = '1';
+/** 嵌入文本口径版本：标题/章节进入嵌入输入后，旧向量必须全量重建一次。 */
+export const EMBED_TEXT_FORMAT = 'title-section-text-v1';
 
 /**
  * 切块配置指纹：配置一变，旧块与旧向量就不能复用，必须重新切块并重新嵌入。
+ * 嵌入文本口径也并入指纹，避免沿用按纯正文嵌入的旧向量。
  * 用固定字段顺序拼接，避免对象键序不同导致同一配置算出不同指纹。
  */
 export function chunkConfigFingerprint(options: ChunkOptions): string {
@@ -14,6 +17,7 @@ export function chunkConfigFingerprint(options: ChunkOptions): string {
       `minChars=${options.minChars}`,
       `overlap=${options.overlap}`,
       `sectionMaxChars=${options.sectionMaxChars}`,
+      `embedText=${EMBED_TEXT_FORMAT}`,
     ].join('|'),
   );
 }
