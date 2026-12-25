@@ -32,6 +32,30 @@
 
 ## 四、记录（倒序）
 
+### CL-191 · 2026-12-25 · 全量审查整改（二） · 保存失败区分、对话历史退避重试、路由配置保护与缓存优化
+
+- 依据：用户 2026-12-25 按审查建议顺序确认继续处理剩余项（P2-5/P2-6/P2-7、P3-8/9/10）；同时把超过 600 行的 `src-tauri/src/jobs.rs` 拆出 `src-tauri/src/jobs/run.rs`（保留 `jobs::run_program` / `jobs::ProgramOutput` 公开出口，不加白名单、不调阈值）。
+- 改动文件：`src/ui/editor/useAutosave.ts`（新增 `isConflict` 选项，保存返回 false 时按快照冲突标记区分 `conflict` 与 `error`）；`src/ui/editor/useAutosave.test.ts`（新增非冲突失败用例）；`src/ui/WorkspaceView.tsx`（传入 `isConflict`、检索结果按快照 memo 化）；`src/ui/WorkspaceView.test.tsx`（补 `isConflict` 断言）；`src/services/chat-sessions.ts`（写盘失败按指数退避自动重试最多 3 次、成功后清零，新增 `retryMs` 参数）；`src/services/chat-sessions.test.ts`（新增自动重试成功与 3 次上限用例）；`src/compose.ts`（Tauri 下 `config_load` 失败时不再用默认空路由覆盖本机已存路由镜像）；`tests/wiring/compose.test.ts`（新增用例）；`src/ui/settings/preferences.ts`（外观解析每个键只读一次 localStorage）；`src/ui/markdown/MathNode.tsx`（公式缓存上限 256 条，超限按插入顺序淘汰最旧）；`src/ui/markdown/MathNode.test.tsx`（新增缓存淘汰用例）；`src-tauri/src/jobs/run.rs`（新拆出的 `run_program`/`ProgramOutput`/整组终止逻辑与测试）、`src-tauri/src/jobs.rs`（保留 `mod run; pub use` 出口并移除原实现与测试）；`Prompt.md` 第七节（223 文件 / 1523 用例，运行时 1533；覆盖率 98.40% 行 / 96.55% 语句 / 97.08% 函数 / 89.32% 分支）；`docs/baselines/coverage.json`（基线抬升至 98.40% / 96.55% / 97.08% / 89.32%）。
+- 验证命令与结果：`cargo fmt --check` / `cargo clippy --locked --all-targets -- -D warnings` / `cargo test --locked` → 195 passed；`pnpm format:check` → 通过；`pnpm lint` → 0 error / 0 warning；`pnpm typecheck` → 退出码 0；`pnpm test:unit` → 223 文件 / 1533 用例全绿；`pnpm test:coverage` → 98.40% 行（11101/11281）/ 96.55% 语句 / 97.08% 函数 / 89.32% 分支；`pnpm gate:coverage-delta` → ok（lines 98.4%, baseline 98.38%）；`pnpm gate:test-count` → `runtime 1533, source 1523, files 223, each 5`；`pnpm gate:rust-coverage` → ok（lines 82.1854%，baseline 82.1089%）；`pnpm check:full` → `[check] all steps passed`（退出码 0）。
+- 结论：通过，剩余项均按「先红后绿」补齐回归用例；`jobs.rs` 拆分后保持对外导出不变且文件行数回落到 600 行内。
+- 遗留项：审查报告流程类建议（docs 门禁阈值补齐、E2E/IPC 补测、cargo 与 dev 依赖审计、benchmark 进棘轮）与 `resetSpeechPlayer` 测试专用导出清理待后续处理。
+
+### CL-190 · 2026-12-25 · 全量审查整改（一） · 任务进程整组超时终止、保存后列表同步与返回栈失败保护
+
+- 依据：用户 2026-12-25 审查报告确认按建议顺序处理 P1-1 → P2-3 → P2-4；`docs/06-TESTING.md` 第二节缺陷修复先补回归用例。
+- 改动文件：`src-tauri/src/jobs.rs`（`run_program` 在 Unix 下以 `process_group(0)` 启动子进程，超时或状态读取失败改走 `kill_process_tree` 整组终止，不再只杀直接子进程；新增 `run_program_kills_grandchildren_on_timeout` 回归用例）；`src/services/workspace-store.ts`（`persist` 的 `else` 分支同步更新 `notes` 中本次已落盘版本，保存期间有新编辑或切页时列表不再落后于磁盘）；`src/services/workspace-store.concurrent.test.ts`（新增「写盘期间保留新编辑时列表同步为刚落盘的版本」回归用例）；`src/ui/workspace/useReturnStack.ts`（`navigate` 在 `store.open` 成功且 active 切到目标后才压栈，`goBack` 在打开成功后才出栈，打开失败不再污染返回栈）；`src/ui/WorkspaceView.test.tsx`（`fakeStore.open` 真实切换 active，补「打开失败不压栈、返回栈保持为空」断言）；`Prompt.md` 第七节（223 文件 / 1519 用例，运行时 1529；覆盖率 98.38% 行 / 96.53% 语句 / 97.05% 函数 / 89.31% 分支）。
+- 验证命令与结果：`cargo fmt --check` / `cargo clippy --locked --all-targets -- -D warnings` / `cargo test --locked run_program` → 5 passed（含新增孙进程测试）；`pnpm lint` → 0 error / 0 warning；`pnpm typecheck` → 退出码 0；`npx vitest run src/services/workspace-store.concurrent.test.ts src/services/workspace-store.test.ts src/ui/WorkspaceView.test.tsx` → 3 文件 / 45 用例全绿；`pnpm test:coverage` → 223 文件 / 1529 用例、98.38% 行 / 96.53% 语句 / 97.05% 函数 / 89.31% 分支；`pnpm gate:coverage-delta` → ok；`pnpm gate:test-count` → `runtime 1529, source 1519, files 223, each 5`；`pnpm gate:rust-coverage` → ok（lines 82.1854%，baseline 82.1089%，拆分 `jobs/run.rs` 后复测）；`pnpm check:full` → 拆分 `jobs/run.rs` 后随 CL-191 全量复跑 `[check] all steps passed`（退出码 0，Rust 195 passed）。
+- 结论：通过，三项整改均按「先红后绿」补齐回归用例，行为与基线门禁保持一致。
+- 遗留项：审查报告其余项（P2-5/P2-6/P2-7、P3 组与流程优化建议）待用户确认后处理。
+
+### CL-189 · 2026-12-25 · 全量审查 · 修复草稿回写、干净保存写盘与写盘失败回退等缺陷
+
+- 依据：用户 2026-12-25 要求全量审查项目并允许在检测过程中直接修复小问题；`docs/06-TESTING.md` 第二节缺陷修复先补回归用例。
+- 改动文件：`src/ui/staging/StagingPanel.tsx`（新增 `clearDraft`，导入覆盖、进入审核、丢弃与重测/清洗/重转/恢复删除块成功后清理对应旧草稿，避免下次「保存并重测」用旧草稿覆盖新正文）；`src/ui/staging/StagingPanel.test.tsx`（新增回归用例）；`src/services/workspace-store.ts`（`saveCurrent` 在无未保存修改时直接返回，页面隐藏/卸载的兜底保存不再重写笔记与刷新 `updatedAt`）；`src/services/workspace-store.concurrent.test.ts`（新增回归用例）；`src/services/model-routing.ts`（按 `writeRawValue` 布尔返回值维护会话内内存兜底并支持恢复后回落存储）；`src/services/model-routing.test.ts`（改用 `vi.spyOn(Storage.prototype, 'setItem')` 真实模拟写盘失败，原直接赋值在 jsdom 下不生效）；`src/services/index-service.ts`（manifest 分块计数由逐文档过滤 O(n²) 改为一次 Map 统计）；`src/ui/App.tsx`（卸载时重置 speech/dictation 运行时配置；未接入占位文案去掉过期「RAG 桥」表述）；`src/ui/chat/chat.test.tsx`（同步文案断言）；`src/compose.ts`（清理过期注释）；`Prompt.md` 第七节（223 文件 / 1518 用例，运行时 1528；覆盖率 98.38% 行 / 96.53% 语句 / 97.04% 函数 / 89.33% 分支）。
+- 验证命令与结果：`pnpm format:check` → 通过；`pnpm lint` → 0 error / 0 warning；`pnpm typecheck` → 退出码 0；`pnpm test:unit` → 223 文件 / 1528 用例全绿；`pnpm gate:test-count` → `runtime 1528, source 1518, files 223, each 5`；`pnpm test:coverage` → 98.38% 行 / 96.53% 语句 / 97.04% 函数 / 89.33% 分支；`pnpm gate:coverage-delta` → ok（lines 98.38%）；`pnpm check:full` → 各门禁全 ok（`changelog: ok (CL-001..CL-189, archived 111)`、`bundle-size: ok (js gzip 1350279 B, css gzip 24844 B)`、`baseline: ok (…用例 1518 个)`、`release-check: ok (0.5.0)`、Rust 194 passed），`[check] all steps passed`，退出码 0。
+- 结论：通过，小缺陷在审查过程中直接修复并补齐回归用例，其余问题与优化建议整理为审查报告交用户决策。
+- 遗留项：Rust `jobs::run_program` 超时仅杀直接子进程未杀进程组；`index-service` 增量重建的 manifest 计数已优化，100k 块基准仍待执行（M6）。
+
 ### CL-188 · 2026-12-25 · 工程化/Lint · 界面层禁止直连 localStorage/sessionStorage（ADR 0049 偏好单轨门禁化）
 
 - 依据：`docs/adr/0049-composition-root-contract.md` 决策 5（偏好单轨）；`docs/reviews/2026-12-25-cross-milestone-review.md` 遗留项 R3；用户 2026-12-25 要求加规则。
