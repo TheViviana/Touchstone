@@ -69,7 +69,7 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块/BM25/RRF/预算 → a
 
 1. **kernel 零 IO**：不得 import React、Tauri、Node、任何其他层；必须能在纯 Node 里裸跑；依赖只允许无副作用的纯函数库（当前为 zod 与 micromark/mdast，见 ADR 0013）。
 2. **services 只认 kernel + ports**：不得 import adapters；实现由构造参数注入。
-3. **ui 不 import adapters/ports**：界面只认 services 暴露的 store 与命令。
+3. **ui 不 import adapters/ports**：界面只认 services 暴露的 store 与命令。界面偏好读写只经 `src/ui/settings/prefs.ts`，不得直连 `localStorage`/`sessionStorage`（ADR 0049，ESLint `no-restricted-syntax` 强制）。
 4. **跨层禁止深路径**：不允许 `@kernel/note`、`@services/vault-store`、`../../services/x`；层内可用相对路径。
 5. **状态只有一个写入口**：组件不得直接 `fetch`、`invoke`、读文件或拼领域统计。
 6. **adapters 只做 IO 翻译**：不判断 verdict 文案、不算统计、不决定能否发布。
@@ -80,9 +80,9 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块/BM25/RRF/预算 → a
 
 ## 四、强制方式
 
-- `eslint.config.js` 用 `no-restricted-imports` 按层拦截；`scripts/gates/deps.mjs` 另有一份同名 `ALLOWED` 表，扫描 `src/**` 的 import 做静态校验。
+- `eslint.config.js` 用 `no-restricted-imports` 按层拦截，界面层另用 `no-restricted-syntax` 禁止直连 `localStorage`/`sessionStorage`（仅 `src/ui/settings/prefs.ts` 豁免，`tests/config/eslint-storage-rule.test.ts` 锁定）；`scripts/gates/deps.mjs` 另有一份同名 `ALLOWED` 表，扫描 `src/**` 的 import 做静态校验。
+- 例外仅限：`src/main.tsx`、`**/*.test.{ts,tsx}`、`src/test/**/*.ts`；偏好存储的界面入口 `src/ui/settings/prefs.ts` 例外于直连存储规则。
 - 三处必须一致：本文的依赖矩阵、`eslint.config.js` 的分层规则、`deps.mjs` 的 `ALLOWED`。`gate:deps` 会解析本文矩阵与 ESLint 规则，与本表逐层比对，不一致输出 `MATRIX_DRIFT <source> <layer>` 并退出 1；因此新增层或例外只需改一处而漏改其余两处，门禁会直接失败。
-- 例外仅限：`src/main.tsx`、`**/*.test.{ts,tsx}`、`src/test/**/*.ts`。
 - `pnpm lint` 或 `pnpm gate:deps` 失败即视为违反契约。
 
 ## 五、新增功能放哪一层

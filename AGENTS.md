@@ -25,7 +25,7 @@
 - kernel 零 IO；services 只认 kernel + ports；组件不直接 `fetch`/`invoke`/读文件。
 - 源码单文件 ≤ 600 行（`pnpm gate:file-size`）。
 - 覆盖率：整体行 ≥ 80%，`kernel`/`services`/`adapters`/`ui` 行 ≥ 90%，各层与整体分支 ≥ 80%，`pdf.ts` 与 `WorkspaceView.tsx` ≥ 85%；行覆盖率不得低于基线（`pnpm test:coverage`、`pnpm gate:coverage-delta`）。
-- Lint：`pnpm lint` 为 typescript-eslint type-aware（含 `no-floating-promises`）与 react-hooks（`rules-of-hooks`、`exhaustive-deps`），0 error / 0 warning。
+- Lint：`pnpm lint` 为 typescript-eslint type-aware（含 `no-floating-promises`）与 react-hooks（`rules-of-hooks`、`exhaustive-deps`），0 error / 0 warning；界面层不得直连 `localStorage`/`sessionStorage`（`no-restricted-syntax`，走 `src/ui/settings/prefs.ts`，ADR 0049）。
 - 缺陷修复必须先补能复现的回归用例（`docs/06-TESTING.md §二`）；禁止 `test.skip/only/fixme/todo/fails` 长期滞留（`pnpm gate:flaky`，登记见 `docs/flaky.md`）。
 - 版本号四处一致（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`docs/releases/<version>.md`），由 `pnpm gate:versions` 校验。
 - 每次改动在 `docs/ChangeLog.md` 记一条（编号连续倒序，含依据/改动文件/验证命令与结果/结论/遗留项），由 `pnpm gate:changelog` 校验。

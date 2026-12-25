@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-188 · 2026-12-25 · 工程化/Lint · 界面层禁止直连 localStorage/sessionStorage（ADR 0049 偏好单轨门禁化）
+
+- 依据：`docs/adr/0049-composition-root-contract.md` 决策 5（偏好单轨）；`docs/reviews/2026-12-25-cross-milestone-review.md` 遗留项 R3；用户 2026-12-25 要求加规则。
+- 改动文件：`eslint.config.js`（`src/ui/**` 增加 `no-restricted-syntax`：`Identifier[name="localStorage"]` 与 `Identifier[name="sessionStorage"]` 报错；`src/ui/settings/prefs.ts` 单独豁免，`src/main.tsx` / `**/*.test.{ts,tsx}` / `src/test/**` 随既有例外关闭）；新增 `tests/config/eslint-storage-rule.test.ts`（断言 ui 文件命中两条 selector、prefs.ts 与测试文件已关闭）；`Prompt.md` 第七节（223 文件 / 1516 用例，运行时 1526）；`docs/02-MODULES.md`（硬性禁令第 3 条与强制方式）；`AGENTS.md`（Lint 硬规则）；`docs/reviews/2026-12-25-cross-milestone-review.md`（R3 标记已完成）。
+- 验证命令与结果：`npx eslint src/ui/settings/__probe.ts`（临时探针，验证后已删）→ `window.localStorage` 与 `sessionStorage` 各报 1 条 `no-restricted-syntax`，退出码 1；`pnpm lint` → 0 error / 0 warning；`pnpm typecheck` → 退出码 0；`pnpm test:unit` → 223 文件 / 1526 用例全绿；`pnpm gate:test-count` → `runtime 1526, source 1516, files 223, each 5`；`pnpm gate:baseline` → `用例 1516 个`；`pnpm gate:deps` / `gate:docs` / `gate:changelog`（CL-001..CL-188）/ `gate:file-size` → 全 ok；`pnpm check:full` → `[check] all steps passed`（覆盖率 98.38% 行 / 89.32% 分支不变）。
+- 结论：通过。界面层偏好读写只剩 `src/ui/settings/prefs.ts` 一个入口，规则由 `tests/config/eslint-storage-rule.test.ts` 锁定防回退。
+- 遗留项：无。
+
 ### CL-187 · 2026-12-25 · 文档/流程 · 补跨里程碑评审记录（CL-183～CL-186 汇总）
 
 - 依据：`docs/03-COMMITS.md` 第四节「评审留痕以里程碑为单位」；用户 2026-12-25 要求补评审记录并推送。

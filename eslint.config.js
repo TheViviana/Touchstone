@@ -8,6 +8,17 @@ const deny = (patterns) => ({
   'no-restricted-imports': ['error', { patterns }],
 });
 
+// 界面偏好必须经 ui/settings/prefs.ts 读写（ADR 0049）：统一「读不到用默认、写不进只影响本次会话」的降级语义。
+const NO_DIRECT_STORAGE_MESSAGE =
+  '界面层不得直连 localStorage/sessionStorage：读写偏好请走 src/ui/settings/prefs.ts（ADR 0049）。';
+const noDirectStorage = {
+  'no-restricted-syntax': [
+    'error',
+    { selector: 'Identifier[name="localStorage"]', message: NO_DIRECT_STORAGE_MESSAGE },
+    { selector: 'Identifier[name="sessionStorage"]', message: NO_DIRECT_STORAGE_MESSAGE },
+  ],
+};
+
 const layerRules = [
   {
     files: ['src/kernel/**/*.{ts,tsx}'],
@@ -44,12 +55,15 @@ const layerRules = [
   },
   {
     files: ['src/ui/**/*.{ts,tsx}'],
-    rules: deny([
-      {
-        group: ['@adapters', '@ports', '@tauri-apps/*', 'node:*'],
-        message: 'ui 只认 services 暴露的契约，不得读文件或碰宿主。',
-      },
-    ]),
+    rules: {
+      ...deny([
+        {
+          group: ['@adapters', '@ports', '@tauri-apps/*', 'node:*'],
+          message: 'ui 只认 services 暴露的契约，不得读文件或碰宿主。',
+        },
+      ]),
+      ...noDirectStorage,
+    },
   },
   {
     files: ['src/theme/**/*.{ts,tsx}'],
@@ -93,7 +107,12 @@ export default tseslint.config(
   ...layerRules,
   {
     files: ['src/main.tsx', '**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': 'off' },
+    rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': 'off' },
+  },
+  {
+    // 偏好层是界面唯一的 localStorage 入口，其余界面文件一律走 prefs 助手（ADR 0049）。
+    files: ['src/ui/settings/prefs.ts'],
+    rules: { 'no-restricted-syntax': 'off' },
   },
   prettier,
 );
