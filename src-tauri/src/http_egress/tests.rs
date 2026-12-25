@@ -6,7 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
-fn block_on<F: Future>(future: F) -> F::Output {
+pub(super) fn block_on<F: Future>(future: F) -> F::Output {
     tauri::async_runtime::block_on(future)
 }
 
@@ -63,7 +63,7 @@ where
     (format!("http://{address}"), handle)
 }
 
-fn serve_raw(response: &'static [u8]) -> (String, JoinHandle<String>) {
+pub(super) fn serve_raw(response: &'static [u8]) -> (String, JoinHandle<String>) {
     serve_with(move |mut stream| {
         let _ = stream.write_all(response);
         let _ = stream.flush();

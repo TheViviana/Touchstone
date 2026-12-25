@@ -1,4 +1,4 @@
-import type { Clock, IdGenerator } from '@ports';
+import type { ChatHistoryStore, Clock, IdGenerator } from '@ports';
 import type { AskMessage } from './ask-service';
 
 export type ChatMessageStatus = 'streaming' | 'done' | 'error' | 'stopped';
@@ -55,19 +55,157 @@ export interface ChatSessionStore {
   clear(): void;
   append(sessionId: string, message: ChatMessage): void;
   patch(sessionId: string, messageId: string, patch: Partial<ChatMessage>): void;
+  /** 立即把当前快照落盘，不等去抖定时器（测试与关窗前的收尾）。 */
+  flush(): Promise<void>;
+}
+
+const MESSAGE_STATUS = new Set<ChatMessageStatus>(['streaming', 'done', 'error', 'stopped']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseMessage(value: unknown): ChatMessage | null {
+  if (!isRecord(value)) return null;
+  const { id, role, text, status, at } = value;
+  if (typeof id !== 'string' || typeof text !== 'string' || typeof at !== 'string') return null;
+  if (role !== 'user' && role !== 'assistant') return null;
+  if (typeof status !== 'string' || !MESSAGE_STATUS.has(status as ChatMessageStatus)) return null;
+  const message: ChatMessage = {
+    id,
+    role,
+    text,
+    // 重启后不可能还在流式：统一收敛成「已停止」，让「重新生成」可用。
+    status: status === 'streaming' ? 'stopped' : (status as ChatMessageStatus),
+    at,
+  };
+  if (typeof value.question === 'string') message.question = value.question;
+  if (isRecord(value.answer)) message.answer = value.answer as unknown as AskMessage;
+  if (typeof value.error === 'string') message.error = value.error;
+  return message;
+}
+
+function parseSession(value: unknown): ChatSession | null {
+  if (!isRecord(value)) return null;
+  const { id, title, createdAt, updatedAt, groupId, messages } = value;
+  if (typeof id !== 'string' || typeof title !== 'string') return null;
+  if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
+  const session: ChatSession = {
+    id,
+    title,
+    createdAt,
+    updatedAt,
+    messages: Array.isArray(messages)
+      ? messages.map(parseMessage).filter((message): message is ChatMessage => message !== null)
+      : [],
+  };
+  if (typeof groupId === 'string') session.groupId = groupId;
+  return session;
+}
+
+function parseGroup(value: unknown): ChatGroup | null {
+  if (!isRecord(value)) return null;
+  const { id, name, createdAt } = value;
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof createdAt !== 'string') {
+    return null;
+  }
+  return { id, name, createdAt };
+}
+
+/** 解析落盘快照：单条会话或分组损坏只丢那一条，整体不可解析才视为没有历史。 */
+function parseSnapshot(raw: string): ChatSnapshot | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const groups = Array.isArray(parsed.groups)
+    ? parsed.groups.map(parseGroup).filter((group): group is ChatGroup => group !== null)
+    : [];
+  const sessions = Array.isArray(parsed.sessions)
+    ? parsed.sessions
+        .map(parseSession)
+        .filter((session): session is ChatSession => session !== null)
+    : [];
+  const activeId =
+    typeof parsed.activeId === 'string' &&
+    sessions.some((session) => session.id === parsed.activeId)
+      ? parsed.activeId
+      : (sessions[sessions.length - 1]?.id ?? null);
+  return { sessions, groups, activeId };
+}
+
+export interface ChatSessionStoreDeps {
+  clock: Clock;
+  ids: IdGenerator;
+  /** 对话历史端口；未注入时纯内存（浏览器预览与组件测试）。 */
+  history?: ChatHistoryStore;
+  /** 写盘去抖毫秒数，默认 400；测试传 0。 */
+  debounceMs?: number;
 }
 
 /**
- * 对话会话的纯状态容器（P1 仅内存，P2 再接 `.touchstone/chat/`）。
- * 所有变更都替换顶层对象，`useSyncExternalStore` 才能稳定感知。
+ * 对话会话的状态容器：构造后异步恢复 `.touchstone/chat/sessions.json`，
+ * 之后每次变更去抖落盘（ADR 0048）。所有变更都替换顶层对象，
+ * `useSyncExternalStore` 才能稳定感知。
  */
-export function createChatSessionStore(deps: { clock: Clock; ids: IdGenerator }): ChatSessionStore {
+export function createChatSessionStore(deps: ChatSessionStoreDeps): ChatSessionStore {
   const listeners = new Set<() => void>();
+  const { history } = deps;
+  const debounceMs = deps.debounceMs ?? 400;
   let state: ChatSnapshot = { sessions: [], groups: [], activeId: null };
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let dirty = false;
+  let queue: Promise<void> = Promise.resolve();
+
+  function notify() {
+    for (const listener of listeners) listener();
+  }
+
+  function persist(): Promise<void> {
+    if (!history || !dirty) return queue;
+    dirty = false;
+    const text = JSON.stringify(state);
+    // 串行写盘：慢盘时也保证最后落盘的是最新快照。
+    queue = queue.then(() => history.save(text)).catch(() => undefined);
+    return queue;
+  }
+
+  function scheduleSave() {
+    if (!history) return;
+    dirty = true;
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void persist();
+    }, debounceMs);
+    // Node 测试环境里不应因为待写定时器而拖住进程退出。
+    (timer as unknown as { unref?: () => void }).unref?.();
+  }
 
   function commit(next: ChatSnapshot) {
     state = next;
-    for (const listener of listeners) listener();
+    notify();
+    scheduleSave();
+  }
+
+  async function hydrate() {
+    if (!history) return;
+    let raw: string | null;
+    try {
+      raw = await history.load();
+    } catch {
+      raw = null;
+    }
+    if (!raw) return;
+    // 构造后用户可能已经开了新会话：已有内容就不覆盖。
+    if (state.sessions.length > 0 || state.groups.length > 0) return;
+    const restored = parseSnapshot(raw);
+    if (!restored) return;
+    state = restored;
+    notify();
   }
 
   function updateSession(id: string, update: (session: ChatSession) => ChatSession) {
@@ -77,6 +215,8 @@ export function createChatSessionStore(deps: { clock: Clock; ids: IdGenerator })
     });
   }
 
+  void hydrate();
+
   return {
     subscribe(listener) {
       listeners.add(listener);
@@ -85,6 +225,14 @@ export function createChatSessionStore(deps: { clock: Clock; ids: IdGenerator })
 
     getSnapshot() {
       return state;
+    },
+
+    async flush() {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      await persist();
     },
 
     create(title = '新对话') {

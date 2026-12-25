@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# 同一分支连推时取消旧运行：PR 取最新提交，main 上的 push 保留（发布核对需要完整历史）。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # PR 按改动文件经触发矩阵强制分派 quality / rust / e2e；push、定时与手动触发跑全量。
   dispatch:

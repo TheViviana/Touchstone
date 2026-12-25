@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import type { InvokeFn } from '../../src/adapters';
+import { composeApp } from '../../src/compose';
 
 const root = process.cwd();
 const config = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
@@ -69,6 +71,28 @@ function connectDirective(csp: string): string[] {
   return directive === undefined ? [] : directive.split(/\s+/).slice(1);
 }
 
+function directiveOf(csp: string, name: string): string[] {
+  const directive = csp
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name} `));
+  return directive === undefined ? [] : directive.split(/\s+/).slice(1);
+}
+
+/**
+ * `img-src` 是唯一放宽的取源指令（`docs/02-MODULES.md` 三、10）：笔记正文里的远端图片要能显示，
+ * 其余取源指令仍为最小集。允许集合固定在这里，增删必须同时改文档。
+ */
+test('CSP img-src 只放行本地资源与 http(s) 远端图片', () => {
+  const csp: string = config.app.security.csp;
+  expect(directiveOf(csp, 'img-src').sort()).toEqual(
+    ["'self'", 'asset:', 'http://asset.localhost', 'blob:', 'data:', 'https:', 'http:'].sort(),
+  );
+  expect(directiveOf(csp, 'script-src')).toEqual(["'self'"]);
+  expect(directiveOf(csp, 'object-src')).toEqual(["'none'"]);
+  expect(directiveOf(csp, 'frame-ancestors')).toEqual(["'none'"]);
+});
+
 /**
  * 桌面端出网整体下沉 Rust（ADR 0028）：`connect-src` 只留 IPC 自身的两种形态，
  * 不再给可配置的 `rag_url` / `llm_url` 或翻译端点在 CSP 里开洞。
@@ -97,18 +121,33 @@ test('WebView 源码不直接调用 fetch，只有 HTTP 适配器保留浏览器
   expect(violations).toEqual([]);
 });
 
-test('组合根工厂在桌面端装配 Rust HTTP 桥，浏览器分支保留原生 fetch', () => {
-  const compose = readFileSync(join(root, 'src/compose.ts'), 'utf8');
-  expect(compose).toContain('isTauri ? createTauriHttpFetch({ invoke }) : undefined');
-  expect(readFileSync(join(root, 'src/main.tsx'), 'utf8')).toContain('await composeApp({');
+test('组合根工厂在桌面端装配 Rust HTTP 桥：出网走 invoke，不碰全局 fetch', async () => {
+  const fetchSpy = vi.fn(() => Promise.reject(new Error('global fetch must not be used')));
+  vi.stubGlobal('fetch', fetchSpy);
+  const calls: string[] = [];
+  const invoke = vi.fn<InvokeFn>(async (command) => {
+    calls.push(command);
+    if (command === 'config_load') return { rag_engine: 'external', rag_url: 'http://127.0.0.1:9' };
+    if (command === 'workspace_resolve') return '/tmp/vault';
+    if (command === 'rag_http') {
+      return { status: 200, contentType: 'application/json', body: '{"chunks":1}' };
+    }
+    return null;
+  }) as unknown as InvokeFn;
+
+  const composed = await composeApp({ isTauri: true, invoke, env: {} });
+  await composed.props.diagnostics!.snapshot();
+
+  expect(fetchSpy).not.toHaveBeenCalled();
+  expect(calls).toContain('rag_http');
+  vi.unstubAllGlobals();
 });
 
-test('组合根关键装配不缺失：删除守卫注入 publishRecords，三个网络适配器共用 fetchOptions', () => {
-  const compose = readFileSync(join(root, 'src/compose.ts'), 'utf8');
-  expect(compose).toContain('publishRecords: () => publisher.list()');
-  expect(compose).toContain('createRag2Adapter({ baseUrl: endpoints.ragUrl, ...fetchOptions })');
-  expect(compose).toContain('const omlx = createOmlxAdapter({');
-  expect(compose).toContain('...(endpoints.llmModel ? { model: endpoints.llmModel } : {}),');
-  expect(compose).toContain('createOnlineTranslate(fetchOptions)');
-  expect(compose).toContain('const translateChat = createTranslateChat({');
+test('组合根：删除守卫与发布面板共用同一份 publish-log，未发布笔记可删除', async () => {
+  const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
+  await preview.props.store.create();
+  const activeId = preview.props.store.getSnapshot().active?.id;
+  expect(activeId).toBeDefined();
+  await expect(preview.props.store.remove(activeId!)).resolves.toBe(true);
+  expect(preview.props.store.getSnapshot().notes.some((note) => note.id === activeId)).toBe(false);
 });

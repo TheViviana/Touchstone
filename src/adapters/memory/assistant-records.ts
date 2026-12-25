@@ -1,0 +1,30 @@
+import type { ChatHistoryStore, ConceptRecordStore } from '@ports';
+
+/** 浏览器预览与测试用的概念存储：按笔记 id 存在内存里，不触碰磁盘。 */
+export function createMemoryConceptRecordStore(): ConceptRecordStore {
+  const saved = new Map<string, string>();
+  return {
+    async load(noteId) {
+      return saved.get(noteId) ?? null;
+    },
+    async save(noteId, text) {
+      saved.set(noteId, text);
+    },
+    async remove(noteId) {
+      saved.delete(noteId);
+    },
+  };
+}
+
+/** 浏览器预览与测试用的对话历史：整份快照保存在内存里。 */
+export function createMemoryChatHistoryStore(): ChatHistoryStore {
+  let saved: string | null = null;
+  return {
+    async load() {
+      return saved;
+    },
+    async save(text) {
+      saved = text;
+    },
+  };
+}

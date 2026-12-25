@@ -1,15 +1,24 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
+import type { ConceptNotesState } from '@kernel';
+import type { ConceptNotesService } from '@services';
 import { ConceptsPanel } from './ConceptsPanel';
 
-beforeEach(() => {
-  window.localStorage.clear();
-});
+function memoryService(): ConceptNotesService {
+  const data = new Map<string, ConceptNotesState>();
+  return {
+    load: async (noteId) => data.get(noteId) ?? { terms: [], notes: {} },
+    save: async (noteId, state) => {
+      data.set(noteId, state);
+    },
+  };
+}
 
 test('手动添加概念后才出现，点开写解释并在重挂载后恢复', async () => {
-  const { unmount } = render(<ConceptsPanel noteId="n1" />);
-  expect(screen.getByText('还没有手动添加的概念。')).toBeInTheDocument();
+  const concepts = memoryService();
+  const { unmount } = render(<ConceptsPanel noteId="n1" concepts={concepts} />);
+  expect(await screen.findByText('还没有手动添加的概念。')).toBeInTheDocument();
 
   await userEvent.type(screen.getByLabelText('添加概念'), '备份策略');
   await userEvent.click(screen.getByRole('button', { name: '添加' }));
@@ -20,11 +29,10 @@ test('手动添加概念后才出现，点开写解释并在重挂载后恢复',
   );
   const box = screen.getByRole('textbox', { name: '备份策略 的解释' });
   await userEvent.type(box, '每周一次全量');
-  expect(window.localStorage.getItem('touchstone.concepts.v2.n1')).toContain('每周一次全量');
 
   unmount();
-  render(<ConceptsPanel noteId="n1" />);
-  expect(screen.getByRole('button', { name: '概念 备份策略' })).toBeInTheDocument();
+  render(<ConceptsPanel noteId="n1" concepts={concepts} />);
+  expect(await screen.findByRole('button', { name: '概念 备份策略' })).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '概念 备份策略' }));
   expect(screen.getByRole('textbox', { name: '备份策略 的解释' })).toHaveValue('每周一次全量');
 });

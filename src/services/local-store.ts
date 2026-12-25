@@ -18,6 +18,9 @@ let backend: KeyValueStore = {
   set: (key, value) => {
     memory.set(key, value);
   },
+  remove: (key) => {
+    memory.delete(key);
+  },
 };
 
 export function configureLocalStoreBackend(next: KeyValueStore): void {
@@ -37,6 +40,16 @@ export function readRawValue(key: string): string | null {
 export function writeRawValue(key: string, value: string): boolean {
   try {
     backend.set(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 删除键；返回是否真的删掉（不可写时由调用方保持内存态）。 */
+export function removeRawValue(key: string): boolean {
+  try {
+    backend.remove(key);
     return true;
   } catch {
     return false;

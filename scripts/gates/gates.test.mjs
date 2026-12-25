@@ -7,7 +7,7 @@ import { checkDocPurity, checkLayerPlaceholders, checkThresholdText } from './do
 import { checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
-import { compareTestCounts, staticTestCount } from './test-count.mjs';
+import { compareFileCounts, compareTestCounts, staticTestCount } from './test-count.mjs';
 import { checkVersionSources, readCargoPackageVersion } from './versions.mjs';
 const MATRIX_DOCS = [
   '| ↓依赖→   | kernel | ports | adapters | services | ui  | theme |',
@@ -383,6 +383,13 @@ test('运行时多出的用例必须由 each 展开解释', () => {
   assert.deepEqual(compareTestCounts({ declarations: 124, runtimeCount: 127, expanded: 1 }), []);
   assert.equal(compareTestCounts({ declarations: 124, runtimeCount: 127, expanded: 0 }).length, 1);
   assert.deepEqual(compareTestCounts({ declarations: 127, runtimeCount: 127, expanded: 0 }), []);
+});
+
+test('用例文件数与实际收集数不一致时必须被拒绝', () => {
+  assert.deepEqual(compareFileCounts({ collected: 212, reported: 212 }), []);
+  assert.deepEqual(compareFileCounts({ collected: 212, reported: 211 }), [
+    { rule: 'TEST_FILE_DRIFT collected 212 ≠ reported 211' },
+  ]);
 });
 
 test('规格缺少代码阈值时必须被拒绝', () => {

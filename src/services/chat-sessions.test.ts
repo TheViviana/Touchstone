@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createChatSessionStore } from './chat-sessions';
 
 let tick = 0;
@@ -108,4 +108,142 @@ test('清空会话历史：移除全部会话、分组并清空当前选中', ()
   store.createGroup('分组');
   store.clear();
   expect(store.getSnapshot()).toEqual({ sessions: [], groups: [], activeId: null });
+});
+
+function memoryHistory(initial: string | null = null) {
+  let saved = initial;
+  return {
+    load: vi.fn(async () => saved),
+    save: vi.fn(async (text: string) => {
+      saved = text;
+    }),
+    read: () => saved,
+  };
+}
+
+test('构造后从落盘快照恢复，流式消息收敛为已停止，损坏条目只丢那一条', async () => {
+  const history = memoryHistory(
+    JSON.stringify({
+      sessions: [
+        {
+          id: 'chat-1',
+          title: '旧对话',
+          createdAt: 't1',
+          updatedAt: 't2',
+          groupId: 'group-1',
+          messages: [
+            { id: 'm1', role: 'assistant', text: '半截回答', status: 'streaming', at: 't' },
+            { id: 'm2', role: 'user', text: '状态非法', status: 'bogus', at: 't' },
+            { id: 'm3', role: 'bot', text: '角色非法', status: 'done', at: 't' },
+            '不是对象',
+          ],
+        },
+        { id: 'chat-2', title: '第二', createdAt: 't1', updatedAt: 't1' },
+        { id: 'chat-3' },
+      ],
+      groups: [{ id: 'group-1', name: '运维', createdAt: 't1' }, { id: 'group-2' }],
+      activeId: 'chat-1',
+    }),
+  );
+  const store = createChatSessionStore({ clock, ids, history, debounceMs: 0 });
+
+  await vi.waitFor(() => expect(store.getSnapshot().sessions).toHaveLength(2));
+  const snapshot = store.getSnapshot();
+  expect(snapshot.groups).toEqual([{ id: 'group-1', name: '运维', createdAt: 't1' }]);
+  expect(snapshot.activeId).toBe('chat-1');
+  expect(snapshot.sessions[0]).toMatchObject({ id: 'chat-1', groupId: 'group-1' });
+  expect(snapshot.sessions[0]?.messages).toEqual([
+    { id: 'm1', role: 'assistant', text: '半截回答', status: 'stopped', at: 't' },
+  ]);
+});
+
+test('当前选中丢失时回落到最后一条会话；坏 JSON 与读盘失败都保持空', async () => {
+  const fallback = createChatSessionStore({
+    clock,
+    ids,
+    history: memoryHistory(
+      JSON.stringify({
+        sessions: [{ id: 'chat-1', title: '一', createdAt: 't', updatedAt: 't' }],
+        activeId: 'missing',
+      }),
+    ),
+    debounceMs: 0,
+  });
+  await vi.waitFor(() => expect(fallback.getSnapshot().sessions).toHaveLength(1));
+  expect(fallback.getSnapshot().activeId).toBe('chat-1');
+
+  const broken = createChatSessionStore({
+    clock,
+    ids,
+    history: memoryHistory('{oops'),
+    debounceMs: 0,
+  });
+  const failing = createChatSessionStore({
+    clock,
+    ids,
+    history: {
+      load: async () => {
+        throw new Error('读取失败');
+      },
+      save: async () => undefined,
+    },
+    debounceMs: 0,
+  });
+  await Promise.resolve();
+  expect(broken.getSnapshot()).toEqual({ sessions: [], groups: [], activeId: null });
+  expect(failing.getSnapshot()).toEqual({ sessions: [], groups: [], activeId: null });
+});
+
+test('构造后已经开了新会话时，恢复不覆盖本地内容', async () => {
+  const history = memoryHistory(
+    JSON.stringify({
+      sessions: [{ id: 'chat-old', title: '旧', createdAt: 't', updatedAt: 't' }],
+      activeId: 'chat-old',
+    }),
+  );
+  const store = createChatSessionStore({ clock, ids, history, debounceMs: 0 });
+  const local = store.create('新的');
+  await vi.waitFor(() => expect(history.load).toHaveBeenCalled());
+  await store.flush();
+  expect(store.getSnapshot().sessions.map((session) => session.id)).toEqual([local]);
+});
+
+test('变更去抖落盘，flush 立即写盘且没有新改动时不重复写', async () => {
+  const history = memoryHistory();
+  const store = createChatSessionStore({ clock, ids, history, debounceMs: 0 });
+  const sessionId = store.create('问答');
+  store.append(sessionId, {
+    id: 'm1',
+    role: 'user',
+    text: '备份怎么做',
+    status: 'done',
+    at: clock.now(),
+  });
+
+  await store.flush();
+  const saved = JSON.parse(history.read() ?? '{}') as { sessions?: Array<{ id: string }> };
+  expect(saved.sessions?.[0]?.id).toBe(sessionId);
+  const writes = history.save.mock.calls.length;
+  await store.flush();
+  expect(history.save.mock.calls.length).toBe(writes);
+});
+
+test('写盘失败不抛错；没有注入历史端口时 flush 是空操作', async () => {
+  const store = createChatSessionStore({
+    clock,
+    ids,
+    history: {
+      load: async () => null,
+      save: async () => {
+        throw new Error('磁盘只读');
+      },
+    },
+    debounceMs: 0,
+  });
+  store.create('问答');
+  await expect(store.flush()).resolves.toBeUndefined();
+
+  const memoryOnly = createChatSessionStore({ clock, ids });
+  memoryOnly.create('问答');
+  await expect(memoryOnly.flush()).resolves.toBeUndefined();
 });

@@ -6,6 +6,7 @@
  */
 import type { KnowledgeIndex } from '@kernel';
 import { articleSummary, buildArticleInsights, extractInlineTags } from '@kernel';
+import type { ConceptNotesService } from '@services';
 import type { ReactNode } from 'react';
 import { useDeferredValue, useMemo } from 'react';
 import { ConceptsPanel } from './ConceptsPanel';
@@ -26,6 +27,8 @@ export interface ArticleRailProps {
   onOpenNote(noteId: string): void;
   onOpenTag(tag: string): void;
   onBack(): void;
+  /** 组合根注入的概念落盘服务；未注入时概念面板用内存态。 */
+  concepts?: ConceptNotesService;
 }
 
 interface SectionProps {
@@ -55,6 +58,7 @@ export function ArticleRail({
   onOpenNote,
   onOpenTag,
   onBack,
+  concepts,
 }: ArticleRailProps) {
   const deferredBody = useDeferredValue(note.body);
   const insights = useMemo(() => buildArticleInsights(knowledge, note.id), [knowledge, note.id]);
@@ -169,7 +173,7 @@ export function ArticleRail({
       </Section>
 
       <Section title="主要概念">
-        <ConceptsPanel noteId={note.id} />
+        <ConceptsPanel noteId={note.id} {...(concepts ? { concepts } : {})} />
       </Section>
 
       <Section title="未链接提及" count={insights.mentions.length} hint="正文提到但还没有双链">

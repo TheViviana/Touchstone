@@ -29,6 +29,8 @@ test('浏览器预览分支：不调用宿主 invoke，地址来自 Vite 环境�
   expect(composed.props.jobs).toBeDefined();
   expect(composed.props.diagnostics).toBeDefined();
   expect(composed.props.panorama).toBeDefined();
+  expect(composed.props.concepts).toBeDefined();
+  expect(composed.props.chatHistory).toBeDefined();
   expect(composed.props.settings).toBeUndefined();
 });
 

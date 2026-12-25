@@ -11,6 +11,9 @@ export function createBrowserKeyValueStore(): KeyValueStore {
     set: (key, value) => {
       globalThis.localStorage?.setItem(key, value);
     },
+    remove: (key) => {
+      globalThis.localStorage?.removeItem(key);
+    },
   };
 }
 
@@ -23,6 +26,9 @@ export function createMemoryKeyValueStore(
     get: (key) => data.get(key) ?? null,
     set: (key, value) => {
       data.set(key, value);
+    },
+    remove: (key) => {
+      data.delete(key);
     },
   };
 }

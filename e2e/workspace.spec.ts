@@ -172,6 +172,39 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
   // 旧的 ::after 渐变亮边已移除，边缘改由 box-shadow 收口。
   expect(styles.sidebar?.afterContent).toBe('none');
 
+  // 浮层（任务浮层 / 命令面板）同样只消费液态玻璃令牌：正面平整、半透明、带模糊。
+  const popoverStyle = (selector: string) =>
+    page.evaluate((sel) => {
+      const element = document.querySelector(sel);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return {
+        image: style.backgroundImage,
+        backdrop: style.backdropFilter,
+        bg: style.backgroundColor,
+      };
+    }, selector);
+
+  await page.getByLabel('最近任务').click();
+  const taskMenu = page.getByRole('dialog', { name: '最近任务' });
+  await expect(taskMenu).toBeVisible();
+  const taskStyles = await popoverStyle('.task-menu__popover');
+  expect(taskStyles?.image).toBe('none');
+  expect(taskStyles?.backdrop).toContain('blur(');
+  expect(taskStyles?.bg).toMatch(/\/\s*0?\.\d+\)/);
+  await page.keyboard.press('Escape');
+  await expect(taskMenu).toBeHidden();
+
+  await page.getByLabel('命令面板').click();
+  const palette = page.getByRole('dialog', { name: '命令面板' });
+  await expect(palette).toBeVisible();
+  const paletteStyles = await popoverStyle('.palette');
+  expect(paletteStyles?.image).toBe('none');
+  expect(paletteStyles?.backdrop).toContain('blur(');
+  expect(paletteStyles?.bg).toMatch(/\/\s*0?\.\d+\)/);
+  await page.keyboard.press('Escape');
+  await expect(palette).toBeHidden();
+
   await page.getByRole('button', { name: '设置', exact: true }).click();
   const dialog = page.getByTestId('settings-dialog');
   await expect(dialog).toBeVisible();
@@ -191,4 +224,19 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
     { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 },
   );
   expect(topmostDialog).toBe(true);
+
+  // 浮层正面平整、只消费液态玻璃令牌（原源码断言改为计算样式断言）。
+  const modalStyle = await page.evaluate(() => {
+    const element = document.querySelector('[data-testid="settings-dialog"]');
+    if (!element) return null;
+    const style = getComputedStyle(element);
+    return {
+      image: style.backgroundImage,
+      backdrop: style.backdropFilter,
+      bg: style.backgroundColor,
+    };
+  });
+  expect(modalStyle?.image).toBe('none');
+  expect(modalStyle?.backdrop).toContain('blur(');
+  expect(modalStyle?.bg).toMatch(/\/\s*0?\.\d+\)/);
 });

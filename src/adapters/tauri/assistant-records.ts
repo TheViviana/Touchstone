@@ -1,0 +1,46 @@
+import { CHAT_HISTORY_PATH, conceptFilePath } from '@kernel';
+import type { ChatHistoryStore, ConceptRecordStore } from '@ports';
+import type { FsPort } from './fs';
+
+/** 桌面端概念解释：读 `concepts/<note-id>.json`，写原子文件，删除走回收站（ADR 0048）。 */
+export function createTauriConceptRecordStore(
+  fs: Pick<FsPort, 'readText' | 'writeAtomic' | 'moveToTrash'>,
+): ConceptRecordStore {
+  return {
+    async load(noteId) {
+      try {
+        return await fs.readText(conceptFilePath(noteId));
+      } catch {
+        return null;
+      }
+    },
+    async save(noteId, text) {
+      await fs.writeAtomic(conceptFilePath(noteId), text);
+    },
+    async remove(noteId) {
+      try {
+        await fs.moveToTrash(conceptFilePath(noteId));
+      } catch {
+        // 文件本来就不存在时无需处理：删除概念是幂等操作。
+      }
+    },
+  };
+}
+
+/** 桌面端对话历史：读 `.touchstone/chat/sessions.json`，原子写整份快照。 */
+export function createTauriChatHistoryStore(
+  fs: Pick<FsPort, 'readText' | 'writeAtomic'>,
+): ChatHistoryStore {
+  return {
+    async load() {
+      try {
+        return await fs.readText(CHAT_HISTORY_PATH);
+      } catch {
+        return null;
+      }
+    },
+    async save(text) {
+      await fs.writeAtomic(CHAT_HISTORY_PATH, text);
+    },
+  };
+}

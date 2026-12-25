@@ -1,4 +1,8 @@
 export { createBrowserKeyValueStore, createMemoryKeyValueStore } from './browser/key-value';
+export {
+  createKeyValueChatHistoryStore,
+  createKeyValueConceptRecordStore,
+} from './browser/assistant-records';
 export { createTauriFs } from './tauri/fs';
 export type { FsEntry, FsPort, FsStat, FsWriteResult, InvokeFn } from './tauri/fs';
 export { createTauriNoteRepository, parseNote, serializeNote } from './tauri/note-repository';
@@ -63,6 +67,7 @@ export type {
   RagCitation,
   RagHealth,
   RagHit,
+  FetchLike,
 } from './rag/rag2';
 export { createRagMaintenance } from './rag/maintenance';
 export type { MaintenanceBridge, MaintenanceBuild, RagMaintenanceOptions } from './rag/maintenance';
@@ -113,5 +118,13 @@ export type {
 } from './publishers/anythingllm';
 export { createTauriPanoramaStore } from './tauri/panorama-store';
 export { createMemoryPanoramaStore } from './memory/panorama-store';
+export {
+  createTauriChatHistoryStore,
+  createTauriConceptRecordStore,
+} from './tauri/assistant-records';
+export {
+  createMemoryChatHistoryStore,
+  createMemoryConceptRecordStore,
+} from './memory/assistant-records';
 export { createOmlxPanoramaModel } from './llm/panorama-model';
 export { createTauriExternalOpener } from './tauri/external-link';

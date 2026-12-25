@@ -17,11 +17,11 @@ import {
 } from '@kernel';
 import type {
   CleanService,
+  ConceptNotesService,
   FileDropSubscribe,
   FilePicker,
   ImageService,
   PublishPipeline,
-  PublishStatus,
   StagingService,
   TranslateService,
   WorkspaceStore,
@@ -45,6 +45,9 @@ import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
 import { VerdictBar } from './verdict/VerdictBar';
 import { WritingDock, WritingToggle } from './write/WritingDock';
+import { usePublishStatus } from './workspace/usePublishStatus';
+import { useReturnStack } from './workspace/useReturnStack';
+import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts';
 import { STATUS_LABEL, VIEW_KEY, initialView } from './workspace-meta';
 interface PaletteControl {
   open: boolean;
@@ -76,6 +79,8 @@ export interface WorkspaceViewProps {
   writing?: WritingService;
   /** 组合根注入的图像生成服务；未注入时不渲染「生成配图」。 */
   image?: ImageService;
+  /** 组合根注入的概念落盘服务；未注入时概念面板用内存态。 */
+  concepts?: ConceptNotesService;
   /** 命令面板开关由应用壳（顶栏按钮与 ⌘K）持有，工作台只消费。 */
   palette: PaletteControl;
   /** 主题由应用壳唯一持有：顶栏按钮与命令面板共用同一份状态。 */
@@ -99,6 +104,7 @@ export function WorkspaceView({
   translate,
   writing,
   image,
+  concepts,
   picker,
   sidebar,
   rail,
@@ -106,23 +112,16 @@ export function WorkspaceView({
   onToggleTheme,
 }: WorkspaceViewProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const [publishTick, setPublishTick] = useState(0);
-  const [publishStatus, setPublishStatus] = useState<Record<string, PublishStatus>>({});
   const [pendingDelete, setPendingDelete] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [writingOpen, setWritingOpen] = useState(false);
   const [showOutline, setShowOutline] = useState(true);
   const [notice, setNotice] = useState('');
-  const [returnStack, setReturnStack] = useState<string[]>([]);
   const splitScrollRef = useRef<HTMLDivElement | null>(null);
   const active = snapshot.active;
   const body = active?.body ?? '';
   const activeId = active?.id ?? null;
-  const stackRef = useRef<string[]>(returnStack);
-  stackRef.current = returnStack;
-  const activeIdRef = useRef<string | null>(activeId);
-  activeIdRef.current = activeId;
   const deferredBody = useDeferredValue(body);
   useEditorMemory(activeId, active?.title ?? '', deferredBody, active?.tags ?? []);
   const doc = useMemo(
@@ -142,14 +141,17 @@ export function WorkspaceView({
       ),
     [deferredNotes],
   );
+  // 统计只依赖快照：每次渲染重算会把整份笔记的计数摊到每个 keystroke 上。
   const searched = store.search();
   const notes = tagFilter
     ? searched.filter(
         (note) => note.tags.includes(tagFilter) || extractInlineTags(note.body).includes(tagFilter),
       )
     : searched;
-  const stats = noteStats(
-    snapshot.notes.map((note) => (note.id === active?.id && active ? active : note)),
+  const stats = useMemo(
+    () =>
+      noteStats(snapshot.notes.map((note) => (note.id === active?.id && active ? active : note))),
+    [snapshot.notes, active],
   );
   const persisted = active ? snapshot.notes.find((note) => note.id === active.id) : undefined;
   const autosave = useAutosave({
@@ -174,47 +176,15 @@ export function WorkspaceView({
   }, [viewMode]);
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      const modifier = event.metaKey || event.ctrlKey;
-      if (modifier && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        void store.save();
-        return;
-      }
-      if (modifier && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        paletteRef.current.toggle();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [store]);
+  useWorkspaceShortcuts(store, palette);
+  const { status: publishStatus, refresh: refreshPublishStatus } = usePublishStatus(
+    publish,
+    snapshot.notes.length,
+  );
 
   useEffect(() => {
     setPendingDelete(false);
   }, [active?.id]);
-
-  // 发布状态以 publish-log 为准：列表标记与撤回入口都读同一份记录，不改笔记 frontmatter。
-  useEffect(() => {
-    if (!publish) return;
-    let cancelled = false;
-    void publish
-      .records()
-      .then((records) => {
-        if (cancelled) return;
-        setPublishStatus(
-          Object.fromEntries(records.map((record) => [record.noteId, record.status])),
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setPublishStatus({});
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [publish, publishTick, snapshot.notes.length]);
 
   const onScrollRatio = useCallback((ratio: number) => {
     const element = splitScrollRef.current;
@@ -224,42 +194,7 @@ export function WorkspaceView({
   }, []);
 
   // 站内跳转统一走返回栈：指向栈顶的那篇就原路退回，否则把当前笔记压栈。
-  const navigate = useCallback(
-    (id: string): Promise<void> => {
-      const current = activeIdRef.current;
-      if (!current || id === current) return Promise.resolve();
-      const stack = stackRef.current;
-      const next = stack[stack.length - 1] === id ? stack.slice(0, -1) : [...stack, current];
-      setReturnStack(next);
-      return store.open(id);
-    },
-    [store],
-  );
-
-  const goBack = useCallback(() => {
-    const stack = stackRef.current;
-    const previous = stack[stack.length - 1];
-    if (!previous) return;
-    setReturnStack(stack.slice(0, -1));
-    void store.open(previous);
-  }, [store]);
-
-  const openFresh = useCallback(
-    (id: string) => {
-      setReturnStack([]);
-      void store.open(id);
-    },
-    [store],
-  );
-
-  const createNote = useCallback(() => {
-    setReturnStack([]);
-    void store.create();
-  }, [store]);
-
-  useEffect(() => {
-    if (!activeId) setReturnStack([]);
-  }, [activeId]);
+  const { previousId, navigate, goBack, openFresh, createNote } = useReturnStack(store, activeId);
 
   const openWiki = useCallback(
     (target: string) => {
@@ -273,7 +208,6 @@ export function WorkspaceView({
     [knowledge, navigate],
   );
 
-  const previousId = returnStack[returnStack.length - 1] ?? null;
   const previousNote = previousId
     ? snapshot.notes.find((note) => note.id === previousId)
     : undefined;
@@ -467,11 +401,7 @@ export function WorkspaceView({
             )}
             <div className="editor-statusbar">
               {publish && (
-                <PublishPanel
-                  pipeline={publish}
-                  note={active}
-                  onChanged={() => setPublishTick((value) => value + 1)}
-                />
+                <PublishPanel pipeline={publish} note={active} onChanged={refreshPublishStatus} />
               )}
               <VerdictBar
                 noteId={active.id}
@@ -584,6 +514,7 @@ export function WorkspaceView({
                 onOpenNote: (id) => void navigate(id),
                 onOpenTag: (tag) => setTagFilter(tag),
                 onBack: goBack,
+                ...(concepts ? { concepts } : {}),
               }
             : null
         }

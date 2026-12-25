@@ -34,7 +34,34 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+    // 纯逻辑测试（kernel、性质测试）不需要 DOM：拆成 node 项目，避免每个文件新建一次 jsdom
+    // （212 次 jsdom ≈ 61% tracked time）。其余项目仍是 jsdom，两边 include 互补不重叠。
+    include: [],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['src/kernel/**/*.test.ts', 'tests/property/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: [
+            'src/*.test.{ts,tsx}',
+            'src/adapters/**/*.test.{ts,tsx}',
+            'src/services/**/*.test.{ts,tsx}',
+            'src/ui/**/*.test.{ts,tsx}',
+            'tests/config/**/*.test.{ts,tsx}',
+            'tests/wiring/**/*.test.{ts,tsx}',
+          ],
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],

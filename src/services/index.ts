@@ -71,6 +71,10 @@ export {
 } from './ask-service';
 export type { NoteCitationLocatorDeps } from './ask-service';
 export { createChatSessionStore } from './chat-sessions';
+export type { ChatSessionStoreDeps } from './chat-sessions';
+export type { ChatHistoryStore } from '@ports';
+export { createConceptNotesService } from './concept-notes';
+export type { ConceptNotesService } from './concept-notes';
 export { createKnowledgeService } from './knowledge-service';
 export type {
   KnowledgeHit,
@@ -168,25 +172,22 @@ export type { ChatPreferences } from './chat-preferences';
 export { createModelAwareCitationSource } from './model-chat';
 export type { DirectModelPort, ModelAwareCitationDeps } from './model-chat';
 
+// 助手资料库按域拆分：提示词/技能、回忆、个人资料各自一个模块，纯文本规则在 kernel。
 export {
   DEFAULT_GREETING,
   DEFAULT_PROFILE,
   chatMemoryText,
   editorMemoryText,
   formatGreeting,
-  memoryStore,
   parseImportedMarkdown,
-  profileStore,
-  promptLibrary,
-  skillLibrary,
-} from './assistant-library';
-export type {
-  AssistantScope,
-  LibraryPrompt,
-  MemoryEntry,
-  SkillItem,
-  UserProfile,
-} from './assistant-library';
+} from '@kernel';
+export type { UserProfile } from '@kernel';
+export { promptLibrary, skillLibrary } from './assistant-library';
+export type { LibraryPrompt, SkillItem } from './assistant-library';
+export { memoryStore } from './assistant-memory';
+export type { MemoryEntry } from './assistant-memory';
+export type { AssistantScope } from './assistant-common';
+export { profileStore } from './assistant-profile';
 export { verdictRecords } from './verdict-records';
 export type { VerdictRecord } from './verdict-records';
 export {

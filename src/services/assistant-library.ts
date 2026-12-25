@@ -1,11 +1,12 @@
 /**
- * 助手资料库：两套界面各自的长期提示词 / 回忆、全局技能库与用户名问候语。
+ * 助手资料库：两套界面各自的长期提示词与全局技能库。
  * 全部保存在本机 localStorage，不依赖外部服务；通过订阅让设置页、写作与对话界面同步。
+ * 回忆库见 `assistant-memory`，个人资料见 `assistant-profile`，纯文本规则在 `@kernel` 的 assistant-text。
  */
-import { TouchstoneError } from '@kernel';
+import { TouchstoneError, parseImportedMarkdown } from '@kernel';
 import { createLocalStore } from './local-store';
-
-export type AssistantScope = 'editor' | 'chat';
+import { nowIso, nextId, str } from './assistant-common';
+import type { AssistantScope } from './assistant-common';
 
 export interface LibraryPrompt {
   readonly id: string;
@@ -18,15 +19,6 @@ export interface LibraryPrompt {
   readonly updatedAt: string;
 }
 
-export interface MemoryEntry {
-  readonly id: string;
-  readonly scope: AssistantScope;
-  readonly text: string;
-  readonly source: 'auto' | 'collected';
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
 export interface SkillItem {
   readonly id: string;
   readonly name: string;
@@ -35,60 +27,6 @@ export interface SkillItem {
   readonly source: 'manual' | 'import';
   readonly createdAt: string;
   readonly updatedAt: string;
-}
-
-export interface UserProfile {
-  readonly name: string;
-  readonly greeting: string;
-}
-
-export const DEFAULT_GREETING = '你好，{{name}}，今天想整理什么？';
-export const DEFAULT_PROFILE: UserProfile = { name: '', greeting: DEFAULT_GREETING };
-const MAX_MEMORIES = 12;
-const MAX_CONTEXT_CHARS = 4000;
-const nowIso = (): string => new Date().toISOString();
-const nextId = (prefix: string): string =>
-  `${prefix}-${globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10)}`;
-const str = (value: unknown, max: number): string =>
-  typeof value === 'string' ? value.trim().slice(0, max) : '';
-
-export interface ImportedMarkdown {
-  name: string;
-  description: string;
-  content: string;
-}
-
-/** 读取 .md 作为提示词/技能：frontmatter 的 name|title/description 优先，其次 # 标题或文件名。 */
-export function parseImportedMarkdown(text: string, filename: string): ImportedMarkdown {
-  const normalized = text
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n?/g, '\n')
-    .trim();
-  let body = normalized;
-  let metaName = '';
-  let metaDescription = '';
-  const front = /^---\n([\s\S]*?)\n---\n?/.exec(normalized);
-  if (front) {
-    body = normalized.slice(front[0].length).trim();
-    for (const line of (front[1] ?? '').split('\n')) {
-      const match = /^(name|title|description):\s*(.+)$/i.exec(line.trim());
-      if (!match) continue;
-      if (match[1]!.toLowerCase() === 'description') metaDescription = match[2]!.trim();
-      else metaName = match[2]!.replace(/^['"]|['"]$/g, '').trim();
-    }
-  }
-  const heading = /^#\s+(.+)$/m.exec(body);
-  const fallbackName = filename.replace(/\.(md|markdown)$/i, '').trim();
-  const name = metaName || heading?.[1]?.trim() || fallbackName || '未命名';
-  const plain = body
-    .split('\n')
-    .map((line) => line.trim())
-    .find((line) => line !== '' && !line.startsWith('#'));
-  return {
-    name,
-    description: metaDescription || (plain ? plain.slice(0, 80) : ''),
-    content: body || normalized,
-  };
 }
 
 interface PromptState {
@@ -238,107 +176,6 @@ export const promptLibrary = {
   },
 };
 
-export type MemoryState = Record<AssistantScope, MemoryEntry[]>;
-
-function parseMemoryList(scope: AssistantScope, value: unknown): MemoryEntry[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item): MemoryEntry | null => {
-      const raw = (item ?? {}) as Partial<MemoryEntry>;
-      const text = str(raw.text, 1000);
-      if (!text) return null;
-      const at = str(raw.updatedAt, 40) || nowIso();
-      return {
-        id: str(raw.id, 80) || nextId('mem'),
-        scope,
-        text,
-        source: raw.source === 'auto' ? 'auto' : 'collected',
-        createdAt: str(raw.createdAt, 40) || at,
-        updatedAt: at,
-      };
-    })
-    .filter((item): item is MemoryEntry => item !== null)
-    .slice(0, MAX_MEMORIES);
-}
-
-const memoryStoreData = createLocalStore<MemoryState>(
-  'touchstone.memories.v1',
-  () => ({ editor: [], chat: [] }),
-  (value) => {
-    const source = (value ?? {}) as Partial<Record<AssistantScope, unknown>>;
-    return {
-      editor: parseMemoryList('editor', source.editor),
-      chat: parseMemoryList('chat', source.chat),
-    };
-  },
-);
-
-export const memoryStore = {
-  subscribe: memoryStoreData.subscribe,
-  get(scope: AssistantScope): MemoryEntry[] {
-    return memoryStoreData.get()[scope];
-  },
-  setAuto(scope: AssistantScope, text: string): void {
-    const clean = text.trim().slice(0, 1000);
-    if (!clean) return;
-    const state = memoryStoreData.get();
-    const existing = state[scope].find((item) => item.source === 'auto');
-    if (existing?.text === clean) return;
-    const at = nowIso();
-    const entry: MemoryEntry = {
-      id: existing?.id ?? `auto-${scope}`,
-      scope,
-      text: clean,
-      source: 'auto',
-      createdAt: existing?.createdAt ?? at,
-      updatedAt: at,
-    };
-    memoryStoreData.update((current) => ({
-      ...current,
-      [scope]: [entry, ...current[scope].filter((item) => item.source !== 'auto')].slice(
-        0,
-        MAX_MEMORIES,
-      ),
-    }));
-  },
-  collect(scope: AssistantScope, text: string): MemoryEntry | null {
-    const clean = text.trim().slice(0, 1000);
-    if (!clean) return null;
-    const state = memoryStoreData.get();
-    const duplicate = state[scope].find(
-      (item) => item.source === 'collected' && item.text === clean,
-    );
-    if (duplicate) return duplicate;
-    const at = nowIso();
-    const entry: MemoryEntry = {
-      id: nextId('mem'),
-      scope,
-      text: clean,
-      source: 'collected',
-      createdAt: at,
-      updatedAt: at,
-    };
-    memoryStoreData.update((current) => ({
-      ...current,
-      [scope]: [entry, ...current[scope]].slice(0, MAX_MEMORIES),
-    }));
-    return entry;
-  },
-  remove(scope: AssistantScope, id: string): void {
-    memoryStoreData.update((current) => ({
-      ...current,
-      [scope]: current[scope].filter((item) => item.id !== id),
-    }));
-  },
-  context(scope: AssistantScope): string {
-    return memoryStoreData
-      .get()
-      [scope].map((item) => `- ${item.text}`)
-      .join('\n')
-      .slice(0, MAX_CONTEXT_CHARS);
-  },
-};
-
 interface SkillState {
   skills: SkillItem[];
 }
@@ -412,83 +249,3 @@ export const skillLibrary = {
     skillStore.update((current) => ({ skills: current.skills.filter((item) => item.id !== id) }));
   },
 };
-
-const profileStoreData = createLocalStore<UserProfile>(
-  'touchstone.profile.v1',
-  () => ({ ...DEFAULT_PROFILE }),
-  (value) => {
-    const raw = (value ?? {}) as Partial<UserProfile>;
-    return { name: str(raw.name, 40), greeting: str(raw.greeting, 200) || DEFAULT_GREETING };
-  },
-);
-
-export const profileStore = {
-  subscribe: profileStoreData.subscribe,
-  get(): UserProfile {
-    return profileStoreData.get();
-  },
-  save(input: { name?: string; greeting?: string }): UserProfile {
-    return profileStoreData.set({
-      name: str(input.name, 40),
-      greeting: str(input.greeting, 200) || DEFAULT_GREETING,
-    });
-  },
-};
-
-export function formatGreeting(profile: UserProfile): string {
-  const template = profile.greeting.trim() || DEFAULT_GREETING;
-  const rendered = template
-    .replace(/\{\{\s*name\s*\}\}/g, profile.name.trim())
-    .replace(/\s+([，,])/g, '$1')
-    .replace(/，\s*，/g, '，')
-    .replace(/^[，,]\s*|\s*[，,]$/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  return rendered || DEFAULT_GREETING;
-}
-
-export function editorMemoryText(input: {
-  title: string;
-  body: string;
-  tags: readonly string[];
-}): string {
-  const body = input.body.replace(/^---[\s\S]*?---\n?/, '').trim();
-  const headings = [...body.matchAll(/^#{1,6}\s+(.+)$/gm)]
-    .map((match) => match[1]!.trim())
-    .slice(0, 3);
-  const firstLine = body
-    .split('\n')
-    .map((line) => line.trim())
-    .find((line) => line !== '' && !line.startsWith('#'));
-  const parts = [`《${input.title.trim() || '未命名笔记'}》`, `${body.length} 字`];
-  if (headings.length > 0) parts.push(`章节：${headings.join('、')}`);
-  if (input.tags.length > 0) parts.push(`标签：${input.tags.map((tag) => `#${tag}`).join(' ')}`);
-  if (firstLine) parts.push(`摘要：${firstLine.slice(0, 60)}`);
-  return parts.join(' · ');
-}
-
-export function chatMemoryText(
-  title: string,
-  messages: ReadonlyArray<{ role: 'user' | 'assistant'; text: string; status?: string }>,
-): string {
-  const user =
-    messages
-      .filter((message) => message.role === 'user')
-      .at(-1)
-      ?.text.trim() ?? '';
-  const assistant =
-    messages
-      .filter(
-        (message) =>
-          message.role === 'assistant' &&
-          (message.status === 'done' || message.status === 'stopped'),
-      )
-      .map((message) => message.text.trim())
-      .filter((text) => text !== '')
-      .at(-1) ?? '';
-  if (!user && !assistant) return '';
-  const parts = [`《${title.trim() || '新对话'}》`];
-  if (user) parts.push(`最近提问：${user.slice(0, 80)}`);
-  if (assistant) parts.push(`最近回答：${assistant.slice(0, 80)}`);
-  return parts.join(' · ');
-}

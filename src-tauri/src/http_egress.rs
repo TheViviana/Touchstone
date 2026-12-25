@@ -5,7 +5,6 @@ use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use reqwest::{Client, Method, RequestBuilder, Url};
 use serde::Serialize;
 use std::future::Future;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 /// 超时与上限的单一来源（ADR 0028）：与适配器既有 `timeoutMs` / `streamTimeoutMs` 口径一致。
@@ -72,15 +71,8 @@ impl TranslateProvider {
     }
 }
 
-pub fn client() -> &'static Client {
-    static CLIENT: OnceLock<Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .build()
-            .unwrap_or_else(|_| Client::new())
-    })
-}
+mod client;
+pub use client::client;
 
 fn parse_http_url(raw: &str) -> Result<Url, AppError> {
     let url = Url::parse(raw)
@@ -595,5 +587,7 @@ pub fn error_event_json(error: &AppError) -> String {
 }
 #[cfg(test)]
 mod race_tests;
+#[cfg(test)]
+mod redirect_tests;
 #[cfg(test)]
 mod tests;

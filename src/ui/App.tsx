@@ -12,6 +12,7 @@ import type {
   SttService,
 } from '@services';
 import { createChatSessionStore } from '@services';
+import type { ChatHistoryStore } from '@services';
 import { ChatView } from './chat/ChatView';
 import { KnowledgeView } from './knowledge/KnowledgeView';
 import { findNoteForDocument, tagsForIndexedDocument } from './knowledge/doc-tags';
@@ -50,6 +51,8 @@ export interface AppProps extends Omit<
   stt?: SttService;
   /** 组合根注入的图像生成服务；注入后笔记工具栏与设置页可用。 */
   image?: ImageService;
+  /** 组合根注入的对话历史端口；未注入时会话只存在内存里（组件测试）。 */
+  chatHistory?: ChatHistoryStore;
   /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
   onDragStart?: () => Promise<void>;
   /** 外链交给系统默认浏览器打开（桌面端由组合根注入 Rust 安全命令）。 */
@@ -81,6 +84,7 @@ export function App({
   speech,
   image,
   stt,
+  chatHistory,
   onDragStart,
   onOpenExternal,
   ...workspaceProps
@@ -90,7 +94,13 @@ export function App({
   const appearance = useAppearancePreferences();
   const [notice, setNotice] = useState('');
   const [jobsRefresh, setJobsRefresh] = useState(0);
-  const [sessions] = useState(() => createChatSessionStore({ clock: chatClock, ids: chatIds }));
+  const [sessions] = useState(() =>
+    createChatSessionStore({
+      clock: chatClock,
+      ids: chatIds,
+      ...(chatHistory ? { history: chatHistory } : {}),
+    }),
+  );
   useEffect(() => {
     configureSpeech(speech);
   }, [speech]);

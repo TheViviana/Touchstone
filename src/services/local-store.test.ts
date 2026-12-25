@@ -7,6 +7,7 @@ import {
   configureLocalStoreBackend,
   createLocalStore,
   readRawValue,
+  removeRawValue,
   writeRawValue,
 } from './local-store';
 
@@ -30,6 +31,15 @@ test('未装配后端时退回内存实现，不触碰宿主 localStorage', asyn
     (value) => String(value ?? 'fallback'),
   );
   expect(store.get()).toBe('v');
+
+  fresh.removeRawValue('k');
+  expect(fresh.readRawValue('k')).toBeNull();
+
+  const memory = createMemoryKeyValueStore({ m: '1' });
+  fresh.configureLocalStoreBackend(memory);
+  expect(fresh.readRawValue('m')).toBe('1');
+  fresh.removeRawValue('m');
+  expect(fresh.readRawValue('m')).toBeNull();
 });
 
 test('后端抛错时读取退化为 null、写入返回 false，不把异常抛给界面', () => {
@@ -40,10 +50,14 @@ test('后端抛错时读取退化为 null、写入返回 false，不把异常抛
     set: () => {
       throw new Error('配额已满');
     },
+    remove: () => {
+      throw new Error('配额已满');
+    },
   });
 
   expect(readRawValue('any')).toBeNull();
   expect(writeRawValue('any', 'value')).toBe(false);
+  expect(removeRawValue('any')).toBe(false);
 
   const store = createLocalStore<number>(
     'any',

@@ -1,16 +1,19 @@
 /**
  * 主要概念：全部手动添加，点开可写解释（可拖拽下边缘改高度），也可以删除。
- * 不再从正文自动提取概念；解释与概念列表按笔记 id 存在本地，不动 Markdown 原文。
+ * 不再从正文自动提取概念；解释与概念列表按笔记 id 落到工作区，不动 Markdown 原文。
  */
 import { useState } from 'react';
+import type { ConceptNotesService } from '@services';
 import { useConceptNotes } from './useConceptNotes';
 
 export interface ConceptsPanelProps {
   noteId: string;
+  /** 组合根注入的概念落盘服务；未注入时用内存态（组件测试）。 */
+  concepts?: ConceptNotesService;
 }
 
-export function ConceptsPanel({ noteId }: ConceptsPanelProps) {
-  const { terms, notes, add, remove, setNote } = useConceptNotes(noteId);
+export function ConceptsPanel({ noteId, concepts }: ConceptsPanelProps) {
+  const { terms, notes, add, remove, setNote } = useConceptNotes(noteId, concepts);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 

@@ -2,6 +2,8 @@
  * 对话生成偏好：对齐 AnythingLLM 工作区设置的 Chat Settings / LLM Preference，
  * 只迁移本机 RAG2 + OpenAI 兼容模型架构能实际消费的字段。
  */
+import { readRawValue, removeRawValue, writeRawValue } from './local-store';
+
 export type ChatMode = 'query' | 'chat';
 
 export interface ChatPreferences {
@@ -118,7 +120,7 @@ export function sanitizeChatPreferences(
 
 export function loadChatPreferences(): ChatPreferences {
   try {
-    const raw = globalThis.localStorage?.getItem(KEY);
+    const raw = readRawValue(KEY);
     if (!raw) return { ...DEFAULT_CHAT_PREFERENCES };
     return sanitizeChatPreferences(JSON.parse(raw) as Partial<ChatPreferences>);
   } catch {
@@ -128,11 +130,7 @@ export function loadChatPreferences(): ChatPreferences {
 
 export function saveChatPreferences(preferences: ChatPreferences): ChatPreferences {
   const safe = sanitizeChatPreferences(preferences);
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(safe));
-  } catch {
-    // 隐私模式等不可写场景仍返回规范化后的当前值。
-  }
+  writeRawValue(KEY, JSON.stringify(safe));
   return safe;
 }
 
@@ -140,19 +138,11 @@ export function saveChatPreferences(preferences: ChatPreferences): ChatPreferenc
 const MODEL_KEY = 'touchstone.chat.model';
 
 export function loadSelectedChatModel(): string {
-  try {
-    return globalThis.localStorage?.getItem(MODEL_KEY)?.trim() ?? '';
-  } catch {
-    return '';
-  }
+  return readRawValue(MODEL_KEY)?.trim() ?? '';
 }
 
 export function saveSelectedChatModel(model: string): void {
-  try {
-    const trimmed = model.trim();
-    if (trimmed) globalThis.localStorage?.setItem(MODEL_KEY, trimmed);
-    else globalThis.localStorage?.removeItem(MODEL_KEY);
-  } catch {
-    // 不可写时仅本次生效。
-  }
+  const trimmed = model.trim();
+  if (trimmed) writeRawValue(MODEL_KEY, trimmed);
+  else removeRawValue(MODEL_KEY);
 }

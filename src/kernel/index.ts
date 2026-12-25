@@ -1,4 +1,6 @@
 export * from './article-insights';
+export * from './assistant-records';
+export * from './assistant-text';
 export * from './attachment';
 export * from './citation';
 export * from './coverage';
