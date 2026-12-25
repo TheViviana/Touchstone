@@ -3,15 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 type AutosaveStatus = 'idle' | 'dirty' | 'saving' | 'conflict' | 'error';
 
 /** 自动保存比较的是整篇可变字段，不只正文：只改标题/状态/结论也要触发保存。 */
-/** 小结写进列表操作后会自动落盘，因此摘要也参与脏检查。 */
+/** 小结写进列表操作后会自动落盘，因此摘要也参与脏检查；侧栏手动标签同理。 */
 export function autosaveSignature(note: {
   title: string;
   body: string;
   status: string;
   verdict: string;
   summary?: string;
+  tags?: string[];
 }): string {
-  return JSON.stringify([note.title, note.body, note.status, note.verdict, note.summary ?? '']);
+  return JSON.stringify([
+    note.title,
+    note.body,
+    note.status,
+    note.verdict,
+    note.summary ?? '',
+    note.tags ?? [],
+  ]);
 }
 
 export interface AutosaveOptions {

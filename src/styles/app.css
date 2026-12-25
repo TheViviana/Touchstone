@@ -2215,6 +2215,13 @@ textarea.input {
   white-space: nowrap;
 }
 
+.rail-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .rail-tags {
   display: flex;
   flex-wrap: wrap;
@@ -2235,6 +2242,46 @@ textarea.input {
 .rail-tag:hover {
   border-color: var(--accent);
   color: var(--accent-ink);
+}
+
+.rail-tag-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.rail-tag-add:hover {
+  border-color: var(--accent-hover);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent-hover);
+}
+
+.rail-tag-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rail-tag-form__input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  font-size: var(--fs-12);
 }
 
 .rail-summary {
@@ -2291,6 +2338,10 @@ textarea.input {
   font-size: var(--fs-11);
   cursor: pointer;
   transition: var(--transition-ui);
+}
+
+.rail-summary__link--accent {
+  color: var(--accent-ink);
 }
 
 .rail-summary__link:hover {

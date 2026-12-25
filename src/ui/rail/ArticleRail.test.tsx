@@ -79,6 +79,24 @@ test('标签可筛选，概念可展开写解释', async () => {
   expect(screen.getByRole('textbox', { name: '备份 的解释' })).toBeInTheDocument();
 });
 
+test('标签末尾可点圆圈加号手动添加标签，支持回车与取消', async () => {
+  const onTagAdd = vi.fn();
+  render(<ArticleRail {...props({ onTagAdd })} />);
+
+  await userEvent.click(screen.getByRole('button', { name: '添加标签' }));
+  const input = screen.getByRole('textbox', { name: '新标签' });
+  await userEvent.type(input, '#机器学习');
+  await userEvent.keyboard('{Enter}');
+  expect(onTagAdd).toHaveBeenCalledWith('机器学习');
+  expect(screen.queryByRole('textbox', { name: '新标签' })).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: '添加标签' }));
+  await userEvent.type(screen.getByRole('textbox', { name: '新标签' }), '临时');
+  await userEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(screen.queryByRole('textbox', { name: '新标签' })).not.toBeInTheDocument();
+  expect(onTagAdd).toHaveBeenCalledTimes(1);
+});
+
 test('图谱节点可点开对应笔记，中心节点不可点', async () => {
   const onOpenNote = vi.fn();
   render(<ArticleRail {...props({ onOpenNote })} />);

@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-198 · 2026-12-25 · 文章侧栏 · 标签手动添加与简介编辑主色
+
+- 依据：用户 2026-12-25 反馈：右侧边栏标签需要支持手动添加，并在标签后加一个主色圆圈 `+` 图标；「文章简介」的「编辑」两字改为主色显示。
+- 改动文件：`src/ui/rail/ArticleRail.tsx`（标签区末尾新增主色圆圈加号按钮、展开输入表单支持回车/添加/取消；「编辑」按钮加 `rail-summary__link--accent` 类）；`src/services/workspace-store.ts`（新增 `addTag`：去开头 `#`、去重、置脏，随笔记保存写入 frontmatter）；`src/ui/WorkspaceView.tsx`（向文章侧栏传递 `onTagAdd`）；`src/ui/editor/useAutosave.ts`（标签纳入自动保存签名）；`src/styles/app.css`（圆圈加号、标签输入表单、简介编辑主色样式）；`docs/04-USER-GUIDE.md`、`Prompt.md`、`docs/baselines/coverage.json`、`docs/ChangeLog.md`；测试：`src/ui/rail/ArticleRail.test.tsx`、`src/services/workspace-store.test.ts`、`src/ui/editor/useAutosave.test.ts`、`src/ui/WorkspaceView.test.tsx`。
+- 验证命令与结果：`pnpm lint` / `pnpm typecheck` → 通过；`pnpm test:coverage` → 228 文件 / 1581 运行时用例通过，98.31% 行 / 96.45% 语句 / 96.91% 函数 / 89.29% 分支；`pnpm gate:test-count` → `runtime 1581, source 1571, files 228`；`pnpm gate:coverage-delta` → ok；`pnpm build` + `pnpm gate:bundle-size` → ok（js gzip 1358546 B，css gzip 25276 B）；`pnpm check:full` → `[check] all steps passed`（Rust 197 passed）；`pnpm exec playwright test e2e/visual.spec.ts` → 4 passed（工作台浅色/深色、阅读与大纲、审核态发布面板快照均通过，未改快照）。
+- 结论：通过，右侧栏标签可手动添加并持久化，简介编辑入口已改为主色。
+- 遗留项：无。
+
 ### CL-197 · 2026-12-25 · 笔记工具栏 / 删除清理 / PDF 阅读 · 功能浮窗、简介编辑、任务清空、删除联动清理与 PDF 分类重排卡顿优化
 
 - 依据：用户 2026-12-25 新任务 1–6：工具栏打开面板改浮窗并美化；文章简介可编辑；确认任务记录缓存并补清理；删除笔记同步清理 RAG 与残留；PDF Markdown 按标题/目录/正文/其他分类重排；长 PDF 打开慢卡顿修复并评估不存 PDF 只落盘 Markdown。

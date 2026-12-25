@@ -35,6 +35,8 @@ export interface WorkspaceStore {
   setStatus(status: NoteStatus): void;
   /** 手写文章简介；传 undefined 恢复按正文自动摘要。 */
   setSummary(summary: string | undefined): void;
+  /** 给当前笔记追加一个手写标签（自动去掉开头 # 并去重）；不会改写正文。 */
+  addTag(tag: string): void;
   setQuery(query: string): void;
   /** 删除笔记到回收站；已发布笔记会先自动撤回发布再删除，返回是否真的删掉。 */
   remove(id: string): Promise<boolean>;
@@ -361,6 +363,18 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       if (summary === undefined) delete next.summary;
       else next.summary = summary;
       set({ active: next, dirty: true, message: '未保存' });
+    },
+
+    addTag(tag) {
+      if (!snapshot.active) return;
+      const normalized = tag.trim().replace(/^#+/, '').trim();
+      if (normalized === '' || snapshot.active.tags.includes(normalized)) return;
+      revision += 1;
+      set({
+        active: { ...snapshot.active, tags: [...snapshot.active.tags, normalized] },
+        dirty: true,
+        message: '未保存',
+      });
     },
 
     setQuery(query) {

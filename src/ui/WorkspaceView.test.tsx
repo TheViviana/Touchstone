@@ -57,12 +57,14 @@ vi.mock('./rail/ReviewRail', () => ({
     const article = props.article as {
       onOpenNote(id: string): void;
       onOpenTag(tag: string): void;
+      onTagAdd(tag: string): void;
       onBack(): void;
     } | null;
     return (
       <div data-testid="rail">
         <button onClick={() => article?.onOpenNote('n2')}>open-n2</button>
         <button onClick={() => article?.onOpenTag('备份')}>rail-tag</button>
+        <button onClick={() => article?.onTagAdd('新标签')}>rail-add-tag</button>
         <button onClick={() => article?.onBack()}>rail-back</button>
         <button onClick={() => (props.onImported as () => void)()}>rail-imported</button>
       </div>
@@ -166,6 +168,7 @@ function fakeStore(snapshot: Partial<WorkspaceSnapshot> = {}) {
     setVerdict: vi.fn(),
     setStatus: vi.fn(),
     setSummary: vi.fn(),
+    addTag: vi.fn(),
     setQuery: vi.fn(),
     remove: vi.fn(async () => true),
     save: vi.fn(async () => true),
@@ -419,6 +422,8 @@ test('站内跳转、返回栈与未找到笔记提示', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: 'rail-tag' }));
   expect(captured.noteList?.tagFilter).toBe('备份');
+  await userEvent.click(screen.getByRole('button', { name: 'rail-add-tag' }));
+  expect(store.addTag).toHaveBeenCalledWith('新标签');
   await userEvent.click(screen.getByRole('button', { name: 'change-body' }));
   expect(store.updateBody).toHaveBeenCalledWith('新正文');
   await userEvent.click(screen.getByRole('button', { name: 'stage-save' }));

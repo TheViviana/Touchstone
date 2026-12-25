@@ -7,11 +7,12 @@ afterEach(() => {
 });
 
 test('autosaveSignature 把标题/状态/结论变化纳入保存比较', () => {
-  const base = { title: 'A', body: 'B', status: 'draft', verdict: 'open' };
+  const base = { title: 'A', body: 'B', status: 'draft', verdict: 'open', tags: ['运维'] };
   expect(autosaveSignature({ ...base })).toBe(autosaveSignature({ ...base }));
   expect(autosaveSignature({ ...base, title: 'C' })).not.toBe(autosaveSignature(base));
   expect(autosaveSignature({ ...base, status: 'cleaned' })).not.toBe(autosaveSignature(base));
   expect(autosaveSignature({ ...base, verdict: 'supported' })).not.toBe(autosaveSignature(base));
+  expect(autosaveSignature({ ...base, tags: ['运维', '备份'] })).not.toBe(autosaveSignature(base));
 });
 
 test('正文变化后去抖自动保存', async () => {

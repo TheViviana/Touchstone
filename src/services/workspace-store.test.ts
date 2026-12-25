@@ -279,6 +279,18 @@ test('REG-005 重新加载磁盘版本并清除冲突', async () => {
   expect(store.getSnapshot().dirty).toBe(false);
 });
 
+test('侧栏手动添加标签：去除前缀井号、去重并随保存写入 frontmatter', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = createWorkspaceStore({ repository, ...deps });
+  await store.load();
+  await store.open('n1');
+  store.addTag(' #机器学习 ');
+  store.addTag('机器学习');
+  expect(store.getSnapshot().active?.tags).toEqual(['备份', '机器学习']);
+  await expect(store.save()).resolves.toBe(true);
+  expect((await repository.read('n1')).tags).toEqual(['备份', '机器学习']);
+});
+
 test('REG-006 状态修改可保存', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = createWorkspaceStore({ repository, ...deps });

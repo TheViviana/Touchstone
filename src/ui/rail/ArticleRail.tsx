@@ -33,6 +33,8 @@ export interface ArticleRailProps {
   concepts?: ConceptNotesService;
   /** 保存手写简介；传 undefined 恢复自动摘要。未注入时简介只读。 */
   onSummaryChange?(summary: string | undefined): void;
+  /** 追加手动标签到标签列表末尾的圆圈加号按钮；未注入时不显示添加按钮。 */
+  onTagAdd?(tag: string): void;
 }
 
 interface SectionProps {
@@ -119,7 +121,7 @@ function SummaryBlock({
         <div className="rail-summary__actions">
           <button
             type="button"
-            className="rail-summary__link"
+            className="rail-summary__link rail-summary__link--accent"
             aria-label="编辑文章简介"
             onClick={startEdit}
           >
@@ -149,6 +151,7 @@ export function ArticleRail({
   onBack,
   concepts,
   onSummaryChange,
+  onTagAdd,
 }: ArticleRailProps) {
   const deferredBody = useDeferredValue(note.body);
   const insights = useMemo(() => buildArticleInsights(knowledge, note.id), [knowledge, note.id]);
@@ -157,6 +160,19 @@ export function ArticleRail({
     () => [...new Set([...note.tags, ...extractInlineTags(deferredBody)])],
     [note.tags, deferredBody],
   );
+  const [addingTag, setAddingTag] = useState(false);
+  const [tagDraft, setTagDraft] = useState('');
+
+  const closeTagEditor = () => {
+    setAddingTag(false);
+    setTagDraft('');
+  };
+  const submitTag = () => {
+    const tag = tagDraft.trim().replace(/^#+/, '').trim();
+    if (tag === '' || !onTagAdd) return;
+    onTagAdd(tag);
+    closeTagEditor();
+  };
 
   return (
     <div className="rail-article" role="region" aria-label="文章关联">
@@ -235,22 +251,64 @@ export function ArticleRail({
       </Section>
 
       <Section title="标签" count={tags.length}>
-        {tags.length === 0 ? (
-          <p className="rail-empty">本篇还没有标签。</p>
-        ) : (
-          <div className="rail-tags">
-            {tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                className="rail-tag"
-                aria-label={`筛选标签 ${tag}`}
-                onClick={() => onOpenTag(tag)}
-              >
-                #{tag}
-              </button>
-            ))}
-          </div>
+        <div className="rail-tags-row">
+          {tags.length === 0 ? (
+            <p className="rail-empty">本篇还没有标签。</p>
+          ) : (
+            <div className="rail-tags">
+              {tags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className="rail-tag"
+                  aria-label={`筛选标签 ${tag}`}
+                  onClick={() => onOpenTag(tag)}
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          )}
+          {onTagAdd && (
+            <button
+              type="button"
+              className="rail-tag-add"
+              aria-label="添加标签"
+              title="添加标签"
+              onClick={() => setAddingTag(true)}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          )}
+        </div>
+        {addingTag && onTagAdd && (
+          <form
+            className="rail-tag-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitTag();
+            }}
+          >
+            <input
+              className="rail-tag-form__input"
+              aria-label="新标签"
+              placeholder="输入标签，回车添加"
+              maxLength={48}
+              autoFocus
+              value={tagDraft}
+              onChange={(event) => setTagDraft(event.target.value)}
+            />
+            <button
+              type="submit"
+              className="button rail-summary__btn"
+              disabled={tagDraft.trim() === ''}
+            >
+              添加
+            </button>
+            <button type="button" className="button rail-summary__btn" onClick={closeTagEditor}>
+              取消
+            </button>
+          </form>
         )}
       </Section>
 

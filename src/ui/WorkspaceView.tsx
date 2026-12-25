@@ -518,6 +518,7 @@ export function WorkspaceView({
                 onOpenTag: (tag) => setTagFilter(tag),
                 onBack: goBack,
                 onSummaryChange: (summary) => store.setSummary(summary),
+                onTagAdd: (tag) => store.addTag(tag),
                 ...(concepts ? { concepts } : {}),
               }
             : null
