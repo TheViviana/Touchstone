@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-199 · 2026-12-25 · 文章侧栏 · 标签加号图标与输入框聚焦样式优化
+
+- 依据：用户反馈：右侧栏标签加号图标偏大、颜色不应特殊处理需与标签一致、加号在圆内未正居中；输入标签时出现浏览器默认黄色方形焦点框不美观，需与其他输入框一样用主色圆角边框点亮。
+- 改动文件：`src/ui/rail/ArticleRail.tsx`（加号改为 9×9 居中 SVG 图标；标签输入框复用全局 `input` 类）；`src/styles/app.css`（`.rail-tag-add` 缩为 18×18 并改用与 `.rail-tag` 一致的线框/底色/文字色，仅悬停沿用标签主色；输入框沿用 `.input:focus` 主色圆角边框与柔和光圈）；`docs/04-USER-GUIDE.md`、`Prompt.md`、`docs/baselines/coverage.json`、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm lint` / `pnpm typecheck` → 通过；`pnpm test:coverage` → 228 文件 / 1581 运行时用例通过，98.31% 行 / 96.45% 语句 / 96.91% 函数 / 89.28% 分支；`pnpm gate:test-count` → `runtime 1581, source 1571, files 228`；`pnpm gate:coverage-delta` / `pnpm gate:baseline` → ok；`pnpm build` + `pnpm gate:bundle-size` → ok（js gzip 1358638 B，css gzip 25263 B）；浏览器实测：圆钮 18×18、SVG 偏移 (4.5, 4.5) 正居中，聚焦输入框 `outline: none`、主色圆角边框与光圈；`pnpm check:full` → `[check] all steps passed`（Rust 197 passed）；`pnpm exec playwright test e2e/visual.spec.ts` → 4 passed（快照均通过，未改基线）。
+- 结论：通过，加号大小/颜色/居中与输入框聚焦样式已按反馈修正。
+- 遗留项：无。
+
 ### CL-198 · 2026-12-25 · 文章侧栏 · 标签手动添加与简介编辑主色
 
 - 依据：用户 2026-12-25 反馈：右侧边栏标签需要支持手动添加，并在标签后加一个主色圆圈 `+` 图标；「文章简介」的「编辑」两字改为主色显示。

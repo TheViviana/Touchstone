@@ -277,7 +277,15 @@ export function ArticleRail({
               title="添加标签"
               onClick={() => setAddingTag(true)}
             >
-              <span aria-hidden="true">+</span>
+              <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true">
+                <path
+                  d="M4.5 1.25v6.5M1.25 4.5h6.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                />
+              </svg>
             </button>
           )}
         </div>
@@ -290,7 +298,7 @@ export function ArticleRail({
             }}
           >
             <input
-              className="rail-tag-form__input"
+              className="input rail-tag-form__input"
               aria-label="新标签"
               placeholder="输入标签，回车添加"
               maxLength={48}

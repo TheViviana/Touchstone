@@ -2249,24 +2249,24 @@ textarea.input {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--line);
   border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1;
+  background: var(--surface-2);
+  color: var(--text-secondary);
   cursor: pointer;
   transition: var(--transition-ui);
 }
 
+.rail-tag-add svg {
+  display: block;
+}
+
 .rail-tag-add:hover {
-  border-color: var(--accent-hover);
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--accent-hover);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .rail-tag-form {
