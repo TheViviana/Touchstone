@@ -25,6 +25,7 @@
 | [10-TROUBLESHOOTING.md](./10-TROUBLESHOOTING.md) | 依赖与环境、常见失败排障手册                     |
 | [flaky.md](./flaky.md)                           | 不稳定用例登记表                                 |
 | [ChangeLog.md](./ChangeLog.md)                   | 改动账本（当前记录 + 归档索引）                  |
+| [changelog/README.md](./changelog/README.md)     | 改动账本归档说明与文件索引                       |
 | [changelog/2026-12.md](./changelog/2026-12.md)   | CL-001～CL-111 历史编号索引                      |
 
 ## 三、决策与设计

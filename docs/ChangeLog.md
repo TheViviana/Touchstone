@@ -32,6 +32,38 @@
 
 ## 四、记录（倒序）
 
+### CL-176 · 2026-12-25 · 工程控制/文档/ADR · 覆盖率与发布门禁 fail-closed、flaky 限时豁免、RAG live 引擎证据与 IPC E2E 延期
+
+- 依据：本轮全量审查结论（用户 2026-12-25「按建议顺序全部执行」）；`docs/06-TESTING.md` 第二、四节；`docs/07-RELEASE.md` 发布准入；ADR 0045 默认引擎。
+- 改动文件：`scripts/gates/baseline.mjs`（基线缺失/损坏一律 `COVERAGE_BASELINE_MISSING`/`RUST_BASELINE_MISSING`，并修正 Rust 基线读取 `metrics.lines` 使比较真正执行）；`scripts/gates/coverage-delta.mjs`（新增 `parseBaselineCoverage`，基线缺失/损坏退出 1）；`scripts/release-check.mjs`（`RELEASE_RAG_ENGINE='builtin'`、发布说明准入、警告透传）；`scripts/gates/release-notes.mjs` 与测试（占位符、提交号、SHA-256、产物路径存在性）；`scripts/gates/rag-history.mjs`（`historyEntry` 记录 engine/commit；发布口径校验引擎来源；豁免回报状态按实际推导）；`scripts/rag-regression.mjs`（`--engine`/`RAG_ENGINE` 与提交号写入历史）；`scripts/gates/flaky.mjs`（解析 `docs/flaky.md` 登记表，仅放行"文件 > 用例名"匹配且未过期、未标已修复的跳过）；`scripts/gates/baseline.test.mjs`、`rag-history.test.mjs`、`flaky.test.mjs`、`release-notes.test.mjs`；`.github/workflows/ci.yml`（live 任务带引擎并上传报告与历史 artifact）；`docs/adr/0047-tauri-ipc-e2e-deferral.md`、`docs/adr/README.md`、`docs/06-TESTING.md`、`Plan.md`（M6 恢复 🔄）、`Prompt.md`（阶段与内置检索例外、第七节数字）。
+- 验证命令与结果：`node --test scripts/gates/baseline.test.mjs scripts/gates/rag-history.test.mjs scripts/gates/flaky.test.mjs scripts/gates/release-notes.test.mjs` → 全绿；`pnpm gate:baseline` → `baseline: ok (覆盖率基线 98.32%/89.14%、Rust 81.942%、用例 1476 个）`；`pnpm gate:coverage-delta` → `ok (lines 98.32%, baseline 98.3%)`；`pnpm release:check` → 仅 1 条 WARN（external 引擎），退出码 0；`pnpm release:check:final` → 按预期阻断（发布说明含占位符、缺提交号/SHA-256/产物）；`pnpm gate:flaky` → ok；`pnpm gate:adr` → `ok (47 docs)`。
+- 结论：通过。门禁不再把"没有基线/没有发布证据"当成通过；发布被真实证据阻断而非绿色假象。
+- 遗留项：`docs/releases/0.5.0.md` 仍是草稿，需真实产物与 SHA-256 才能过 final；builtin live 回归需在具备本机模型的 runner 上跑一次。
+
+### CL-175 · 2026-12-25 · kernel/ports/adapters/services · 存储后端端口、发布记录必填与重建摘要下沉适配器
+
+- 依据：本轮全量审查的定点解耦结论；`docs/02-MODULES.md` 六层禁令（services 不得直接触达宿主 API）。
+- 改动文件：新增 `src/ports/key-value.ts`、`src/adapters/browser/key-value.ts`（浏览器与内存实现）；`src/services/local-store.ts`（后端由组合根注入，写盘失败转为会话态）；`src/services/model-routing.ts`（改走 `readRawValue`/`writeRawValue`）；`src/compose.ts`、`src/test/setup.ts`（装配与测试注入）；`src/services/workspace-store.ts`（`publishRecords` 改为必需依赖，新增 `noPublishedRecords` 显式空来源）；`src/adapters/tauri/config.ts`（默认值引用 `LEGACY_ENDPOINTS` 去重）；`src/adapters/tauri/secrets.ts`（命令前缀表驱动）；`src/kernel/rag/report.ts`、`src/ports/rag-maintenance.ts`、`src/adapters/rag/maintenance.ts`、`src/services/index-service.ts`、`src/services/rag-admin-service.ts`（`ProgramOutput.summary` 类型化重建摘要，设置页不再解析 stdout）；相关测试与 `tests/config/secret-contract.test.ts`（TS/Rust 长度上限与命令三件套契约）。
+- 验证命令与结果：`pnpm typecheck` → 通过；`pnpm vitest run src/services/local-store.test.ts src/services/workspace-store.test.ts src/services/workspace-store.concurrent.test.ts src/services/model-routing.test.ts src/adapters/rag/maintenance.test.ts src/services/rag-admin-service.test.ts tests/config/secret-contract.test.ts` → 全绿；`pnpm test:coverage` → 212 文件 / 1486 运行时用例全绿，98.32% 行 / 96.45% 语句 / 96.93% 函数 / 89.14% 分支；`pnpm gate:deps`、`gate:file-size` → 0 违规（`http_egress.rs` 599 行、`App.test.tsx` 587 行、`workspace-store.test.ts` 567 行）。
+- 结论：通过。services 不再直接读写 `localStorage`，删除守卫成为结构性约束，重建摘要不再依赖进程 stdout 的隐式格式。
+- 遗留项：凭据端口仍是 15 个具名方法（适配器已表驱动，公开接口未收敛）；配置跨 TS/Rust 的字段级单一来源仍需 ADR 级别设计。
+
+### CL-174 · 2026-12-25 · kernel/services/Rust/UI · 修复保存竞态、空索引、同名发布、取消竞态、TTS 结算、去重导入与增量重建键
+
+- 依据：本轮全量审查的可复现缺陷；`docs/06-TESTING.md` 第二节（缺陷先补回归）；ADR 0045 索引契约。
+- 改动文件：`src/services/workspace-store.ts`（保存调用瞬间捕获快照与修订号、写盘串行队列、写盘期间新编辑不被旧快照覆盖）、`src/services/workspace-store.concurrent.test.ts`（新增并发回归）；`src-tauri/src/rag_index.rs` 与 `tests.rs`（空索引允许 `dim=0`、`chunkConfig` 原样保留）；`src/services/publish-service.ts`（同名发布标题准入）与 `publish-service.test.ts`；`src-tauri/src/http_egress/state.rs`（`cancelled → pending` 固定锁序，登记与取消原子化）、`http_egress/race_tests.rs`（并发不变量）；`src/ui/speech/speech-runtime.ts`（停止时结算播放 Promise）与测试；`src/services/import-service.ts`（暂存稿不存在时重新转换）与测试；`src/kernel/rag/types.ts`、`manifest.ts`（`chunkConfig` 指纹、标题纳入增量键）与 `rag-core.test.ts`、`index-service.ts`/`index-service.test.ts`。
+- 验证命令与结果：保存竞态用例先以"活动正文被旧快照覆盖"失败、并发用例先失败后通过；同名发布用例先失败后通过；Rust `cargo test --offline` → 193 passed（含空索引提交与搜索、`dim=0` 仅允许空块、chunkConfig 重写保留、取消并发不变量）；`src/ui/speech/speech-runtime.test.ts` 播放中停止用例先超时失败后通过；导入去重用例先报"暂存笔记不存在"后通过；增量键用例在去掉配置比较时失败、恢复后通过；`pnpm test:coverage` 全绿。
+- 结论：通过。七处缺陷均按红转绿修复，未改变公开 DTO 与阈值。
+- 遗留项：引用回跳仍以发布标题为键（同名已由发布准入拦住，长期改为 `docId`）；`docs/releases/0.5.0.md` 未回填。
+
+### CL-173 · 2026-12-25 · 全量审查/门禁/RAG 适配器 · 修复旧格式发布判定与显式嵌入模型丢失
+
+- 依据：用户 2026-12-25「全量审查项目，小问题在检测过程中修复，其他问题先整理建议」指令；`docs/06-TESTING.md` 第二节缺陷回归规则；ADR 0045 的嵌入端口契约。
+- 改动文件：`scripts/gates/rag-history.mjs`、`scripts/gates/rag-history.test.mjs`（旧格式行统一按 `status` 或 `retCov/threshold` 判定；最新旧格式失败不再默认 passed；有效豁免回报保留推导后的 failed 状态；新增较早通过+最新失败、旧格式失败+有效豁免两条回归）；`src/adapters/rag/builtin/embedding.ts`、`src/adapters/rag/builtin/builtin.test.ts`（每次调用的显式模型传入所有请求批次，并作为服务端未返回模型时的回落；测试区分 default/override/served 三种模型）；`docs/adr/README.md`（下一 ADR 编号修正为 0047）；`docs/00-INDEX.md`（登记变更日志归档 README）；`docs/ChangeLog.md`。
+- 验证命令与结果：旧格式最新失败用例先以 `0 !== 1` 失败，修复后通过；旧格式豁免状态用例先以 `undefined !== failed` 失败，修复后 `node --test scripts/gates/rag-history.test.mjs` → 12 passed；显式模型用例先观察到请求体 `default-model` 而非 `override-model`，服务端缺省模型断言经错误回落变异验证也以 `default-model !== override-model` 失败，修复后 `pnpm vitest run src/adapters/rag/builtin/builtin.test.ts` → 11 passed；`pnpm test:gates` / `pnpm lint` / `pnpm typecheck` / `pnpm gate:docs` / `pnpm gate:adr` / `pnpm gate:deps` → 通过；`pnpm test:coverage` → 209 文件 / 1464 用例全绿，行 98.30% / 语句 96.41% / 函数 96.87% / 分支 89.10%，`pnpm gate:coverage-delta` → ok；`pnpm test:e2e` → 19 passed；`pnpm release:check:final` → ok（同时确认其会接受发布说明占位符，列入遗留整改）。
+- 结论：通过。两处局部缺陷与两处文档事实漂移已最小修复，公开端口、DTO、阈值和既有通过语义未扩大改动。
+- 遗留项：全量审查发现的保存竞态、空索引撤回、同名发布身份、HTTP 取消竞态、导入去重、增量重建键、文档/发布语义控制与定点解耦建议均尚未修改，待用户审阅后分批处理；本批未 commit / 未 push。
+
 ### CL-172 · 2026-12-25 · E2E/视觉快照/样式 · E2E 断言与视觉快照对齐内置 RAG 和当前界面，修复编辑器工具栏横向溢出
 
 - 依据：用户 2026-12-25 授权并指令「现在开始更新并恢复 pnpm test:e2e 全绿」；AGENTS.md 交付前检查；docs/06-TESTING.md 的浏览器假宿主 E2E 口径。

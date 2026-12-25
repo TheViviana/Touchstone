@@ -18,6 +18,7 @@
 - 数据来源：CI 中 `test:unit`、`test:contract`、`test:import`、`test:e2e` 的失败记录，以及本机 `pnpm vitest run <file> --repeat=10` 的复现结果。
 - 连续两次失败的用例即登记；只在单机偶发、CI 稳定的先复现，不直接登记。
 - 修复后保留记录并把状态改为「已修复」，不删除历史行；到期未修由 `docs/07-RELEASE.md §二` 的发布检查拦截。
+- 门禁匹配规则：`pnpm gate:flaky` 只按「用例」列的文件名与用例名做精确匹配（行内去掉反引号），所以新增行必须写成 `src/xxx.test.ts > 用例标题` 的原样形式；「到期日」必须是 `YYYY-MM-DD`，过期后即使状态是「观察中」也会阻断。
 
 ## 三、登记表
 
