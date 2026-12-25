@@ -123,6 +123,38 @@ test('Tauri 分支：config_load / workspace_resolve 失败时回落环境变量
   expect(ensure).toHaveLength(0);
 });
 
+test('Tauri 分支：config_load 失败时保留本机已保存的模型路由', async () => {
+  const map = new Map<string, string>([
+    [
+      'touchstone.model.routing',
+      JSON.stringify({ chat: 'local-chat', writing: '', translate: '' }),
+    ],
+  ]);
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => map.set(key, value),
+    removeItem: (key: string) => map.delete(key),
+  });
+  try {
+    const invoke = vi.fn<InvokeFn>(async (command) => {
+      if (command === 'config_load') throw new Error('config unreadable');
+      if (command === 'workspace_resolve') return null;
+      if (command === 'fs_list') return [];
+      return null;
+    }) as unknown as InvokeFn;
+
+    const composed = await composeApp({ isTauri: true, invoke, env: {} });
+
+    expect(composed.props.services.modelRouting.load()).toEqual({
+      chat: 'local-chat',
+      writing: '',
+      translate: '',
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test('Tauri 分支：workspace_resolve 失败时也不阻塞装配', async () => {
   const invoke = vi.fn<InvokeFn>(async (command) => {
     if (command === 'config_load') return null;

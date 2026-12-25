@@ -96,13 +96,22 @@ vi.mock('./staging/BaselinePanel', () => ({
 }));
 
 const autosave = { status: 'idle' as 'idle' | 'saving' | 'error' };
-const autosaveInput = vi.hoisted(() => ({ value: '', savedValue: null as string | null }));
+const autosaveInput = vi.hoisted(() => ({
+  value: '',
+  savedValue: null as string | null,
+  isConflict: undefined as (() => boolean) | undefined,
+}));
 vi.mock('./editor/useAutosave', () => ({
   autosaveSignature: (note: { title: string; body: string; status: string; verdict: string }) =>
     JSON.stringify([note.title, note.body, note.status, note.verdict]),
-  useAutosave: (input: { value: string; savedValue: string | null }) => {
+  useAutosave: (input: {
+    value: string;
+    savedValue: string | null;
+    isConflict?: () => boolean;
+  }) => {
     autosaveInput.value = input.value;
     autosaveInput.savedValue = input.savedValue;
+    autosaveInput.isConflict = input.isConflict;
     return { status: autosave.status, saveNow: vi.fn(async () => true) };
   },
 }));
@@ -147,7 +156,10 @@ function fakeStore(snapshot: Partial<WorkspaceSnapshot> = {}) {
     subscribe: vi.fn(() => () => {}),
     getSnapshot: vi.fn(() => current),
     load: vi.fn(async () => {}),
-    open: vi.fn(async () => {}),
+    open: vi.fn(async (id: string) => {
+      const target = current.notes.find((note) => note.id === id);
+      if (target) current = { ...current, active: target, dirty: false };
+    }),
     create: vi.fn(async () => {}),
     updateTitle: vi.fn(),
     updateBody: vi.fn(),
@@ -253,6 +265,8 @@ test('自动保存状态与提示文案按优先级展示', async () => {
   const { store, setSnapshot } = fakeStore();
   const { unmount } = renderView(store);
   expect(screen.getByText('自动保存中…')).toBeInTheDocument();
+  // 保存失败时用快照冲突标记区分冲突与普通写失败。
+  expect(autosaveInput.isConflict?.()).toBe(false);
   unmount();
 
   autosave.status = 'error';
@@ -365,11 +379,21 @@ test('站内跳转、返回栈与未找到笔记提示', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: 'open-wiki-2' }));
   expect(store.open).toHaveBeenCalledWith('n2');
-  const article = captured.rail?.article as { backTitle: string };
-  expect(article.backTitle).toBe('备份策略');
+  await waitFor(() =>
+    expect((captured.rail?.article as { backTitle: string }).backTitle).toBe('备份策略'),
+  );
 
   await userEvent.click(screen.getByRole('button', { name: 'rail-back' }));
   expect(store.open).toHaveBeenCalledWith('n1');
+
+  // 打开失败（没有真正切到目标笔记）时不压栈，返回栈保持为空。
+  store.open.mockImplementationOnce(async () => {});
+  await userEvent.click(screen.getByRole('button', { name: 'open-wiki-2' }));
+  await waitFor(() =>
+    expect((captured.rail?.article as { backTitle: string | null }).backTitle).toBeNull(),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'rail-back' }));
+  expect(store.open).toHaveBeenCalledTimes(3);
 
   await userEvent.click(screen.getByRole('button', { name: 'open-missing-wiki' }));
   expect(screen.getByText('未找到笔记「不存在」')).toBeInTheDocument();

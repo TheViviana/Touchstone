@@ -25,6 +25,23 @@ test('非法公式不抛错，仍渲染 KaTeX 的错误提示', async () => {
   expect(container.querySelector('.md-math-fallback')).toBeNull();
 });
 
+test('公式缓存超过上限时淘汰最旧条目', async () => {
+  const values = Array.from({ length: 257 }, (_, index) => `x_{${index}}`);
+  const { container } = render(
+    <div>
+      {values.map((value) => (
+        <MathNode key={value} value={value} />
+      ))}
+    </div>,
+  );
+  await waitFor(() => expect(container.querySelectorAll('.md-math').length).toBe(257));
+
+  // 最旧的公式已被淘汰，重新渲染先走回退再异步解析。
+  const again = render(<MathNode value="x_{0}" />);
+  expect(again.container.querySelector('.md-math-fallback')).not.toBeNull();
+  await waitFor(() => expect(again.container.querySelector('.md-math')).not.toBeNull());
+});
+
 test('异步加载完成前卸载不会触发状态更新告警', async () => {
   const { container, unmount } = render(<MathNode value="x_{\mathrm{unmount}}" />);
   expect(container.querySelector('.md-math-fallback')).not.toBeNull();

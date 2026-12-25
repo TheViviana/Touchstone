@@ -202,7 +202,14 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           error: null,
         });
       } else {
-        set({ conflict: false, message: '已保存，仍有未保存的修改', error: null });
+        // 列表同样要同步为本次已落盘的版本：active 可能带着更新的编辑或已切到别的笔记，
+        // 但 notes 里该条目必须与磁盘一致，否则搜索/自动保存比较会拿到旧版本。
+        set({
+          conflict: false,
+          notes: snapshot.notes.map((note) => (note.id === next.id ? next : note)),
+          message: '已保存，仍有未保存的修改',
+          error: null,
+        });
       }
       return true;
     } catch (error) {
@@ -224,7 +231,9 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
    */
   function saveCurrent(): Promise<boolean> {
     const target = snapshot.active;
-    if (!target) return Promise.resolve(true);
+    // 没有未保存修改时不写盘：页面隐藏/卸载的兜底保存与手动保存在干净状态下都应是无操作，
+    // 否则每次切后台都会重写当前笔记并把 updatedAt 改成当前时间。
+    if (!target || !snapshot.dirty) return Promise.resolve(true);
     const startRevision = revision;
     const run = saveChain.then(() => persist(target, startRevision));
     // persist 内部已捕获全部异常，这里只需推进队列。

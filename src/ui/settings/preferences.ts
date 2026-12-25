@@ -127,6 +127,9 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
 
 function parseAppearance(): { raw: string; value: AppearancePreferences } {
   const storedTheme = read(KEYS.theme);
+  const storedAccent = read(KEYS.accent);
+  const storedSecondary = read(KEYS.secondary);
+  const storedMaterial = read(KEYS.material);
   // 兼容无存储时沿用根节点已有主题（启动早期由外壳写入）。默认浅色（ADR 0019）。
   const fallbackTheme: ThemePreference =
     typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
@@ -134,25 +137,25 @@ function parseAppearance(): { raw: string; value: AppearancePreferences } {
       : 'light';
   const raw = [
     storedTheme ?? `dataset:${fallbackTheme}`,
-    read(KEYS.accent),
-    read(KEYS.secondary),
-    read(KEYS.material),
+    storedAccent,
+    storedSecondary,
+    storedMaterial,
   ].join('|');
   return {
     raw,
     value: {
       theme: oneOf(storedTheme, ['light', 'dark', 'system'], fallbackTheme),
       accent: oneOf(
-        read(KEYS.accent),
+        storedAccent,
         ACCENT_PRESETS.map((item) => item.id),
         'orange',
       ),
       secondary: oneOf(
-        read(KEYS.secondary),
+        storedSecondary,
         SECONDARY_PRESETS.map((item) => item.id),
         'blue',
       ),
-      material: read(KEYS.material) === 'on',
+      material: storedMaterial === 'on',
     },
   };
 }

@@ -144,6 +144,8 @@ export interface ChatSessionStoreDeps {
   history?: ChatHistoryStore;
   /** 写盘去抖毫秒数，默认 400；测试传 0。 */
   debounceMs?: number;
+  /** 写盘失败后的退避重试基数（毫秒），默认 1000；测试传小值。 */
+  retryMs?: number;
 }
 
 /**
@@ -155,8 +157,12 @@ export function createChatSessionStore(deps: ChatSessionStoreDeps): ChatSessionS
   const listeners = new Set<() => void>();
   const { history } = deps;
   const debounceMs = deps.debounceMs ?? 400;
+  const retryBaseMs = deps.retryMs ?? 1000;
+  const MAX_RETRIES = 3;
   let state: ChatSnapshot = { sessions: [], groups: [], activeId: null };
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retries = 0;
   let dirty = false;
   let queue: Promise<void> = Promise.resolve();
 
@@ -164,16 +170,32 @@ export function createChatSessionStore(deps: ChatSessionStoreDeps): ChatSessionS
     for (const listener of listeners) listener();
   }
 
+  function scheduleRetry() {
+    if (!history || retryTimer !== null || retries >= MAX_RETRIES) return;
+    const delay = retryBaseMs * 2 ** retries;
+    retries += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (dirty) void persist();
+    }, delay);
+    (retryTimer as unknown as { unref?: () => void }).unref?.();
+  }
+
   function persist(): Promise<void> {
     if (!history || !dirty) return queue;
     dirty = false;
     const text = JSON.stringify(state);
     // 串行写盘：慢盘时也保证最后落盘的是最新快照。
-    // 写盘失败必须把 dirty 还原：否则这批改动会被当成「已保存」，关窗前再 flush 也补不回来。
+    // 写盘失败必须把 dirty 还原：否则这批改动会被当成「已保存」，关窗前再 flush 也补不回来；
+    // 同时按指数退避自动重试（最多 3 次），避免一次瞬时失败后再无写入时机。
     queue = queue
       .then(() => history.save(text))
+      .then(() => {
+        retries = 0;
+      })
       .catch(() => {
         dirty = true;
+        scheduleRetry();
       });
     return queue;
   }

@@ -56,7 +56,6 @@ export interface ComposedApp {
  */
 export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   const { isTauri, invoke, env, memorySources } = deps;
-  // 存储后端在装配最开始注入：资料库、偏好、路由等模块级 store 读取时都已就绪。
   // 本机存储实例只在这里创建一次：资料库、对话偏好与模型路由共用同一后端，
   // 但各自是独立实例，测试与预览壳可以另建一套而互不覆盖（ADR 0049）。
   const keyValue = createBrowserKeyValueStore();
@@ -93,7 +92,9 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     }
   }
   const endpoints = resolveServiceEndpoints(appConfig, env);
-  modelRouting.applyFromConfig(endpoints);
+  // 只有真正读到配置（或浏览器预览无宿主）时才用配置刷新路由镜像；
+  // Tauri 下 config_load 失败时不能拿默认空路由覆盖本机已保存的路由。
+  if (!isTauri || appConfig !== null) modelRouting.applyFromConfig(endpoints);
   const configStore = isTauri ? createTauriConfigStore(invoke) : undefined;
   // 设置里保存后立即同步到运行态：模型地址、默认模型、模型路由都不需要重启。
   const runtimeConfig = { llmUrl: endpoints.llmUrl, llmModel: endpoints.llmModel };

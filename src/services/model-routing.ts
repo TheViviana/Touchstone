@@ -35,20 +35,27 @@ export interface ModelRoutingStore {
 }
 
 export function createModelRouting(backend: KeyValueStore): ModelRoutingStore {
+  // 写盘失败（隐私模式/配额满）时的会话内真源；写盘成功或从配置刷新成功后清空，回落到存储。
+  let session: ModelRouting | null = null;
+
+  function readStored(): ModelRouting {
+    try {
+      const raw = readRawValue(backend, KEY);
+      if (!raw) return { ...EMPTY };
+      const parsed = JSON.parse(raw) as Partial<ModelRouting> | null;
+      return {
+        chat: normalize(parsed?.chat),
+        writing: normalize(parsed?.writing),
+        translate: normalize(parsed?.translate),
+      };
+    } catch {
+      return { ...EMPTY };
+    }
+  }
+
   const store: ModelRoutingStore = {
     load(): ModelRouting {
-      try {
-        const raw = readRawValue(backend, KEY);
-        if (!raw) return { ...EMPTY };
-        const parsed = JSON.parse(raw) as Partial<ModelRouting> | null;
-        return {
-          chat: normalize(parsed?.chat),
-          writing: normalize(parsed?.writing),
-          translate: normalize(parsed?.translate),
-        };
-      } catch {
-        return { ...EMPTY };
-      }
+      return { ...(session ?? readStored()) };
     },
     save(next: Partial<ModelRouting>): ModelRouting {
       const previous = store.load();
@@ -57,10 +64,11 @@ export function createModelRouting(backend: KeyValueStore): ModelRoutingStore {
         writing: next.writing === undefined ? previous.writing : normalize(next.writing),
         translate: next.translate === undefined ? previous.translate : normalize(next.translate),
       };
-      try {
-        writeRawValue(backend, KEY, JSON.stringify(merged));
-      } catch {
-        // 隐私模式等场景写不进存储时保持内存态（本次会话仍生效）。
+      if (writeRawValue(backend, KEY, JSON.stringify(merged))) {
+        session = null;
+      } else {
+        // 隐私模式等场景写不进存储时保持内存态（本次会话仍生效），写盘恢复后回到存储真源。
+        session = { ...merged };
       }
       return merged;
     },

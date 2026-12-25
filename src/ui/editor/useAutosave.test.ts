@@ -61,6 +61,19 @@ test('保存冲突时返回 conflict', async () => {
   expect(result.current.status).toBe('conflict');
 });
 
+test('保存失败但不是冲突时返回 error', async () => {
+  vi.useFakeTimers();
+  const save = vi.fn().mockResolvedValue(false);
+  const { result } = renderHook(() =>
+    useAutosave({ value: 'B', savedValue: 'A', save, isConflict: () => false, delayMs: 50 }),
+  );
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(result.current.status).toBe('error');
+});
+
 test('保存抛错时返回 error', async () => {
   vi.useFakeTimers();
   const save = vi.fn().mockRejectedValue(new Error('boom'));

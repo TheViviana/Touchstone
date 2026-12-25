@@ -186,11 +186,22 @@ export function StagingPanel({
     };
   }, [staging]);
 
+  /** 正文被服务端重写或条目移出后，旧草稿不再可信，必须一起清掉，避免下次保存用旧正文覆盖。 */
+  function clearDraft(...ids: string[]) {
+    setDrafts((current) => {
+      if (!ids.some((id) => id in current)) return current;
+      const next = { ...current };
+      for (const id of ids) delete next[id];
+      return next;
+    });
+  }
+
   async function handleImport(paths: string[]) {
     setBusy(true);
     setError('');
     try {
       const imported = await staging.import(paths);
+      clearDraft(...imported.map((next) => next.note.id));
       setItems((current) => [
         ...current.filter((item) => !imported.some((next) => next.note.id === item.note.id)),
         ...imported,
@@ -210,6 +221,7 @@ export function StagingPanel({
     setError('');
     try {
       const promoted = await staging.enterReview(noteId);
+      clearDraft(noteId);
       setItems((current) => current.filter((item) => item.note.id !== noteId));
       setSelectedId(null);
       onPromoted?.(promoted);
@@ -226,11 +238,16 @@ export function StagingPanel({
     );
   }
 
-  async function handleBlock(action: () => Promise<StagedReview>) {
+  async function handleBlock(
+    action: () => Promise<StagedReview>,
+    options: { resetDraft?: boolean } = {},
+  ) {
     setBusy(true);
     setError('');
     try {
-      replaceItem(await action());
+      const updated = await action();
+      replaceItem(updated);
+      if (options.resetDraft) clearDraft(updated.note.id);
     } catch (failure) {
       setError(toTouchstoneError(failure).message);
     } finally {
@@ -243,6 +260,7 @@ export function StagingPanel({
     setError('');
     try {
       await staging.discard(noteId);
+      clearDraft(noteId);
       setItems((current) => current.filter((item) => item.note.id !== noteId));
       setSelectedId(null);
     } catch (failure) {
@@ -307,7 +325,9 @@ export function StagingPanel({
                       void handleBlock(() => staging.confirmBlock(selected.note.id, index))
                     }
                     onRestoreBlock={(index) =>
-                      void handleBlock(() => staging.restoreBlock(selected.note.id, index))
+                      void handleBlock(() => staging.restoreBlock(selected.note.id, index), {
+                        resetDraft: true,
+                      })
                     }
                   />
                 ) : (
@@ -329,11 +349,13 @@ export function StagingPanel({
                   className="button"
                   disabled={busy}
                   onClick={() =>
-                    void handleBlock(() =>
-                      staging.remeasure(
-                        selected.note.id,
-                        drafts[selected.note.id] ?? selected.note.body,
-                      ),
+                    void handleBlock(
+                      () =>
+                        staging.remeasure(
+                          selected.note.id,
+                          drafts[selected.note.id] ?? selected.note.body,
+                        ),
+                      { resetDraft: true },
                     )
                   }
                 >
@@ -345,7 +367,7 @@ export function StagingPanel({
                   disabled={busy || !selected.report}
                   onClick={() => {
                     setBaselineConfirmed(false);
-                    void handleBlock(() => staging.clean(selected.note.id));
+                    void handleBlock(() => staging.clean(selected.note.id), { resetDraft: true });
                   }}
                 >
                   清洗正文
@@ -353,7 +375,11 @@ export function StagingPanel({
                 <button
                   className="button"
                   disabled={busy}
-                  onClick={() => void handleBlock(() => staging.retransform(selected.note.id))}
+                  onClick={() =>
+                    void handleBlock(() => staging.retransform(selected.note.id), {
+                      resetDraft: true,
+                    })
+                  }
                 >
                   重转
                 </button>

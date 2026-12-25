@@ -142,8 +142,12 @@ export function WorkspaceView({
       ),
     [deferredNotes],
   );
-  // 统计只依赖快照：每次渲染重算会把整份笔记的计数摊到每个 keystroke 上。
-  const searched = store.search();
+  // 统计与检索只依赖快照：每次渲染重算会把整份笔记的计数摊到每个 keystroke 上。
+  const searched = useMemo(
+    () => store.search(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- search 读取 store 快照的 notes/active/query
+    [store, snapshot.notes, snapshot.active, snapshot.query],
+  );
   const notes = tagFilter
     ? searched.filter(
         (note) => note.tags.includes(tagFilter) || extractInlineTags(note.body).includes(tagFilter),
@@ -159,6 +163,7 @@ export function WorkspaceView({
     value: active ? autosaveSignature(active) : '',
     savedValue: persisted ? autosaveSignature(persisted) : null,
     save: () => store.save(),
+    isConflict: () => store.getSnapshot().conflict,
   });
   const translation = useTranslation({
     service: translate,

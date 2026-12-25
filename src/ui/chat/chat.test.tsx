@@ -251,7 +251,7 @@ test('App 路由：知识库显示占位说明，对话未注入时给出明确�
 
   window.location.hash = '#/knowledge';
   const { unmount } = render(<App services={services} store={store} />);
-  expect(screen.getByText(/知识库服务未接入：无法连接 RAG 桥/)).toBeInTheDocument();
+  expect(screen.getByText(/知识库服务未接入/)).toBeInTheDocument();
   unmount();
 
   window.location.hash = '#/chat';

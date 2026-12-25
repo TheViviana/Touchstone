@@ -335,6 +335,28 @@ test('就地编辑正文后保存并重测走服务 remeasure', async () => {
   expect(remeasure).toHaveBeenCalledWith('note-1', '# 改过');
 });
 
+test('清洗正文后清掉落盘前草稿，保存并重测使用清洗后的新正文', async () => {
+  const clean = vi
+    .fn()
+    .mockResolvedValue({ note: note({ body: '# 清洗后\n' }), report: report({ mode: 'clean' }) });
+  const staging = fakeStaging([{ note: note(), report: report() }], { clean });
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  await userEvent.click(screen.getByTestId('open-draft-editor'));
+  const editor = screen.getByLabelText('暂存正文');
+  await userEvent.clear(editor);
+  await userEvent.type(editor, '# 旧草稿');
+  await userEvent.click(screen.getByTestId('close-draft-editor'));
+
+  await userEvent.click(screen.getByTestId('clean-body'));
+  await waitFor(() => expect(clean).toHaveBeenCalledWith('note-1'));
+
+  await userEvent.click(screen.getByRole('button', { name: '保存并重测' }));
+  expect(staging.remeasure).toHaveBeenCalledWith('note-1', '# 清洗后\n');
+});
+
 test('重转调用服务；丢弃后条目移出待审核区', async () => {
   const retransform = vi.fn().mockResolvedValue({ note: note(), report: report() });
   const discard = vi.fn().mockResolvedValue('.touchstone/trash/x/staging-note-1.md');

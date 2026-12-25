@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import {
   createBrowserKeyValueStore,
   createMemoryKeyValueStore,
@@ -69,13 +69,18 @@ test('localStorage 损坏或不可写时安全回退', () => {
     JSON.stringify({ chat: 1, writing: '  w ', translate: null }),
   );
   expect(routing.load()).toEqual({ chat: '', writing: 'w', translate: '' });
-  const original = globalThis.localStorage.setItem;
-  globalThis.localStorage.setItem = () => {
+  const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new Error('quota');
-  };
+  });
   try {
     expect(() => routing.save({ chat: 'x' })).not.toThrow();
+    // 写盘失败时保持内存态：本次会话里路由仍然生效（保留上一次合并到的 writing）。
+    expect(routing.load()).toEqual({ chat: 'x', writing: 'w', translate: '' });
+    expect(routing.effective('chat', 'fallback')).toBe('x');
   } finally {
-    globalThis.localStorage.setItem = original;
+    setSpy.mockRestore();
   }
+  // 存储恢复后可继续写盘，并结束内存兜底。
+  routing.save({ chat: '', writing: '' });
+  expect(routing.load()).toEqual({ chat: '', writing: '', translate: '' });
 });

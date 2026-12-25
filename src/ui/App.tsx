@@ -108,9 +108,11 @@ export function App({
   );
   useEffect(() => {
     configureSpeech(speech);
+    return () => configureSpeech(undefined);
   }, [speech]);
   useEffect(() => {
     configureDictation(stt);
+    return () => configureDictation(undefined);
   }, [stt]);
   // 退出前收尾（ADR 0048）：对话历史去抖落盘、工作区编辑去抖保存，都靠定时器触发；
   // 关窗或切后台时进程可能直接结束，必须在页面隐藏前补一次，否则最后一段改动会丢。
@@ -209,7 +211,7 @@ export function App({
             />
           ) : route === 'chat' ? (
             <section className="route-placeholder" aria-label="对话">
-              <p className="empty-hint">问答服务未接入：无法连接 RAG 桥。</p>
+              <p className="empty-hint">问答服务未接入。</p>
             </section>
           ) : route === 'knowledge' && knowledge ? (
             <KnowledgeView
@@ -220,7 +222,7 @@ export function App({
             />
           ) : route === 'knowledge' ? (
             <section className="route-placeholder" aria-label="知识库">
-              <p className="empty-hint">知识库服务未接入：无法连接 RAG 桥。</p>
+              <p className="empty-hint">知识库服务未接入。</p>
             </section>
           ) : (
             <WorkspaceView

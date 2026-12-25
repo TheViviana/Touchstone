@@ -16,6 +16,8 @@ export interface AutosaveOptions {
   value: string;
   savedValue: string | null;
   save: () => Promise<boolean>;
+  /** 保存返回 false 时区分「冲突」与普通写失败；未提供时按冲突处理。 */
+  isConflict?: () => boolean;
   delayMs?: number;
 }
 
@@ -28,11 +30,18 @@ export function useAutosave({
   value,
   savedValue,
   save,
+  isConflict,
   delayMs = 1200,
 }: AutosaveOptions): AutosaveState {
   const [status, setStatus] = useState<AutosaveStatus>('idle');
   const latestSave = useRef(save);
   latestSave.current = save;
+  const latestConflict = useRef(isConflict);
+  latestConflict.current = isConflict;
+
+  function failureStatus(): AutosaveStatus {
+    return latestConflict.current && !latestConflict.current() ? 'error' : 'conflict';
+  }
 
   useEffect(() => {
     if (savedValue === null || value === savedValue) {
@@ -44,7 +53,7 @@ export function useAutosave({
       setStatus('saving');
       void latestSave
         .current()
-        .then((ok) => setStatus(ok ? 'idle' : 'conflict'))
+        .then((ok) => setStatus(ok ? 'idle' : failureStatus()))
         .catch(() => setStatus('error'));
     }, delayMs);
     return () => clearTimeout(timer);
@@ -54,7 +63,7 @@ export function useAutosave({
     setStatus('saving');
     try {
       const ok = await save();
-      setStatus(ok ? 'idle' : 'conflict');
+      setStatus(ok ? 'idle' : failureStatus());
       return ok;
     } catch {
       setStatus('error');

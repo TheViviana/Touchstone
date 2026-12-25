@@ -25,13 +25,15 @@ export function useReturnStack(store: WorkspaceStore, activeId: string | null): 
   activeIdRef.current = activeId;
 
   const navigate = useCallback(
-    (id: string): Promise<void> => {
+    async (id: string): Promise<void> => {
       const current = activeIdRef.current;
-      if (!current || id === current) return Promise.resolve();
+      if (!current || id === current) return;
       const stack = stackRef.current;
       const next = stack[stack.length - 1] === id ? stack.slice(0, -1) : [...stack, current];
+      await store.open(id);
+      // 打开失败（笔记不存在或被保存冲突阻断）时 active 不会切到目标，此时不压栈。
+      if (store.getSnapshot().active?.id !== id) return;
       setReturnStack(next);
-      return store.open(id);
     },
     [store],
   );
@@ -40,8 +42,12 @@ export function useReturnStack(store: WorkspaceStore, activeId: string | null): 
     const stack = stackRef.current;
     const previous = stack[stack.length - 1];
     if (!previous) return;
-    setReturnStack(stack.slice(0, -1));
-    void store.open(previous);
+    // 返回失败（例如当前篇还有未保存修改且保存失败）时保留返回栈，避免丢失回到上一站的机会。
+    void Promise.resolve(store.open(previous)).then(() => {
+      if (store.getSnapshot().active?.id === previous) {
+        setReturnStack(stack.slice(0, -1));
+      }
+    });
   }, [store]);
 
   const openFresh = useCallback(

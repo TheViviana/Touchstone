@@ -280,3 +280,49 @@ test('写盘失败不把改动标记为已保存，下一次 flush 重试成功'
   await store.flush();
   expect(attempts).toBe(2);
 });
+
+test('写盘失败后按退避自动重试，最多 3 次后停止且仍可 flush 补写', async () => {
+  let attempts = 0;
+  let saved: string | null = null;
+  const store = createChatSessionStore({
+    clock,
+    ids,
+    history: {
+      load: async () => null,
+      save: async (text) => {
+        attempts += 1;
+        if (attempts <= 2) throw new Error('暂时失败');
+        saved = text;
+      },
+    },
+    debounceMs: 0,
+    retryMs: 5,
+  });
+  const sessionId = store.create('问答');
+  await vi.waitFor(() => expect(saved).not.toBeNull());
+  expect(attempts).toBe(3);
+  const parsed = JSON.parse(saved ?? '{}') as { sessions?: Array<{ id: string }> };
+  expect(parsed.sessions?.[0]?.id).toBe(sessionId);
+
+  // 持续失败时重试次数有上限，之后由下一次变更或 flush 触发再写。
+  let failing = 0;
+  const stuck = createChatSessionStore({
+    clock,
+    ids,
+    history: {
+      load: async () => null,
+      save: async () => {
+        failing += 1;
+        throw new Error('一直失败');
+      },
+    },
+    debounceMs: 0,
+    retryMs: 2,
+  });
+  stuck.create('卡住');
+  await vi.waitFor(() => expect(failing).toBe(4));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(failing).toBe(4);
+  await stuck.flush();
+  expect(failing).toBe(5);
+});

@@ -210,12 +210,16 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
       }
     }
 
+    const chunkCounts = new Map<string, number>();
+    for (const chunk of chunks) {
+      chunkCounts.set(chunk.docId, (chunkCounts.get(chunk.docId) ?? 0) + 1);
+    }
     const manifestDocs: RagManifestDoc[] = docs.map((doc) => ({
       docId: doc.docId,
       noteId: doc.noteId,
       title: doc.title,
       contentHash: doc.contentHash,
-      chunks: chunks.filter((chunk) => chunk.docId === doc.docId).length,
+      chunks: chunkCounts.get(doc.docId) ?? 0,
       tombstone: false,
     }));
     if (previous) {
