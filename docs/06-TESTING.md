@@ -52,21 +52,22 @@
 - Node 版本唯一来源 `.nvmrc`（26.14.0）；`package.json` 的 `engines` 与 CI 的 `node-version-file` 均跟随，禁止在 CI 硬编码其他版本。
 - `pnpm gate:versions` 自动校验：`engines` 必须包含 `.nvmrc` 的版本、每个用了 `setup-node` 的工作流必须写 `node-version-file: .nvmrc` 且不得出现 `node-version:` 硬编码、当前 Node 必须与 `.nvmrc` 同主版本且不低于它；同时校验应用版本四处一致（`package.json` ↔ `src-tauri/tauri.conf.json` ↔ `src-tauri/Cargo.toml` 的 `[package].version` ↔ `docs/releases/<version>.md`）；不一致分别输出 `VERSION_DRIFT` 的 `NVMRC_*`/`ENGINES_*`/`CI_*`/`TAURI_VERSION_MISMATCH`/`CARGO_VERSION_MISMATCH`/`RELEASE_NOTES_MISSING` 并退出 1。`Cargo.toml` 的版本决定 `CARGO_PKG_VERSION`，也就是 `app_info` 与数据库 `settings.app_version` 对外报的值。`pnpm bootstrap` 用同一模块做前置校验，版本不对直接停。
 - Rust 使用 `rust-toolchain.toml` 的 stable；`check:rust` 与 CI 均执行 `cargo clippy --all-targets -- -D warnings`，保证测试目标也被 lint。
-- 依赖审计：CI quality job 在安装后跑 `pnpm audit --prod --audit-level high`，high 及以上告警直接红；依赖与 Actions 版本由 `.github/dependabot.yml` 按周（actions 按月）提 PR，升级 PR 同样要过 `pnpm check`。审计只覆盖生产依赖，low/moderate 记录在 PR 描述里而不阻断。
+- 依赖审计：CI quality job 在安装后跑 `pnpm audit --prod --audit-level high` 与 `pnpm audit --dev --audit-level high`（开发依赖也会进入构建链，同样按 high 阻断）；Rust job 在 `cargo test` 后跑 `cargo audit` 扫描 `Cargo.lock`，漏洞（vulnerability）阻断，unmaintained 警告记录但不阻断（当前仅 `chrono` 一条，暂无可用修复版本）。low/moderate 告警记录在 PR 描述里而不阻断；已知低危（`micromark-extension-math` 传递依赖的 `katex@0.16`）等待上游升级，不用强改 `overrides` 掩盖。依赖与 Actions 版本由 `.github/dependabot.yml` 按周（actions 按月）提 PR，升级 PR 同样要过 `pnpm check`。
 - pnpm 版本唯一来源是 `package.json` 的 `packageManager` 字段；CI 的 `pnpm/action-setup@v6` 不写 `version` 输入，与 Node 版本同规矩，避免两处手抄漂移。
 
 ## 六、性能与资源门
 
 阈值唯一来源是 `Prompt.md` 第七节；本表只记录测量方式与生效期，不另立数字。
 
-| 指标             | 测量方式                            | 生效时间 | 说明                                               |
-| ---------------- | ----------------------------------- | -------- | -------------------------------------------------- |
-| 构建时长         | `pnpm build` 输出                   | 现在     | 读取构建末端 `built in` 秒数；超阈值先定位新增模块 |
-| 初始 JS / CSS    | `pnpm gate:bundle-size`             | 现在     | 自动门禁，超限 exit 1                              |
-| 导入器异步块     | `pnpm gate:bundle-size`             | M2       | 自动门禁，单个懒加载块上限见 `Prompt.md` 第七节    |
-| 应用启动到可交互 | 发布前手工计时 + `performance.mark` | M3       | 无自动门禁，记录在发布说明                         |
-| 空闲内存         | `ps -o rss=` 采样 10 分钟           | M3       | 无自动门禁，人工记录                               |
-| RAG 检索 p95     | `pnpm perf:rag`（需 8010 在线）     | M3       | 有人工脚本，不在 CI；跑不通时发布说明写"未验证"    |
+| 指标             | 测量方式                            | 生效时间 | 说明                                                                                                                                                        |
+| ---------------- | ----------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 构建时长         | `pnpm build` 输出                   | 现在     | 读取构建末端 `built in` 秒数；超阈值先定位新增模块                                                                                                          |
+| 初始 JS / CSS    | `pnpm gate:bundle-size`             | 现在     | 自动门禁，超限 exit 1                                                                                                                                       |
+| 导入器异步块     | `pnpm gate:bundle-size`             | M2       | 自动门禁，单个懒加载块上限见 `Prompt.md` 第七节                                                                                                             |
+| 应用启动到可交互 | 发布前手工计时 + `performance.mark` | M3       | 无自动门禁，记录在发布说明                                                                                                                                  |
+| 空闲内存         | `ps -o rss=` 采样 10 分钟           | M3       | 无自动门禁，人工记录                                                                                                                                        |
+| RAG 检索 p95     | `pnpm perf:rag`（需 8010 在线）     | M3       | 人工脚本，超限时 exit 1 但不进 CI，也不做跨机数值棘轮（依赖本机服务与负载，数值记录在 `Prompt.md` 第七节与 `docs/benchmarks/`）；跑不通时发布说明写"未验证" |
+| PDF 导入基准     | `pnpm bench:pdf`（需本机真实样本）  | M2       | 人工脚本，不在 CI；两引擎对比结果归档 `docs/benchmarks/results/`，判定口径见 `docs/benchmarks/pdf-engine-ab.md`                                             |
 
 超过阈值先定位来源，再决定优化或立 ADR 调整；不得只改阈值。
 

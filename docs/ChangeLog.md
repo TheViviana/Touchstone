@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-192 · 2026-12-25 · 工程化收尾 · 门禁阈值补齐、依赖审计入 CI 与语音测试出口收敛
+
+- 依据：CL-191 遗留项与用户 2026-12-25 要求处理剩余问题；`scripts/gates/docs.mjs` 的 `checkThresholdText` 原先未校验 `coverage.branchMinPct`、`rag.answerMin`、`rag.citationHitMin`；`docs/06-TESTING.md` 第五、六节；ADR 0047。
+- 改动文件：`scripts/gates/docs.mjs`（`expected` 增补分支覆盖率 `分支 ≥ 80%`、`答案组满足率 ≥ 0.8`、`引用命中率 ≥ 0.85` 三项并映射到 `config/quality-gates.json`）；`scripts/gates/gates.test.mjs`（同步配置与缺失项断言）；`Prompt.md` 第七节（补「RAG 答案级评测」行，写明 0.8/0.85 阈值与 2026-12-24 基线 0.9355/0.8824，未改任何阈值）；`.github/workflows/ci.yml`（quality job 增 `pnpm audit --dev --audit-level high`；rust job 增 `cargo-audit` 安装与 `cargo audit`）；`docs/06-TESTING.md` 第五、六节（依赖审计口径、`perf:rag`/`bench:pdf` 不做跨机数值棘轮的说明）；`src/ui/speech/speech-runtime.ts`（移除仅测试使用的 `resetSpeechPlayer` 导出，`configureSpeech(service, player)` 在未传播放器时重建默认播放器，服务与播放器生命周期归一）；`src/ui/speech/speech-runtime.test.ts`、`src/ui/editor/NoteTools.test.tsx`、`src/ui/chat/MessageActions.test.tsx`、`src/ui/settings/media-panels.test.tsx`（去掉 `resetSpeechPlayer` 调用，afterEach 统一 `configureSpeech(undefined)`）。
+- 验证命令与结果：`node --test scripts/gates/gates.test.mjs` → 35 pass / 0 fail；`pnpm gate:docs` → `docs: ok`；`pnpm audit --prod --audit-level high` → 仅 1 low（`katex@0.16` 传递依赖），退出码 0；`pnpm audit --dev --audit-level high` → `No known vulnerabilities found`，退出码 0；`cargo audit`（`src-tauri`）→ 0 vulnerability，仅 1 allowed warning（`chrono` unmaintained），退出码 0；`pnpm format:check` / `pnpm lint` / `pnpm typecheck` → 通过；`pnpm test:coverage` → 223 文件 / 1533 运行时用例、98.40% 行 / 96.55% 语句 / 97.08% 函数 / 89.32% 分支；`pnpm gate:test-count` → `runtime 1533, source 1523, files 223, each 5`；`pnpm gate:coverage-delta` → `ok (lines 98.4%, baseline 98.4%)`；`pnpm gate:baseline` → `ok (覆盖率基线 98.4%/89.32%、Rust 82.1089%、用例 1523 个)`；`pnpm test:e2e` → 19 passed（含视觉快照 4 条）；`pnpm gate:changelog` → `ok (CL-001..CL-192, archived 111)`；`pnpm check:full` → `[check] all steps passed`（Rust 195 passed），退出码 0。
+- 结论：通过。门禁与规格阈值三方一致；E2E 复核现有 19 条已覆盖工作台/阅读/公式/双链/翻译/审核发布撤回/对话引用回跳/知识库检索与校验/主标签与目录规则/设置弹层与玻璃样式主路径，本轮不新增重复的浏览器用例，真机 IPC 继续按 ADR 0047 延期至 2027-03-31 并由 `gate:ipc`、装配级契约、Rust 单测与人工烟雾补偿；`perf:rag`/`bench:pdf` 依赖本机服务、真实样本与硬件波动，保持脚本超限 exit 1 而不做跨机数值棘轮。
+- 遗留项：M6 环境依赖项未执行（本机 8010 为 external 且知识库 `chunks=0`、8011 未启动、无可用嵌入端点）：builtin live 证据 `pnpm test:rag-regression --live --engine builtin` 与 `pnpm test:answer-eval --live`、真机停服冷启动人工验收、10 万块基准（按 `docs/benchmarks/rag-builtin.md` §4：`pnpm rag:bridge --workspace <工作区根目录>` 后 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm perf:rag`）；低危 `katex@0.16` 传递依赖待 `micromark-extension-math` 上游升级，`cargo audit` 的 `chrono` unmaintained 无修复版本。
+
 ### CL-191 · 2026-12-25 · 全量审查整改（二） · 保存失败区分、对话历史退避重试、路由配置保护与缓存优化
 
 - 依据：用户 2026-12-25 按审查建议顺序确认继续处理剩余项（P2-5/P2-6/P2-7、P3-8/9/10）；同时把超过 600 行的 `src-tauri/src/jobs.rs` 拆出 `src-tauri/src/jobs/run.rs`（保留 `jobs::run_program` / `jobs::ProgramOutput` 公开出口，不加白名单、不调阈值）。
