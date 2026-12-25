@@ -2,7 +2,7 @@ import { createMemoryNoteRepository } from '@adapters';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
-import { createWorkspaceStore } from '@services';
+import { createWorkspaceStore, noPublishedRecords } from '@services';
 import { App } from './App';
 
 const clock = { now: () => '2026-12-20T00:00:00.000Z' };
@@ -10,7 +10,12 @@ const ids = { next: (prefix: string) => `${prefix}-1` };
 
 async function emptyStore() {
   const repository = createMemoryNoteRepository([], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
   return store;
 }

@@ -1,8 +1,15 @@
+import type { RebuildSummary } from '@kernel';
+
 /** 一次外部进程调用的结果；`exitCode` 为 -1 表示超时被杀。 */
 export interface ProgramOutput {
   exitCode: number;
   stdout: string;
   stderr: string;
+  /**
+   * 适配器翻译后的重建摘要。设置页只消费这个字段，
+   * 不再自行解析 stdout，避免进程序列化格式变成隐式跨层契约。
+   */
+  summary?: RebuildSummary;
 }
 
 export interface ProgramInput {
@@ -26,6 +33,8 @@ export interface RebuildInput {
   manifestFile: string;
   timeoutMs: number;
 }
+
+export type { RebuildSummary };
 
 export interface MaintenanceHealth {
   chunks: number;

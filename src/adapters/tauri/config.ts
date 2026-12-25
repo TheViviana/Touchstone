@@ -1,13 +1,18 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { toTouchstoneError } from '@kernel';
 import type { AppConfigStore, AppConfigValues } from '@ports';
+import { LEGACY_ENDPOINTS } from './app-config';
 import { normalizeMineruOcrMode, normalizeMineruTier, normalizePdfEngineMode } from './pdf-engines';
 import type { InvokeFn } from './fs';
 
+/**
+ * 设置页的完整默认值。与服务地址、检索参数相关的项直接引用 `LEGACY_ENDPOINTS`，
+ * 避免同一默认值在两条配置解析路径上各写一份、改一处漏一处。
+ */
 const DEFAULT_CONFIG: AppConfigValues = {
   workspace: '',
-  ragUrl: 'http://127.0.0.1:8010',
-  llmUrl: 'http://127.0.0.1:8000',
+  ragUrl: LEGACY_ENDPOINTS.ragUrl,
+  llmUrl: LEGACY_ENDPOINTS.llmUrl,
   anythingllmUrl: 'http://127.0.0.1:3001',
   ragWorkspace: 'rag2',
   pdfEngine: 'builtin',
@@ -16,20 +21,23 @@ const DEFAULT_CONFIG: AppConfigValues = {
   mineruOcrMode: 'ocr',
   mineruMode: 'local',
   mineruUploadConsent: false,
-  ragToolsDir: '',
-  ragPython: 'python3',
-  llmModel: '',
-  ragEmbedModel: 'bge-m3-mlx-4bit',
-  ragChunkMaxChars: 700,
-  ragChunkMinChars: 150,
-  ragChunkOverlap: 110,
-  ragSectionMaxChars: 1800,
-  ragEngine: 'builtin',
-  ragTopn: 8,
-  ragPool: 40,
-  ragMinScore: 0,
-  ragRerank: false,
-  ragRerankModel: 'bge-reranker-v2-m3',
+  ragToolsDir: LEGACY_ENDPOINTS.ragToolsDir,
+  ragPython: LEGACY_ENDPOINTS.ragPython,
+  llmModel: LEGACY_ENDPOINTS.llmModel,
+  ragEmbedModel: LEGACY_ENDPOINTS.ragEmbedModel,
+  ragChunkMaxChars: LEGACY_ENDPOINTS.ragChunkMaxChars,
+  ragChunkMinChars: LEGACY_ENDPOINTS.ragChunkMinChars,
+  ragChunkOverlap: LEGACY_ENDPOINTS.ragChunkOverlap,
+  ragSectionMaxChars: LEGACY_ENDPOINTS.ragSectionMaxChars,
+  ragEngine: LEGACY_ENDPOINTS.ragEngine,
+  ragTopn: LEGACY_ENDPOINTS.ragTopn,
+  ragPool: LEGACY_ENDPOINTS.ragPool,
+  ragMinScore: LEGACY_ENDPOINTS.ragMinScore,
+  ragRerank: LEGACY_ENDPOINTS.ragRerank,
+  ragRerankModel: LEGACY_ENDPOINTS.ragRerankModel,
+  routeChatModel: LEGACY_ENDPOINTS.routeChatModel,
+  routeWritingModel: LEGACY_ENDPOINTS.routeWritingModel,
+  routeTranslateModel: LEGACY_ENDPOINTS.routeTranslateModel,
   imageUrl: '',
   imageModel: '',
   imageSize: '1024x1024',
@@ -42,9 +50,6 @@ const DEFAULT_CONFIG: AppConfigValues = {
   ttsFormat: 'mp3',
   sttUrl: '',
   sttModel: '',
-  routeChatModel: '',
-  routeWritingModel: '',
-  routeTranslateModel: '',
 };
 
 function text(value: unknown, fallback: string): string {

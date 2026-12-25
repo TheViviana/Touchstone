@@ -49,6 +49,8 @@ export interface RagManifest {
   docCount: number;
   builtAt: string;
   fingerprint: string;
+  /** 切块配置指纹；旧索引没有该字段，缺失时按"配置未知"触发一次全量重建。 */
+  chunkConfig?: string;
   docs: RagManifestDoc[];
 }
 

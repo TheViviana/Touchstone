@@ -43,6 +43,21 @@ export function createPublishService(deps: PublishServiceDeps): PublishService {
       if (deps.preflight) await deps.preflight(note);
 
       const identity = createPublishIdentity(note);
+      // 发布标题是引用回跳与撤回校验的身份键：两篇笔记同名会互相覆盖/无法撤回，
+      // 因此同一标题只允许被一个有效发布记录占用（撤回后释放）。
+      const occupied = (await deps.log.list()).find(
+        (record) =>
+          record.status === 'published' &&
+          record.noteId !== note.id &&
+          record.publishedTitle === identity.publishedTitle,
+      );
+      if (occupied) {
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          `发布标题已被另一篇笔记占用：${identity.publishedTitle}（请先撤回或修改标题/标签）`,
+        );
+      }
+
       const contentHash = await hashBody(note.body);
       return deps.publisher.publish({
         note,

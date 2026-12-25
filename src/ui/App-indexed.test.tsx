@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test } from 'vitest';
 import type { KnowledgeService } from '@services';
-import { createWorkspaceStore } from '@services';
+import { createWorkspaceStore, noPublishedRecords } from '@services';
 import { App } from './App';
 
 beforeEach(() => {
@@ -54,7 +54,12 @@ const knowledge: KnowledgeService = {
 
 test('点击知识库已索引文档跳到工作台对应笔记，缺失文档给出提示', async () => {
   const repository = createMemoryNoteRepository([note()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
   window.location.hash = '#/knowledge';
 

@@ -83,6 +83,40 @@ function drift(code, message) {
   return { code, message };
 }
 
+/** Rust 基线文件把指标放在 `metrics.lines`；同时兼容旧的顶层写法。 */
+function rustBaselineLines(file) {
+  const value = file?.metrics?.lines ?? file?.lines;
+  return Number.isFinite(value) ? value : null;
+}
+
+export function missingBaselineArtifacts(coverageBaseline, rustBaseline) {
+  const violations = [];
+  const metrics = coverageBaseline?.metrics;
+  const metricsValid =
+    metrics !== null &&
+    typeof metrics === 'object' &&
+    ['lines', 'statements', 'functions', 'branches'].every((metric) =>
+      Number.isFinite(metrics[metric]),
+    );
+  if (!metricsValid) {
+    violations.push(
+      drift(
+        'COVERAGE_BASELINE_MISSING',
+        '缺少有效的覆盖率基线 docs/baselines/coverage.json（基线缺失不等于无漂移，按失败处理）',
+      ),
+    );
+  }
+  if (rustBaselineLines(rustBaseline) === null) {
+    violations.push(
+      drift(
+        'RUST_BASELINE_MISSING',
+        '缺少有效的 Rust 覆盖率基线 docs/baselines/rust-coverage.json（按失败处理）',
+      ),
+    );
+  }
+  return violations;
+}
+
 export function compareSpecWithBaseline(spec, coverageBaseline, rustBaseline) {
   const violations = [];
 
@@ -195,6 +229,16 @@ export function compareSpecWithMeasured(spec, measured) {
 export function coverageGuard({ coverage, baseline, final }) {
   const problems = [];
   const warnings = [];
+  // 基线是仓库内的受控事实：缺失或损坏时必须阻断，不能把"没有比较对象"当成通过。
+  const baselineValid =
+    baseline &&
+    typeof baseline === 'object' &&
+    ['lines', 'statements', 'functions', 'branches'].every((metric) =>
+      Number.isFinite(baseline[metric]),
+    );
+  if (!baselineValid) {
+    problems.push('覆盖率基线缺失或损坏：docs/baselines/coverage.json');
+  }
   if (!coverage) {
     const message = '覆盖率未校验：缺少 coverage/coverage-summary.json';
     if (final) {
@@ -256,8 +300,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     violations.push(drift('SPEC_MISSING', `Prompt.md 第七节缺少可解析的${field}`));
   }
 
+  violations.push(...missingBaselineArtifacts(coverageBaselineFile, rustBaselineFile));
+
   violations.push(
-    ...compareSpecWithBaseline(spec, coverageBaselineFile?.metrics, rustBaselineFile),
+    ...compareSpecWithBaseline(spec, coverageBaselineFile?.metrics, {
+      lines: rustBaselineLines(rustBaselineFile),
+    }),
   );
 
   const measured = { tests: countStaticTests(root) };

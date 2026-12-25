@@ -593,6 +593,7 @@ pub fn error_event_json(error: &AppError) -> String {
     })
     .to_string()
 }
-
+#[cfg(test)]
+mod race_tests;
 #[cfg(test)]
 mod tests;

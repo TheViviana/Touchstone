@@ -4,7 +4,7 @@ export type { WindowDrag, WindowService } from './window-service';
 export type { FileDropHandlers, FileDropSubscribe, FilePicker } from '@ports';
 // 任务队列契约同理：界面只读 list，不直接依赖 ports 模块。
 export type { JobKind, JobQueue, JobRecord, JobStatus } from '@ports';
-export { createWorkspaceStore } from './workspace-store';
+export { createWorkspaceStore, noPublishedRecords } from './workspace-store';
 export type { WorkspaceDeps, WorkspaceSnapshot, WorkspaceStore } from './workspace-store';
 export { createImportService } from './import-service';
 export type { ImportOutcome, ImportService, ImportServiceDeps } from './import-service';
@@ -219,4 +219,5 @@ export {
   saveModelRouting,
 } from './model-routing';
 export type { ModelRouteTask, ModelRouting } from './model-routing';
+export { configureLocalStoreBackend, readRawValue, writeRawValue } from './local-store';
 export { resolveChatSystemPrompt } from './model-chat';

@@ -1,4 +1,5 @@
 export type { Clock, IdGenerator, NoteIssue, NoteRepository, Workspace } from './workspace';
+export type { KeyValueStore } from './key-value';
 export type { DbRebuildResult, DbRebuildSkipped, DatabaseMaintenance } from './diagnostics';
 export type { JobKind, JobQueue, JobRecord, JobStatus } from './jobs';
 export type { FileWatcher } from './file-watcher';
@@ -65,6 +66,7 @@ export type {
   ProgramRunner,
   RagMaintenance,
   RebuildInput,
+  RebuildSummary,
 } from './rag-maintenance';
 export type {
   EmbeddingPort,

@@ -6,4 +6,5 @@ export * from './bm25';
 export * from './fusion';
 export * from './context';
 export * from './manifest';
+export * from './report';
 export * from './verify';

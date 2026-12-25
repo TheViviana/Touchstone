@@ -1,3 +1,4 @@
+import { toRebuildSummary } from '@kernel';
 import type {
   MaintenanceDoc,
   MaintenanceHealth,
@@ -38,8 +39,8 @@ export function createRagMaintenance(options: RagMaintenanceOptions): RagMainten
   const tail = options.build.tailArgs ?? [];
 
   return {
-    rebuild: (input: RebuildInput) =>
-      runner.run({
+    rebuild: async (input: RebuildInput) => {
+      const output = await runner.run({
         command: options.build.command,
         args: [
           ...prefix,
@@ -52,7 +53,11 @@ export function createRagMaintenance(options: RagMaintenanceOptions): RagMainten
           ...tail,
         ],
         timeoutMs: input.timeoutMs,
-      }),
+      });
+      // 进程序列化格式只在这里解释一次；解析不出来就明确"无摘要"，不猜字段。
+      const summary = toRebuildSummary(output.stdout);
+      return summary ? { ...output, summary } : output;
+    },
     reload: () => bridge.reload(),
     health: () => bridge.health(),
     docs: () => bridge.docs(),

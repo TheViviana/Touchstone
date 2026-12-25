@@ -52,7 +52,11 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
   const batchSize = Math.max(1, options.batchSize ?? 16);
   const retryDelayMs = options.retryDelayMs ?? 300;
 
-  async function requestBatch(texts: string[], signal?: AbortSignal): Promise<EmbeddingResult> {
+  async function requestBatch(
+    texts: string[],
+    model: string,
+    signal?: AbortSignal,
+  ): Promise<EmbeddingResult> {
     let attempt = 0;
     for (;;) {
       if (signal?.aborted) throw new TouchstoneError('CANCELLED', '嵌入请求已取消');
@@ -67,7 +71,7 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
           response = await fetcher(url, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ model: options.model, input: texts }),
+            body: JSON.stringify({ model, input: texts }),
             signal: controller.signal,
           });
         } catch {
@@ -113,7 +117,7 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
           }
           vectors.push(vector);
         }
-        return { vectors, model: payload.model?.trim() || options.model, dim };
+        return { vectors, model: payload.model?.trim() || model, dim };
       } catch (error) {
         if (error instanceof TouchstoneError && error.code === 'LLM_AUTH_FAILED') throw error;
         if (error instanceof TouchstoneError && error.code === 'RAG_VERIFY_FAILED') throw error;
@@ -133,13 +137,14 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
 
   return {
     async embed({ texts, model, signal }) {
-      if (texts.length === 0) return { vectors: [], model: model ?? options.model, dim: 0 };
+      const requestedModel = model ?? options.model;
+      if (texts.length === 0) return { vectors: [], model: requestedModel, dim: 0 };
       const vectors: number[][] = [];
       let dim = 0;
-      let resolvedModel = model ?? options.model;
+      let resolvedModel = requestedModel;
       for (let offset = 0; offset < texts.length; offset += batchSize) {
         const batch = texts.slice(offset, offset + batchSize);
-        const result = await requestBatch(batch, signal);
+        const result = await requestBatch(batch, requestedModel, signal);
         resolvedModel = result.model;
         if (dim === 0) dim = result.dim;
         if (result.dim !== dim) {

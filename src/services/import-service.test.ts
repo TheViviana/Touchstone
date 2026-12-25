@@ -48,6 +48,19 @@ test('同一哈希重复导入不生成第二份原件', async () => {
   expect(store.originals).toHaveLength(1);
 });
 
+test('暂存稿被丢弃后重新导入同一文件会重建暂存稿，不再报「暂存笔记不存在」', async () => {
+  const { store, service } = setup();
+  const first = (await service.start([SOURCE_PATH]))[0]!;
+  await store.discardStaging(first.noteId);
+
+  const again = (await service.start([SOURCE_PATH]))[0]!;
+
+  expect(again.noteId).toBe(first.noteId);
+  expect(again.deduped).toBe(false);
+  expect(await store.readStaging(first.noteId)).not.toBeNull();
+  expect(store.originals).toHaveLength(1);
+});
+
 test('导入器记下的删除块按原样进覆盖报告', async () => {
   const store = createMemoryImportStore({
     sources: {

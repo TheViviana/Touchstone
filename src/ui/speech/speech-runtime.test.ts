@@ -262,6 +262,52 @@ test('configureSpeech 会停止当前朗读；试听先停止朗读再播放同�
   expect(p.play).toHaveBeenLastCalledWith(new Uint8Array([7]), 'audio/wav');
 });
 
+test('播放中停止会结算播放任务，不留下永不完成的等待方', async () => {
+  const originalAudio = globalThis.Audio;
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  const holder: { audio: { paused: boolean } | null } = { audio: null };
+  class HangingAudio {
+    onended: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    paused = false;
+    constructor(public src: string) {
+      holder.audio = this;
+    }
+    play(): Promise<void> {
+      // 播放开始后既不结束也不报错，只能由 stop 结算。
+      return Promise.resolve();
+    }
+    pause(): void {
+      this.paused = true;
+    }
+  }
+  globalThis.Audio = HangingAudio as unknown as typeof Audio;
+  URL.createObjectURL = vi.fn(() => 'blob:test');
+  URL.revokeObjectURL = vi.fn();
+  try {
+    resetSpeechPlayer();
+    configureSpeech(service());
+    const outcomes: string[] = [];
+    void playAudioPreview(new Uint8Array([9]), 'audio/wav').then(
+      () => outcomes.push('resolved'),
+      () => outcomes.push('rejected'),
+    );
+    await vi.waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
+    expect(outcomes).toEqual([]);
+
+    stopSpeech();
+
+    await vi.waitFor(() => expect(outcomes).toEqual(['rejected']));
+    expect(holder.audio?.paused).toBe(true);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
+  } finally {
+    globalThis.Audio = originalAudio;
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+  }
+});
+
 test('默认播放器使用 HTMLAudioElement 与 Object URL，不支持时给出明确错误', async () => {
   const originalAudio = globalThis.Audio;
   const originalCreate = URL.createObjectURL;

@@ -3,7 +3,17 @@
  * `release-check` 只取"最近一次通过"，避免一次失败运行长期占住"最近一次"。
  * 历史文件只允许追加，不允许改写或删除旧行（旧行没有 status 时按 retCov ≥ threshold 判定）。
  */
-export function historyEntry({ at, retCov, items, scoreable, threshold, misses, status }) {
+export function historyEntry({
+  at,
+  retCov,
+  items,
+  scoreable,
+  threshold,
+  misses,
+  status,
+  engine,
+  commit,
+}) {
   return {
     at,
     retCov,
@@ -11,6 +21,8 @@ export function historyEntry({ at, retCov, items, scoreable, threshold, misses, 
     scoreable,
     threshold,
     misses,
+    ...(engine ? { engine } : {}),
+    ...(commit ? { commit } : {}),
     status: status ?? (Number(retCov) >= Number(threshold) ? 'passed' : 'failed'),
   };
 }
@@ -43,14 +55,15 @@ export function answerHistoryEntry({
   };
 }
 
+function historyEntryPassed(entry = {}) {
+  if (entry.status !== undefined) return entry.status === 'passed';
+  return Number(entry.retCov) >= Number(entry.threshold ?? 0.95);
+}
+
 export function latestPassed(history = []) {
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const entry = history[index] ?? {};
-    const threshold = Number(entry.threshold ?? 0.95);
-    const passed =
-      entry.status === 'passed' ||
-      (entry.status === undefined && Number(entry.retCov) >= threshold);
-    if (passed) return entry;
+    if (historyEntryPassed(entry)) return entry;
   }
   return null;
 }
@@ -80,10 +93,15 @@ export function waiverStatus(entry = {}, now = new Date()) {
 
 /**
  * 发布判定：① 最近一次"通过"必须达标；② 最新一条状态必须是 passed，
- * 否则仅当五字段齐全且未过期的豁免存在时放行（并高亮）。旧行无 status 视为 passed。
+ * 否则仅当五字段齐全且未过期的豁免存在时放行（并高亮）。旧行无 status 时按 retCov 判定。
+ * ③ 给定 `expectedEngine` 时，通过记录必须来自该引擎：默认引擎换掉后旧证据自动失效。
  */
-export function releaseVerdict(history = [], { final = false, now = new Date() } = {}) {
+export function releaseVerdict(
+  history = [],
+  { final = false, now = new Date(), expectedEngine = null } = {},
+) {
   const problems = [];
+  const warnings = [];
   const waived = [];
   const latest = history.at(-1) ?? null;
   const passed = latestPassed(history);
@@ -93,18 +111,27 @@ export function releaseVerdict(history = [], { final = false, now = new Date() }
     if (!(Number(passed.retCov) >= threshold)) {
       problems.push(`最近一次通过的 RAG 回归 retCov ${passed.retCov} < ${threshold}`);
     }
+    if (expectedEngine) {
+      // 旧记录没有 engine 字段，按 external 处理：它们不能为内置引擎背书。
+      const engine = String(passed.engine ?? 'external');
+      if (engine !== expectedEngine) {
+        const message = `RAG live 证据来自 ${engine} 引擎，与默认引擎 ${expectedEngine} 不一致，需用 ${expectedEngine} 重新跑 live 回归`;
+        if (final) problems.push(message);
+        else warnings.push(message);
+      }
+    }
   } else if (final) {
     problems.push(
       '缺少通过的 RAG live 记录（docs/baselines/rag-regression-history.jsonl），请先跑 pnpm test:rag-regression --live',
     );
   }
 
-  const latestStatus = latest?.status ?? 'passed';
+  const latestStatus = latest === null || historyEntryPassed(latest) ? 'passed' : 'failed';
   if (latestStatus !== 'passed') {
     const state = waiverStatus(latest ?? {}, now);
     const head = `最近一次 RAG 回归未达标（status=${latestStatus}, retCov=${latest?.retCov ?? 'n/a'}）`;
     if (state === 'active') {
-      waived.push(latest);
+      waived.push({ ...latest, status: latestStatus });
     } else if (state === 'expired') {
       problems.push(
         `${head}，豁免已于 ${latest?.waivedUntil} 过期（waivedReason=${latest?.waivedReason}）`,
@@ -118,7 +145,7 @@ export function releaseVerdict(history = [], { final = false, now = new Date() }
     }
   }
 
-  return { problems, waived, latest, passed };
+  return { problems, warnings, waived, latest, passed };
 }
 
 function answerEntryPassed(entry) {
@@ -183,5 +210,5 @@ export function answerReleaseVerdict(history = [], { final = false, now = new Da
     }
   }
 
-  return { problems, waived, latest, passed };
+  return { problems, warnings: [], waived, latest, passed };
 }

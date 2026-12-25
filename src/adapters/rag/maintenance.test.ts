@@ -120,6 +120,24 @@ test('rebuild 原样返回进程输出，不在适配器里判失败', async () 
   });
 });
 
+test('rebuild 把 JSON stdout 翻译成摘要，原始输出仍保留给失败诊断', async () => {
+  const { runner } = runnerOf({
+    exitCode: 0,
+    stdout: JSON.stringify({ chunks: 9, docs: 2, dim: 4, rebuiltDocs: 1 }),
+    stderr: '',
+  });
+  const maintenance = createRagMaintenance({
+    runner,
+    build: { command: 'python3', args: ['/rag2/index_build.py'] },
+    bridge: bridgeOf().bridge,
+  });
+
+  const result = await maintenance.rebuild(REBUILD);
+
+  expect(result.summary).toEqual({ chunks: 9, docs: 2, dim: 4, rebuiltDocs: 1 });
+  expect(result.stdout).toContain('"chunks":9');
+});
+
 test('health、docs 与 reload 直接转发给桥，不自造顺序', async () => {
   const { runner } = runnerOf({ exitCode: 0, stdout: '', stderr: '' });
   const { bridge, calls } = bridgeOf();

@@ -3,7 +3,7 @@ import type { Note } from '@kernel';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import { createWorkspaceStore } from '@services';
+import { createWorkspaceStore, noPublishedRecords } from '@services';
 import type {
   CleanService,
   FileDropHandlers,
@@ -26,6 +26,15 @@ vi.mock('./editor/MarkdownEditor', () => ({
 
 const clock = { now: () => '2026-12-20T00:00:00.000Z' };
 const ids = { next: (prefix: string) => `${prefix}-1` };
+
+function makeStore(repository: Parameters<typeof createWorkspaceStore>[0]['repository']) {
+  return createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: noPublishedRecords,
+  });
+}
 
 function stagingStub(overrides: Partial<StagingService> = {}): StagingService {
   return {
@@ -88,7 +97,7 @@ function sample(overrides: Partial<Note> = {}): Note {
 
 test('删除笔记需二次确认，确认后从知识库移除', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   const remove = vi.spyOn(repository, 'remove');
@@ -105,7 +114,7 @@ test('删除笔记需二次确认，确认后从知识库移除', async () => {
 
 test('工作台可打开笔记、编辑正文、保存并渲染表格', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
 
@@ -128,7 +137,7 @@ test('工作台可打开笔记、编辑正文、保存并渲染表格', async ()
 
 test('搜索过滤笔记列表', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   render(<App store={store} />);
 
@@ -138,7 +147,7 @@ test('搜索过滤笔记列表', async () => {
 
 test('列表只保留标题与审核状态两行，不再展示正文摘录', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   render(<App store={store} />);
 
@@ -151,7 +160,7 @@ test('列表只保留标题与审核状态两行，不再展示正文摘录', as
 
 test('冲突时可放弃本地并恢复磁盘版本', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   store.updateBody('本地草稿');
@@ -176,7 +185,7 @@ test('无法解析的笔记在界面上标红提示', async () => {
       { path: 'library/bad.md', message: 'frontmatter 校验失败：title 必填' },
     ],
   };
-  const store = createWorkspaceStore({ repository: withIssue, clock, ids });
+  const store = makeStore(withIssue);
   await store.load();
 
   render(<App store={store} />);
@@ -191,7 +200,7 @@ test('证伪台统计等于逐篇重算并随结论同步', async () => {
     [sample(), sample({ id: 'n2', title: '恢复演练', verdict: 'supported', tags: ['恢复'] })],
     clock,
   );
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   render(<App store={store} />);
@@ -214,7 +223,7 @@ test('标签筛选、视图切换与大纲开关都作用于界面', async () =>
     ],
     clock,
   );
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   render(<App store={store} />);
@@ -239,7 +248,7 @@ test('标签筛选、视图切换与大纲开关都作用于界面', async () =>
 
 test('任务队列收进标题栏浮层，点开后展示最近任务与失败原因', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   const jobs = createMemoryJobQueue({ clock, ids });
   const job = await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
@@ -257,7 +266,7 @@ test('任务队列收进标题栏浮层，点开后展示最近任务与失败�
 
 test('左右侧栏可折叠并在再次点击后恢复', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   render(<App store={store} />);
@@ -278,7 +287,7 @@ test('左右侧栏可折叠并在再次点击后恢复', async () => {
 
 test('未打开笔记时右栏只有待审核，打开笔记后出现文章关联并可切换', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   const staging = stagingStub();
 
@@ -314,7 +323,7 @@ test('右栏双链跳转后可用返回按钮原路退回', async () => {
     ],
     clock,
   );
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   render(<App store={store} />);
@@ -332,7 +341,7 @@ test('右栏双链跳转后可用返回按钮原路退回', async () => {
 
 test('待审核计数以红色数字出现在审核台头部，点数字可看待审标题', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   const staging = stagingStub({
@@ -356,7 +365,7 @@ test('待审核计数以红色数字出现在审核台头部，点数字可看�
 
 test('导入完成后右栏切回待审核并提示处理完成', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   let handlers: FileDropHandlers | undefined;
@@ -390,7 +399,7 @@ test('导入完成后右栏切回待审核并提示处理完成', async () => {
 
 test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸门', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   const staging = stagingStub();
@@ -416,7 +425,7 @@ test('手写笔记显示保真基线，确认后刷新为已审核', async () =>
     ],
     clock,
   );
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   const counts = {
@@ -485,7 +494,7 @@ test('注入发布管线后，详情出现发布/撤回入口，列表显示 pub
     ],
     clock,
   );
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   const record = (noteId: string, status: 'published' | 'withdrawn' | 'failed') => ({
@@ -528,7 +537,7 @@ test('注入发布管线后，详情出现发布/撤回入口，列表显示 pub
 
 test('顶栏右上角命令面板按钮打开面板，Esc 关闭且不影响笔记', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
 
@@ -545,7 +554,7 @@ test('顶栏右上角命令面板按钮打开面板，Esc 关闭且不影响笔�
 
 test('翻译正文逐段显示带外框的译文，并自动切到阅读视图', async () => {
   const repository = createMemoryNoteRepository([sample({ body: '# 备份\n\n每周一次。' })], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   await store.open('n1');
   const translate: TranslateService = {
@@ -569,7 +578,7 @@ test('翻译正文逐段显示带外框的译文，并自动切到阅读视图',
 
 test('对话视图不出现命令面板按钮', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = makeStore(repository);
   await store.load();
   window.location.hash = '#/chat';
 

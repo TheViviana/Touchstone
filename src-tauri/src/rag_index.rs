@@ -43,6 +43,9 @@ pub struct IndexManifest {
     pub doc_count: usize,
     pub built_at: String,
     pub fingerprint: String,
+    /// 切块配置指纹由 TS 计算；Rust 只负责原样保留（重写 manifest 时不能丢）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk_config: Option<String>,
     pub docs: Vec<IndexManifestDoc>,
 }
 
@@ -188,7 +191,9 @@ pub fn validate_manifest(manifest: &IndexManifest) -> Result<(), AppError> {
             format!("不支持的索引格式版本：{}", manifest.version),
         ));
     }
-    if manifest.dim == 0 || manifest.dim > 16384 {
+    // 空索引（撤回最后一篇文档后）是合法状态：块数为 0 时维度必须为 0；
+    // 只要还有块，维度就必须在有效范围内。
+    if manifest.dim > 16384 || (manifest.chunk_count > 0 && manifest.dim == 0) {
         return Err(AppError::new(
             "STATE_INVALID",
             format!("向量维度不合法：{}", manifest.dim),

@@ -2,10 +2,11 @@ import { createMemoryNoteRepository } from '@adapters';
 import type { Note } from '@kernel';
 import { TouchstoneError } from '@kernel';
 import { expect, test, vi } from 'vitest';
-import { createWorkspaceStore } from './workspace-store';
+import { createWorkspaceStore, noPublishedRecords } from './workspace-store';
 
 const clock = { now: () => '2026-12-20T00:00:00.000Z' };
 const ids = { next: (prefix: string) => `${prefix}-1` };
+const deps = { clock, ids, publishRecords: noPublishedRecords };
 
 function sample(overrides: Partial<Note> = {}): Note {
   return {
@@ -32,7 +33,7 @@ function sample(overrides: Partial<Note> = {}): Note {
 
 test('删除笔记移入回收站并从列表移除', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
 
@@ -104,7 +105,7 @@ test('另存副本不继承原笔记的发布身份', async () => {
     },
   });
   const repository = createMemoryNoteRepository([published], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
 
@@ -122,7 +123,7 @@ test('另存副本不继承原笔记的发布身份', async () => {
 
 test('REG-001 新建笔记后可编辑并保存到仓库', async () => {
   const repository = createMemoryNoteRepository([], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
 
   await store.load();
   await store.create();
@@ -138,7 +139,7 @@ test('REG-001 新建笔记后可编辑并保存到仓库', async () => {
 
 test('只改标题时左侧列表立即拿到新标题，不等保存落盘', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
 
@@ -150,7 +151,7 @@ test('只改标题时左侧列表立即拿到新标题，不等保存落盘', as
 
 test('REG-002 外部修改后保存进入冲突态，强制覆盖可恢复', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
 
@@ -169,7 +170,7 @@ test('REG-003 搜索匹配正文且保持当前打开笔记', async () => {
     [sample(), sample({ id: 'n2', title: '恢复演练', body: '每季度演练一次。', tags: ['恢复'] })],
     clock,
   );
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
   store.setQuery('演练');
@@ -183,7 +184,7 @@ test('REG-004 切换笔记前先保存未保存修改', async () => {
     [sample(), sample({ id: 'n2', title: '恢复演练' })],
     clock,
   );
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
   store.updateBody('切换前保存');
@@ -195,7 +196,7 @@ test('REG-004 切换笔记前先保存未保存修改', async () => {
 
 test('REG-005 重新加载磁盘版本并清除冲突', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
   store.updateBody('本地修改');
@@ -210,7 +211,7 @@ test('REG-005 重新加载磁盘版本并清除冲突', async () => {
 
 test('REG-006 状态修改可保存', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
   store.setStatus('reviewed');
@@ -224,7 +225,7 @@ test('REG-007 读取失败进入错误态而不是伪造空列表', async () => 
   repository.list = async () => {
     throw new TouchstoneError('WORKSPACE_INVALID', '磁盘不可读');
   };
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
 
   expect(store.getSnapshot().status).toBe('error');
@@ -233,7 +234,7 @@ test('REG-007 读取失败进入错误态而不是伪造空列表', async () => 
 
 test('REG-008 打开不存在的笔记不改变当前状态', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('missing');
 
@@ -245,13 +246,13 @@ test('REG-009 创建或覆盖失败保留错误信息', async () => {
   repository.write = async () => {
     throw new TouchstoneError('WORKSPACE_INVALID', '磁盘已满');
   };
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.create();
   expect(store.getSnapshot().error).toBe('磁盘已满');
 
   const second = createMemoryNoteRepository([sample()], clock);
-  const secondStore = createWorkspaceStore({ repository: second, clock, ids });
+  const secondStore = createWorkspaceStore({ repository: second, ...deps });
   await secondStore.load();
   await secondStore.open('n1');
   second.write = async () => {
@@ -263,7 +264,7 @@ test('REG-009 创建或覆盖失败保留错误信息', async () => {
 
 test('REG-010 冲突时可另存副本并保留本地内容', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
   await store.open('n1');
   store.updateBody('本地副本内容');
@@ -297,7 +298,13 @@ function createFakeWatcher() {
 test('REG-012 外部修改且无本地改动时自动重载', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const fake = createFakeWatcher();
-  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    watcher: fake.watcher,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
   await store.open('n1');
 
@@ -311,7 +318,13 @@ test('REG-012 外部修改且无本地改动时自动重载', async () => {
 test('REG-013 外部修改且本地有改动时进入冲突并保留本地内容', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const fake = createFakeWatcher();
-  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    watcher: fake.watcher,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
   await store.open('n1');
   store.updateBody('本地内容');
@@ -326,7 +339,13 @@ test('REG-013 外部修改且本地有改动时进入冲突并保留本地内容
 test('REG-014 自身保存不会触发外部冲突', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const fake = createFakeWatcher();
-  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    watcher: fake.watcher,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
   await store.open('n1');
   store.updateBody('保存内容');
@@ -344,7 +363,13 @@ test('REG-015 切换笔记时停止上一个监听', async () => {
     clock,
   );
   const fake = createFakeWatcher();
-  const store = createWorkspaceStore({ repository, clock, ids, watcher: fake.watcher });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    watcher: fake.watcher,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
   await store.open('n1');
   await store.open('n2');
@@ -360,7 +385,7 @@ test('加载时把无法解析的笔记暴露为问题清单，不静默吞掉',
       { path: 'library/bad.md', message: 'frontmatter 校验失败：title 必填' },
     ],
   };
-  const store = createWorkspaceStore({ repository: withIssue, clock, ids });
+  const store = createWorkspaceStore({ repository: withIssue, ...deps });
 
   await store.load();
 
@@ -372,14 +397,14 @@ test('加载时把无法解析的笔记暴露为问题清单，不静默吞掉',
 
 test('REG-011 保存后新建 store 重新加载内容一致', async () => {
   const repository = createMemoryNoteRepository([], clock);
-  const first = createWorkspaceStore({ repository, clock, ids });
+  const first = createWorkspaceStore({ repository, ...deps });
   await first.load();
   await first.create();
   first.updateTitle('重开验证');
   first.updateBody('关闭前正文');
   await first.save();
 
-  const second = createWorkspaceStore({ repository, clock, ids });
+  const second = createWorkspaceStore({ repository, ...deps });
   await second.load();
   await second.open('note-1');
 
@@ -393,7 +418,13 @@ test('REG-022 新建笔记生成手写保真基线并回填 cleaning', async () 
     path: '.touchstone/coverage/note-1.json',
     coverage: 1,
   });
-  const store = createWorkspaceStore({ repository, clock, ids, baseline: { record } });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    baseline: { record },
+    publishRecords: noPublishedRecords,
+  });
 
   await store.load();
   await store.create();
@@ -411,7 +442,7 @@ test('REG-022 新建笔记生成手写保真基线并回填 cleaning', async () 
 
 test('无活动笔记时编辑、另存、覆盖与重新加载均安全空转', async () => {
   const repository = createMemoryNoteRepository([], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({ repository, ...deps });
   await store.load();
 
   store.updateTitle('标题');
@@ -430,7 +461,13 @@ test('无活动笔记时编辑、另存、覆盖与重新加载均安全空转',
 test('REG-023 基线生成失败时不新建笔记并给出原因', async () => {
   const repository = createMemoryNoteRepository([], clock);
   const record = vi.fn().mockRejectedValue(new TouchstoneError('WORKSPACE_INVALID', '磁盘只读'));
-  const store = createWorkspaceStore({ repository, clock, ids, baseline: { record } });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    baseline: { record },
+    publishRecords: noPublishedRecords,
+  });
 
   await store.load();
   await store.create();

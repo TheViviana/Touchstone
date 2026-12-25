@@ -8,23 +8,29 @@ fn write_staging(root: &Path, ids: &[&str], vectors: &[f32], dim: usize) {
     let staging = root.join(STAGING_DIR);
     let _ = fs::remove_dir_all(&staging);
     fs::create_dir_all(&staging).unwrap();
-    let manifest = IndexManifest {
-        version: 1,
-        index_version: "1".into(),
-        model: "m".into(),
-        dim,
-        chunk_count: ids.len(),
-        doc_count: 1,
-        built_at: "2026-12-24T00:00:00.000Z".into(),
-        fingerprint: String::new(),
-        docs: vec![IndexManifestDoc {
+    let docs = if ids.is_empty() {
+        Vec::new()
+    } else {
+        vec![IndexManifestDoc {
             doc_id: "doc-1".into(),
             note_id: Some("note-1".into()),
             title: "笔记.md".into(),
             content_hash: "h1".into(),
             chunks: ids.len(),
             tombstone: false,
-        }],
+        }]
+    };
+    let manifest = IndexManifest {
+        version: 1,
+        index_version: "1".into(),
+        model: "m".into(),
+        dim,
+        chunk_count: ids.len(),
+        doc_count: docs.len(),
+        built_at: "2026-12-24T00:00:00.000Z".into(),
+        fingerprint: String::new(),
+        chunk_config: None,
+        docs,
     };
     fs::write(
         staging.join("manifest.json"),
@@ -46,6 +52,77 @@ fn write_staging(root: &Path, ids: &[&str], vectors: &[f32], dim: usize) {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
     fs::write(staging.join("vectors.bin"), bytes).unwrap();
+}
+
+#[test]
+fn empty_index_commits_and_searches_empty() {
+    // 撤回最后一篇文档后 TS 会提交 chunks=0/doc=0/dim=0 的空索引，Rust 必须接受。
+    let _lock = SERIAL.lock().unwrap();
+    clear_state();
+    let root = tempdir().unwrap();
+    write_staging(root.path(), &[], &[], 0);
+    let status = commit_in(root.path()).unwrap();
+    assert_eq!(status.chunks, 0);
+    assert_eq!(status.dim, 0);
+    assert_eq!(status.doc_count, 0);
+    assert!(!status.drift);
+    assert!(status.last_error.is_none());
+    let hits = search_in(root.path(), &[1.0, 0.0], 2).unwrap();
+    assert!(hits.is_empty());
+}
+
+#[test]
+fn validate_manifest_rejects_zero_dim_only_when_chunks_exist() {
+    let mut manifest = IndexManifest {
+        version: 1,
+        index_version: "1".into(),
+        model: "m".into(),
+        dim: 0,
+        chunk_count: 0,
+        doc_count: 0,
+        built_at: "t".into(),
+        fingerprint: "fp".into(),
+        chunk_config: None,
+        docs: Vec::new(),
+    };
+    assert!(validate_manifest(&manifest).is_ok());
+    manifest.chunk_count = 1;
+    manifest.doc_count = 1;
+    manifest.docs.push(IndexManifestDoc {
+        doc_id: "doc-1".into(),
+        note_id: None,
+        title: "t.md".into(),
+        content_hash: "h".into(),
+        chunks: 1,
+        tombstone: false,
+    });
+    assert!(validate_manifest(&manifest).is_err());
+}
+
+#[test]
+fn manifest_rewrite_preserves_chunk_config() {
+    // Rust 在补指纹时会重写 manifest.json；切块配置指纹由 TS 计算，重写不能丢。
+    let _lock = SERIAL.lock().unwrap();
+    clear_state();
+    let root = tempdir().unwrap();
+    write_staging(root.path(), &["a"], &[1.0, 0.0], 2);
+    let staging_manifest = root.path().join(STAGING_DIR).join("manifest.json");
+    let raw = fs::read_to_string(&staging_manifest).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    value["chunkConfig"] = serde_json::json!("cfg-1");
+    fs::write(
+        &staging_manifest,
+        serde_json::to_string_pretty(&value).unwrap(),
+    )
+    .unwrap();
+
+    commit_in(root.path()).unwrap();
+
+    let saved: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root.path().join(INDEX_DIR).join("manifest.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["chunkConfig"], serde_json::json!("cfg-1"));
 }
 
 #[test]
@@ -111,6 +188,7 @@ fn manifest_validation_rejects_inconsistent_counts() {
         doc_count: 1,
         built_at: "t".into(),
         fingerprint: "fp".into(),
+        chunk_config: None,
         docs: vec![IndexManifestDoc {
             doc_id: "d".into(),
             note_id: None,
@@ -253,6 +331,7 @@ fn staging_and_manifest_error_paths_are_reported() {
         doc_count: 1,
         built_at: "t".into(),
         fingerprint: String::new(),
+        chunk_config: None,
         docs: vec![IndexManifestDoc {
             doc_id: "d".into(),
             note_id: None,

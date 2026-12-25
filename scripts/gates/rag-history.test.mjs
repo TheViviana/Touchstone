@@ -44,6 +44,16 @@ test('无 status 的旧行按 retCov 判定；全失败时返回 null', () => {
   assert.equal(latestPassed([]), null);
 });
 
+test('旧格式历史中有较早通过、最新记录低于阈值时仍阻断发布', () => {
+  const verdict = releaseVerdict([
+    { at: 'legacy-pass', retCov: 0.96, threshold: 0.95 },
+    { at: 'legacy-fail', retCov: 0.5, threshold: 0.95, misses: ['F08'] },
+  ]);
+  assert.equal(verdict.passed?.at, 'legacy-pass');
+  assert.equal(verdict.problems.length, 1);
+  assert.match(verdict.problems[0], /status=failed/);
+});
+
 test('最新一条失败且无豁免时阻断发布', () => {
   const rows = [
     historyEntry({ at: 't0', retCov: 0.96, items: 31, scoreable: 23, threshold: 0.95, misses: [] }),
@@ -111,6 +121,75 @@ test('最新一条失败但豁免五字段齐全且未过期时放行并高亮',
     }),
     false,
   );
+});
+
+test('旧格式失败记录使用有效豁免时，回报仍标记为 failed', () => {
+  const verdict = releaseVerdict(
+    [
+      {
+        at: 'legacy-fail',
+        retCov: 0.5,
+        threshold: 0.95,
+        misses: ['F08'],
+        waived: true,
+        waivedReason: '旧桥维护后复测',
+        waivedAt: '2026-12-22T10:00:00+08:00',
+        waivedUntil: '2026-12-29T10:00:00+08:00',
+        waivedBy: 'zero',
+      },
+    ],
+    { now: NOW },
+  );
+  assert.equal(verdict.problems.length, 0);
+  assert.equal(verdict.waived[0]?.status, 'failed');
+});
+
+test('发布证据必须来自默认引擎：external 旧通过不能为 builtin 背书', () => {
+  const external = [
+    { at: 'old', retCov: 0.97, threshold: 0.95, status: 'passed', engine: 'external' },
+  ];
+  const builtin = [
+    { at: 'new', retCov: 0.97, threshold: 0.95, status: 'passed', engine: 'builtin' },
+  ];
+
+  const daily = releaseVerdict(external, { now: NOW, expectedEngine: 'builtin' });
+  assert.deepEqual(daily.problems, []);
+  assert.equal(daily.warnings.length, 1);
+  assert.match(daily.warnings[0], /external 引擎/);
+
+  const release = releaseVerdict(external, {
+    now: NOW,
+    final: true,
+    expectedEngine: 'builtin',
+  });
+  assert.match(release.problems[0], /需用 builtin 重新跑 live 回归/);
+
+  assert.deepEqual(
+    releaseVerdict(builtin, { now: NOW, final: true, expectedEngine: 'builtin' }).problems,
+    [],
+  );
+
+  // 旧记录没有 engine 字段按 external 处理。
+  const legacy = [{ at: 'legacy', retCov: 0.97, threshold: 0.95, status: 'passed' }];
+  assert.equal(releaseVerdict(legacy, { now: NOW, expectedEngine: 'builtin' }).warnings.length, 1);
+});
+
+test('历史行写入引擎与提交号，便于引擎或代码变更后追溯', () => {
+  const base = {
+    at: '2026-12-22T00:00:00Z',
+    retCov: 0.96,
+    items: 31,
+    scoreable: 23,
+    threshold: 0.95,
+    misses: [],
+  };
+  assert.deepEqual(historyEntry({ ...base, engine: 'builtin', commit: 'abc1234' }), {
+    ...base,
+    engine: 'builtin',
+    commit: 'abc1234',
+    status: 'passed',
+  });
+  assert.equal('engine' in historyEntry(base), false);
 });
 
 test('豁免过期后自动阻断', () => {

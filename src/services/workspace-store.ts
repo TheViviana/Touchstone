@@ -51,10 +51,19 @@ export interface WorkspaceDeps {
   baseline?: ManualBaseline;
   /**
    * 发布记录只读来源（与发布链路同一份 publish-log）：删除前据此判断是否已发布。
-   * 发布状态以 publish-log 为准、不回写笔记 frontmatter；未注入时不做发布态拦截。
+   * 发布状态以 publish-log 为准、不回写笔记 frontmatter。
+   * 该依赖是必需项：删除守卫不能因为"某个组合根忘了接"而静默失效。
    */
-  publishRecords?: () => Promise<readonly Pick<PublishRecord, 'noteId' | 'status'>[]>;
+  publishRecords: () => Promise<readonly Pick<PublishRecord, 'noteId' | 'status'>[]>;
 }
+
+/**
+ * 明确的"没有发布记录"来源：只用于确实不存在发布链路的场景（纯预览/测试），
+ * 显式写出取舍，而不是省略参数让守卫悄悄消失。
+ */
+export const noPublishedRecords = async (): Promise<
+  readonly Pick<PublishRecord, 'noteId' | 'status'>[]
+> => [];
 
 function clone(note: Note): Note {
   return {
@@ -104,6 +113,10 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
   let savedHash: string | undefined;
   let stopWatch: (() => void) | null = null;
   let writing = false;
+  /** 每次编辑递增：写盘返回时据此判断期间是否又有新编辑。 */
+  let revision = 0;
+  /** 保存串行链：并发 save 排队执行，避免同一 expectedHash 被重复写入。 */
+  let saveChain: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<WorkspaceSnapshot>) {
@@ -170,23 +183,27 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     set({ conflict: true, dirty: true, message: '文件已在外部修改，需选择处理方式' });
   }
 
-  async function saveCurrent(): Promise<boolean> {
-    const active = snapshot.active;
-    if (!active) return true;
-    const next = { ...clone(active), updatedAt: deps.clock.now() };
+  async function persist(target: Note, startRevision: number): Promise<boolean> {
+    const next = { ...clone(target), updatedAt: deps.clock.now() };
     try {
       writing = true;
       const result = await deps.repository.write(next, { expectedHash: savedHash });
       savedHash = result.hash;
-      const notes = snapshot.notes.map((note) => (note.id === next.id ? next : note));
-      set({
-        active: next,
-        notes,
-        dirty: false,
-        conflict: false,
-        message: '已保存',
-        error: null,
-      });
+      // 写盘期间可能又有新编辑：只有内容仍是本次快照时才替换 active 并清除 dirty，
+      // 否则保留新正文与「未保存」，避免旧快照把新编辑覆盖掉。
+      const current = snapshot.active;
+      if (current !== null && current.id === next.id && revision === startRevision) {
+        set({
+          active: next,
+          notes: snapshot.notes.map((note) => (note.id === next.id ? next : note)),
+          dirty: false,
+          conflict: false,
+          message: '已保存',
+          error: null,
+        });
+      } else {
+        set({ conflict: false, message: '已保存，仍有未保存的修改', error: null });
+      }
       return true;
     } catch (error) {
       const mapped = toTouchstoneError(error);
@@ -199,6 +216,20 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     } finally {
       writing = false;
     }
+  }
+
+  /**
+   * 保存排队执行：内容与版本号在调用瞬间同步捕获（此时才是用户看到的状态），
+   * 写盘排队串行，避免同一 expectedHash 被并发写入而产生伪冲突。
+   */
+  function saveCurrent(): Promise<boolean> {
+    const target = snapshot.active;
+    if (!target) return Promise.resolve(true);
+    const startRevision = revision;
+    const run = saveChain.then(() => persist(target, startRevision));
+    // persist 内部已捕获全部异常，这里只需推进队列。
+    saveChain = run.then(() => undefined);
+    return run;
   }
 
   return {
@@ -279,21 +310,25 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
 
     updateTitle(title) {
       if (!snapshot.active) return;
+      revision += 1;
       set({ active: { ...snapshot.active, title }, dirty: true, message: '未保存' });
     },
 
     updateBody(body) {
       if (!snapshot.active) return;
+      revision += 1;
       set({ active: { ...snapshot.active, body }, dirty: true, message: '未保存' });
     },
 
     setVerdict(verdict) {
       if (!snapshot.active) return;
+      revision += 1;
       set({ active: { ...snapshot.active, verdict }, dirty: true, message: '未保存' });
     },
 
     setStatus(status) {
       if (!snapshot.active) return;
+      revision += 1;
       set({ active: { ...snapshot.active, status }, dirty: true, message: '未保存' });
     },
 
@@ -307,32 +342,30 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           ? snapshot.active
           : snapshot.notes.find((note) => note.id === id);
       if (!target) return false;
-      if (deps.publishRecords) {
-        let records: readonly Pick<PublishRecord, 'noteId' | 'status'>[];
-        try {
-          records = await deps.publishRecords();
-        } catch (error) {
-          // 读不到发布记录就无法确认是否会造成孤儿文档：宁可拒绝删除。
-          set({
-            error: `无法确认发布状态，已取消删除：${toTouchstoneError(error).message}`,
-            message: '删除失败',
-          });
-          return false;
-        }
-        const blocking = records.find(
-          (record) =>
-            record.noteId === id && (record.status === 'published' || record.status === 'failed'),
-        );
-        if (blocking) {
-          set({
-            error:
-              blocking.status === 'published'
-                ? '已发布笔记需先撤回发布再删除'
-                : '发布记录处于不一致状态，需先处置后再删除',
-            message: '删除失败',
-          });
-          return false;
-        }
+      let records: readonly Pick<PublishRecord, 'noteId' | 'status'>[];
+      try {
+        records = await deps.publishRecords();
+      } catch (error) {
+        // 读不到发布记录就无法确认是否会造成孤儿文档：宁可拒绝删除。
+        set({
+          error: `无法确认发布状态，已取消删除：${toTouchstoneError(error).message}`,
+          message: '删除失败',
+        });
+        return false;
+      }
+      const blocking = records.find(
+        (record) =>
+          record.noteId === id && (record.status === 'published' || record.status === 'failed'),
+      );
+      if (blocking) {
+        set({
+          error:
+            blocking.status === 'published'
+              ? '已发布笔记需先撤回发布再删除'
+              : '发布记录处于不一致状态，需先处置后再删除',
+          message: '删除失败',
+        });
+        return false;
       }
       try {
         const trash = await deps.repository.remove(id);

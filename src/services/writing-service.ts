@@ -180,7 +180,9 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
       const promptHash = await contentHashOf(promptText);
       const startedAt = nowMs();
       const routed = deps.routeModel?.().trim() ?? '';
-      const effectiveModel = pack.model?.trim() || (routed !== '' ? routed : undefined);
+      // 优先级：写作路由 > 提示词包自带模型 > 由底层默认模型兜底。
+      // 设置页显示的是"路由已生效"，所以路由一旦配置就必须压过包模型，否则界面与请求不一致。
+      const effectiveModel = routed !== '' ? routed : pack.model?.trim() || undefined;
       let generated;
       try {
         generated = await deps.model.generate({

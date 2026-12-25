@@ -7,6 +7,7 @@ import {
   memoryStore,
   promptLibrary,
   skillLibrary,
+  noPublishedRecords,
 } from '@services';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -239,7 +240,12 @@ test('复制失败时给出可操作提示，不静默', async () => {
 
 test('App 路由：知识库显示占位说明，对话未注入时给出明确提示', async () => {
   const repository = createMemoryNoteRepository([], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
 
   window.location.hash = '#/knowledge';
@@ -301,7 +307,12 @@ test('空会话首问会更新标题；引用可展示版本提示与未定位�
 
 test('App 路由：对话视图提问后点引用回到工作台并打开笔记', async () => {
   const repository = createMemoryNoteRepository([note()], clock);
-  const store = createWorkspaceStore({ repository, clock, ids });
+  const store = createWorkspaceStore({
+    repository,
+    clock,
+    ids,
+    publishRecords: noPublishedRecords,
+  });
   await store.load();
   window.location.hash = '#/chat';
 

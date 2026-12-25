@@ -1,15 +1,8 @@
-import type { MaintenanceHealth, RagMaintenance, RebuildInput } from '@ports';
+import type { MaintenanceHealth, RagMaintenance, RebuildInput, RebuildSummary } from '@ports';
 import { rebuildIndex, reloadIndex } from './publish-verifier';
 
-export interface RagRebuildSummary {
+export interface RagRebuildSummary extends RebuildSummary {
   exitCode: number;
-  chunks?: number;
-  docs?: number;
-  dim?: number;
-  rebuiltDocs?: number;
-  tombstoned?: number;
-  fullRebuild?: boolean;
-  elapsedMs?: number;
 }
 
 export interface RagAdminService {
@@ -33,24 +26,8 @@ export function createRagAdminService(deps: RagAdminServiceDeps): RagAdminServic
     },
     async rebuild() {
       const output = await rebuildIndex(deps.maintenance, deps.rebuild);
-      let summary: Record<string, unknown> = {};
-      try {
-        const parsed = JSON.parse(output.stdout) as unknown;
-        if (typeof parsed === 'object' && parsed !== null)
-          summary = parsed as Record<string, unknown>;
-      } catch {
-        summary = {};
-      }
-      return {
-        exitCode: output.exitCode,
-        ...(typeof summary.chunks === 'number' ? { chunks: summary.chunks } : {}),
-        ...(typeof summary.docs === 'number' ? { docs: summary.docs } : {}),
-        ...(typeof summary.dim === 'number' ? { dim: summary.dim } : {}),
-        ...(typeof summary.rebuiltDocs === 'number' ? { rebuiltDocs: summary.rebuiltDocs } : {}),
-        ...(typeof summary.tombstoned === 'number' ? { tombstoned: summary.tombstoned } : {}),
-        ...(typeof summary.fullRebuild === 'boolean' ? { fullRebuild: summary.fullRebuild } : {}),
-        ...(typeof summary.elapsedMs === 'number' ? { elapsedMs: summary.elapsedMs } : {}),
-      };
+      // 摘要由适配器翻译完成后随结果返回；设置页不再自行解析进程 stdout。
+      return { exitCode: output.exitCode, ...(output.summary ?? {}) };
     },
   };
 }

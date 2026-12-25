@@ -66,8 +66,9 @@ jobs:
           node-version-file: .nvmrc
       - run: node scripts/rag-regression.mjs --offline
 
-  # 质量回归依赖本机 8010 服务，只能在装好服务与 gold 数据的 self-hosted runner 上跑；
-  # 每周一 02:00 UTC 与手动触发，结果追加到 docs/baselines/rag-regression-history.jsonl（需 runner 自行提交或下载 artifact）。
+  # 质量回归依赖本机服务，只能在装好服务、模型与 gold 数据的 self-hosted runner 上跑；
+  # 每周一 02:00 UTC 与手动触发。证据必须带引擎与提交号，并以 artifact 形式随构建保留，
+  # 不能只在注释里假定 runner 会自己提交历史。
   rag-regression-live:
     name: rag-regression-live
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
@@ -77,9 +78,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: node scripts/rag-regression.mjs --live
+      - run: node scripts/rag-regression.mjs --live --engine "${{ vars.TOUCHSTONE_RAG_ENGINE || 'builtin' }}"
         env:
           TOUCHSTONE_RAG_URL: ${{ vars.TOUCHSTONE_RAG_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rag-regression-live
+          path: |
+            reports/rag-regression.json
+            docs/baselines/rag-regression-history.jsonl
+          if-no-files-found: warn
 
   rust:
     name: rust

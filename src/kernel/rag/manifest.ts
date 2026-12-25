@@ -1,6 +1,22 @@
-import type { RagChunk, RagManifest, RagManifestDoc } from './types';
+import { fnv1a64 } from './hash';
+import type { ChunkOptions, RagChunk, RagManifest, RagManifestDoc } from './types';
 
 export const RAG_INDEX_VERSION = '1';
+
+/**
+ * 切块配置指纹：配置一变，旧块与旧向量就不能复用，必须重新切块并重新嵌入。
+ * 用固定字段顺序拼接，避免对象键序不同导致同一配置算出不同指纹。
+ */
+export function chunkConfigFingerprint(options: ChunkOptions): string {
+  return fnv1a64(
+    [
+      `maxChars=${options.maxChars}`,
+      `minChars=${options.minChars}`,
+      `overlap=${options.overlap}`,
+      `sectionMaxChars=${options.sectionMaxChars}`,
+    ].join('|'),
+  );
+}
 
 export interface ManifestInput {
   model: string;
@@ -9,6 +25,7 @@ export interface ManifestInput {
   builtAt: string;
   chunks: readonly RagChunk[];
   docs: readonly RagManifestDoc[];
+  chunkConfig?: string;
 }
 
 export function buildManifest(input: ManifestInput): RagManifest {
@@ -22,6 +39,7 @@ export function buildManifest(input: ManifestInput): RagManifest {
     docCount: activeDocs.length,
     builtAt: input.builtAt,
     fingerprint: input.fingerprint,
+    ...(input.chunkConfig ? { chunkConfig: input.chunkConfig } : {}),
     docs: input.docs.map((doc) => ({ ...doc })),
   };
 }
@@ -91,20 +109,23 @@ export interface RebuildPlan {
 }
 
 /**
- * 增量计划：模型/维度变化 → 全量；否则按 contentHash 找出新增或变化文档，
+ * 增量计划：模型/维度/切块配置变化 → 全量；否则按 contentHash 与标题找出新增或变化文档，
  * 并把旧索引里有、当前已不存在的文档标记为墓碑。
  */
 export function planIncrementalRebuild(input: {
   previous: RagManifest | null;
-  currentDocs: ReadonlyArray<{ docId: string; contentHash: string }>;
+  currentDocs: ReadonlyArray<{ docId: string; contentHash: string; title?: string }>;
   model: string;
   dim: number | null;
+  /** 当前切块配置指纹；提供时与旧 manifest 比较，缺失/不同都触发全量重建。 */
+  chunkConfig?: string;
 }): RebuildPlan {
   const previous = input.previous;
   const fullRebuild =
     !previous ||
     previous.model !== input.model ||
-    (input.dim !== null && previous.dim !== input.dim);
+    (input.dim !== null && previous.dim !== input.dim) ||
+    (input.chunkConfig !== undefined && previous.chunkConfig !== input.chunkConfig);
   if (fullRebuild) {
     return {
       rebuildDocIds: input.currentDocs.map((doc) => doc.docId),
@@ -117,7 +138,9 @@ export function planIncrementalRebuild(input: {
   const rebuildDocIds = input.currentDocs
     .filter((doc) => {
       const old = previousById.get(doc.docId);
-      return !old || old.tombstone || old.contentHash !== doc.contentHash;
+      if (!old || old.tombstone || old.contentHash !== doc.contentHash) return true;
+      // 标题进入检索块与引用展示：只改标题也要重新切块，否则旧块仍带旧标题。
+      return doc.title !== undefined && old.title !== doc.title;
     })
     .map((doc) => doc.docId);
   const tombstoned = previous.docs

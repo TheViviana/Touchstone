@@ -4,8 +4,15 @@ import { chunkDocument } from './chunk';
 import { assembleContext, abstainMessage, decideAbstain, splitSubQueries } from './context';
 import { applyRerank, rrfFuse } from './fusion';
 import { chunkIdFor, fnv1a64 } from './hash';
-import { buildManifest, planIncrementalRebuild, validateManifest } from './manifest';
+import {
+  buildManifest,
+  chunkConfigFingerprint,
+  planIncrementalRebuild,
+  validateManifest,
+} from './manifest';
 import { tokenize, uniqueTokens } from './tokenize';
+import { toRebuildSummary } from './report';
+import { DEFAULT_CHUNK_OPTIONS } from './types';
 import type { RagChunk, RagManifest } from './types';
 
 function sample(text: string, ordinal = 0, title = '笔记.md'): RagChunk {
@@ -346,5 +353,54 @@ describe('manifest 与增量重建计划', () => {
     });
     expect(removed.rebuildDocIds).toEqual([]);
     expect(removed.tombstoned).toEqual([]);
+  });
+
+  test('增量计划：标题变化与切块配置变化都必须重建，不能复用旧块', () => {
+    const previous: RagManifest = {
+      ...manifest,
+      chunkConfig: chunkConfigFingerprint(DEFAULT_CHUNK_OPTIONS),
+    };
+
+    const renamed = planIncrementalRebuild({
+      previous,
+      currentDocs: [{ docId: 'doc-1', contentHash: 'h1', title: '新标题' }],
+      model: 'm',
+      dim: 4,
+      chunkConfig: chunkConfigFingerprint(DEFAULT_CHUNK_OPTIONS),
+    });
+    expect(renamed.fullRebuild).toBe(false);
+    expect(renamed.rebuildDocIds).toEqual(['doc-1']);
+
+    const rechunked = planIncrementalRebuild({
+      previous,
+      currentDocs: [{ docId: 'doc-1', contentHash: 'h1', title: 'a' }],
+      model: 'm',
+      dim: 4,
+      chunkConfig: chunkConfigFingerprint({ ...DEFAULT_CHUNK_OPTIONS, maxChars: 400 }),
+    });
+    expect(rechunked.fullRebuild).toBe(true);
+
+    // 旧 manifest 没有切块配置指纹时也要全量重建一次。
+    const legacy = planIncrementalRebuild({
+      previous: { ...manifest },
+      currentDocs: [{ docId: 'doc-1', contentHash: 'h1', title: 'a' }],
+      model: 'm',
+      dim: 4,
+      chunkConfig: chunkConfigFingerprint(DEFAULT_CHUNK_OPTIONS),
+    });
+    expect(legacy.fullRebuild).toBe(true);
+  });
+
+  test('重建摘要翻译：只接受有限数值与布尔，解析失败返回 null', () => {
+    expect(toRebuildSummary('{"chunks":3,"dim":4,"fullRebuild":true}')).toEqual({
+      chunks: 3,
+      dim: 4,
+      fullRebuild: true,
+    });
+    expect(toRebuildSummary({ chunks: Number.NaN, docs: 2 })).toEqual({ docs: 2 });
+    expect(toRebuildSummary('not json')).toBeNull();
+    expect(toRebuildSummary('[]')).toBeNull();
+    expect(toRebuildSummary(null)).toBeNull();
+    expect(toRebuildSummary({ note: '无关字段' })).toBeNull();
   });
 });

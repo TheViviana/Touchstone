@@ -16,7 +16,7 @@ test('嵌入适配器：/v1 前缀不重复、按 index 排序、支持多批与
   const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
   const embedding = createOpenAiEmbedding({
     baseUrl: 'http://127.0.0.1:8000/v1',
-    model: 'bge',
+    model: 'default-model',
     batchSize: 1,
     fetch: async (url, init) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -26,23 +26,28 @@ test('嵌入适配器：/v1 前缀不重复、按 index 排序、支持多批与
         input[0] === '第一段'
           ? [{ index: 0, embedding: [1, 0] }]
           : [{ index: 0, embedding: [3, 4] }];
-      return jsonResponse({ model: 'bge', data });
+      if (input[0] === '无模型返回') return jsonResponse({ data });
+      return jsonResponse({ model: 'served-model', data });
     },
   });
-  const result = await embedding.embed({ texts: ['第一段', '第二段'], model: 'bge' });
+  const result = await embedding.embed({ texts: ['第一段', '第二段'], model: 'override-model' });
   expect(calls[0]!.url).toBe('http://127.0.0.1:8000/v1/embeddings');
   expect(calls).toHaveLength(2);
+  expect(calls.map((call) => call.body.model)).toEqual(['override-model', 'override-model']);
   expect(result).toEqual({
     vectors: [
       [1, 0],
       [3, 4],
     ],
-    model: 'bge',
+    model: 'served-model',
     dim: 2,
   });
+  await expect(
+    embedding.embed({ texts: ['无模型返回'], model: 'override-model' }),
+  ).resolves.toMatchObject({ model: 'override-model' });
   await expect(embedding.embed({ texts: [] })).resolves.toEqual({
     vectors: [],
-    model: 'bge',
+    model: 'default-model',
     dim: 0,
   });
 });

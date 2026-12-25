@@ -1,5 +1,6 @@
 import {
   createAnythingLlmPublisher,
+  createBrowserKeyValueStore,
   createBuiltinPdfEngine,
   createKernelKeywordIndex,
   createMemoryVectorIndex,
@@ -58,6 +59,7 @@ import { buildPromptVariableValues } from '@kernel';
 import { createMediaServices } from './compose-media';
 import {
   BUILTIN_MODULE_MANIFESTS,
+  configureLocalStoreBackend,
   createAssetResolver,
   createAskService,
   createAttachmentService,
@@ -112,6 +114,8 @@ export interface ComposedApp {
  */
 export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   const { isTauri, invoke, env, memorySources } = deps;
+  // 存储后端在装配最开始注入：资料库、偏好、路由等模块级 store 读取时都已就绪。
+  configureLocalStoreBackend(createBrowserKeyValueStore());
   const clock = { now: () => new Date().toISOString() };
   const ids = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 

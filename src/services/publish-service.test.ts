@@ -202,6 +202,24 @@ test('预检不可用时阻断发布且不落任何文件（Task 13 注入位）
   expect(await storage.list('.touchstone/publish-log')).toEqual([]);
 });
 
+test('同一发布标题已被其他笔记占用时拒绝发布，避免同名文档无法撤回或引用错位', async () => {
+  const { storage, service } = setup();
+  await service.publish(note({ id: 'note-a', title: '重名', tags: ['方法'] }));
+
+  const other = note({ id: 'note-b', title: '重名', tags: ['方法'] });
+  await expect(service.publish(other)).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  expect((await service.lookupByPublishedTitle('砚/方法/重名.md'))?.noteId).toBe('note-a');
+
+  // 同一篇笔记重发不受影响。
+  await expect(
+    service.publish(note({ id: 'note-a', title: '重名', tags: ['方法'], status: 'published' })),
+  ).resolves.toMatchObject({ noteId: 'note-a' });
+  // 对方撤回后，标题释放给新笔记。
+  await service.withdraw('note-a');
+  await expect(service.publish(other)).resolves.toMatchObject({ noteId: 'note-b' });
+  expect(await storage.list('custom-documents')).toHaveLength(1);
+});
+
 test('撤回后发布记录状态为 withdrawn，旧标题不再解析到笔记', async () => {
   const { publisher, service } = setup();
   await service.publish(note({ title: '旧标题', tags: [] }));

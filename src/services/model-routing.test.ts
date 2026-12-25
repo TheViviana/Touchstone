@@ -1,5 +1,10 @@
 import { beforeEach, expect, test } from 'vitest';
 import {
+  createBrowserKeyValueStore,
+  createMemoryKeyValueStore,
+} from '../adapters/browser/key-value';
+import * as localStore from './local-store';
+import {
   applyRoutingFromConfig,
   effectiveModel,
   loadModelRouting,
@@ -40,6 +45,29 @@ test('applyRoutingFromConfig 用配置覆盖三项（缺省为空）', () => {
     translate: 't',
   });
   expect(loadModelRouting().chat).toBe('c');
+});
+
+test('存储后端可注入：配置内存后端后不再读写 localStorage', () => {
+  const { configureLocalStoreBackend } = localStore;
+  configureLocalStoreBackend(createMemoryKeyValueStore());
+  try {
+    globalThis.localStorage.setItem(
+      'touchstone.model.routing',
+      JSON.stringify({ chat: 'from-localstorage' }),
+    );
+    expect(loadModelRouting().chat).toBe('');
+
+    saveModelRouting({ writing: 'w-model' });
+
+    expect(loadModelRouting().writing).toBe('w-model');
+    expect(JSON.parse(globalThis.localStorage.getItem('touchstone.model.routing') ?? '{}')).toEqual(
+      {
+        chat: 'from-localstorage',
+      },
+    );
+  } finally {
+    configureLocalStoreBackend(createBrowserKeyValueStore());
+  }
 });
 
 test('localStorage 损坏或不可写时安全回退', () => {

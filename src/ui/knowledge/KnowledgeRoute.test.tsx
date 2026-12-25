@@ -1,5 +1,5 @@
 import { createMemoryNoteRepository } from '@adapters';
-import { createWorkspaceStore } from '@services';
+import { createWorkspaceStore, noPublishedRecords } from '@services';
 import type { KnowledgeService } from '@services';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -12,6 +12,7 @@ test('知识库导航接入只读服务后展示索引健康与文档', async ()
     repository: createMemoryNoteRepository([], clock),
     clock,
     ids: { next: (prefix: string) => `${prefix}-1` },
+    publishRecords: noPublishedRecords,
   });
   await store.load();
   const knowledge: KnowledgeService = {

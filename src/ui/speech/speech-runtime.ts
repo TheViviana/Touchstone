@@ -35,10 +35,20 @@ const listeners = new Set<() => void>();
 let token = 0;
 let controller: AbortController | null = null;
 
+function abortError(): Error {
+  const error = new Error('播放已停止');
+  error.name = 'AbortError';
+  return error;
+}
+
 function createDefaultPlayer(): AudioPlayer {
   let audio: HTMLAudioElement | null = null;
   let url: string | null = null;
+  /** 当前播放的结算入口：停止时必须结算，否则等待方永远挂着。 */
+  let settlePending: ((error: Error) => void) | null = null;
   const cleanup = (): void => {
+    const pending = settlePending;
+    settlePending = null;
     if (audio) {
       audio.onended = null;
       audio.onerror = null;
@@ -49,6 +59,7 @@ function createDefaultPlayer(): AudioPlayer {
       URL.revokeObjectURL(url);
       url = null;
     }
+    pending?.(abortError());
   };
   return {
     stop: cleanup,
@@ -61,15 +72,24 @@ function createDefaultPlayer(): AudioPlayer {
       audio = new Audio(url);
       await new Promise<void>((resolve, reject) => {
         const element = audio!;
-        element.onended = () => resolve();
-        element.onerror = () => reject(new Error('音频播放失败：格式不受支持或输出格式不匹配'));
+        let settled = false;
+        const settle = (error?: Error): void => {
+          if (settled) return;
+          settled = true;
+          settlePending = null;
+          if (error) reject(error);
+          else resolve();
+        };
+        settlePending = settle;
+        element.onended = () => settle();
+        element.onerror = () => settle(new Error('音频播放失败：格式不受支持或输出格式不匹配'));
         try {
           const started = element.play();
           if (started && typeof started.catch === 'function') {
-            void started.catch(() => reject(new Error('音频播放失败：浏览器拒绝了播放')));
+            void started.catch(() => settle(new Error('音频播放失败：浏览器拒绝了播放')));
           }
         } catch {
-          reject(new Error('音频播放失败：浏览器拒绝了播放'));
+          settle(new Error('音频播放失败：浏览器拒绝了播放'));
         }
       });
     },

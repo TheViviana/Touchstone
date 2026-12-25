@@ -30,6 +30,29 @@ test('RAG 维护服务透传健康检查、重载与重建结果', async () => {
   expect(maintenance.rebuild).toHaveBeenCalledWith(REBUILD);
 });
 
+test('重建摘要来自适配器翻译结果，设置页不再解析进程 stdout', async () => {
+  const maintenance: RagMaintenance = {
+    health: vi.fn(),
+    reload: vi.fn(),
+    rebuild: vi.fn(async () => ({
+      exitCode: 0,
+      stdout: '不是 JSON 也照样能显示摘要',
+      stderr: '',
+      summary: { chunks: 12, dim: 4, rebuiltDocs: 2, fullRebuild: false },
+    })),
+    docs: vi.fn(async () => []),
+  };
+  const service = createRagAdminService({ maintenance, rebuild: REBUILD });
+
+  await expect(service.rebuild()).resolves.toEqual({
+    exitCode: 0,
+    chunks: 12,
+    dim: 4,
+    rebuiltDocs: 2,
+    fullRebuild: false,
+  });
+});
+
 test('重建退出码非零时保持发布链路同样的失败口径', async () => {
   const maintenance: RagMaintenance = {
     health: vi.fn(),

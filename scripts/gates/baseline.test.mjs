@@ -4,9 +4,11 @@ import {
   compareSpecWithBaseline,
   compareSpecWithMeasured,
   coverageGuard,
+  missingBaselineArtifacts,
   missingSpecFields,
   readPromptBaselines,
 } from './baseline.mjs';
+import { parseBaselineCoverage } from './coverage-delta.mjs';
 
 const SPEC_TEXT = [
   '| 单元测试 | 全绿 | `pnpm test:unit` | 10 文件 / 20 用例（声明 20，`each` 0） | 恢复被删用例 |',
@@ -123,6 +125,48 @@ test('跨平台构建的体积波动在容差内放行，规格整列过期仍�
   );
   assert.deepEqual(compareSpecWithMeasured(large, withBundle(1233048 + 4826, 13.36 * 1024)), []);
   assert.equal(compareSpecWithMeasured(large, withBundle(1233048 + 60000, 13.36 * 1024)).length, 1);
+});
+
+test('覆盖率基线缺失或损坏一律按失败处理，不静默放行', () => {
+  const spec = readPromptBaselines(SPEC_TEXT);
+
+  assert.deepEqual(
+    missingBaselineArtifacts({ metrics: BASELINE_METRICS }, { metrics: { lines: 70 } }).map(
+      (item) => item.code,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    missingBaselineArtifacts(null, null).map((item) => item.code),
+    ['COVERAGE_BASELINE_MISSING', 'RUST_BASELINE_MISSING'],
+  );
+  assert.deepEqual(
+    missingBaselineArtifacts({ metrics: { lines: 90 } }, { lines: 70 }).map((item) => item.code),
+    ['COVERAGE_BASELINE_MISSING'],
+  );
+
+  // 规格齐全但基线文件缺失时，门禁必须报错而不是只比较"存在的部分"。
+  assert.deepEqual(compareSpecWithBaseline(spec, undefined, undefined), []);
+
+  assert.equal(parseBaselineCoverage(JSON.stringify({ metrics: BASELINE_METRICS }))?.lines, 90);
+  assert.equal(parseBaselineCoverage('{oops'), null);
+  assert.equal(parseBaselineCoverage(JSON.stringify({ metrics: { lines: 90 } })), null);
+  assert.equal(parseBaselineCoverage(JSON.stringify({})), null);
+});
+
+test('release-check 覆盖率基线缺失或损坏时阻断，即使实测覆盖率存在', () => {
+  const broken = coverageGuard({
+    coverage: { total: { lines: { pct: 99 } } },
+    baseline: {},
+    final: false,
+  });
+  assert.deepEqual(broken.problems, ['覆盖率基线缺失或损坏：docs/baselines/coverage.json']);
+
+  const missing = coverageGuard({ coverage: null, baseline: null, final: true });
+  assert.deepEqual(missing.problems, [
+    '覆盖率基线缺失或损坏：docs/baselines/coverage.json',
+    '覆盖率未校验：缺少 coverage/coverage-summary.json，请先跑 pnpm test:coverage',
+  ]);
 });
 
 test('release-check 覆盖率缺产物时日常告警、发布阻断', () => {

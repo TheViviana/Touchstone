@@ -1,9 +1,11 @@
 import {
   TouchstoneError,
   buildManifest,
+  chunkConfigFingerprint,
   chunkDocument,
   fnv1a64,
   planIncrementalRebuild,
+  toRebuildSummary,
   toTouchstoneError,
 } from '@kernel';
 import type { ChunkOptions, RagChunk, RagManifest, RagManifestDoc } from '@kernel';
@@ -120,12 +122,20 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
     const signal = input?.signal;
     if (signal?.aborted) throw new TouchstoneError('CANCELLED', '索引重建已取消');
     const docs = await readPublishedDocs(deps.storage, docsDir);
+    // 一次重建内固定同一份切块配置：计划、切块与 manifest 指纹必须来自同一快照。
+    const chunkOptions = deps.chunkOptions();
+    const chunkConfig = chunkConfigFingerprint(chunkOptions);
     const previous = await deps.vectorIndex.load().catch(() => null);
     const plan = planIncrementalRebuild({
       previous: previous?.manifest ?? null,
-      currentDocs: docs.map((doc) => ({ docId: doc.docId, contentHash: doc.contentHash })),
+      currentDocs: docs.map((doc) => ({
+        docId: doc.docId,
+        contentHash: doc.contentHash,
+        title: doc.title,
+      })),
       model: deps.model,
       dim: previous?.manifest.dim ?? null,
+      chunkConfig,
     });
 
     const chunks: RagChunk[] = [];
@@ -161,7 +171,7 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
       }
       rebuiltDocs += 1;
       const docChunks = chunkDocument({
-        ...deps.chunkOptions(),
+        ...chunkOptions,
         docId: doc.docId,
         noteId: doc.noteId,
         title: doc.title,
@@ -231,6 +241,7 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
       builtAt: deps.clock.now(),
       chunks,
       docs: manifestDocs,
+      chunkConfig,
     });
     await deps.vectorIndex.commit({
       manifest,
@@ -308,7 +319,12 @@ export function createIndexMaintenance(
       }, timeoutMs);
       try {
         const report = await service.rebuild({ signal: controller.signal });
-        return { exitCode: 0, stdout: JSON.stringify(report), stderr: '' };
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify(report),
+          stderr: '',
+          summary: toRebuildSummary(report) ?? undefined,
+        };
       } catch (error) {
         if (timedOut) {
           throw new TouchstoneError('RAG_PUBLISH_FAILED', `索引重建超时（${timeoutMs}ms）`);

@@ -11,6 +11,17 @@ const config = JSON.parse(
 const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8010';
 const threshold = Number.parseFloat(process.env.RAG_RET_COV_MIN ?? String(config.rag.retrievalMin));
 const live = process.argv.includes('--live');
+/**
+ * live 证据要能追溯"哪个引擎、哪次提交"：默认引擎已切到 builtin（ADR 0045），
+ * 旧 external 桥的通过记录不能继续为 builtin 背书。
+ */
+const engineFlag = process.argv.indexOf('--engine');
+const engine =
+  (engineFlag >= 0 ? process.argv[engineFlag + 1] : undefined) ??
+  process.env.RAG_ENGINE ??
+  'external';
+const commit =
+  process.env.GITHUB_SHA ?? process.env.TOUCHSTONE_COMMIT ?? process.env.GIT_COMMIT ?? null;
 
 function fail(message) {
   process.stderr.write(`rag-regression: ${message}\n`);
@@ -94,12 +105,14 @@ async function main() {
         threshold,
         misses: misses.map((item) => item.id),
         status: coverage >= threshold ? 'passed' : 'failed',
+        engine,
+        commit: commit ?? undefined,
       }),
     )}\n`,
   );
 
   process.stdout.write(
-    `rag-regression: retCov=${report.retCov} (${scoreable.length - misses.length}/${scoreable.length}) threshold=${threshold}\n`,
+    `rag-regression: engine=${engine} retCov=${report.retCov} (${scoreable.length - misses.length}/${scoreable.length}) threshold=${threshold}\n`,
   );
   if (coverage < threshold) fail(`retCov ${report.retCov} < ${threshold}`);
 }

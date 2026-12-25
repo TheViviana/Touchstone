@@ -29,6 +29,22 @@ export function compareCoverage(
   return violations;
 }
 
+/**
+ * 覆盖率基线必须是四项指标都齐全的有限数值；缺失/损坏返回 null，
+ * 由调用方按失败处理——"没有基线"不能解释成"没有下降"。
+ */
+export function parseBaselineCoverage(raw) {
+  try {
+    const metrics = JSON.parse(raw)?.metrics;
+    if (metrics === null || typeof metrics !== 'object') return null;
+    const keys = ['lines', 'statements', 'functions', 'branches'];
+    if (!keys.every((key) => Number.isFinite(metrics[key]))) return null;
+    return metrics;
+  } catch {
+    return null;
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const currentPath = join(process.cwd(), 'coverage/coverage-summary.json');
   const baselinePath = join(process.cwd(), 'docs/baselines/coverage.json');
@@ -39,13 +55,17 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     );
     process.exit(1);
   }
-  if (!existsSync(baselinePath)) {
-    process.stdout.write('coverage-delta: 无基线，跳过\n');
-    process.exit(0);
+  const baseline = existsSync(baselinePath)
+    ? parseBaselineCoverage(readFileSync(baselinePath, 'utf8'))
+    : null;
+  if (!baseline) {
+    process.stderr.write(
+      'coverage-delta: 覆盖率基线缺失或损坏（docs/baselines/coverage.json），棘轮无法比较，按失败处理\n',
+    );
+    process.exit(1);
   }
 
   const currentRaw = JSON.parse(readFileSync(currentPath, 'utf8')).total;
-  const baseline = JSON.parse(readFileSync(baselinePath, 'utf8')).metrics ?? {};
   const hasCode = (currentRaw.lines?.total ?? 0) > 0;
   const current = Object.fromEntries(
     ['lines', 'statements', 'functions', 'branches'].map((metric) => [

@@ -1,3 +1,5 @@
+import { readRawValue, writeRawValue } from './local-store';
+
 /**
  * 模型路由（ADR 0046）：对话 / 写作 / 翻译各自可选模型，留空跟随默认模型。
  * 配置真源在 config.toml 的 route_*_model；界面保存后由设置服务同步到本运行时存储，
@@ -21,7 +23,7 @@ function normalize(value: unknown): string {
 
 export function loadModelRouting(): ModelRouting {
   try {
-    const raw = globalThis.localStorage?.getItem(KEY);
+    const raw = readRawValue(KEY);
     if (!raw) return { ...EMPTY };
     const parsed = JSON.parse(raw) as Partial<ModelRouting> | null;
     return {
@@ -42,9 +44,9 @@ export function saveModelRouting(next: Partial<ModelRouting>): ModelRouting {
     translate: next.translate === undefined ? previous.translate : normalize(next.translate),
   };
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(merged));
+    writeRawValue(KEY, JSON.stringify(merged));
   } catch {
-    // 隐私模式等场景写不进 localStorage 时保持内存态（本次会话仍生效）。
+    // 隐私模式等场景写不进存储时保持内存态（本次会话仍生效）。
   }
   return merged;
 }

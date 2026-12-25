@@ -43,15 +43,15 @@ pub struct EgressState {
 }
 
 impl EgressState {
+    /// 锁序固定为 `cancelled → pending`：`register` 与 `cancel` 都同时持有两把锁，
+    /// 保证"查墓碑 + 登记"和"查在途 + 写墓碑"各自不可分割，取消不会落在两次加锁之间。
     pub fn register(&self, request_id: &str) -> Result<AbortRegistration, AppError> {
         validate_request_id(request_id)?;
-        {
-            let mut cancelled = self.cancelled.lock().map_err(|_| lock_error())?;
-            if cancelled.remove(request_id) {
-                return Err(AppError::new("HTTP_ABORTED", "请求已取消"));
-            }
-        }
+        let mut cancelled = self.cancelled.lock().map_err(|_| lock_error())?;
         let mut pending = self.pending.lock().map_err(|_| lock_error())?;
+        if cancelled.remove(request_id) {
+            return Err(AppError::new("HTTP_ABORTED", "请求已取消"));
+        }
         if pending.contains_key(request_id) {
             return Err(AppError::new(
                 "STATE_INVALID",
@@ -71,14 +71,12 @@ impl EgressState {
 
     pub fn cancel(&self, request_id: &str) -> Result<bool, AppError> {
         validate_request_id(request_id)?;
-        {
-            let mut pending = self.pending.lock().map_err(|_| lock_error())?;
-            if let Some(handle) = pending.remove(request_id) {
-                handle.abort();
-                return Ok(true);
-            }
-        }
         let mut cancelled = self.cancelled.lock().map_err(|_| lock_error())?;
+        let mut pending = self.pending.lock().map_err(|_| lock_error())?;
+        if let Some(handle) = pending.remove(request_id) {
+            handle.abort();
+            return Ok(true);
+        }
         cancelled.insert(request_id);
         Ok(false)
     }

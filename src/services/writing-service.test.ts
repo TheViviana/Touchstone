@@ -31,6 +31,7 @@ function serviceWith(
     generations?: GenerationStore;
     nowMs?: () => number;
     withDefaults?: boolean;
+    routeModel?: () => string;
   } = {},
 ) {
   const packs = overrides.packs ?? createMemoryPromptPackStore({ rewrite: fixturePack });
@@ -48,6 +49,7 @@ function serviceWith(
       : overrides.withDefaults
         ? {}
         : { nowMs: () => (tick += 50) }),
+    ...(overrides.routeModel ? { routeModel: overrides.routeModel } : {}),
     ...(overrides.withDefaults
       ? {}
       : {
@@ -100,6 +102,24 @@ test('校验提示词包并保存为规范 YAML；非法内容拒绝写入', asy
   expect(saved.yaml).toContain('id: polish');
   expect(await packs.load('polish')).toBe(saved.yaml);
   await expect(service.savePack('id: Bad')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+});
+
+test('写作模型按「路由 > 提示词包 > 默认」取用，路由为空的才回退包模型', async () => {
+  const routed = vi.fn(async () => ({ content: '改写后的正文', model: 'served-model' }));
+  await serviceWith({ generate: routed, routeModel: () => 'route-model' }).service.generate({
+    noteId: 'note-1',
+    body: '原文',
+    packId: 'rewrite',
+  });
+  expect(routed).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'route-model' }));
+
+  const fallback = vi.fn(async () => ({ content: '改写后的正文', model: 'served-model' }));
+  await serviceWith({ generate: fallback, routeModel: () => '' }).service.generate({
+    noteId: 'note-1',
+    body: '原文',
+    packId: 'rewrite',
+  });
+  expect(fallback).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'pack-model' }));
 });
 
 test('生成返回差异提案并记录模型、提示词哈希、耗时与 token 估算', async () => {

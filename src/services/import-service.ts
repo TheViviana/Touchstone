@@ -185,13 +185,18 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     });
     const existing = await deps.store.findRecordByHash(retained.sha256);
     if (existing && !force) {
-      return {
-        noteId: existing.noteId,
-        title: existing.title,
-        sha256: existing.sha256,
-        originalPath: existing.originalPath,
-        deduped: true,
-      };
+      // 只有暂存稿还在时才算真正的去重命中；已丢弃（或已进入知识库）时暂存稿不存在，
+      // 直接返回 deduped 会让上层读暂存报「暂存笔记不存在」，因此重新转换补出暂存稿。
+      const staged = await deps.store.readStaging(existing.noteId);
+      if (staged) {
+        return {
+          noteId: existing.noteId,
+          title: existing.title,
+          sha256: existing.sha256,
+          originalPath: existing.originalPath,
+          deduped: true,
+        };
+      }
     }
 
     const input: ImportInput = {

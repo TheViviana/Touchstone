@@ -164,6 +164,40 @@ test('模型变化触发全量重建；空发布目录写入空索引且不调�
   expect(await emptyService.docs()).toEqual([]);
 });
 
+test('切块参数变化或仅标题变化都会重新切块并重新嵌入，不复用旧块', async () => {
+  const d = deps();
+  await createIndexService(d).rebuild();
+  d.embedding.calls.length = 0;
+
+  // 只改切块参数：正文不变也必须重新切块并重新嵌入。
+  const rechunked = createIndexService({
+    ...d,
+    chunkOptions: () => ({ maxChars: 40, minChars: 1, overlap: 0, sectionMaxChars: 500 }),
+  });
+  const rechunkedReport = await rechunked.rebuild();
+  expect(rechunkedReport.fullRebuild).toBe(true);
+  expect(d.embedding.calls.length).toBeGreaterThan(0);
+
+  const before = await d.vectorIndex.load();
+  const backupTitle = before?.chunks.find((chunk) => chunk.docId === 'doc-a')?.title;
+  expect(backupTitle).toBe('备份.md');
+
+  // 只改标题：正文哈希不变，但检索块标题必须跟着更新。
+  d.embedding.calls.length = 0;
+  d.storage.files.set(
+    'custom-documents/doc-a.json',
+    doc('a', '备份策略.md', '# 备份\n\n每周做一次全量备份。', 'note-a'),
+  );
+  const renamed = await createIndexService({
+    ...d,
+    chunkOptions: () => ({ maxChars: 40, minChars: 1, overlap: 0, sectionMaxChars: 500 }),
+  }).rebuild();
+  expect(renamed).toMatchObject({ rebuiltDocs: 1, fullRebuild: false });
+  expect(d.embedding.calls).toHaveLength(1);
+  const after = await d.vectorIndex.load();
+  expect(after?.chunks.find((chunk) => chunk.docId === 'doc-a')?.title).toBe('备份策略.md');
+});
+
 test('异常路径：坏 JSON、嵌入失败、条数/维度不一致、取消都显式报错', async () => {
   const corrupt = deps();
   (corrupt.storage as unknown as { files: Map<string, string> }).files.set(
