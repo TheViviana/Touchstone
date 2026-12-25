@@ -1,7 +1,7 @@
-import { memoryStore, promptLibrary } from '@services';
 import type { AssistantScope, LibraryPrompt } from '@services';
 import { useState } from 'react';
 import { MarkdownImportButton } from '../assistant/MarkdownImportButton';
+import { useServices } from '../shell/services-context';
 import { PromptVariablesCard } from './PromptVariablesCard';
 import { useScopeMemories, useScopePrompts } from '../assistant/useAssistantLibrary';
 
@@ -12,6 +12,7 @@ const SCOPES: ReadonlyArray<{ id: AssistantScope; label: string }> = [
 
 /** 两套界面各自的长期提示词库与回忆：可手工新增、导入 .md、多条维护，界面中每次可单独选用。 */
 export function PromptsPanel() {
+  const { promptLibrary, memoryStore } = useServices().assistant;
   const [scope, setScope] = useState<AssistantScope>('editor');
   const prompts = useScopePrompts(scope);
   const memories = useScopeMemories(scope);

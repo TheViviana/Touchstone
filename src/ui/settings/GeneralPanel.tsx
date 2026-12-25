@@ -1,5 +1,6 @@
-import { DEFAULT_GREETING, formatGreeting, profileStore } from '@services';
+import { DEFAULT_GREETING, formatGreeting } from '@services';
 import { useState } from 'react';
+import { useServices } from '../shell/services-context';
 import { useUserProfile } from '../assistant/useAssistantLibrary';
 
 export interface GeneralPanelProps {
@@ -9,6 +10,7 @@ export interface GeneralPanelProps {
 
 /** 通用与个性化：用户名、问候语（对齐 AnythingLLM「您的名字」）与清空对话历史。 */
 export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
+  const { profileStore } = useServices().assistant;
   const profile = useUserProfile();
   const [name, setName] = useState(profile.name);
   const [greeting, setGreeting] = useState(profile.greeting);

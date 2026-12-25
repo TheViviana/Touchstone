@@ -18,6 +18,8 @@ import { KnowledgeView } from './knowledge/KnowledgeView';
 import { findNoteForDocument, tagsForIndexedDocument } from './knowledge/doc-tags';
 import { navigate, useAppRoute } from './router';
 import { LeftNav } from './shell/LeftNav';
+import { AppServicesProvider } from './shell/services-context';
+import type { AppServices } from './shell/services-context';
 import { TitleBar } from './shell/TitleBar';
 import { useCollapsible } from './shell/useCollapsible';
 import { useTheme } from './shell/useTheme';
@@ -31,6 +33,8 @@ export interface AppProps extends Omit<
   WorkspaceViewProps,
   'sidebar' | 'rail' | 'palette' | 'theme' | 'onToggleTheme'
 > {
+  /** 组合根装配的实例域：资料库、对话偏好与模型路由。必填，漏接在启动即失败（ADR 0049）。 */
+  services: AppServices;
   /** 组合根注入的问答服务；未注入时对话视图显示未接入提示。 */
   ask?: AskService;
   /** 组合根注入的知识库只读服务；未注入时知识库视图显示未接入提示。 */
@@ -73,6 +77,7 @@ const ROUTE_LABEL = {
  * 系统标题栏隐藏后由顶栏卡承担窗口拖动（data-drag-region）；主题切换与最近任务收进顶栏右侧。
  */
 export function App({
+  services,
   store,
   ask,
   knowledge,
@@ -157,90 +162,94 @@ export function App({
   }
 
   return (
-    <div className="app-shell">
-      <LiquidBackdrop enabled={appearance.material} theme={theme} />
-      <TitleBar
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        jobs={jobs}
-        jobsRefresh={jobsRefresh}
-        onDragStart={onDragStart}
-        sidebar={route === 'workspace' || route === 'chat' ? sidebar : undefined}
-        rail={route === 'workspace' || route === 'chat' ? rail : undefined}
-        onOpenPalette={route === 'workspace' ? palette.openPalette : undefined}
-      />
-      <div className="app-body">
-        <LeftNav
-          route={route}
-          settings={settings}
-          diagnostics={diagnostics}
-          knowledge={knowledge}
-          ragAdmin={ragAdmin}
-          image={image}
-          speech={speech}
-          stt={stt}
-          onClearChats={() => {
-            sessions.clear();
-            setNotice('已清空对话历史');
-          }}
-          knowledgeAvailable={knowledge !== undefined}
+    <AppServicesProvider services={services}>
+      <div className="app-shell">
+        <LiquidBackdrop enabled={appearance.material} theme={theme} />
+        <TitleBar
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          jobs={jobs}
+          jobsRefresh={jobsRefresh}
+          onDragStart={onDragStart}
+          sidebar={route === 'workspace' || route === 'chat' ? sidebar : undefined}
+          rail={route === 'workspace' || route === 'chat' ? rail : undefined}
+          onOpenPalette={route === 'workspace' ? palette.openPalette : undefined}
         />
-        {route === 'chat' && ask ? (
-          <ChatView
-            ask={ask}
-            sessions={sessions}
+        <div className="app-body">
+          <LeftNav
+            route={route}
             settings={settings}
-            rail={rail}
-            sidebar={sidebar}
-            onNotice={setNotice}
-            onOpenExternal={onOpenExternal}
-            onOpenNote={(id) => {
-              void store.open(id).then(() => {
-                navigate('workspace');
-                setNotice('');
-              });
-            }}
-          />
-        ) : route === 'chat' ? (
-          <section className="route-placeholder" aria-label="对话">
-            <p className="empty-hint">问答服务未接入：无法连接 RAG 桥。</p>
-          </section>
-        ) : route === 'knowledge' && knowledge ? (
-          <KnowledgeView
+            diagnostics={diagnostics}
             knowledge={knowledge}
-            panorama={panorama}
-            onOpenDocument={openIndexedDocument}
-            tagsForDocument={(doc) => tagsForIndexedDocument(snapshot.notes, doc)}
-          />
-        ) : route === 'knowledge' ? (
-          <section className="route-placeholder" aria-label="知识库">
-            <p className="empty-hint">知识库服务未接入：无法连接 RAG 桥。</p>
-          </section>
-        ) : (
-          <WorkspaceView
-            {...workspaceProps}
-            store={store}
+            ragAdmin={ragAdmin}
             image={image}
-            onOpenExternal={onOpenExternal}
-            sidebar={sidebar}
-            rail={rail}
-            palette={palette}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            onJobsChanged={() => setJobsRefresh((value) => value + 1)}
+            speech={speech}
+            stt={stt}
+            onClearChats={() => {
+              sessions.clear();
+              setNotice('已清空对话历史');
+            }}
+            knowledgeAvailable={knowledge !== undefined}
           />
-        )}
+          {route === 'chat' && ask ? (
+            <ChatView
+              ask={ask}
+              sessions={sessions}
+              settings={settings}
+              rail={rail}
+              sidebar={sidebar}
+              onNotice={setNotice}
+              onOpenExternal={onOpenExternal}
+              onOpenNote={(id) => {
+                void store.open(id).then(() => {
+                  navigate('workspace');
+                  setNotice('');
+                });
+              }}
+            />
+          ) : route === 'chat' ? (
+            <section className="route-placeholder" aria-label="对话">
+              <p className="empty-hint">问答服务未接入：无法连接 RAG 桥。</p>
+            </section>
+          ) : route === 'knowledge' && knowledge ? (
+            <KnowledgeView
+              knowledge={knowledge}
+              panorama={panorama}
+              onOpenDocument={openIndexedDocument}
+              tagsForDocument={(doc) => tagsForIndexedDocument(snapshot.notes, doc)}
+            />
+          ) : route === 'knowledge' ? (
+            <section className="route-placeholder" aria-label="知识库">
+              <p className="empty-hint">知识库服务未接入：无法连接 RAG 桥。</p>
+            </section>
+          ) : (
+            <WorkspaceView
+              {...workspaceProps}
+              store={store}
+              image={image}
+              onOpenExternal={onOpenExternal}
+              sidebar={sidebar}
+              rail={rail}
+              palette={palette}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onJobsChanged={() => setJobsRefresh((value) => value + 1)}
+            />
+          )}
+        </div>
+        <footer className="app-statusbar" aria-label="状态栏">
+          <span
+            className={`status-dot${snapshot.dirty ? ' status-dot--dirty' : ''}`}
+            aria-hidden="true"
+          />
+          <span className="statusbar__item">{snapshot.notes.length} 篇笔记</span>
+          <span className="statusbar__item">
+            {snapshot.dirty ? '有未保存修改' : '已同步到磁盘'}
+          </span>
+          <span className="statusbar__item">{statusMessage}</span>
+          <span className="statusbar__meta">本地 Markdown · {ROUTE_LABEL[route]}</span>
+        </footer>
       </div>
-      <footer className="app-statusbar" aria-label="状态栏">
-        <span
-          className={`status-dot${snapshot.dirty ? ' status-dot--dirty' : ''}`}
-          aria-hidden="true"
-        />
-        <span className="statusbar__item">{snapshot.notes.length} 篇笔记</span>
-        <span className="statusbar__item">{snapshot.dirty ? '有未保存修改' : '已同步到磁盘'}</span>
-        <span className="statusbar__item">{statusMessage}</span>
-        <span className="statusbar__meta">本地 Markdown · {ROUTE_LABEL[route]}</span>
-      </footer>
-    </div>
+    </AppServicesProvider>
   );
 }

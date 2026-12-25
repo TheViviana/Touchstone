@@ -1,10 +1,14 @@
 import type { Note } from '@kernel';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { WorkspaceStore, WorkspaceSnapshot } from '@services';
 import type { PublishPipeline, TranslateService, WritingService } from '@services';
+import { renderWithServices } from '../test/render';
+import { createTestServices } from '../test/services';
 import { WorkspaceView } from './WorkspaceView';
+
+const services = createTestServices();
 
 const captured: {
   noteList?: Record<string, unknown>;
@@ -172,7 +176,7 @@ function renderView(
   store: WorkspaceStore,
   props: Partial<Parameters<typeof WorkspaceView>[0]> = {},
 ) {
-  return render(
+  return renderWithServices(
     <WorkspaceView
       store={store}
       palette={palette}
@@ -182,6 +186,7 @@ function renderView(
       rail={panel}
       {...props}
     />,
+    services,
   );
 }
 

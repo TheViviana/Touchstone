@@ -1,4 +1,7 @@
 /** RAG 检索与知识库展示偏好：界面层本地持久化；知识库检索/分组每次读取它。 */
+import { readPref, writePref } from './prefs';
+import type { PrefStorage } from './prefs';
+
 const KEY = 'touchstone.rag.topn';
 const DIRECTORY_TAG_KEY = 'touchstone.rag.directoryTagMode';
 export const RAG_PREFS_CHANGED = 'touchstone:rag-prefs-changed';
@@ -7,50 +10,30 @@ export const DEFAULT_RAG_TOPK = 8;
 export const MIN_RAG_TOPK = 1;
 export const MAX_RAG_TOPK = 20;
 
-export function loadRagTopK(storage?: Storage | null): number {
-  try {
-    const target = storage ?? (typeof localStorage === 'undefined' ? null : localStorage);
-    const raw = target?.getItem(KEY);
-    if (raw === null || raw === undefined || raw.trim() === '') return DEFAULT_RAG_TOPK;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) return DEFAULT_RAG_TOPK;
-    return Math.min(MAX_RAG_TOPK, Math.max(MIN_RAG_TOPK, Math.trunc(parsed)));
-  } catch {
-    return DEFAULT_RAG_TOPK;
-  }
+export function loadRagTopK(storage?: PrefStorage | null): number {
+  const raw = readPref(KEY, storage);
+  if (raw === null || raw.trim() === '') return DEFAULT_RAG_TOPK;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return DEFAULT_RAG_TOPK;
+  return Math.min(MAX_RAG_TOPK, Math.max(MIN_RAG_TOPK, Math.trunc(parsed)));
 }
 
-export function saveRagTopK(value: number, storage?: Storage | null): number {
+export function saveRagTopK(value: number, storage?: PrefStorage | null): number {
   const clamped = Math.min(MAX_RAG_TOPK, Math.max(MIN_RAG_TOPK, Math.trunc(value)));
-  try {
-    const target = storage ?? (typeof localStorage === 'undefined' ? null : localStorage);
-    target?.setItem(KEY, String(clamped));
-  } catch {
-    // 本地存储不可用时仅本次会话内使用（由调用方状态保持）。
-  }
+  writePref(KEY, String(clamped), storage);
   return clamped;
 }
 
-export function loadDirectoryTagMode(storage?: Storage | null): DirectoryTagMode {
-  try {
-    const target = storage ?? (typeof localStorage === 'undefined' ? null : localStorage);
-    return target?.getItem(DIRECTORY_TAG_KEY) === 'full' ? 'full' : 'leaf';
-  } catch {
-    return 'leaf';
-  }
+export function loadDirectoryTagMode(storage?: PrefStorage | null): DirectoryTagMode {
+  return readPref(DIRECTORY_TAG_KEY, storage) === 'full' ? 'full' : 'leaf';
 }
 
 export function saveDirectoryTagMode(
   value: DirectoryTagMode,
-  storage?: Storage | null,
+  storage?: PrefStorage | null,
 ): DirectoryTagMode {
   const mode: DirectoryTagMode = value === 'full' ? 'full' : 'leaf';
-  try {
-    const target = storage ?? (typeof localStorage === 'undefined' ? null : localStorage);
-    target?.setItem(DIRECTORY_TAG_KEY, mode);
-  } catch {
-    // 本地存储不可用时仅本次会话内使用。
-  }
+  writePref(DIRECTORY_TAG_KEY, mode, storage);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(RAG_PREFS_CHANGED));
   }

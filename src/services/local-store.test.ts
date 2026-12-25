@@ -3,47 +3,33 @@ import {
   createBrowserKeyValueStore,
   createMemoryKeyValueStore,
 } from '../adapters/browser/key-value';
-import {
-  configureLocalStoreBackend,
-  createLocalStore,
-  readRawValue,
-  removeRawValue,
-  writeRawValue,
-} from './local-store';
-
-const browser = createBrowserKeyValueStore();
+import { createLocalStore, readRawValue, removeRawValue, writeRawValue } from './local-store';
 
 afterEach(() => {
-  configureLocalStoreBackend(browser);
   vi.unstubAllGlobals();
 });
 
-test('未装配后端时退回内存实现，不触碰宿主 localStorage', async () => {
-  vi.resetModules();
-  const fresh = await import('./local-store');
+test('后端由调用方注入：读写删都只作用于传入实例', () => {
+  const memory = createMemoryKeyValueStore();
 
-  fresh.writeRawValue('k', JSON.stringify('v'));
-  expect(fresh.readRawValue('k')).toBe('"v"');
+  expect(writeRawValue(memory, 'k', JSON.stringify('v'))).toBe(true);
+  expect(readRawValue(memory, 'k')).toBe('"v"');
 
-  const store = fresh.createLocalStore(
+  const store = createLocalStore(
+    memory,
     'k',
     () => 'fallback',
     (value) => String(value ?? 'fallback'),
   );
   expect(store.get()).toBe('v');
 
-  fresh.removeRawValue('k');
-  expect(fresh.readRawValue('k')).toBeNull();
-
-  const memory = createMemoryKeyValueStore({ m: '1' });
-  fresh.configureLocalStoreBackend(memory);
-  expect(fresh.readRawValue('m')).toBe('1');
-  fresh.removeRawValue('m');
-  expect(fresh.readRawValue('m')).toBeNull();
+  expect(removeRawValue(memory, 'k')).toBe(true);
+  expect(readRawValue(memory, 'k')).toBeNull();
+  expect(store.get()).toBe('fallback');
 });
 
 test('后端抛错时读取退化为 null、写入返回 false，不把异常抛给界面', () => {
-  configureLocalStoreBackend({
+  const broken = {
     get: () => {
       throw new Error('隐私模式不可读');
     },
@@ -53,13 +39,14 @@ test('后端抛错时读取退化为 null、写入返回 false，不把异常抛
     remove: () => {
       throw new Error('配额已满');
     },
-  });
+  };
 
-  expect(readRawValue('any')).toBeNull();
-  expect(writeRawValue('any', 'value')).toBe(false);
-  expect(removeRawValue('any')).toBe(false);
+  expect(readRawValue(broken, 'any')).toBeNull();
+  expect(writeRawValue(broken, 'any', 'value')).toBe(false);
+  expect(removeRawValue(broken, 'any')).toBe(false);
 
   const store = createLocalStore<number>(
+    broken,
     'any',
     () => 1,
     (value) => Number(value) || 1,
@@ -72,8 +59,8 @@ test('后端抛错时读取退化为 null、写入返回 false，不把异常抛
 
 test('存储里是坏 JSON 时回退默认值，成功后恢复正常读取', () => {
   const backend = createMemoryKeyValueStore({ broken: '{oops' });
-  configureLocalStoreBackend(backend);
   const store = createLocalStore<{ name: string }>(
+    backend,
     'broken',
     () => ({ name: '默认' }),
     (value) => ({
@@ -91,8 +78,8 @@ test('存储里是坏 JSON 时回退默认值，成功后恢复正常读取', ()
 });
 
 test('订阅者在写入时收到通知，取消订阅后不再收到', () => {
-  configureLocalStoreBackend(createMemoryKeyValueStore());
   const store = createLocalStore(
+    createMemoryKeyValueStore(),
     'topic',
     () => 0,
     (value) => Number(value) || 0,
@@ -110,10 +97,10 @@ test('订阅者在写入时收到通知，取消订阅后不再收到', () => {
 });
 
 test('无法序列化的值不抛异常，本次会话仍可读回', () => {
-  configureLocalStoreBackend(createMemoryKeyValueStore());
   const circular: Record<string, unknown> = { name: 'x' };
   circular.self = circular;
   const store = createLocalStore<Record<string, unknown>>(
+    createMemoryKeyValueStore(),
     'circular',
     () => ({}),
     (value) =>

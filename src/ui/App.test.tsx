@@ -12,7 +12,10 @@ import type {
   StagingService,
   TranslateService,
 } from '@services';
+import { createTestServices } from '../test/services';
 import { App } from './App';
+
+const services = createTestServices();
 
 vi.mock('./editor/MarkdownEditor', () => ({
   default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
@@ -102,7 +105,7 @@ test('删除笔记需二次确认，确认后从知识库移除', async () => {
   await store.open('n1');
   const remove = vi.spyOn(repository, 'remove');
 
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
   await userEvent.click(screen.getByTestId('delete-note'));
   expect(screen.getByTestId('delete-confirm')).toBeInTheDocument();
 
@@ -118,7 +121,7 @@ test('工作台可打开笔记、编辑正文、保存并渲染表格', async ()
   await store.load();
   await store.open('n1');
 
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
   expect(screen.getByLabelText('笔记标题')).toHaveValue('备份策略');
 
   await userEvent.click(screen.getByRole('button', { name: '阅读模式' }));
@@ -139,7 +142,7 @@ test('搜索过滤笔记列表', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = makeStore(repository);
   await store.load();
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   await userEvent.type(screen.getByLabelText('搜索笔记'), '不存在');
   expect(screen.queryByRole('button', { name: /备份策略/ })).not.toBeInTheDocument();
@@ -149,7 +152,7 @@ test('列表只保留标题与审核状态两行，不再展示正文摘录', as
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = makeStore(repository);
   await store.load();
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   const row = screen.getByTestId('note-row');
   expect(row).toHaveTextContent('备份策略');
@@ -168,7 +171,7 @@ test('冲突时可放弃本地并恢复磁盘版本', async () => {
   await expect(store.save()).resolves.toBe(false);
   expect(store.getSnapshot().conflict).toBe(true);
 
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
   expect(screen.getByRole('alert')).toHaveTextContent('磁盘文件已被外部修改');
   await userEvent.click(screen.getByRole('button', { name: '放弃本地' }));
 
@@ -188,7 +191,7 @@ test('无法解析的笔记在界面上标红提示', async () => {
   const store = makeStore(withIssue);
   await store.load();
 
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   const issues = screen.getByTestId('note-issues');
   expect(issues).toHaveTextContent('library/bad.md');
@@ -203,7 +206,7 @@ test('证伪台统计等于逐篇重算并随结论同步', async () => {
   const store = makeStore(repository);
   await store.load();
   await store.open('n1');
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   expect(screen.getByTestId('stat-notes')).toHaveTextContent('2');
   expect(screen.getByTestId('stat-tags')).toHaveTextContent('2');
@@ -226,7 +229,7 @@ test('标签筛选、视图切换与大纲开关都作用于界面', async () =>
   const store = makeStore(repository);
   await store.load();
   await store.open('n1');
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   expect(screen.getAllByTestId('note-row')).toHaveLength(2);
   await userEvent.click(screen.getByRole('button', { name: /#备份/ }));
@@ -254,7 +257,7 @@ test('任务队列收进标题栏浮层，点开后展示最近任务与失败�
   const job = await jobs.enqueue({ kind: 'import', input: { sourcePath: 'a.docx' } });
   await jobs.finish({ id: job.id, status: 'failed', error: '不支持的文件类型：a.docx' });
 
-  render(<App store={store} jobs={jobs} />);
+  render(<App services={services} store={store} jobs={jobs} />);
 
   expect(screen.queryByTestId('job-row')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '最近任务' }));
@@ -269,7 +272,7 @@ test('左右侧栏可折叠并在再次点击后恢复', async () => {
   const store = makeStore(repository);
   await store.load();
   await store.open('n1');
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   await userEvent.click(screen.getByTestId('nav-chat'));
   await userEvent.click(screen.getByTestId('nav-workspace'));
@@ -291,7 +294,7 @@ test('未打开笔记时右栏只有待审核，打开笔记后出现文章关�
   await store.load();
   const staging = stagingStub();
 
-  render(<App store={store} staging={staging} />);
+  render(<App services={services} store={store} staging={staging} />);
 
   expect(screen.getByRole('button', { name: '待审核' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByRole('button', { name: '文章关联' })).not.toBeInTheDocument();
@@ -326,7 +329,7 @@ test('右栏双链跳转后可用返回按钮原路退回', async () => {
   const store = makeStore(repository);
   await store.load();
   await store.open('n1');
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   const rail = await screen.findByRole('region', { name: '文章关联' });
   const links = within(rail).getByRole('region', { name: '双链' });
@@ -348,7 +351,7 @@ test('待审核计数以红色数字出现在审核台头部，点数字可看�
     list: async () => [{ note: sample(), report: null }],
   });
 
-  render(<App store={store} staging={staging} />);
+  render(<App services={services} store={store} staging={staging} />);
 
   const count = await screen.findByRole('button', { name: '待审核 1 篇，查看标题' });
   expect(count).toHaveTextContent('1');
@@ -376,6 +379,7 @@ test('导入完成后右栏切回待审核并提示处理完成', async () => {
 
   render(
     <App
+      services={services}
       store={store}
       staging={stagingStub({ import: async () => [], list: async () => [] })}
       fileDrop={fileDrop}
@@ -404,7 +408,7 @@ test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸�
   await store.open('n1');
   const staging = stagingStub();
 
-  const { unmount } = render(<App store={store} staging={staging} />);
+  const { unmount } = render(<App services={services} store={store} staging={staging} />);
 
   expect(screen.getByTestId('import-dropzone')).toBeInTheDocument();
   expect(screen.getByRole('option', { name: '草稿' })).toBeInTheDocument();
@@ -412,7 +416,7 @@ test('挂载导入待审核区，状态下拉不再提供已审核以绕过闸�
   expect(screen.queryByRole('option', { name: '已审核' })).not.toBeInTheDocument();
 
   unmount();
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
   expect(screen.queryByTestId('import-dropzone')).not.toBeInTheDocument();
 });
 
@@ -474,7 +478,7 @@ test('手写笔记显示保真基线，确认后刷新为已审核', async () =>
     },
   };
 
-  render(<App store={store} cleaning={cleaning} />);
+  render(<App services={services} store={store} cleaning={cleaning} />);
 
   expect(await screen.findByTestId('coverage-chars')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('checkbox', { name: '我已核对保真基线' }));
@@ -522,7 +526,7 @@ test('注入发布管线后，详情出现发布/撤回入口，列表显示 pub
     ],
   };
 
-  render(<App store={store} publish={pipeline} />);
+  render(<App services={services} store={store} publish={pipeline} />);
 
   expect(screen.getByTestId('publish-panel')).toBeInTheDocument();
   const dots = await screen.findAllByTestId('note-publish');
@@ -541,7 +545,7 @@ test('顶栏右上角命令面板按钮打开面板，Esc 关闭且不影响笔�
   await store.load();
   await store.open('n1');
 
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
 
   await userEvent.click(screen.getByTestId('open-palette'));
   const palette = screen.getByRole('dialog', { name: '命令面板' });
@@ -565,7 +569,7 @@ test('翻译正文逐段显示带外框的译文，并自动切到阅读视图',
     cancel: vi.fn(),
   };
 
-  render(<App store={store} translate={translate} />);
+  render(<App services={services} store={store} translate={translate} />);
   await userEvent.click(screen.getByRole('button', { name: '翻译正文' }));
 
   await waitFor(() => expect(screen.getAllByRole('note', { name: '译文' })).toHaveLength(2));
@@ -582,6 +586,6 @@ test('对话视图不出现命令面板按钮', async () => {
   await store.load();
   window.location.hash = '#/chat';
 
-  render(<App store={store} ask={undefined} />);
+  render(<App services={services} store={store} ask={undefined} />);
   expect(screen.queryByTestId('open-palette')).not.toBeInTheDocument();
 });

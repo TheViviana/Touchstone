@@ -1,8 +1,14 @@
 import type { AppConfigValues, DiagnosticsService, SettingsService } from '@services';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { expect, test, vi } from 'vitest';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
+
+const services = createTestServices();
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 test('诊断面板展示未知漂移、禁用模块与重建跳过清单', async () => {
   const diagnostics: DiagnosticsService = {

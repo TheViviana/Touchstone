@@ -49,6 +49,7 @@ import { usePublishStatus } from './workspace/usePublishStatus';
 import { useReturnStack } from './workspace/useReturnStack';
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts';
 import { STATUS_LABEL, VIEW_KEY, initialView } from './workspace-meta';
+import { writePref } from './settings/prefs';
 interface PaletteControl {
   open: boolean;
   toggle(): void;
@@ -168,11 +169,8 @@ export function WorkspaceView({
   });
   const outlineItems = useMemo(() => parseArticleOutline(body), [body]);
   useEffect(() => {
-    try {
-      window.localStorage.setItem(VIEW_KEY, viewMode);
-    } catch {
-      // 视图偏好不持久化也能继续使用。
-    }
+    // 视图偏好不持久化也能继续使用。
+    writePref(VIEW_KEY, viewMode);
   }, [viewMode]);
   const paletteRef = useRef(palette);
   paletteRef.current = palette;

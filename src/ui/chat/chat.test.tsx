@@ -1,19 +1,19 @@
 import { createMemoryNoteRepository } from '@adapters';
 import type { Note } from '@kernel';
 import type { AskCitation, AskMessage, AskService, ChatSessionStore } from '@services';
-import {
-  createChatSessionStore,
-  createWorkspaceStore,
-  memoryStore,
-  promptLibrary,
-  skillLibrary,
-  noPublishedRecords,
-} from '@services';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createChatSessionStore, createWorkspaceStore, noPublishedRecords } from '@services';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { createTestServices } from '../../test/services';
+import { renderWithServices } from '../../test/render';
 import { App } from '../App';
 import { ChatView } from './ChatView';
+
+const services = createTestServices();
+const { memoryStore, promptLibrary, skillLibrary } = services.assistant;
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 vi.mock('../editor/MarkdownEditor', () => ({
   default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
@@ -91,13 +91,14 @@ function setup(stream: AskService['stream']) {
   const sessions: ChatSessionStore = createChatSessionStore({ clock, ids });
   const onOpenNote = vi.fn();
   const onNotice = vi.fn();
-  render(
+  renderWithServices(
     <ChatView
       ask={askService(stream)}
       sessions={sessions}
       onOpenNote={onOpenNote}
       onNotice={onNotice}
     />,
+    services,
   );
   return { sessions, onOpenNote, onNotice };
 }
@@ -249,12 +250,12 @@ test('App 路由：知识库显示占位说明，对话未注入时给出明确�
   await store.load();
 
   window.location.hash = '#/knowledge';
-  const { unmount } = render(<App store={store} />);
+  const { unmount } = render(<App services={services} store={store} />);
   expect(screen.getByText(/知识库服务未接入：无法连接 RAG 桥/)).toBeInTheDocument();
   unmount();
 
   window.location.hash = '#/chat';
-  render(<App store={store} />);
+  render(<App services={services} store={store} />);
   expect(screen.getByText(/问答服务未接入/)).toBeInTheDocument();
 });
 
@@ -318,6 +319,7 @@ test('App 路由：对话视图提问后点引用回到工作台并打开笔记'
 
   render(
     <App
+      services={services}
       store={store}
       ask={{
         ask: vi.fn(async () => message()),
@@ -341,13 +343,14 @@ test('App 路由：对话视图提问后点引用回到工作台并打开笔记'
 
 test('顶栏收起左侧栏后对话历史整列隐藏，两翼都收起时消息区独占', () => {
   const sessions = createChatSessionStore({ clock, ids });
-  const { rerender } = render(
+  const { rerender } = renderWithServices(
     <ChatView
       ask={askService(async () => message())}
       sessions={sessions}
       onOpenNote={vi.fn()}
       sidebar={{ collapsed: true, toggle: () => undefined }}
     />,
+    services,
   );
 
   const chat = screen.getByTestId('chat-view');
@@ -368,13 +371,14 @@ test('顶栏收起左侧栏后对话历史整列隐藏，两翼都收起时消�
 
 test('顶栏收起右栏后消息区让位，引用检查器隐藏', () => {
   const sessions = createChatSessionStore({ clock, ids });
-  render(
+  renderWithServices(
     <ChatView
       ask={askService(async () => message())}
       sessions={sessions}
       onOpenNote={vi.fn()}
       rail={{ collapsed: true, toggle: () => undefined }}
     />,
+    services,
   );
 
   const chat = screen.getByTestId('chat-view');

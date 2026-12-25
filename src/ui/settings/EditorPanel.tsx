@@ -6,6 +6,7 @@ import {
   useEditorPreferences,
   type ViewPreference,
 } from './preferences';
+import { removePref } from './prefs';
 
 const VIEWS: readonly { id: ViewPreference; label: string; hint: string }[] = [
   { id: 'edit', label: '编辑', hint: '只显示 Markdown 源文' },
@@ -21,12 +22,8 @@ const WIDTH_LABEL: Record<number, string> = {
 
 function changeDefaultView(view: ViewPreference): void {
   setEditorPreferences({ defaultView: view });
-  try {
-    // 清掉上次视图缓存，下一次打开笔记时使用新的默认视图。
-    window.localStorage.removeItem('touchstone.view');
-  } catch {
-    // 无法清理本地存储时仍保存默认视图偏好。
-  }
+  // 清掉上次视图缓存，下一次打开笔记时使用新的默认视图。
+  removePref('touchstone.view');
 }
 
 /** 笔记与编辑设置：默认视图、字号、行高、行号与阅读栏宽；即时预览并落本地偏好。 */

@@ -1,13 +1,16 @@
 import type { AskMessage, AskService, ChatSessionStore } from '@services';
-import { createChatSessionStore, saveModelRouting, saveSelectedChatModel } from '@services';
-import { render, screen, waitFor } from '@testing-library/react';
+import { createChatSessionStore } from '@services';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
+import { createTestServices } from '../../test/services';
+import { renderWithServices } from '../../test/render';
 import { ChatView } from './ChatView';
 
 const clock = { now: () => '2026-12-23T08:00:00.000Z' };
 let idSeq = 0;
 const ids = { next: (prefix: string) => `${prefix}-${(idSeq += 1)}` };
+const services = createTestServices();
 
 function message(): AskMessage {
   return {
@@ -21,12 +24,13 @@ function message(): AskMessage {
 
 function setup(stream: AskService['stream']) {
   const sessions: ChatSessionStore = createChatSessionStore({ clock, ids });
-  render(
+  renderWithServices(
     <ChatView
       ask={{ ask: vi.fn(async () => message()), stream, feedback: vi.fn(async () => {}) }}
       sessions={sessions}
       onOpenNote={() => undefined}
     />,
+    services,
   );
 }
 
@@ -37,16 +41,16 @@ async function ask(question = '备份怎么做') {
 
 afterEach(() => {
   window.localStorage.clear();
-  // 路由与页内选择都写在 localStorage 里，用例之间必须还原。
-  saveModelRouting({ chat: '' });
-  saveSelectedChatModel('');
+  // 路由与页内选择都写在存储后端里，用例之间必须还原。
+  services.modelRouting.save({ chat: '' });
+  services.chatPreferences.saveSelectedModel('');
 });
 
 test('对话模型路由优先于对话页临时选择', async () => {
   const impl: AskService['stream'] = async () => message();
   const stream = vi.fn(impl);
-  saveSelectedChatModel('page-model');
-  saveModelRouting({ chat: 'route-chat' });
+  services.chatPreferences.saveSelectedModel('page-model');
+  services.modelRouting.save({ chat: 'route-chat' });
 
   setup(stream);
   await ask();

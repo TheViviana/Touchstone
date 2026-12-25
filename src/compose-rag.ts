@@ -28,11 +28,10 @@ import {
   createPublishPipeline,
   createRagAdminService,
   createRetrievalService,
-  loadChatPreferences,
   resolveChatSystemPrompt,
   syncIndexedDocuments,
 } from '@services';
-import type { WorkspaceStore } from '@services';
+import type { ChatPreferencesStore, WorkspaceStore } from '@services';
 
 /** 检索与发布共享的宿主能力与配置：装配点只在 compose.ts 读一次配置。 */
 export interface RagStackInput {
@@ -49,6 +48,8 @@ export interface RagStackInput {
   fetchOptions: { fetch?: FetchLike };
   /** 运行态模型地址：设置页保存后立即生效，不重启。 */
   runtimeConfig: { llmUrl: string; llmModel: string };
+  /** 对话生成偏好由组合根注入，问答与引用共用同一份实例。 */
+  chatPreferences: ChatPreferencesStore;
   promptContext: () => PromptVariableValues;
 }
 
@@ -69,6 +70,7 @@ export async function buildRagStack(input: RagStackInput) {
     ragOutFile,
     fetchOptions,
     runtimeConfig,
+    chatPreferences,
     promptContext,
   } = input;
 
@@ -170,7 +172,7 @@ export async function buildRagStack(input: RagStackInput) {
       return { reloaded: true, loadedFp: status.loadedFp };
     },
     clock,
-    systemPrompt: () => resolveChatSystemPrompt(loadChatPreferences()),
+    systemPrompt: () => resolveChatSystemPrompt(chatPreferences.load()),
     promptContext,
   });
 
@@ -230,7 +232,7 @@ export async function buildRagStack(input: RagStackInput) {
         rag: externalRag,
         model: omlx,
         retrieval: externalRag,
-        prefs: loadChatPreferences,
+        prefs: () => chatPreferences.load(),
         promptContext,
       })
     : createModelAwareCitationSource({
@@ -239,7 +241,7 @@ export async function buildRagStack(input: RagStackInput) {
         retrieval: {
           search: (query, options) => builtinRag.knowledgeSource.search(query, options),
         },
-        prefs: loadChatPreferences,
+        prefs: () => chatPreferences.load(),
         promptContext,
       });
   const ask = createAskService({

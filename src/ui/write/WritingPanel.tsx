@@ -10,6 +10,7 @@ import { AssistantContextBar } from '../assistant/AssistantContextBar';
 import { buildExtraPrompt, selectedMemoryContext } from '../assistant/assistant-context';
 import { diffText } from '../staging/preview-diff';
 import { Icon } from '../shell/Icon';
+import { useServices } from '../shell/services-context';
 
 export interface WritingPanelProps {
   readonly service: WritingService;
@@ -35,6 +36,7 @@ export function WritingPanel({
   onClose,
   onNotice,
 }: WritingPanelProps) {
+  const { assistant } = useServices();
   const [packs, setPacks] = useState<WritingPackSummary[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [yaml, setYaml] = useState(DEFAULT_PROMPT_PACK_YAML);
@@ -140,8 +142,8 @@ export function WritingPanel({
     setError('');
     setProposal(null);
     try {
-      const extraPrompt = buildExtraPrompt('editor', promptId, skillId);
-      const memoryContext = selectedMemoryContext('editor');
+      const extraPrompt = buildExtraPrompt(assistant, 'editor', promptId, skillId);
+      const memoryContext = selectedMemoryContext(assistant, 'editor');
       const result = await service.generate({
         noteId,
         body,

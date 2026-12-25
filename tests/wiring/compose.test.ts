@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import type { InvokeFn } from '@adapters';
 import { composeApp } from '../../src/compose';
-import { loadModelRouting as readModelRouting } from '@services';
 
 test('浏览器预览分支：不调用宿主 invoke，地址来自 Vite 环境，内存源文件注入导入仓库', async () => {
   const invoke = vi.fn<InvokeFn>();
@@ -324,7 +323,7 @@ test('Tauri 分支：保存配置立即同步运行时模型地址与路由；�
   const settings = composed.props.settings!;
   const saved = await settings.saveConfig(CONFIG);
   expect(saved.llmUrl).toBe('http://127.0.0.1:8123/');
-  expect(readModelRouting()).toMatchObject({
+  expect(composed.props.services.modelRouting.load()).toMatchObject({
     chat: 'routed-chat-2',
     writing: 'routed-writing-2',
     translate: 'routed-translate-2',

@@ -162,13 +162,10 @@ export { syncIndexedDocuments } from './indexed-doc-sync';
 export type { IndexedDocSyncDeps, IndexedDocSyncResult } from './indexed-doc-sync';
 export {
   DEFAULT_CHAT_PREFERENCES,
-  loadChatPreferences,
-  loadSelectedChatModel,
+  createChatPreferences,
   sanitizeChatPreferences,
-  saveChatPreferences,
-  saveSelectedChatModel,
 } from './chat-preferences';
-export type { ChatPreferences } from './chat-preferences';
+export type { ChatPreferences, ChatPreferencesStore } from './chat-preferences';
 export { createModelAwareCitationSource } from './model-chat';
 export type { DirectModelPort, ModelAwareCitationDeps } from './model-chat';
 
@@ -182,14 +179,17 @@ export {
   parseImportedMarkdown,
 } from '@kernel';
 export type { UserProfile } from '@kernel';
-export { promptLibrary, skillLibrary } from './assistant-library';
-export type { LibraryPrompt, SkillItem } from './assistant-library';
-export { memoryStore } from './assistant-memory';
-export type { MemoryEntry } from './assistant-memory';
+export { createAssistantStores } from './assistant-stores';
+export type { AssistantStores } from './assistant-stores';
+export { createPromptLibrary, createSkillLibrary } from './assistant-library';
+export type { LibraryPrompt, PromptLibrary, SkillItem, SkillLibrary } from './assistant-library';
+export { createMemoryStore } from './assistant-memory';
+export type { MemoryEntry, MemoryStore } from './assistant-memory';
 export type { AssistantScope } from './assistant-common';
-export { profileStore } from './assistant-profile';
-export { verdictRecords } from './verdict-records';
-export type { VerdictRecord } from './verdict-records';
+export { createProfileStore } from './assistant-profile';
+export type { ProfileStore } from './assistant-profile';
+export { createVerdictRecords } from './verdict-records';
+export type { VerdictRecord, VerdictRecords } from './verdict-records';
 export {
   IMAGE_COUNT_MAX,
   IMAGE_COUNT_MIN,
@@ -213,12 +213,6 @@ export {
 export type { SpeechService, SpeechServiceDeps } from './speech-service';
 export { STT_MAX_AUDIO_BYTES, STT_MAX_RECORD_SECONDS, createSttService } from './stt-service';
 export type { SttService, SttServiceDeps } from './stt-service';
-export {
-  applyRoutingFromConfig,
-  effectiveModel,
-  loadModelRouting,
-  saveModelRouting,
-} from './model-routing';
-export type { ModelRouteTask, ModelRouting } from './model-routing';
-export { configureLocalStoreBackend, readRawValue, writeRawValue } from './local-store';
+export { createModelRouting } from './model-routing';
+export type { ModelRouteTask, ModelRouting, ModelRoutingStore } from './model-routing';
 export { resolveChatSystemPrompt } from './model-chat';

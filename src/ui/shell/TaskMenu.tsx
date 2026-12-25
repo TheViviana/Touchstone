@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { JobQueue } from '@services';
 import { JobLogPanel } from '../staging/JobLogPanel';
+import { readJsonPref, writeJsonPref } from '../settings/prefs';
 import { Icon } from './Icon';
 
 export interface TaskMenuProps {
@@ -13,23 +14,18 @@ const SEEN_KEY = 'touchstone.tasks.seen.v1';
 const MAX_SEEN = 100;
 
 function readSeenIds(): string[] {
-  try {
-    const raw = globalThis.localStorage?.getItem(SEEN_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === 'string').slice(-MAX_SEEN);
-  } catch {
-    return [];
-  }
+  return (
+    readJsonPref(SEEN_KEY, (value) =>
+      Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === 'string').slice(-MAX_SEEN)
+        : null,
+    ) ?? []
+  );
 }
 
 function writeSeenIds(ids: string[]): void {
-  try {
-    globalThis.localStorage?.setItem(SEEN_KEY, JSON.stringify(ids.slice(-MAX_SEEN)));
-  } catch {
-    // 本地存储不可写时只在本次会话内生效。
-  }
+  // 本地存储不可写时只在本次会话内生效。
+  writeJsonPref(SEEN_KEY, ids.slice(-MAX_SEEN));
 }
 
 /** 顶栏右侧的最近任务入口：28px 图标按钮 + 未读计数角标 + 向下浮层。 */

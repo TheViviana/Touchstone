@@ -1,6 +1,6 @@
-import { saveModelRouting } from '@services';
 import type { AppConfigValues, SettingsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { useServices } from '../shell/services-context';
 import type { ConfigFormState } from './useConfigForm';
 
 export interface RoutingPanelProps {
@@ -22,6 +22,7 @@ const ROUTES: ReadonlyArray<{
 
 /** 模型路由：对话 / 写作 / 翻译分别选模型，留空跟随默认模型；并显示当前生效模型。 */
 export function RoutingPanel({ settings, config }: RoutingPanelProps) {
+  const { modelRouting } = useServices();
   const values = config.values;
   const [models, setModels] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -61,7 +62,7 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
   async function saveRoutes(): Promise<void> {
     const saved: AppConfigValues | null = await config.save();
     if (saved) {
-      saveModelRouting({
+      modelRouting.save({
         chat: saved.routeChatModel,
         writing: saved.routeWritingModel,
         translate: saved.routeTranslateModel,

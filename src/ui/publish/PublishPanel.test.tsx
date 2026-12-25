@@ -1,15 +1,21 @@
 import type { Note } from '@kernel';
 import { docIdFor, TouchstoneError } from '@kernel';
 import type { MaintenanceHealth, PublishStorage, RagMaintenance } from '@ports';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { expect, test, vi } from 'vitest';
 import { createMemoryPublishLock } from '../../adapters/memory/publish-lock';
 import { createMemoryPublishStorage } from '../../adapters/memory/publish-storage';
 import { createAnythingLlmPublisher } from '../../adapters/publishers/anythingllm';
 import { createPublishPipeline } from '../../services/publish-pipeline';
 import type { PublishPipeline } from '../../services/publish-pipeline';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { PublishPanel } from './PublishPanel';
+
+const services = createTestServices();
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 const clock = { now: () => '2026-12-23T09:00:00' };
 const TITLE = '砚/方法/备份策略.md';
@@ -304,7 +310,7 @@ test('发布前按结论状态给出非阻断提示，不阻挡发布按钮', as
   expect(screen.getByTestId('publish-action')).toBeEnabled();
   unmount();
 
-  const { verdictRecords } = await import('@services');
+  const { verdictRecords } = services.assistant;
   verdictRecords.save({
     noteId: 'note-01J8',
     verdict: 'supported',

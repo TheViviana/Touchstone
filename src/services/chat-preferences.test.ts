@@ -1,12 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { createBrowserKeyValueStore } from '../adapters/browser/key-value';
 import {
   DEFAULT_CHAT_PREFERENCES,
-  loadChatPreferences,
-  loadSelectedChatModel,
+  createChatPreferences,
   sanitizeChatPreferences,
-  saveChatPreferences,
-  saveSelectedChatModel,
 } from './chat-preferences';
+
+const prefs = createChatPreferences(createBrowserKeyValueStore());
 
 afterEach(() => {
   window.localStorage.clear();
@@ -51,7 +51,7 @@ test('生成偏好规范化范围并读写本机存储', () => {
   expect(
     sanitizeChatPreferences({ temperature: Number.NaN, maxTokens: 'abc' as unknown as number }),
   ).toEqual(DEFAULT_CHAT_PREFERENCES);
-  const saved = saveChatPreferences({
+  const saved = prefs.save({
     ...DEFAULT_CHAT_PREFERENCES,
     temperature: 0.7,
     maxTokens: 2048,
@@ -59,17 +59,17 @@ test('生成偏好规范化范围并读写本机存储', () => {
     systemPrompt: '提示',
   });
   expect(saved.maxTokens).toBe(2048);
-  expect(loadChatPreferences()).toEqual(saved);
+  expect(prefs.load()).toEqual(saved);
 });
 
 test('损坏 JSON 或存储不可用时回落默认；模型选择可保存清除', () => {
   window.localStorage.setItem('touchstone.chat.preferences', '{bad');
-  expect(loadChatPreferences()).toEqual(DEFAULT_CHAT_PREFERENCES);
+  expect(prefs.load()).toEqual(DEFAULT_CHAT_PREFERENCES);
 
-  saveSelectedChatModel('qwen3');
-  expect(loadSelectedChatModel()).toBe('qwen3');
-  saveSelectedChatModel('  ');
-  expect(loadSelectedChatModel()).toBe('');
+  prefs.saveSelectedModel('qwen3');
+  expect(prefs.loadSelectedModel()).toBe('qwen3');
+  prefs.saveSelectedModel('  ');
+  expect(prefs.loadSelectedModel()).toBe('');
 
   const broken = {
     getItem: () => {
@@ -83,9 +83,9 @@ test('损坏 JSON 或存储不可用时回落默认；模型选择可保存清�
     },
   };
   vi.stubGlobal('localStorage', broken);
-  expect(loadChatPreferences()).toEqual(DEFAULT_CHAT_PREFERENCES);
-  expect(saveChatPreferences(DEFAULT_CHAT_PREFERENCES).temperature).toBe(0.3);
-  expect(loadSelectedChatModel()).toBe('');
-  expect(() => saveSelectedChatModel('m')).not.toThrow();
+  expect(prefs.load()).toEqual(DEFAULT_CHAT_PREFERENCES);
+  expect(prefs.save(DEFAULT_CHAT_PREFERENCES).temperature).toBe(0.3);
+  expect(prefs.loadSelectedModel()).toBe('');
+  expect(() => prefs.saveSelectedModel('m')).not.toThrow();
   vi.unstubAllGlobals();
 });

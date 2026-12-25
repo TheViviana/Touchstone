@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { readPref, writePref } from './prefs';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type AccentId = 'orange' | 'crimson' | 'gold' | 'moss' | 'mist' | 'violet';
@@ -109,28 +110,13 @@ const DEFAULT_EDITOR: EditorPreferences = {
   readingWidth: 780,
 };
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function read(key: string): string | null {
-  try {
-    return storage()?.getItem(key) ?? null;
-  } catch {
-    return null;
-  }
+  return readPref(key);
 }
 
 function write(key: string, value: string): void {
-  try {
-    storage()?.setItem(key, value);
-  } catch {
-    // 隐私模式等不可写场景不影响当前会话生效。
-  }
+  // 隐私模式等不可写场景不影响当前会话生效。
+  writePref(key, value);
 }
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {

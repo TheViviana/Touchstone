@@ -1,8 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { DEFAULT_GREETING, DEFAULT_PROFILE } from '@kernel';
-import { promptLibrary, skillLibrary } from './assistant-library';
-import { memoryStore } from './assistant-memory';
-import { profileStore } from './assistant-profile';
+import { createBrowserKeyValueStore } from '../adapters/browser/key-value';
+import { createAssistantStores } from './assistant-stores';
+
+// 单测与桌面同构：真实 localStorage 适配器 + 本用例独占的一套实例。
+const { promptLibrary, skillLibrary, memoryStore, profileStore } = createAssistantStores(
+  createBrowserKeyValueStore(),
+);
 
 afterEach(() => {
   vi.unstubAllGlobals();

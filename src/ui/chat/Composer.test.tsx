@@ -1,9 +1,14 @@
-import { skillLibrary } from '@services';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import type { ReactElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { Composer } from './Composer';
+
+const services = createTestServices();
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 afterEach(() => {
   window.localStorage.clear();
@@ -29,12 +34,12 @@ function Harness({
 }
 
 test('输入 / 自动唤出技能菜单，支持筛选、方向键选择与 /技能名 直接调用', async () => {
-  const outline = skillLibrary.save({
+  const outline = services.assistant.skillLibrary.save({
     name: '要点提炼',
     content: '只列三条要点',
     description: '压缩长文',
   });
-  skillLibrary.save({
+  services.assistant.skillLibrary.save({
     name: '引用规范',
     content: '每个结论后标引用',
     description: '学术引用',
@@ -66,8 +71,8 @@ test('输入 / 自动唤出技能菜单，支持筛选、方向键选择与 /技
 });
 
 test('斜杠菜单无匹配可关闭，方向键选择，未识别的 / 开头发送原文', async () => {
-  skillLibrary.save({ name: 'Alpha', content: 'a' });
-  skillLibrary.save({ name: 'Beta', content: 'b' });
+  services.assistant.skillLibrary.save({ name: 'Alpha', content: 'a' });
+  services.assistant.skillLibrary.save({ name: 'Beta', content: 'b' });
   const onSend = vi.fn();
   render(<Harness onSend={onSend} />);
   const input = screen.getByLabelText('向知识库提问');

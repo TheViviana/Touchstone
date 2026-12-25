@@ -1,10 +1,6 @@
 import {
   chatMemoryText,
   formatGreeting,
-  loadModelRouting,
-  loadSelectedChatModel,
-  memoryStore,
-  saveSelectedChatModel,
   type AskService,
   type ChatMessage,
   type ChatSessionStore,
@@ -13,6 +9,7 @@ import {
 import { AssistantContextBar } from '../assistant/AssistantContextBar';
 import { buildExtraPrompt, selectedMemoryContext } from '../assistant/assistant-context';
 import { useUserProfile } from '../assistant/useAssistantLibrary';
+import { useServices } from '../shell/services-context';
 import type { CollapsiblePanel } from '../shell/useCollapsible';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CitationInspector } from './CitationInspector';
@@ -77,6 +74,8 @@ export function ChatView({
   rail,
   sidebar,
 }: ChatViewProps) {
+  const { assistant, chatPreferences, modelRouting } = useServices();
+  const { memoryStore } = assistant;
   const snapshot = useSyncExternalStore(
     sessions.subscribe,
     sessions.getSnapshot,
@@ -89,12 +88,14 @@ export function ChatView({
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [activeCitationIndex, setActiveCitationIndex] = useState<number | null>(null);
-  const [selectedModel, setSelectedModel] = useState<string>(() => loadSelectedChatModel());
+  const [selectedModel, setSelectedModel] = useState<string>(() =>
+    chatPreferences.loadSelectedModel(),
+  );
   const [promptId, setPromptId] = useState<string | null>(null);
   const [skillId, setSkillId] = useState<string | null>(null);
   const profile = useUserProfile();
   const aborter = useRef<AbortController | null>(null);
-  const routedChatModel = loadModelRouting().chat;
+  const routedChatModel = modelRouting.load().chat;
   // 路由优先（与写作一致，ADR 0046）：设置里配置了对话路由就压过对话页的临时选择，
   // 否则设置页显示的「当前生效」与真正请求的模型会不一致。
   const effectiveChatModel = routedChatModel || selectedModel;
@@ -112,11 +113,12 @@ export function ChatView({
     setStreamingId(assistantId);
     try {
       const extraPrompt = buildExtraPrompt(
+        assistant,
         'chat',
         promptId,
         skillOverride === undefined ? skillId : skillOverride,
       );
-      const memoryContext = selectedMemoryContext('chat');
+      const memoryContext = selectedMemoryContext(assistant, 'chat');
       const answer = await ask.stream(question, {
         signal: controller.signal,
         ...(history.length > 0 ? { history } : {}),
@@ -251,7 +253,7 @@ export function ChatView({
       })),
     );
     if (text) memoryStore.setAuto('chat', text);
-  }, [active]);
+  }, [active, memoryStore]);
   const lastAnswered = [...messages]
     .reverse()
     .find((message) => message.answer && message.answer.citations.length > 0);
@@ -301,7 +303,7 @@ export function ChatView({
             disabled={streamingId !== null}
             onChange={(model) => {
               setSelectedModel(model);
-              saveSelectedChatModel(model);
+              chatPreferences.saveSelectedModel(model);
             }}
           />
         </header>

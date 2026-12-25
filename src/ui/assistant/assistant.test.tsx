@@ -1,13 +1,9 @@
-import {
-  editorMemoryText,
-  memoryStore,
-  profileStore,
-  promptLibrary,
-  skillLibrary,
-} from '@services';
+import { editorMemoryText } from '@services';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { subscribeOpenSettings } from '../settings/settings-events';
 import { AssistantContextBar } from './AssistantContextBar';
 import { buildExtraPrompt, selectedMemoryContext } from './assistant-context';
@@ -16,23 +12,26 @@ import { readTextFile } from './read-md';
 import { useEditorMemory } from './useEditorMemory';
 import { WelcomeHeading } from './WelcomeHeading';
 
+const services = createTestServices();
+const { memoryStore, profileStore, promptLibrary, skillLibrary } = services.assistant;
+
 afterEach(() => {
   window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
 test('buildExtraPrompt 汇总提示词与技能，空选择返回空串', () => {
-  expect(buildExtraPrompt('editor', null, null)).toBe('');
+  expect(buildExtraPrompt(services.assistant, 'editor', null, null)).toBe('');
   const prompt = promptLibrary.get('editor')[0]!;
   const skill = skillLibrary.save({ name: '引用规范', content: '保留编号引用' });
-  const text = buildExtraPrompt('editor', prompt.id, skill.id);
+  const text = buildExtraPrompt(services.assistant, 'editor', prompt.id, skill.id);
   expect(text).toContain(prompt.content);
   expect(text).toContain('技能「引用规范」');
   expect(text).toContain('保留编号引用');
-  expect(buildExtraPrompt('editor', 'missing', 'missing')).toBe('');
-  expect(selectedMemoryContext('editor')).toBe('');
+  expect(buildExtraPrompt(services.assistant, 'editor', 'missing', 'missing')).toBe('');
+  expect(selectedMemoryContext(services.assistant, 'editor')).toBe('');
   memoryStore.collect('editor', '长期偏好');
-  expect(selectedMemoryContext('editor')).toContain('长期偏好');
+  expect(selectedMemoryContext(services.assistant, 'editor')).toContain('长期偏好');
 });
 
 test('AssistantContextBar 选择提示词与技能、展开回忆并请求打开设置', async () => {
@@ -43,7 +42,7 @@ test('AssistantContextBar 选择提示词与技能、展开回忆并请求打开
   memoryStore.collect('chat', '我喜欢短答案');
   const skill = skillLibrary.save({ name: '引用规范', content: '引用要编号' });
   const prompts = promptLibrary.get('chat');
-  render(
+  renderWithServices(
     <AssistantContextBar
       scope="chat"
       promptId={null}
@@ -51,6 +50,7 @@ test('AssistantContextBar 选择提示词与技能、展开回忆并请求打开
       onPrompt={onPrompt}
       onSkill={onSkill}
     />,
+    services,
   );
 
   expect(screen.getByTestId('assistant-prompt-select')).toHaveValue('');
@@ -72,7 +72,7 @@ test('AssistantContextBar 选择提示词与技能、展开回忆并请求打开
 
 test('composer 形态隐藏技能下拉，回忆浮窗可点击外部或 Escape 关闭', async () => {
   memoryStore.collect('chat', '有一条回忆');
-  render(
+  renderWithServices(
     <AssistantContextBar
       scope="chat"
       placement="composer"
@@ -80,6 +80,7 @@ test('composer 形态隐藏技能下拉，回忆浮窗可点击外部或 Escape 
       promptId={null}
       onPrompt={vi.fn()}
     />,
+    services,
   );
   expect(screen.getByTestId('assistant-context-chat')).toHaveClass('assistant-context--composer');
   expect(screen.queryByTestId('assistant-skill-select')).not.toBeInTheDocument();
@@ -97,7 +98,7 @@ test('composer 形态隐藏技能下拉，回忆浮窗可点击外部或 Escape 
 });
 
 test('AssistantContextBar 空回忆展开给出提示，不存在的选择回退为空', async () => {
-  render(
+  renderWithServices(
     <AssistantContextBar
       scope="editor"
       promptId="missing"
@@ -105,6 +106,7 @@ test('AssistantContextBar 空回忆展开给出提示，不存在的选择回退
       onPrompt={vi.fn()}
       onSkill={vi.fn()}
     />,
+    services,
   );
   expect(screen.getByTestId('assistant-prompt-select')).toHaveValue('');
   expect(screen.getByTestId('assistant-skill-select')).toHaveValue('');
@@ -160,7 +162,7 @@ test('readTextFile 在没有 text() 时使用 FileReader', async () => {
 });
 
 test('WelcomeHeading 随个人资料即时更新，名字留空自动省略', () => {
-  render(<WelcomeHeading />);
+  renderWithServices(<WelcomeHeading />, services);
   expect(screen.getByTestId('welcome-greeting')).toHaveTextContent('你好，今天想整理什么？');
   act(() => {
     profileStore.save({ name: 'TheViviana', greeting: '你好，{{name}}，欢迎回来' });
@@ -173,7 +175,7 @@ test('useEditorMemory 自动写入并更新笔记回忆', () => {
     useEditorMemory('note-1', '世界人权宣言', body, ['人权']);
     return null;
   }
-  const { rerender } = render(<Harness body="" />);
+  const { rerender } = renderWithServices(<Harness body="" />, services);
   expect(memoryStore.get('editor')).toEqual([]);
   rerender(<Harness body={'# 序言\n\n人生而自由。'} />);
   expect(memoryStore.get('editor')[0]).toMatchObject({

@@ -1,11 +1,12 @@
 import { PROMPT_VARIABLE_DEFS, buildPromptVariableValues, renderPromptVariables } from '@kernel';
-import { loadChatPreferences, profileStore } from '@services';
 import { useState } from 'react';
+import { useServices } from '../shell/services-context';
 
 /** 系统提示词变量说明与预览：全部在本地替换，不发送任何请求。 */
 export function PromptVariablesCard() {
-  const prefs = loadChatPreferences();
-  const [userName, setUserName] = useState(() => profileStore.get().name);
+  const { assistant, chatPreferences } = useServices();
+  const prefs = chatPreferences.load();
+  const [userName, setUserName] = useState(() => assistant.profileStore.get().name);
   const [workspace, setWorkspace] = useState('我的工作区');
   const [noteTitle, setNoteTitle] = useState('示例笔记');
   const template =

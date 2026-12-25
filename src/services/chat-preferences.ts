@@ -2,6 +2,7 @@
  * 对话生成偏好：对齐 AnythingLLM 工作区设置的 Chat Settings / LLM Preference，
  * 只迁移本机 RAG2 + OpenAI 兼容模型架构能实际消费的字段。
  */
+import type { KeyValueStore } from '@ports';
 import { readRawValue, removeRawValue, writeRawValue } from './local-store';
 
 export type ChatMode = 'query' | 'chat';
@@ -118,31 +119,39 @@ export function sanitizeChatPreferences(
   };
 }
 
-export function loadChatPreferences(): ChatPreferences {
-  try {
-    const raw = readRawValue(KEY);
-    if (!raw) return { ...DEFAULT_CHAT_PREFERENCES };
-    return sanitizeChatPreferences(JSON.parse(raw) as Partial<ChatPreferences>);
-  } catch {
-    return { ...DEFAULT_CHAT_PREFERENCES };
-  }
-}
-
-export function saveChatPreferences(preferences: ChatPreferences): ChatPreferences {
-  const safe = sanitizeChatPreferences(preferences);
-  writeRawValue(KEY, JSON.stringify(safe));
-  return safe;
-}
-
-/** 聊天页面模型选择（空串表示默认走 RAG2 桥的自动模型）。 */
+/** 聊天页面模型选择（空串表示交给当前检索引擎与默认模型自动选择）。 */
 const MODEL_KEY = 'touchstone.chat.model';
 
-export function loadSelectedChatModel(): string {
-  return readRawValue(MODEL_KEY)?.trim() ?? '';
+export interface ChatPreferencesStore {
+  load(): ChatPreferences;
+  save(preferences: ChatPreferences): ChatPreferences;
+  loadSelectedModel(): string;
+  saveSelectedModel(model: string): void;
 }
 
-export function saveSelectedChatModel(model: string): void {
-  const trimmed = model.trim();
-  if (trimmed) writeRawValue(MODEL_KEY, trimmed);
-  else removeRawValue(MODEL_KEY);
+export function createChatPreferences(backend: KeyValueStore): ChatPreferencesStore {
+  return {
+    load(): ChatPreferences {
+      try {
+        const raw = readRawValue(backend, KEY);
+        if (!raw) return { ...DEFAULT_CHAT_PREFERENCES };
+        return sanitizeChatPreferences(JSON.parse(raw) as Partial<ChatPreferences>);
+      } catch {
+        return { ...DEFAULT_CHAT_PREFERENCES };
+      }
+    },
+    save(preferences: ChatPreferences): ChatPreferences {
+      const safe = sanitizeChatPreferences(preferences);
+      writeRawValue(backend, KEY, JSON.stringify(safe));
+      return safe;
+    },
+    loadSelectedModel(): string {
+      return readRawValue(backend, MODEL_KEY)?.trim() ?? '';
+    },
+    saveSelectedModel(model: string): void {
+      const trimmed = model.trim();
+      if (trimmed) writeRawValue(backend, MODEL_KEY, trimmed);
+      else removeRawValue(backend, MODEL_KEY);
+    },
+  };
 }

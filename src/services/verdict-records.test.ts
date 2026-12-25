@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { verdictRecords } from './verdict-records';
+import { createBrowserKeyValueStore } from '../adapters/browser/key-value';
+import { createVerdictRecords } from './verdict-records';
+
+const verdictRecords = createVerdictRecords(createBrowserKeyValueStore());
 
 afterEach(() => {
   window.localStorage.clear();

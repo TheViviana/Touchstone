@@ -1,11 +1,17 @@
-import { memoryStore, profileStore, promptLibrary, skillLibrary } from '@services';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { SettingsButton } from '../shell/SettingsButton';
 import { GeneralPanel } from './GeneralPanel';
 import { PromptsPanel } from './PromptsPanel';
 import { SkillsPanel } from './SkillsPanel';
+
+const services = createTestServices();
+const { memoryStore, profileStore, promptLibrary, skillLibrary } = services.assistant;
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 afterEach(() => {
   window.localStorage.clear();

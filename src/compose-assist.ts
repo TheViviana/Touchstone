@@ -26,9 +26,8 @@ import {
   createSettingsService,
   createTranslateService,
   createWritingService,
-  loadModelRouting,
 } from '@services';
-import type { CleanService } from '@services';
+import type { CleanService, ModelRoutingStore } from '@services';
 import { createMediaServices } from './compose-media';
 import type { buildImportStack } from './compose-import';
 import type { buildRagStack } from './compose-rag';
@@ -53,6 +52,8 @@ export interface AssistStackInput {
   imports: ImportStack;
   rag: RagStack;
   cleaning: CleanService;
+  /** 模型路由由组合根注入：翻译与写作各自取自己的路由模型。 */
+  modelRouting: ModelRoutingStore;
 }
 
 /**
@@ -77,6 +78,7 @@ export function buildAssistStack(input: AssistStackInput) {
     imports,
     rag,
     cleaning,
+    modelRouting,
   } = input;
   const { omlx, publisher, ragEngine } = input.rag;
 
@@ -100,7 +102,7 @@ export function buildAssistStack(input: AssistStackInput) {
   const translateChat = createTranslateChat({
     baseUrl: runtimeConfig.llmUrl,
     getBaseUrl: () => runtimeConfig.llmUrl,
-    getModel: () => loadModelRouting().translate || runtimeConfig.llmModel,
+    getModel: () => modelRouting.load().translate || runtimeConfig.llmModel,
     ...fetchOptions,
   });
   const translate = createTranslateService({
@@ -118,7 +120,7 @@ export function buildAssistStack(input: AssistStackInput) {
     model: createOmlxWritingModel(omlx),
     generations: fs ? createTauriGenerationStore(fs) : createMemoryGenerationStore(),
     ...(secrets ? { secrets } : {}),
-    routeModel: () => loadModelRouting().writing,
+    routeModel: () => modelRouting.load().writing,
     promptContext,
   });
   const { image, speech, stt } = createMediaServices({

@@ -1,4 +1,5 @@
 import type { ViewMode } from './reading/ArticleStage';
+import { readPref } from './settings/prefs';
 import { getEditorPreferences } from './settings/preferences';
 
 /** 视图偏好与状态文案：与 WorkspaceView 解耦，供工作台与测试复用。 */
@@ -6,12 +7,8 @@ export const VIEW_KEY = 'touchstone.view';
 
 /** 读取上次视图；读不到或值非法时回到编辑视图。 */
 export function initialView(): ViewMode {
-  try {
-    const stored = window.localStorage.getItem(VIEW_KEY);
-    if (stored === 'edit' || stored === 'split' || stored === 'read') return stored;
-  } catch {
-    // 隐私模式读不到设置时用默认视图。
-  }
+  const stored = readPref(VIEW_KEY);
+  if (stored === 'edit' || stored === 'split' || stored === 'read') return stored;
   return getEditorPreferences().defaultView;
 }
 

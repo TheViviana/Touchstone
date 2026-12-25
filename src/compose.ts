@@ -20,11 +20,11 @@ import type { AppConfigPayload, InvokeFn, ServiceEndpoints, ViteEndpointsEnv } f
 import type { AppConfigValues } from '@ports';
 import { buildPromptVariableValues } from '@kernel';
 import {
-  applyRoutingFromConfig,
-  configureLocalStoreBackend,
+  createAssistantStores,
+  createChatPreferences,
   createConceptNotesService,
+  createModelRouting,
   createWorkspaceStore,
-  profileStore,
 } from '@services';
 import type { AppProps } from '@ui';
 import { buildAssistStack } from './compose-assist';
@@ -57,8 +57,13 @@ export interface ComposedApp {
 export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   const { isTauri, invoke, env, memorySources } = deps;
   // 存储后端在装配最开始注入：资料库、偏好、路由等模块级 store 读取时都已就绪。
+  // 本机存储实例只在这里创建一次：资料库、对话偏好与模型路由共用同一后端，
+  // 但各自是独立实例，测试与预览壳可以另建一套而互不覆盖（ADR 0049）。
   const keyValue = createBrowserKeyValueStore();
-  configureLocalStoreBackend(keyValue);
+  const assistant = createAssistantStores(keyValue);
+  const chatPreferences = createChatPreferences(keyValue);
+  const modelRouting = createModelRouting(keyValue);
+  const services = { assistant, chatPreferences, modelRouting };
   const clock = { now: () => new Date().toISOString() };
   const ids = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 
@@ -88,7 +93,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     }
   }
   const endpoints = resolveServiceEndpoints(appConfig, env);
-  applyRoutingFromConfig(endpoints);
+  modelRouting.applyFromConfig(endpoints);
   const configStore = isTauri ? createTauriConfigStore(invoke) : undefined;
   // 设置里保存后立即同步到运行态：模型地址、默认模型、模型路由都不需要重启。
   const runtimeConfig = { llmUrl: endpoints.llmUrl, llmModel: endpoints.llmModel };
@@ -96,7 +101,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   const onConfigSaved = (saved: AppConfigValues): void => {
     if (saved.llmUrl.trim() !== '') runtimeConfig.llmUrl = saved.llmUrl.trim();
     runtimeConfig.llmModel = saved.llmModel.trim();
-    applyRoutingFromConfig(saved);
+    modelRouting.applyFromConfig(saved);
   };
   // 桌面端出网只走 Rust 受约束命令（ADR 0028）：WebView 不再直接 fetch，改 rag_url / llm_url 无需重建 CSP；
   // 浏览器预览没有宿主，保持 globalThis.fetch 回落。
@@ -148,7 +153,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
 
   const promptContext = () =>
     buildPromptVariableValues({
-      userName: profileStore.get().name,
+      userName: assistant.profileStore.get().name,
       workspace: workspaceRoot,
       noteTitle: workspace.getSnapshot().active?.title ?? '',
     });
@@ -166,6 +171,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     ragOutFile,
     fetchOptions,
     runtimeConfig,
+    chatPreferences,
     promptContext,
   });
   publisher = ragStack.publisher;
@@ -187,6 +193,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     imports,
     rag: ragStack,
     cleaning: imports.cleaning,
+    modelRouting,
   });
 
   // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。
@@ -197,6 +204,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     endpoints,
     workspaceRoot,
     props: {
+      services,
       store: workspace,
       staging: imports.staging,
       cleaning: imports.cleaning,

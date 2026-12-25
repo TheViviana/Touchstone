@@ -1,5 +1,7 @@
 export { App } from './App';
 export type { AppProps } from './App';
+export { AppServicesProvider, useServices } from './shell/services-context';
+export type { AppServices } from './shell/services-context';
 export { ImportDropZone, pathsFromFiles } from './staging/ImportDropZone';
 export type { ImportDropZoneProps } from './staging/ImportDropZone';
 export { CoverageReportView } from './staging/CoverageReport';

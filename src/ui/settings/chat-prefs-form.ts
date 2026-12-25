@@ -1,10 +1,7 @@
-import {
-  DEFAULT_CHAT_PREFERENCES,
-  loadChatPreferences,
-  saveChatPreferences,
-  type ChatPreferences,
-} from '@services';
+import { DEFAULT_CHAT_PREFERENCES } from '@services';
+import type { ChatPreferences } from '@services';
 import { useState } from 'react';
+import { useServices } from '../shell/services-context';
 
 export interface ChatPrefsFormState {
   prefs: ChatPreferences;
@@ -28,7 +25,8 @@ export interface ChatPrefsFormState {
 
 /** AnythingLLM 风格的生成参数表单：默认最优值，可手动改，保存到本机偏好。 */
 export function useChatPrefsForm(): ChatPrefsFormState {
-  const [prefs, setPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
+  const { chatPreferences } = useServices();
+  const [prefs, setPrefs] = useState<ChatPreferences>(() => chatPreferences.load());
   const [draft, setDraft] = useState<ChatPreferences>(prefs);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const dirty =
@@ -66,7 +64,7 @@ export function useChatPrefsForm(): ChatPrefsFormState {
     setHistoryCharLimit: (historyCharLimit) =>
       setDraft((current) => ({ ...current, historyCharLimit })),
     save() {
-      const saved = saveChatPreferences(draft);
+      const saved = chatPreferences.save(draft);
       setPrefs(saved);
       setDraft(saved);
       setSavedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
@@ -74,7 +72,7 @@ export function useChatPrefsForm(): ChatPrefsFormState {
     reset() {
       const defaults = { ...DEFAULT_CHAT_PREFERENCES };
       setDraft(defaults);
-      const saved = saveChatPreferences(defaults);
+      const saved = chatPreferences.save(defaults);
       setPrefs(saved);
       setSavedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
     },

@@ -4,7 +4,10 @@ import type { KnowledgeService } from '@services';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
+import { createTestServices } from '../../test/services';
 import { App } from '../App';
+
+const services = createTestServices();
 
 test('知识库导航接入只读服务后展示索引健康与文档', async () => {
   const clock = { now: () => '2026-12-24T00:00:00.000Z' };
@@ -50,7 +53,7 @@ test('知识库导航接入只读服务后展示索引健康与文档', async ()
     }),
   };
 
-  render(<App store={store} knowledge={knowledge} />);
+  render(<App services={services} store={store} knowledge={knowledge} />);
   await userEvent.click(screen.getByTestId('nav-knowledge'));
 
   expect(await screen.findByTestId('knowledge-view')).toBeVisible();

@@ -52,6 +52,7 @@
 | [ADR 0046](./0046-media-generation-speech-routing-and-variables.md) | 图像生成、语音朗读、模型路由与系统提示词变量：跨层端口、Rust 出口与保存即生效     | 已实施 |
 | [ADR 0047](./0047-tauri-ipc-e2e-deferral.md)                        | 真机 IPC 端到端测试延期与补偿控制                                                 | 已实施 |
 | [ADR 0048](./0048-assistant-records-persistence.md)                 | 概念解释与对话历史落盘：concepts/<note-id>.json 与 .touchstone/chat/sessions.json | 已实施 |
+| [ADR 0049](./0049-composition-root-contract.md)                     | 组合根契约定型：偏好存储实例化、服务单例工厂化、AppProps 注入应用服务域与偏好单轨 | 已实施 |
 
 ## 已被修订取代的条款
 

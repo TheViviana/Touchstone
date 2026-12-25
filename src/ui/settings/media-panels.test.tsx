@@ -1,15 +1,20 @@
 import type { ImageService, SpeechService, SttService } from '@services';
-import { loadChatPreferences, saveChatPreferences, saveModelRouting } from '@services';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { CONFIG, fakeSettings } from '../../test/settings-button-helpers';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { configureSpeech, resetSpeechPlayer } from '../speech/speech-runtime';
 import { ImagePanel } from './ImagePanel';
 import { PromptVariablesCard } from './PromptVariablesCard';
 import { RoutingPanel } from './RoutingPanel';
 import { SpeechPanel } from './SpeechPanel';
 import type { ConfigFormState } from './useConfigForm';
+
+const services = createTestServices();
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 const VALUES = { ...CONFIG } as NonNullable<ConfigFormState['values']>;
 
@@ -303,7 +308,7 @@ test('RoutingPanel：发现失败、无模型提示、默认模型空白与保�
   const view = render(<RoutingPanel settings={failing} config={form({ save })} />);
   expect(await screen.findByText('models 500')).toBeInTheDocument();
   expect(screen.getAllByRole('option', { name: '跟随默认（自动选择）' }).length).toBe(3);
-  saveModelRouting({ chat: 'old' });
+  services.modelRouting.save({ chat: 'old' });
   await userEvent.click(screen.getByTestId('routing-save'));
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(JSON.parse(window.localStorage.getItem('touchstone.model.routing') ?? '{}').chat).toBe(
@@ -321,8 +326,8 @@ test('RoutingPanel：发现失败、无模型提示、默认模型空白与保�
 });
 
 test('PromptVariablesCard：展示变量说明、实时预览、未知与缺失变量提示', async () => {
-  saveChatPreferences({
-    ...loadChatPreferences(),
+  services.chatPreferences.save({
+    ...services.chatPreferences.load(),
     systemPrompt:
       '你好 {{user_name}}，今天是 {{date}}，在 {{workspace}} 处理 {{note_title}}，{{unknown_var}} 与 {{workspace}}',
   });
@@ -340,7 +345,11 @@ test('PromptVariablesCard：展示变量说明、实时预览、未知与缺失�
 });
 
 test('PromptVariablesCard：没有自定义提示词时显示兜底模板', () => {
-  saveChatPreferences({ ...loadChatPreferences(), systemPrompt: '', queryModePrompt: '' });
+  services.chatPreferences.save({
+    ...services.chatPreferences.load(),
+    systemPrompt: '',
+    queryModePrompt: '',
+  });
   render(<PromptVariablesCard />);
   expect(screen.getByTestId('prompt-variable-preview')).toHaveTextContent('未填写自定义提示词');
 });

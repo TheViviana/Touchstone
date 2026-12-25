@@ -5,7 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test } from 'vitest';
 import type { KnowledgeService } from '@services';
 import { createWorkspaceStore, noPublishedRecords } from '@services';
+import { createTestServices } from '../test/services';
 import { App } from './App';
+
+const services = createTestServices();
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -63,7 +66,7 @@ test('点击知识库已索引文档跳到工作台对应笔记，缺失文档�
   await store.load();
   window.location.hash = '#/knowledge';
 
-  render(<App store={store} knowledge={knowledge} />);
+  render(<App services={services} store={store} knowledge={knowledge} />);
 
   expect(await screen.findByText('Git')).toBeInTheDocument();
   // 默认按主标签分组：笔记只出现一次，第二个标签作为可筛选角标。

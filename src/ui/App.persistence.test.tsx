@@ -5,7 +5,10 @@ import type { StagingService } from '@services';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
+import { createTestServices } from '../test/services';
 import { App } from './App';
+
+const services = createTestServices();
 
 vi.mock('./editor/MarkdownEditor', () => ({
   default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
@@ -140,7 +143,7 @@ test('页面隐藏或关闭前补一次落盘：对话历史与未保存正文�
     },
   };
 
-  render(<App store={store} chatHistory={chatHistory} />);
+  render(<App services={services} store={store} chatHistory={chatHistory} />);
 
   // 设置里清空对话历史会提交一次会话改动，只排了去抖写盘，此刻还没落盘。
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
@@ -184,7 +187,7 @@ test('待审核晋升后同步磁盘版本，紧随其后的保存不会被误�
     },
   });
 
-  render(<App store={store} staging={staging} />);
+  render(<App services={services} store={store} staging={staging} />);
   await userEvent.click(await screen.findByRole('button', { name: /待审核/ }));
   await userEvent.click(await screen.findByRole('button', { name: '进入审核' }));
 

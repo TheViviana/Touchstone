@@ -1,6 +1,6 @@
 import type { Verdict } from '@kernel';
-import { verdictRecords } from '@services';
 import { useEffect, useState } from 'react';
+import { useServices } from '../shell/services-context';
 import { useVerdictRecords } from '../assistant/useAssistantLibrary';
 import { VERDICT_LABEL } from '../workspace-meta';
 
@@ -12,6 +12,7 @@ export interface VerdictBarProps {
 
 /** 结论检验方案 A：保留三态切换，并补充理由、证据与时间的轻量记录（存本机，不改笔记 schema）。 */
 export function VerdictBar({ noteId, verdict, onVerdict }: VerdictBarProps) {
+  const { verdictRecords } = useServices().assistant;
   const records = useVerdictRecords();
   const record = records[noteId] ?? null;
   const [open, setOpen] = useState(false);
@@ -24,7 +25,7 @@ export function VerdictBar({ noteId, verdict, onVerdict }: VerdictBarProps) {
     setReason(current?.reason ?? '');
     setEvidenceText((current?.evidence ?? []).join('\n'));
     setError('');
-  }, [noteId, record?.updatedAt]);
+  }, [verdictRecords, noteId, record?.updatedAt]);
 
   const dirty =
     reason.trim() !== (record?.reason ?? '') ||

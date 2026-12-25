@@ -1,11 +1,12 @@
-import { skillLibrary } from '@services';
 import type { SkillItem } from '@services';
 import { useState } from 'react';
 import { MarkdownImportButton } from '../assistant/MarkdownImportButton';
+import { useServices } from '../shell/services-context';
 import { useSkills } from '../assistant/useAssistantLibrary';
 
 /** 全局技能库：可手工添加或导入 .md，写作与对话界面选择条均可启用本次技能。 */
 export function SkillsPanel() {
+  const { skillLibrary } = useServices().assistant;
   const skills = useSkills();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');

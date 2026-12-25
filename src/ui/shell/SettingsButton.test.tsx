@@ -1,7 +1,10 @@
 import type { DiagnosticsService, KnowledgeService, RagAdminService } from '@services';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { loadTranslateSettings } from '../reading/translate-settings';
 import { requestOpenSettings } from '../settings/settings-events';
 import { SettingsButton } from './SettingsButton';
@@ -10,6 +13,9 @@ import {
   fakeDiagnostics,
   fakeSettings,
 } from '../../test/settings-button-helpers';
+
+const services = createTestServices();
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 beforeEach(() => {
   window.localStorage.clear();

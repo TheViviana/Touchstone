@@ -1,10 +1,17 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { expect, test, vi } from 'vitest';
 import { createMemoryGenerationStore, createMemoryPromptPackStore } from '@adapters';
 import { contentHashOf } from '@kernel';
-import { createWritingService, memoryStore, promptLibrary, skillLibrary } from '@services';
+import { createWritingService } from '@services';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { WritingPanel } from './WritingPanel';
+
+const services = createTestServices();
+const { memoryStore, promptLibrary, skillLibrary } = services.assistant;
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 const packYaml = [
   'id: rewrite',

@@ -1,8 +1,13 @@
-import { verdictRecords } from '@services';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { renderWithServices } from '../../test/render';
+import { createTestServices } from '../../test/services';
 import { VerdictBar } from './VerdictBar';
+
+const services = createTestServices();
+const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 afterEach(() => {
   window.localStorage.clear();
@@ -25,7 +30,7 @@ test('VerdictBar 切换判定并保存理由与多条证据', async () => {
   expect(screen.getByTestId('verdict-record-save')).toBeEnabled();
   await userEvent.click(screen.getByTestId('verdict-record-save'));
 
-  const record = verdictRecords.get('note-1');
+  const record = services.assistant.verdictRecords.get('note-1');
   expect(record).toMatchObject({
     noteId: 'note-1',
     verdict: 'supported',
@@ -43,7 +48,7 @@ test('VerdictBar 切换判定并保存理由与多条证据', async () => {
 });
 
 test('VerdictBar 切换笔记时载入对应记录，保存异常就地提示', async () => {
-  verdictRecords.save({
+  services.assistant.verdictRecords.save({
     noteId: 'note-1',
     verdict: 'refuted',
     reason: '旧理由',
@@ -58,7 +63,7 @@ test('VerdictBar 切换笔记时载入对应记录，保存异常就地提示', 
   expect(screen.getByLabelText('判定理由')).toHaveValue('');
   const spy = vi.spyOn(Storage.prototype, 'setItem');
   // 保存本身不依赖 localStorage 成功：模拟 save 抛错走错误提示分支。
-  const saveSpy = vi.spyOn(verdictRecords, 'save').mockImplementation(() => {
+  const saveSpy = vi.spyOn(services.assistant.verdictRecords, 'save').mockImplementation(() => {
     throw new Error('磁盘只读');
   });
   fireEvent.change(screen.getByLabelText('判定理由'), { target: { value: '理由' } });

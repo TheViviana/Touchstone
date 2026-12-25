@@ -9,6 +9,7 @@ import type {
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { readPref, writePref } from '../settings/prefs';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { subscribeOpenSettings, type SettingsPage } from '../settings/settings-events';
 import { Icon } from './Icon';
@@ -30,13 +31,10 @@ const VALID_PAGES: readonly SettingsPage[] = [
 ];
 
 function readLastPage(): SettingsPage {
-  try {
-    const stored = window.localStorage.getItem(PAGE_KEY);
-    if (stored && (VALID_PAGES as readonly string[]).includes(stored)) {
-      return stored as SettingsPage;
-    }
-  } catch {
-    // 隐私模式下读不到上次分组时从外观开始。
+  // 隐私模式下读不到上次分组时从外观开始。
+  const stored = readPref(PAGE_KEY);
+  if (stored && (VALID_PAGES as readonly string[]).includes(stored)) {
+    return stored as SettingsPage;
   }
   return 'appearance';
 }
@@ -76,11 +74,8 @@ export function SettingsButton({
 
   const changePage = useCallback((next: SettingsPage) => {
     setPage(next);
-    try {
-      window.localStorage.setItem(PAGE_KEY, next);
-    } catch {
-      // 无法持久化时仅本次生效。
-    }
+    // 无法持久化时仅本次生效。
+    writePref(PAGE_KEY, next);
   }, []);
 
   useEffect(

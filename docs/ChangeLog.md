@@ -32,6 +32,28 @@
 
 ## 四、记录（倒序）
 
+### CL-186 · 2026-12-25 · 架构/服务/界面 · 组合根契约定型：存储后端实例化、服务工厂化与 AppServices 注入（ADR 0049）
+
+- 依据：`docs/adr/0049-composition-root-contract.md` 决策 1～7（源自 CL-183/CL-184 审查结论 P1-2～P1-6）；用户 2026-12-25 选择「一次到位」。
+- 改动文件：
+  - 服务层：`src/services/local-store.ts`（`readRawValue`/`writeRawValue`/`removeRawValue`/`createLocalStore` 改为接收 `KeyValueStore`，删除模块级 `backend` 与 `configureLocalStoreBackend`）、`src/services/assistant-profile.ts`、`src/services/assistant-library.ts`、`src/services/assistant-memory.ts`、`src/services/verdict-records.ts`（四者改为 `create*` 工厂 + 显式接口）、`src/services/assistant-stores.ts`（新增 `createAssistantStores`）、`src/services/chat-preferences.ts`、`src/services/model-routing.ts`（改为 `createChatPreferences`/`createModelRouting`）、`src/services/index.ts`。
+  - 组合根：`src/compose.ts`（创建一份 `KeyValueStore` 并装配 `assistant`/`chatPreferences`/`modelRouting`，注入 `props.services`）、`src/compose-rag.ts`（`RagStackInput.chatPreferences`）、`src/compose-assist.ts`（`AssistStackInput.modelRouting`）。
+  - 界面：`src/ui/shell/services-context.tsx`（新增 `AppServicesProvider`/`useServices`，缺 Provider 抛错）、`src/ui/App.tsx`（新增必填 `services` 并包 Provider）、`src/ui/index.ts`、`src/ui/assistant/useAssistantLibrary.ts`、`src/ui/assistant/assistant-context.ts`（纯函数改为接收 `AssistantStores`）、`src/ui/assistant/useEditorMemory.ts`、`src/ui/chat/ChatView.tsx`、`src/ui/settings/PromptsPanel.tsx`、`src/ui/settings/SkillsPanel.tsx`、`src/ui/settings/GeneralPanel.tsx`、`src/ui/settings/PromptVariablesCard.tsx`、`src/ui/settings/RoutingPanel.tsx`、`src/ui/settings/chat-prefs-form.ts`、`src/ui/verdict/VerdictBar.tsx`、`src/ui/write/WritingPanel.tsx`。
+  - 偏好单轨：`src/ui/settings/prefs.ts`（新增 `readPref`/`writePref`/`removePref`/`readJsonPref`/`writeJsonPref`）、`src/ui/settings/preferences.ts`、`src/ui/settings/rag-prefs.ts`、`src/ui/knowledge/knowledge-prefs.ts`、`src/ui/reading/translate-settings.ts`、`src/ui/shell/useCollapsible.ts`、`src/ui/shell/TaskMenu.tsx`、`src/ui/shell/SettingsButton.tsx`、`src/ui/workspace-meta.ts`、`src/ui/WorkspaceView.tsx`、`src/ui/settings/EditorPanel.tsx`。
+  - 测试：`src/test/setup.ts`（移除 `configureLocalStoreBackend`）、新增 `src/test/services.ts` 与 `src/test/render.tsx`、新增 `src/ui/settings/prefs.test.ts` 与 `src/ui/shell/services-context.test.tsx`；`src/services/{local-store,assistant-library,chat-preferences,model-routing,verdict-records}.test.*`、`src/ui/{App,AppTheme,App-indexed,App.persistence,WorkspaceView}.test.tsx`、`src/ui/chat/{chat,chat-routing,Composer}.test.tsx`、`src/ui/assistant/assistant.test.tsx`、`src/ui/settings/{assistant-panels,media-panels,DiagnosticsPanel,chat-prefs-form}.test.*`、`src/ui/shell/SettingsButton.test.tsx`、`src/ui/publish/PublishPanel.test.tsx`、`src/ui/write/WritingPanel.test.tsx`、`src/ui/verdict/VerdictBar.test.tsx`、`src/ui/knowledge/KnowledgeRoute.test.tsx`、`tests/wiring/compose.test.ts` 改为注入实例 + `renderWithServices`。
+  - 规格与基线：`Prompt.md` 第七节、`docs/baselines/coverage.json`、`docs/adr/0049-composition-root-contract.md`（状态改「已实施」并补实施记录/复核）、`docs/adr/README.md`。
+- 验证命令与结果：`pnpm typecheck` → 无输出，退出码 0；`pnpm lint` → `eslint . --max-warnings=0` 通过，退出码 0；`pnpm test:unit` → 222 文件 / 1525 用例全绿，退出码 0；`pnpm test:coverage` → 98.38% 行 / 96.52% 语句 / 97.04% 函数 / 89.32% 分支，退出码 0；`pnpm gate:test-count` → `runtime 1525, source 1515, files 222, each 5`；`pnpm gate:baseline` → `baseline: ok`；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 98.38%, baseline 98.38%)`；`pnpm gate:file-size` → `file-size: ok`；`pnpm check:full` → `[check] all steps passed`（含 `test:coverage`、`gate:coverage-delta`、`gate:test-count`、`gate:baseline`、`release:check`、`check:rust`）；`pnpm test:e2e` → `19 passed (14.8s)`，视觉快照无变更。
+- 结论：通过。单例与全局后端已从服务层移除，界面只经 `useServices()` 取实例；`window.localStorage` 直连只剩适配器与 `ui/settings/prefs.ts`。
+- 遗留项：`AppProps` 其余可选服务未合并成五域（浏览器预览确实缺宿主能力，收紧为必填会把预览降级变成预览不可用，理由写入 ADR 决策 3 与复核节）；`src/theme` 仍为占位层；函数覆盖率 97.09% → 97.04% 属新增三个源文件带来的分母变化，仍在 0.5 个百分点容差内。
+
+### CL-185 · 2026-12-25 · 架构/文档 · 立 ADR 0049：组合根契约定型（偏好实例化、单例工厂化、AppProps 分域）
+
+- 依据：CL-183/CL-184 的审查结论（P1-2/P1-3/P1-4/P1-6）与用户 2026-12-25 的选择「全量重构 + 先立 ADR」；`AGENTS.md` 三「不可逆或跨层决策先立 ADR，并在 `docs/adr/README.md` 建索引」。
+- 改动文件：`docs/adr/0049-composition-root-contract.md`（新增：背景四点——全局可变存储后端、模块级服务单例、`AppProps` 单体可选 prop、偏好双轨；决策七条——`local-store` 实例化、五个 store 工厂化、`AppProps` 拆五域且只允许「浏览器预览确实不可用」的成员可选、Context 只承载域容器且缺 Provider 抛错、UI 偏好收敛到 `src/ui/settings/prefs.ts`、`src/theme` 维持占位、B1～B4 分批迁移；后果与复核条款）、`docs/adr/README.md`（登记 ADR 0049，状态「提议中」）。
+- 验证命令与结果：`pnpm gate:adr` → `adr: ok (49 docs)`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-185, archived 111)`；`pnpm format:check` → 通过；`pnpm gate:docs` → `docs: ok`。
+- 结论：部分通过。本轮只落 ADR 与索引，不改代码；B1～B4 的实现在后续批次按 ADR 执行，每批单独 `pnpm check` 与记账。
+- 遗留项：B1（`local-store` 实例化 + 五个 store 工厂化）、B2（Context 承载域容器）、B3（`AppProps` 分域与 `compose.ts` 装配、测试适配）、B4（UI 10 处 `localStorage` 收敛）均未开始；ADR 状态在 B4 完成后改为「已实施」。
+
 ### CL-184 · 2026-12-25 · 数据安全/一致性 · 对话历史关窗补写、路由优先与三处竞态修复
 
 - 依据：本轮全量审查报告的 P0-1（对话历史写盘失败会丢改动、`flush()` 生产零调用）、P2-10（对话页选择压过设置里的路由）、P2-11（导入晋升后 `savedHash` 过期导致误判冲突）、P2-12（知识库刷新无序号保护）、P2-7（本地 `pnpm check` 不跑覆盖率）；用户 2026-12-25 选择「全部处理（P0+P1+P2）」且「对话模型路由优先（与写作一致）」；`AGENTS.md` 三「缺陷修复必须先补能复现的回归用例」；ADR 0046、ADR 0048；`docs/06-TESTING.md §六之二`。

@@ -1,8 +1,9 @@
 /**
  * 助手资料库：两套界面各自的长期提示词与全局技能库。
- * 全部保存在本机 localStorage，不依赖外部服务；通过订阅让设置页、写作与对话界面同步。
+ * 全部保存在本机键值存储，不依赖外部服务；通过订阅让设置页、写作与对话界面同步。
  * 回忆库见 `assistant-memory`，个人资料见 `assistant-profile`，纯文本规则在 `@kernel` 的 assistant-text。
  */
+import type { KeyValueStore } from '@ports';
 import { TouchstoneError, parseImportedMarkdown } from '@kernel';
 import { createLocalStore } from './local-store';
 import { nowIso, nextId, str } from './assistant-common';
@@ -27,6 +28,37 @@ export interface SkillItem {
   readonly source: 'manual' | 'import';
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+export interface PromptLibrary {
+  subscribe(listener: () => void): () => void;
+  get(scope: AssistantScope): LibraryPrompt[];
+  save(
+    scope: AssistantScope,
+    input: {
+      id?: string;
+      name: string;
+      content: string;
+      description?: string;
+      source?: 'manual' | 'import';
+    },
+  ): LibraryPrompt;
+  importMarkdown(scope: AssistantScope, filename: string, text: string): LibraryPrompt;
+  remove(scope: AssistantScope, id: string): void;
+}
+
+export interface SkillLibrary {
+  subscribe(listener: () => void): () => void;
+  list(): SkillItem[];
+  save(input: {
+    id?: string;
+    name: string;
+    description?: string;
+    content: string;
+    source?: 'manual' | 'import';
+  }): SkillItem;
+  importMarkdown(filename: string, text: string): SkillItem;
+  remove(id: string): void;
 }
 
 interface PromptState {
@@ -111,141 +143,136 @@ function parsePromptList(scope: AssistantScope, value: unknown): LibraryPrompt[]
     .filter((item): item is LibraryPrompt => item !== null);
 }
 
-const promptStore = createLocalStore<PromptState>(
-  'touchstone.prompts.v1',
-  defaultPrompts,
-  (value) => {
-    const source = (value ?? {}) as Partial<Record<AssistantScope, unknown>>;
-    return {
-      editor: parsePromptList('editor', source.editor),
-      chat: parsePromptList('chat', source.chat),
-    };
-  },
-);
-
-export const promptLibrary = {
-  subscribe: promptStore.subscribe,
-  get(scope: AssistantScope): LibraryPrompt[] {
-    return promptStore.get()[scope];
-  },
-  save(
-    scope: AssistantScope,
-    input: {
-      id?: string;
-      name: string;
-      content: string;
-      description?: string;
-      source?: 'manual' | 'import';
+export function createPromptLibrary(backend: KeyValueStore): PromptLibrary {
+  const promptStore = createLocalStore<PromptState>(
+    backend,
+    'touchstone.prompts.v1',
+    defaultPrompts,
+    (value) => {
+      const source = (value ?? {}) as Partial<Record<AssistantScope, unknown>>;
+      return {
+        editor: parsePromptList('editor', source.editor),
+        chat: parsePromptList('chat', source.chat),
+      };
     },
-  ): LibraryPrompt {
-    const name = input.name.trim().slice(0, 120);
-    const content = input.content.trim().slice(0, 12000);
-    if (!name || !content) throw new TouchstoneError('STATE_INVALID', '提示词名称和内容不能为空');
-    const state = promptStore.get();
-    const existing = input.id ? state[scope].find((item) => item.id === input.id) : undefined;
-    const at = nowIso();
-    const saved: LibraryPrompt = {
-      id: existing?.id ?? nextId('prompt'),
-      scope,
-      name,
-      description: (input.description ?? existing?.description ?? '').trim().slice(0, 300),
-      content,
-      source: input.source ?? existing?.source ?? 'manual',
-      createdAt: existing?.createdAt ?? at,
-      updatedAt: at,
-    };
-    promptStore.update((current) => ({
-      ...current,
-      [scope]: existing
-        ? current[scope].map((item) => (item.id === existing.id ? saved : item))
-        : [saved, ...current[scope]],
-    }));
-    return saved;
-  },
-  importMarkdown(scope: AssistantScope, filename: string, text: string): LibraryPrompt {
-    return promptLibrary.save(scope, {
-      ...parseImportedMarkdown(text, filename),
-      source: 'import',
-    });
-  },
-  remove(scope: AssistantScope, id: string): void {
-    promptStore.update((current) => ({
-      ...current,
-      [scope]: current[scope].filter((item) => item.id !== id),
-    }));
-  },
-};
+  );
+
+  const library: PromptLibrary = {
+    subscribe: promptStore.subscribe,
+    get(scope: AssistantScope): LibraryPrompt[] {
+      return promptStore.get()[scope];
+    },
+    save(scope, input): LibraryPrompt {
+      const name = input.name.trim().slice(0, 120);
+      const content = input.content.trim().slice(0, 12000);
+      if (!name || !content) throw new TouchstoneError('STATE_INVALID', '提示词名称和内容不能为空');
+      const state = promptStore.get();
+      const existing = input.id ? state[scope].find((item) => item.id === input.id) : undefined;
+      const at = nowIso();
+      const saved: LibraryPrompt = {
+        id: existing?.id ?? nextId('prompt'),
+        scope,
+        name,
+        description: (input.description ?? existing?.description ?? '').trim().slice(0, 300),
+        content,
+        source: input.source ?? existing?.source ?? 'manual',
+        createdAt: existing?.createdAt ?? at,
+        updatedAt: at,
+      };
+      promptStore.update((current) => ({
+        ...current,
+        [scope]: existing
+          ? current[scope].map((item) => (item.id === existing.id ? saved : item))
+          : [saved, ...current[scope]],
+      }));
+      return saved;
+    },
+    importMarkdown(scope: AssistantScope, filename: string, text: string): LibraryPrompt {
+      return library.save(scope, {
+        ...parseImportedMarkdown(text, filename),
+        source: 'import',
+      });
+    },
+    remove(scope: AssistantScope, id: string): void {
+      promptStore.update((current) => ({
+        ...current,
+        [scope]: current[scope].filter((item) => item.id !== id),
+      }));
+    },
+  };
+  return library;
+}
 
 interface SkillState {
   skills: SkillItem[];
 }
 
-const skillStore = createLocalStore<SkillState>(
-  'touchstone.skills.v1',
-  () => ({ skills: [] }),
-  (value) => {
-    const raw = (value ?? {}) as { skills?: unknown };
-    const skills = (Array.isArray(raw.skills) ? raw.skills : [])
-      .map((item): SkillItem | null => {
-        const source = (item ?? {}) as Partial<SkillItem>;
-        const name = str(source.name, 120);
-        const content = str(source.content, 16000);
-        if (!name || !content) return null;
-        const at = str(source.updatedAt, 40) || nowIso();
-        return {
-          id: str(source.id, 80) || nextId('skill'),
-          name,
-          description: str(source.description, 300),
-          content,
-          source: source.source === 'import' ? 'import' : 'manual',
-          createdAt: str(source.createdAt, 40) || at,
-          updatedAt: at,
-        };
-      })
-      .filter((item): item is SkillItem => item !== null);
-    return { skills };
-  },
-);
+export function createSkillLibrary(backend: KeyValueStore): SkillLibrary {
+  const skillStore = createLocalStore<SkillState>(
+    backend,
+    'touchstone.skills.v1',
+    () => ({ skills: [] }),
+    (value) => {
+      const raw = (value ?? {}) as { skills?: unknown };
+      const skills = (Array.isArray(raw.skills) ? raw.skills : [])
+        .map((item): SkillItem | null => {
+          const source = (item ?? {}) as Partial<SkillItem>;
+          const name = str(source.name, 120);
+          const content = str(source.content, 16000);
+          if (!name || !content) return null;
+          const at = str(source.updatedAt, 40) || nowIso();
+          return {
+            id: str(source.id, 80) || nextId('skill'),
+            name,
+            description: str(source.description, 300),
+            content,
+            source: source.source === 'import' ? 'import' : 'manual',
+            createdAt: str(source.createdAt, 40) || at,
+            updatedAt: at,
+          };
+        })
+        .filter((item): item is SkillItem => item !== null);
+      return { skills };
+    },
+  );
 
-export const skillLibrary = {
-  subscribe: skillStore.subscribe,
-  list(): SkillItem[] {
-    return skillStore.get().skills;
-  },
-  save(input: {
-    id?: string;
-    name: string;
-    description?: string;
-    content: string;
-    source?: 'manual' | 'import';
-  }): SkillItem {
-    const name = input.name.trim().slice(0, 120);
-    const content = input.content.trim().slice(0, 16000);
-    if (!name || !content) throw new TouchstoneError('STATE_INVALID', '技能名称和内容不能为空');
-    const existing = input.id
-      ? skillStore.get().skills.find((item) => item.id === input.id)
-      : undefined;
-    const at = nowIso();
-    const saved: SkillItem = {
-      id: existing?.id ?? nextId('skill'),
-      name,
-      description: (input.description ?? existing?.description ?? '').trim().slice(0, 300),
-      content,
-      source: input.source ?? existing?.source ?? 'manual',
-      createdAt: existing?.createdAt ?? at,
-      updatedAt: at,
-    };
-    skillStore.update((current) => ({
-      skills: existing
-        ? current.skills.map((item) => (item.id === existing.id ? saved : item))
-        : [saved, ...current.skills],
-    }));
-    return saved;
-  },
-  importMarkdown(filename: string, text: string): SkillItem {
-    return skillLibrary.save({ ...parseImportedMarkdown(text, filename), source: 'import' });
-  },
-  remove(id: string): void {
-    skillStore.update((current) => ({ skills: current.skills.filter((item) => item.id !== id) }));
-  },
-};
+  const library: SkillLibrary = {
+    subscribe: skillStore.subscribe,
+    list(): SkillItem[] {
+      return skillStore.get().skills;
+    },
+    save(input): SkillItem {
+      const name = input.name.trim().slice(0, 120);
+      const content = input.content.trim().slice(0, 16000);
+      if (!name || !content) throw new TouchstoneError('STATE_INVALID', '技能名称和内容不能为空');
+      const existing = input.id
+        ? skillStore.get().skills.find((item) => item.id === input.id)
+        : undefined;
+      const at = nowIso();
+      const saved: SkillItem = {
+        id: existing?.id ?? nextId('skill'),
+        name,
+        description: (input.description ?? existing?.description ?? '').trim().slice(0, 300),
+        content,
+        source: input.source ?? existing?.source ?? 'manual',
+        createdAt: existing?.createdAt ?? at,
+        updatedAt: at,
+      };
+      skillStore.update((current) => ({
+        skills: existing
+          ? current.skills.map((item) => (item.id === existing.id ? saved : item))
+          : [saved, ...current.skills],
+      }));
+      return saved;
+    },
+    importMarkdown(filename: string, text: string): SkillItem {
+      return library.save({ ...parseImportedMarkdown(text, filename), source: 'import' });
+    },
+    remove(id: string): void {
+      skillStore.update((current) => ({
+        skills: current.skills.filter((item) => item.id !== id),
+      }));
+    },
+  };
+  return library;
+}

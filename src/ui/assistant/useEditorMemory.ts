@@ -1,5 +1,6 @@
-import { editorMemoryText, memoryStore } from '@services';
+import { editorMemoryText } from '@services';
 import { useEffect } from 'react';
+import { useServices } from '../shell/services-context';
 
 /** 笔记打开或保存后，把当前笔记的标题、字数、章节、标签与摘要写入自动回忆。 */
 export function useEditorMemory(
@@ -8,10 +9,11 @@ export function useEditorMemory(
   body: string,
   tags: readonly string[],
 ): void {
+  const { memoryStore } = useServices().assistant;
   const tagsKey = tags.join('\u0001');
   useEffect(() => {
     if (!noteId || body.trim() === '') return;
     const labels = tagsKey === '' ? [] : tagsKey.split('\u0001');
     memoryStore.setAuto('editor', editorMemoryText({ title, body, tags: labels }));
-  }, [noteId, title, body, tagsKey]);
+  }, [memoryStore, noteId, title, body, tagsKey]);
 }

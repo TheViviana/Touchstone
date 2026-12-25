@@ -1,3 +1,4 @@
+import type { KeyValueStore } from '@ports';
 import { readRawValue, writeRawValue } from './local-store';
 
 /**
@@ -21,50 +22,59 @@ function normalize(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export function loadModelRouting(): ModelRouting {
-  try {
-    const raw = readRawValue(KEY);
-    if (!raw) return { ...EMPTY };
-    const parsed = JSON.parse(raw) as Partial<ModelRouting> | null;
-    return {
-      chat: normalize(parsed?.chat),
-      writing: normalize(parsed?.writing),
-      translate: normalize(parsed?.translate),
-    };
-  } catch {
-    return { ...EMPTY };
-  }
+export interface ModelRoutingStore {
+  load(): ModelRouting;
+  save(next: Partial<ModelRouting>): ModelRouting;
+  /** 路由模型优先，未配置时回退默认模型（可能为空串，由底层自动选择）。 */
+  effective(task: ModelRouteTask, fallback: string): string;
+  applyFromConfig(config: {
+    routeChatModel?: string;
+    routeWritingModel?: string;
+    routeTranslateModel?: string;
+  }): ModelRouting;
 }
 
-export function saveModelRouting(next: Partial<ModelRouting>): ModelRouting {
-  const previous = loadModelRouting();
-  const merged: ModelRouting = {
-    chat: next.chat === undefined ? previous.chat : normalize(next.chat),
-    writing: next.writing === undefined ? previous.writing : normalize(next.writing),
-    translate: next.translate === undefined ? previous.translate : normalize(next.translate),
+export function createModelRouting(backend: KeyValueStore): ModelRoutingStore {
+  const store: ModelRoutingStore = {
+    load(): ModelRouting {
+      try {
+        const raw = readRawValue(backend, KEY);
+        if (!raw) return { ...EMPTY };
+        const parsed = JSON.parse(raw) as Partial<ModelRouting> | null;
+        return {
+          chat: normalize(parsed?.chat),
+          writing: normalize(parsed?.writing),
+          translate: normalize(parsed?.translate),
+        };
+      } catch {
+        return { ...EMPTY };
+      }
+    },
+    save(next: Partial<ModelRouting>): ModelRouting {
+      const previous = store.load();
+      const merged: ModelRouting = {
+        chat: next.chat === undefined ? previous.chat : normalize(next.chat),
+        writing: next.writing === undefined ? previous.writing : normalize(next.writing),
+        translate: next.translate === undefined ? previous.translate : normalize(next.translate),
+      };
+      try {
+        writeRawValue(backend, KEY, JSON.stringify(merged));
+      } catch {
+        // 隐私模式等场景写不进存储时保持内存态（本次会话仍生效）。
+      }
+      return merged;
+    },
+    effective(task: ModelRouteTask, fallback: string): string {
+      const routed = store.load()[task];
+      return routed !== '' ? routed : fallback.trim();
+    },
+    applyFromConfig(config): ModelRouting {
+      return store.save({
+        chat: config.routeChatModel ?? '',
+        writing: config.routeWritingModel ?? '',
+        translate: config.routeTranslateModel ?? '',
+      });
+    },
   };
-  try {
-    writeRawValue(KEY, JSON.stringify(merged));
-  } catch {
-    // 隐私模式等场景写不进存储时保持内存态（本次会话仍生效）。
-  }
-  return merged;
-}
-
-/** 路由模型优先，未配置时回退默认模型（可能为空串，由底层自动选择）。 */
-export function effectiveModel(task: ModelRouteTask, fallback: string): string {
-  const routed = loadModelRouting()[task];
-  return routed !== '' ? routed : fallback.trim();
-}
-
-export function applyRoutingFromConfig(config: {
-  routeChatModel?: string;
-  routeWritingModel?: string;
-  routeTranslateModel?: string;
-}): ModelRouting {
-  return saveModelRouting({
-    chat: config.routeChatModel ?? '',
-    writing: config.routeWritingModel ?? '',
-    translate: config.routeTranslateModel ?? '',
-  });
+  return store;
 }
