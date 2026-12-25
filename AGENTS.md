@@ -39,6 +39,7 @@
 ```bash
 export PATH="/opt/homebrew/bin:$PATH"   # macOS 本机
 pnpm check                  # 全量（web 全部步骤 + Rust）；CI quality 跑 node scripts/check.mjs --ci
+pnpm check:full             # 同 check，但在本地补跑覆盖率与棘轮（等价 CI quality 的 Web 部分）
 pnpm test:unit              # Vitest 全量单测
 pnpm test:coverage          # 带覆盖率阈值
 pnpm test:gates             # scripts/gates/*.test.mjs

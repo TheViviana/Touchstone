@@ -107,6 +107,27 @@ export function App({
   useEffect(() => {
     configureDictation(stt);
   }, [stt]);
+  // 退出前收尾（ADR 0048）：对话历史去抖落盘、工作区编辑去抖保存，都靠定时器触发；
+  // 关窗或切后台时进程可能直接结束，必须在页面隐藏前补一次，否则最后一段改动会丢。
+  useEffect(() => {
+    const flushPending = () => {
+      void sessions.flush();
+      void store.save();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPending();
+    };
+    window.addEventListener('pagehide', flushPending);
+    // 窗口关闭时 pagehide 在部分 WebView 不触发，beforeunload 是兜底的发起时机。
+    window.addEventListener('beforeunload', flushPending);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushPending);
+      window.removeEventListener('beforeunload', flushPending);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushPending();
+    };
+  }, [sessions, store]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   // 两翼折叠状态放在壳层：顶栏按钮与工作台共享同一份，避免两处各存一套。
   const sidebar = useCollapsible('touchstone.sidebar.list');
@@ -120,7 +141,8 @@ export function App({
     close: () => setPaletteOpen(false),
   };
 
-  const statusMessage = notice || (route === 'chat' ? '答案与引用来自 RAG 桥' : '自动保存已开启');
+  const statusMessage =
+    notice || (route === 'chat' ? '答案与引用来自本地知识库' : '自动保存已开启');
 
   function openIndexedDocument(doc: string): void {
     const note = findNoteForDocument(snapshot.notes, doc);

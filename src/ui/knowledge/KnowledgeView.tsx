@@ -64,18 +64,22 @@ export function KnowledgeView({
   const [verifyError, setVerifyError] = useState('');
   const [panoramaOpen, setPanoramaOpen] = useState(false);
   const searchSeq = useRef(0);
+  const refreshSeq = useRef(0);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     setLoading(true);
     setLoadError('');
     try {
       const [nextStatus, nextDocs] = await Promise.all([knowledge.status(), knowledge.documents()]);
+      // 服务切换或重复点刷新时，旧请求晚到不能覆盖新结果。
+      if (refreshSeq.current !== seq) return;
       setStatus(nextStatus);
       setDocs(nextDocs);
     } catch (error) {
-      setLoadError(errorMessage(error, '无法读取知识库状态'));
+      if (refreshSeq.current === seq) setLoadError(errorMessage(error, '无法读取知识库状态'));
     } finally {
-      setLoading(false);
+      if (refreshSeq.current === seq) setLoading(false);
     }
   }, [knowledge]);
 
@@ -126,7 +130,7 @@ export function KnowledgeView({
       <header className="knowledge-head">
         <div>
           <h2 className="card-title">知识库</h2>
-          <p className="knowledge-head__hint">RAG2 桥索引状态与原文检索，不调用生成模型。</p>
+          <p className="knowledge-head__hint">知识库索引状态与原文检索，不调用生成模型。</p>
         </div>
         <div className="knowledge-head__actions">
           <SettingsShortcut page="rag" label="RAG 设置" />

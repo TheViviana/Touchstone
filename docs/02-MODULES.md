@@ -11,7 +11,7 @@
 | adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/本地凭据、内置 RAG（嵌入/重排/索引/检索适配）、媒体生成/语音合成/语音转写（oMLX 与 OpenAI 兼容 HTTP，Rust 出口）、过渡期外部 RAG2/oMLX HTTP、PDF/HTML/EPUB 导入器、发布写入、内存实现。 | `src/adapters/index.ts` |
 | services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。                                                                                                                            | `src/services/index.ts` |
 | ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。                                                                                                                                  | `src/ui/index.ts`       |
-| theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）与主题状态预留出口；当前仅 `export {};`，主题单例随设置/主题功能落地。                                                                                                                  | `src/theme/index.ts`    |
+| theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）的预留出口；当前仍是占位层（仅 `export {};`），外观偏好与令牌实际在 `src/ui/settings/preferences.ts` 实现，后续应收敛回本层。                                                           | `src/theme/index.ts`    |
 
 非层位置：
 

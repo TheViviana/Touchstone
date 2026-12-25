@@ -53,7 +53,7 @@
 ### 5. 模型路由
 
 - 设置「连接与模型 → 模型路由」：对话、写作、翻译三个任务各自选择下拉中自动发现的模型或「跟随默认」，显示当前生效模型；保存写入本地偏好（`localStorage` 键 `touchstone.model.routing`）。
-- 生效模型：`loadModelRouting()` 读取路由；对话 `selectedModel || routed.chat`，写作经 `routeModel: () => routing.writing`，翻译 AI 模式 `routing.translate || llmModel`；未配置时回退默认模型。模型路由不引入任何新的外部服务。
+- 生效模型：`loadModelRouting()` 读取路由；对话 `routed.chat || selectedModel`（路由优先，与写作一致），写作经 `routeModel: () => routing.writing`，翻译 AI 模式 `routing.translate || llmModel`；未配置时回退默认模型。模型路由不引入任何新的外部服务。
 
 ### 6. 系统提示词变量
 

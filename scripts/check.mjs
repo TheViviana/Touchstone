@@ -3,12 +3,15 @@ import { spawnSync } from 'node:child_process';
 /**
  * 本地与 CI 共用的门禁顺序（单一来源）：
  * - `pnpm check`：全量，含 Rust 检查；
+ * - `pnpm check:full`（`node scripts/check.mjs --coverage`）：在本地补跑覆盖率与棘轮，等价 CI quality 的 Web 部分；
  * - `node scripts/check.mjs --ci`：CI quality job 使用，额外跑覆盖率与棘轮，不含 Rust（由独立 rust job 负责）；
  * - `node scripts/check.mjs --rust-only`：只跑 Rust 检查。
  */
 const args = new Set(process.argv.slice(2));
 const ci = args.has('--ci');
 const rustOnly = args.has('--rust-only');
+// 覆盖率默认只在 CI 跑（本地全量会慢一倍）；给了 --coverage 就在本地补齐，避免"本地全绿、CI 红在覆盖率"。
+const coverage = ci || args.has('--coverage');
 
 const rustStep = ['check:rust', ['pnpm', 'check:rust']];
 
@@ -27,7 +30,7 @@ const webSteps = [
   ['gate:ipc', ['pnpm', 'gate:ipc']],
   ['gate:reg', ['pnpm', 'gate:reg']],
   ['test:gates', ['pnpm', 'test:gates']],
-  ...(ci
+  ...(coverage
     ? [
         ['test:coverage', ['pnpm', 'test:coverage']],
         ['gate:coverage-delta', ['pnpm', 'gate:coverage-delta']],
@@ -56,3 +59,8 @@ for (const [name, [command, ...commandArgs]] of steps) {
 }
 
 process.stdout.write('\n[check] all steps passed\n');
+if (!coverage) {
+  process.stdout.write(
+    '[check] 注意：本次未跑覆盖率与棘轮（CI quality 会跑）。需要本地等价校验时用 pnpm check:full。\n',
+  );
+}

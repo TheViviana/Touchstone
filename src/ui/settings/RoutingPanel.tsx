@@ -75,8 +75,8 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
         <div className="settings-card__head">
           <h3 className="settings-card__title">模型路由</h3>
           <p className="settings-card__desc">
-            为对话、写作、翻译分别指定模型；未配置时回退默认模型（当前默认：{fallbackLabel}
-            ）。保存后立即进入对应服务调用，无需重启。
+            为对话、写作、翻译分别指定模型；对话路由优先于对话页的临时选择，其余任务未配置时回退默认模型（当前默认：
+            {fallbackLabel}）。保存后立即进入对应服务调用，无需重启。
           </p>
         </div>
         <div className="settings-form-grid">

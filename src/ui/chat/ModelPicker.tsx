@@ -31,6 +31,8 @@ export function ModelPicker({
   const [config, setConfig] = useState<AppConfigValues | null>(null);
   const [message, setMessage] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // 路由优先（与写作一致）：配置了对话路由时真正生效的是路由模型，触发器要如实显示。
+  const shown = routedModel || value;
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent): void => {
@@ -95,7 +97,7 @@ export function ModelPicker({
         data-testid="chat-model-picker"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`对话模型：${value || routedModel || '自动选择'}`}
+        aria-label={`对话模型：${shown || '自动选择'}`}
         disabled={disabled || !settings}
         title={settings ? '切换对话模型' : '当前环境未接入模型服务设置'}
         onClick={() => {
@@ -106,7 +108,7 @@ export function ModelPicker({
       >
         <span className="model-picker__dot" aria-hidden="true" />
         <span className="model-picker__name">
-          {value || (routedModel ? `${routedModel} · 路由` : '自动模型 · RAG 桥')}
+          {shown ? (routedModel ? `${routedModel} · 路由` : shown) : '自动模型 · RAG 桥'}
         </span>
         <span className="model-picker__chevron" aria-hidden="true">
           ▾
@@ -153,6 +155,12 @@ export function ModelPicker({
             <span>自动选择（RAG 桥默认，推荐）</span>
             {value === '' ? <span aria-hidden="true">✓</span> : null}
           </button>
+          {routedModel ? (
+            <p className="model-picker__hint" data-testid="chat-model-route-hint">
+              对话路由已设为「{routedModel}
+              」，优先于此处选择；要改用其他模型请到设置里清空对话模型路由。
+            </p>
+          ) : null}
           {loading ? <p className="model-picker__hint">正在读取可用模型…</p> : null}
           {!loading && models.length === 0 ? (
             <p className="model-picker__hint">

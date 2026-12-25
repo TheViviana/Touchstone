@@ -66,6 +66,47 @@ function service(overrides: Partial<KnowledgeService> = {}): KnowledgeService {
   };
 }
 
+test('换知识库服务后旧请求晚到不覆盖新结果', async () => {
+  const gate: { release?: () => void } = {};
+  const slow = service({
+    status: async () => {
+      await new Promise<void>((resolve) => {
+        gate.release = resolve;
+      });
+      return {
+        chunks: 999,
+        drift: true,
+        strategy: '旧服务',
+        chunksFingerprint: '',
+        loadedFingerprint: '',
+      };
+    },
+  });
+  const { rerender } = render(<KnowledgeView knowledge={slow} />);
+
+  rerender(
+    <KnowledgeView
+      knowledge={service({
+        status: async () => ({
+          chunks: 7,
+          drift: false,
+          strategy: '新服务',
+          chunksFingerprint: '',
+          loadedFingerprint: '',
+        }),
+      })}
+    />,
+  );
+  await waitFor(() => expect(screen.getByTestId('knowledge-status')).toHaveTextContent('7'));
+
+  await act(async () => {
+    gate.release?.();
+  });
+  const status = screen.getByTestId('knowledge-status');
+  expect(status).toHaveTextContent('7');
+  expect(status).not.toHaveTextContent('999');
+});
+
 test('加载后展示索引健康与已索引文档', async () => {
   render(<KnowledgeView knowledge={service()} />);
 

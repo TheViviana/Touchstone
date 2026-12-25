@@ -169,7 +169,12 @@ export function createChatSessionStore(deps: ChatSessionStoreDeps): ChatSessionS
     dirty = false;
     const text = JSON.stringify(state);
     // 串行写盘：慢盘时也保证最后落盘的是最新快照。
-    queue = queue.then(() => history.save(text)).catch(() => undefined);
+    // 写盘失败必须把 dirty 还原：否则这批改动会被当成「已保存」，关窗前再 flush 也补不回来。
+    queue = queue
+      .then(() => history.save(text))
+      .catch(() => {
+        dirty = true;
+      });
     return queue;
   }
 

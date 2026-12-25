@@ -519,7 +519,13 @@ export function WorkspaceView({
             : null
         }
         staging={staging}
-        onPromoted={() => void store.load()}
+        onPromoted={() => {
+          // 晋升（进入审核）会改写磁盘上的状态位，已保存的哈希随之过期：
+          // 没有文件监听时（浏览器预览）下一次保存会被误判成外部修改，所以同步一次当前笔记。
+          const current = store.getSnapshot();
+          if (current.active && !current.dirty) void store.reloadActive();
+          void store.load();
+        }}
         onImported={() => onJobsChanged?.()}
         subscribe={fileDrop}
         picker={picker}

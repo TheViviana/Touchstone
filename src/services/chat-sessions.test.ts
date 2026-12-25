@@ -247,3 +247,36 @@ test('写盘失败不抛错；没有注入历史端口时 flush 是空操作', a
   memoryOnly.create('问答');
   await expect(memoryOnly.flush()).resolves.toBeUndefined();
 });
+
+test('写盘失败不把改动标记为已保存，下一次 flush 重试成功', async () => {
+  let attempts = 0;
+  let saved: string | null = null;
+  const store = createChatSessionStore({
+    clock,
+    ids,
+    history: {
+      load: async () => null,
+      save: async (text) => {
+        attempts += 1;
+        if (attempts === 1) throw new Error('磁盘只读');
+        saved = text;
+      },
+    },
+    debounceMs: 0,
+  });
+  const sessionId = store.create('问答');
+
+  // 第一次写盘失败：随后关窗前那次 flush 必须还能补写，而不是当成已落盘。
+  await store.flush();
+  expect(saved).toBeNull();
+
+  await store.flush();
+  expect(attempts).toBe(2);
+  expect(
+    (JSON.parse(saved ?? '{}') as { sessions?: Array<{ id: string }> }).sessions?.[0]?.id,
+  ).toBe(sessionId);
+
+  // 重试成功后不再重复写盘。
+  await store.flush();
+  expect(attempts).toBe(2);
+});

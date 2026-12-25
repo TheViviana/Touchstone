@@ -7,8 +7,6 @@ import {
 
 export type Theme = 'dark' | 'light';
 
-const KEY = 'touchstone.theme';
-
 function initialSystemDark(): boolean {
   try {
     return typeof window.matchMedia === 'function'
@@ -41,12 +39,8 @@ export function useTheme(): [Theme, () => void] {
 
   const toggle = useCallback(() => {
     const next: Theme = resolved === 'dark' ? 'light' : 'dark';
+    // 外观偏好（含 `touchstone.theme`）由设置模块统一落盘，这里不重复写第二遍。
     setAppearancePreferences({ theme: next });
-    try {
-      window.localStorage.setItem(KEY, next);
-    } catch {
-      // 隐私模式无法持久化时仍应用本次主题。
-    }
   }, [resolved]);
 
   return [resolved, toggle];

@@ -114,13 +114,19 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     clock,
     ids,
   });
+  // 发布记录来源：工作区要先于检索链路建好，用一个可后置赋值的引用承接，
+  // 避免闭包指向尚未初始化的 const（TDZ）；未装配完成时删除守卫按"读不到记录"拒绝删除。
+  let publisher: Awaited<ReturnType<typeof buildRagStack>>['publisher'] | null = null;
   const workspace = createWorkspaceStore({
     repository,
     clock,
     ids,
     watcher,
     baseline: imports.cleaning,
-    publishRecords: () => ragStack.publisher.list(),
+    publishRecords: () => {
+      if (!publisher) throw new Error('发布链路尚未装配，无法确认发布状态');
+      return publisher.list();
+    },
   });
   void workspace.load();
 
@@ -162,6 +168,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     runtimeConfig,
     promptContext,
   });
+  publisher = ragStack.publisher;
 
   // 外围服务（ADR 0035 / 0036）：设置、翻译、写作、媒体、诊断与项目全景。
   const assist = buildAssistStack({

@@ -95,7 +95,9 @@ export function ChatView({
   const profile = useUserProfile();
   const aborter = useRef<AbortController | null>(null);
   const routedChatModel = loadModelRouting().chat;
-  const effectiveChatModel = selectedModel || routedChatModel;
+  // 路由优先（与写作一致，ADR 0046）：设置里配置了对话路由就压过对话页的临时选择，
+  // 否则设置页显示的「当前生效」与真正请求的模型会不一致。
+  const effectiveChatModel = routedChatModel || selectedModel;
   useSpeechScope('chat');
 
   async function runStream(

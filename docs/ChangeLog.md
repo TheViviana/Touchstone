@@ -32,6 +32,30 @@
 
 ## 四、记录（倒序）
 
+### CL-184 · 2026-12-25 · 数据安全/一致性 · 对话历史关窗补写、路由优先与三处竞态修复
+
+- 依据：本轮全量审查报告的 P0-1（对话历史写盘失败会丢改动、`flush()` 生产零调用）、P2-10（对话页选择压过设置里的路由）、P2-11（导入晋升后 `savedHash` 过期导致误判冲突）、P2-12（知识库刷新无序号保护）、P2-7（本地 `pnpm check` 不跑覆盖率）；用户 2026-12-25 选择「全部处理（P0+P1+P2）」且「对话模型路由优先（与写作一致）」；`AGENTS.md` 三「缺陷修复必须先补能复现的回归用例」；ADR 0046、ADR 0048；`docs/06-TESTING.md §六之二`。
+- 改动文件：
+  - `src/services/chat-sessions.ts`（`persist` 写盘失败时把 `dirty` 还原，关窗前那次 `flush` 还能重试，不再把失败当已保存；成功路径不变）、`src/services/chat-sessions.test.ts`（新增「第一次写盘失败、第二次 flush 补写成功、成功后不重复写」用例）。
+  - `src/ui/App.tsx`（注册 `pagehide`/`beforeunload`/`visibilitychange(hidden)` 收尾：`sessions.flush()` + `store.save()`，卸载时也补一次；ADR 0048 的落盘链路此前没有关窗触发点）、`src/ui/App.persistence.test.tsx`（新增文件，放「页面隐藏或关闭前补一次落盘」与「晋升后同步磁盘版本」两条用例：清空对话历史只排了去抖写盘，pagehide 后历史与未保存正文都落盘，切后台再验一次；App.test.tsx 已到 587 行，拆出以满足 600 行上限）。
+  - `src/ui/chat/ChatView.tsx`（生效模型改为 `routedChatModel || selectedModel`，路由优先）、`src/ui/chat/ModelPicker.tsx`（触发器与 `aria-label` 显示真正生效的模型，配了路由时在菜单里说明优先级）、`src/ui/chat/ModelPicker.test.tsx`（既有页内模型又有路由时显示路由模型）、`src/ui/chat/chat-routing.test.tsx`（新增文件：「路由优先于对话页临时选择」——同时设页内模型与路由时请求带路由模型）、`src/ui/settings/RoutingPanel.tsx`（说明文案与优先级一致）、`docs/04-USER-GUIDE.md`、`docs/adr/0046-media-generation-speech-routing-and-variables.md`（模型生效顺序改为「路由 → 对话页选择 → 自动/桥」）。
+  - `src/ui/WorkspaceView.tsx`（待审核晋升后，若当前笔记未脏则 `reloadActive()` 同步磁盘版本与哈希，再 `load()` 刷新列表）、`src/ui/App.persistence.test.tsx`（晋升后当前笔记同步为已审核、紧随其后的保存返回 true 且不判冲突）。
+  - `src/ui/knowledge/KnowledgeView.tsx`（`refresh` 加序号保护，换服务或重复刷新时旧请求晚到不覆盖新结果）、`src/ui/knowledge/KnowledgeView.test.tsx`（新增「旧请求晚到不覆盖新结果」）。
+  - `src/compose.ts`（发布记录来源改为可后置赋值的引用，删除守卫在未装配时抛错而不是指向 TDZ 的 const）。
+  - `scripts/check.mjs`（新增 `--coverage`：本地补跑 `test:coverage` + `gate:coverage-delta`；未带该参数时结尾打印"未跑覆盖率与棘轮"的提示）、`package.json`（新增 `check:full`）、`AGENTS.md`、`docs/06-TESTING.md`（命令与边界同步）。
+  - `Prompt.md` 第七节（单元测试 220 文件 / 1507 用例，运行时 1517；覆盖率 98.38% 行 / 96.51% 语句 / 97.09% 函数 / 89.23% 分支，差量基线同步抬到 98.38% / 89.23%）、`docs/baselines/coverage.json`（按实测抬基线，note 记下 CL-184 来源）。
+- 验证命令与结果：`pnpm test:unit` → 220 passed / 1517 passed；`pnpm gate:test-count` → `ok (runtime 1517, source 1507, files 220, each 5)`；`pnpm test:coverage` → 220 文件 / 1517 passed，行 98.38% / 语句 96.51% / 函数 97.09% / 分支 89.23%；`pnpm gate:coverage-delta` → `ok (lines 98.38%, baseline 98.38%)`；`pnpm gate:baseline` → `ok (覆盖率基线 98.38%/89.23%、Rust 82.1089%、用例 1507 个)`；`pnpm lint` → 0 error / 0 warning；`pnpm format:check` → 通过；`pnpm typecheck` → 退出码 0；`pnpm check` → `[check] all steps passed`（Rust 194 passed）；临时删掉 `reloadActive()` 后重跑晋升用例 → 失败（证明回归用例能复现缺陷），恢复后通过。
+- 结论：通过。用户手写的对话历史在关窗/切后台时不再丢最后一屏改动，写盘失败仍保留重试机会；对话模型的真源与设置页口径统一为「路由优先」；导入晋升后不会再被误判为外部修改；知识库刷新与发布记录来源都补上了竞态/初始化保护。
+- 遗留项：结构性问题（模块级单例与宿主存储多路径、`AppProps` 单体与可选 prop 漏接、UI 直接 `localStorage` 与偏好层并行、`src/theme` 仍在占位、引用定位无 `publish-log` 时的全量扫描、`gate:baseline` 只校验第七节 6 行）未在本批改动，见当轮审查报告的 P1/P2 余项。
+
+### CL-183 · 2026-12-25 · 审查/文档 · 全量审查的轻量修复：主题重复落盘、RAG 桥文案与第七节过期数字
+
+- 依据：用户 2026-12-25 要求「全量审查项目 + 审查工程化流程 + 评估解耦」，并允许先修小问题；`AGENTS.md` 三「每次改动记一条」；`Prompt.md` 第七节「阈值唯一真源」。
+- 改动文件：`src/ui/shell/useTheme.ts`（删掉切换主题时对 `touchstone.theme` 的第二次 `localStorage` 写入与 `KEY` 常量——外观偏好已由 `src/ui/settings/preferences.ts` 统一落盘）、`src/ui/App.tsx`（状态栏对话提示由「答案与引用来自 RAG 桥」改为「来自本地知识库」，与默认内置引擎一致）、`src/ui/knowledge/KnowledgeView.tsx`（说明文案去掉「RAG2 桥」的过渡期说法）、`src/services/chat-preferences.ts`（模型选择注释同步当前默认引擎语义）、`README.md`（当前状态补 M6 内置 RAG 已实施未验收与 ADR 0045/0046/0048 的交付范围）、`docs/02-MODULES.md`（theme 行改为「占位层，外观偏好在 `src/ui/settings/preferences.ts`」的当前事实）、`Prompt.md` 第七节（Rust 测试数 131 → 194、Markdown 渲染回归 1150 → 1511）。
+- 验证命令与结果：`pnpm lint` → 0 error / 0 warning；`pnpm typecheck` → 0 error；`pnpm gate:deps` → `deps: ok`；`pnpm gate:docs` → `docs: ok`；`pnpm gate:baseline` → `ok (覆盖率基线 98.35%/89.2%、Rust 82.1089%、用例 1501 个）`；`pnpm vitest run`（useTheme/App/knowledge/chat-preferences）→ 48 passed；`pnpm check` → `[check] all steps passed`。
+- 结论：通过。只收敛文档与文案事实、删掉一处重复写盘，不改变功能行为。
+- 遗留项：审查发现的结构性问题（模块级单例与宿主存储多路径、`createChatSessionStore.flush` 在关闭前未接线、引用定位缺省回退会全量读笔记、本地 `pnpm check` 不含覆盖率、`effectiveModel` 未被复用、`workspace.publishRecords` 前向引用等）见当轮审查报告，待用户确认后按批次处理。
+
 ### CL-182 · 2026-12-25 · 工程控制/测试 · Rust 覆盖率基线抬到实测值，任务浮层与命令面板补计算样式断言
 
 - 依据：CL-181 的两条遗留项（Rust 覆盖率已升到 82.1089% 但基线仍停在 81.9420%；浮层的正向材质只由源码禁令守，缺可观察断言）；ADR 0010「行覆盖率单向棘轮」。

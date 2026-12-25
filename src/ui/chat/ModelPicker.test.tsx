@@ -176,6 +176,24 @@ test('对话未单独选模型时显示模型路由指定的模型', async () =>
   expect(screen.getByText('route-chat · 路由')).toBeInTheDocument();
 });
 
+test('既选过页内模型又配了路由时，触发器显示路由模型并说明优先级', async () => {
+  render(
+    <ModelPicker
+      settings={settings()}
+      value="manual-model"
+      routedModel="route-chat"
+      onChange={vi.fn()}
+    />,
+  );
+  const trigger = screen.getByTestId('chat-model-picker');
+  expect(trigger).toHaveAttribute('aria-label', '对话模型：route-chat');
+  expect(screen.getByText('route-chat · 路由')).toBeInTheDocument();
+  expect(screen.queryByText('manual-model')).not.toBeInTheDocument();
+
+  await userEvent.click(trigger);
+  expect(await screen.findByTestId('chat-model-route-hint')).toHaveTextContent('优先于此处选择');
+});
+
 test('重新打开模型菜单会重新探测，服务恢复后显示模型列表', async () => {
   const listLlmModels = vi
     .fn(async (): Promise<string[]> => ['Qwen3.5-9B-OptiQ-4bit'])
