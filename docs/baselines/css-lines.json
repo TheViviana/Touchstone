@@ -1,0 +1,6 @@
+{
+  "note": "CSS 行数棘轮（P0-5 C7）：按 scripts/gates/file-size.mjs 的 countLines 口径记录当前 app.css 行数，门禁要求当前 ≤ 基线（只降不升）；P1-3 拆分时同步下调。",
+  "lines": {
+    "src/styles/app.css": 6514
+  }
+}

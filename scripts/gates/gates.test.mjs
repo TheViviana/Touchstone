@@ -4,7 +4,7 @@ import { checkAssets, missingAssetKinds } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
 import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency, importsOf } from './deps.mjs';
 import { checkDocPurity, checkLayerPlaceholders, checkThresholdText } from './docs.mjs';
-import { checkFileSize } from './file-size.mjs';
+import { checkCssLines, checkFileSize } from './file-size.mjs';
 import { checkLicenses } from './license.mjs';
 import { compareCoverage as compareRustCoverage, readCoverageTotals } from './rust-coverage.mjs';
 import { compareFileCounts, compareTestCounts, staticTestCount } from './test-count.mjs';
@@ -274,6 +274,22 @@ test('601 行文件必须被拒绝', () => {
 
 test('600 行文件通过', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 600 }]), []);
+});
+
+test('CSS 使用独立上限：7000 行失败、6000 行通过', () => {
+  assert.deepEqual(checkFileSize([{ path: 'src/styles/app.css', lines: 7000 }]), [
+    { path: 'src/styles/app.css', lines: 7000 },
+  ]);
+  assert.deepEqual(checkFileSize([{ path: 'src/styles/app.css', lines: 6000 }]), []);
+});
+
+test('CSS 行数棘轮只降不升：超过基线失败、低于基线通过、基线缺失返回 null', () => {
+  const baseline = { lines: { 'src/styles/app.css': 6514 } };
+  assert.deepEqual(checkCssLines([{ path: 'src/styles/app.css', lines: 6515 }], baseline), [
+    { path: 'src/styles/app.css', lines: 6515, baseline: 6514 },
+  ]);
+  assert.deepEqual(checkCssLines([{ path: 'src/styles/app.css', lines: 6500 }], baseline), []);
+  assert.equal(checkCssLines([{ path: 'src/styles/app.css', lines: 6500 }], null), null);
 });
 
 test('ui 直接 import adapters 必须被拒绝', () => {

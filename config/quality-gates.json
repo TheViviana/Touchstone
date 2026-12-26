@@ -1,5 +1,6 @@
 {
   "fileSizeMaxLines": 600,
+  "cssMaxLines": 6600,
   "bundle": {
     "jsTotalGzipBytes": 1572864,
     "cssTotalGzipBytes": 61440,
@@ -22,10 +23,11 @@
     "structureConfirmMinRatio": 0.5
   },
   "rag": {
-    "items": 31,
+    "items": 60,
     "retrievalMin": 0.95,
-    "answerMin": 0.8,
-    "citationHitMin": 0.85
+    "answerMin": 0.9,
+    "citationHitMin": 0.85,
+    "stabilityRuns": 3
   },
   "publishTimeoutSeconds": 180
 }

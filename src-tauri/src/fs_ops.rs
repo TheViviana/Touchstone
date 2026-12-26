@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::workspace::{ensure_layout, resolve_inside};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -35,7 +35,7 @@ pub fn read_text(root: &Path, relative: &str) -> Result<String, AppError> {
     let path = resolve_inside(root, relative)?;
     if !path.is_file() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::FileNotFound,
             format!("文件不存在：{relative}"),
         ));
     }
@@ -47,7 +47,7 @@ pub fn read_bytes(root: &Path, relative: &str) -> Result<Vec<u8>, AppError> {
     let path = resolve_inside(root, relative)?;
     if !path.is_file() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::FileNotFound,
             format!("文件不存在：{relative}"),
         ));
     }
@@ -66,16 +66,7 @@ pub fn write_atomic(root: &Path, relative: &str, contents: &str) -> Result<Write
         backup(root, relative, &old)?;
     }
 
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| AppError::new("FILE_ESCAPE", "非法文件名"))?;
-    let temp_name = format!(".{}.tmp-{}", file_name, uuid::Uuid::new_v4());
-    let temp_path = path.with_file_name(temp_name);
-
-    fs::write(&temp_path, contents.as_bytes())?;
-    File::open(&temp_path)?.sync_all()?;
-    fs::rename(&temp_path, &path)?;
+    crate::atomic_file::write(&path, contents.as_bytes())?;
 
     let bytes = contents.len();
     let hash = sha256_bytes(contents.as_bytes());
@@ -91,16 +82,7 @@ pub fn write_bytes(root: &Path, relative: &str, bytes: &[u8]) -> Result<WriteRes
         fs::create_dir_all(parent)?;
     }
 
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| AppError::new("FILE_ESCAPE", "非法文件名"))?;
-    let temp_name = format!(".{}.tmp-{}", file_name, uuid::Uuid::new_v4());
-    let temp_path = path.with_file_name(temp_name);
-
-    fs::write(&temp_path, bytes)?;
-    File::open(&temp_path)?.sync_all()?;
-    fs::rename(&temp_path, &path)?;
+    crate::atomic_file::write(&path, bytes)?;
 
     Ok(WriteResult {
         hash: sha256_bytes(bytes),
@@ -121,7 +103,7 @@ pub fn list(root: &Path, relative: &str) -> Result<Vec<Entry>, AppError> {
     let directory = resolve_inside(root, relative)?;
     if !directory.is_dir() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::FileNotFound,
             format!("目录不存在：{relative}"),
         ));
     }
@@ -182,13 +164,13 @@ pub fn move_file(root: &Path, from: &str, to: &str) -> Result<(), AppError> {
     let destination = resolve_inside(root, to)?;
     if !source.is_file() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::FileNotFound,
             format!("文件不存在：{from}"),
         ));
     }
     if destination.is_dir() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("目标不是普通文件：{to}"),
         ));
     }
@@ -208,7 +190,7 @@ pub fn move_to_trash(root: &Path, relative: &str) -> Result<String, AppError> {
     let path = resolve_inside(root, relative)?;
     if !path.exists() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::FileNotFound,
             format!("文件不存在：{relative}"),
         ));
     }
@@ -252,7 +234,7 @@ pub fn store_original(
     ensure_layout(root)?;
     if !valid_extension(extension) {
         return Err(AppError::new(
-            "FILE_ESCAPE",
+            ErrorCode::FileEscape,
             format!("非法原件扩展名：{extension}"),
         ));
     }
@@ -261,13 +243,13 @@ pub fn store_original(
     let metadata = fs::symlink_metadata(source_path).map_err(|error| io_error(source, error))?;
     if metadata.file_type().is_symlink() {
         return Err(AppError::new(
-            "FILE_ESCAPE",
+            ErrorCode::FileEscape,
             format!("拒绝符号链接原件：{source}"),
         ));
     }
     if !metadata.is_file() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("原件不是普通文件：{source}"),
         ));
     }
@@ -292,19 +274,19 @@ pub fn store_original(
     let sha256 = hex_lower(&hasher.finalize());
     let relative = format!("inbox/originals/{sha256}.{extension}");
     let target = resolve_inside(root, &relative)?;
-    if target.exists() {
+    let created = if target.exists() {
         fs::remove_file(&temp_path)?;
-        return Ok(OriginalResult {
-            path: relative,
-            sha256,
-            created: false,
-        });
-    }
-    fs::rename(&temp_path, &target)?;
+        false
+    } else {
+        fs::rename(&temp_path, &target)?;
+        true
+    };
+    let bytes = metadata.len();
+    log::info!("original_stored {relative} {created} {bytes}B");
     Ok(OriginalResult {
         path: relative,
         sha256,
-        created: true,
+        created,
     })
 }
 
@@ -313,7 +295,7 @@ fn backup(root: &Path, relative: &str, contents: &[u8]) -> Result<(), AppError> 
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(target, contents)?;
+    crate::atomic_file::write(&target, contents)?;
     Ok(())
 }
 
@@ -345,7 +327,8 @@ fn hex_lower(bytes: &[u8]) -> String {
 
 fn io_error(relative: &str, error: std::io::Error) -> AppError {
     if error.kind() == std::io::ErrorKind::NotFound {
-        AppError::new("STATE_INVALID", format!("文件不存在：{relative}"))
+        AppError::new(ErrorCode::FileNotFound, format!("文件不存在：{relative}"))
+            .with_detail(error.to_string())
     } else {
         error.into()
     }
@@ -357,6 +340,23 @@ mod tests {
     use crate::workspace::ensure_layout;
     use tempfile::tempdir;
 
+    fn has_tmp_residue(dir: &Path) -> bool {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if has_tmp_residue(&path) {
+                    return true;
+                }
+            } else if entry.file_name().to_string_lossy().contains(".tmp-") {
+                return true;
+            }
+        }
+        false
+    }
+
     #[test]
     fn atomic_write_keeps_previous_content_in_trash() {
         let root = tempdir().unwrap();
@@ -367,13 +367,17 @@ mod tests {
         assert_eq!(read_text(root.path(), "library/a.md").unwrap(), "new");
         let trash_root = root.path().join(".touchstone/trash");
         let mut found = false;
-        for entry in fs::read_dir(trash_root).unwrap() {
+        for entry in fs::read_dir(&trash_root).unwrap() {
             let entry = entry.unwrap();
             if entry.path().join("library/a.md").exists() {
                 found = true;
             }
         }
         assert!(found, "旧版本必须进入 trash");
+        assert!(
+            !has_tmp_residue(root.path()),
+            "原子写不得留下 .tmp- 临时文件"
+        );
     }
 
     #[test]
@@ -396,7 +400,7 @@ mod tests {
             read_bytes(root.path(), "library/missing.dat")
                 .unwrap_err()
                 .code,
-            "STATE_INVALID"
+            "FILE_NOT_FOUND"
         );
     }
 
@@ -469,11 +473,11 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_maps_to_state_invalid() {
+    fn missing_file_maps_to_file_not_found() {
         let root = tempdir().unwrap();
         ensure_layout(root.path()).unwrap();
         let error = hash_file(root.path(), "library/missing.md").unwrap_err();
-        assert_eq!(error.code, "STATE_INVALID");
+        assert_eq!(error.code, "FILE_NOT_FOUND");
     }
 
     #[test]
@@ -532,7 +536,7 @@ mod tests {
         let root = tempdir().unwrap();
         ensure_layout(root.path()).unwrap();
         let error = store_original(root.path(), "/missing/note.md", "md").unwrap_err();
-        assert_eq!(error.code, "STATE_INVALID");
+        assert_eq!(error.code, "FILE_NOT_FOUND");
     }
     #[test]
     fn move_file_replaces_target_and_backs_up_old_content_once() {
@@ -574,7 +578,7 @@ mod tests {
             )
             .unwrap_err()
             .code,
-            "STATE_INVALID"
+            "FILE_NOT_FOUND"
         );
     }
 }

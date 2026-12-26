@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.rs']);
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.rs', '.css']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git', 'target']);
 const CONFIG = JSON.parse(
   readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
@@ -13,8 +13,25 @@ export function countLines(text) {
   return text.split('\n').length;
 }
 
-export function checkFileSize(entries, limit = CONFIG.fileSizeMaxLines) {
-  return entries.filter((entry) => entry.lines > limit);
+/** `.css` 走独立的 cssMaxLines 上限（不参与 600 行源码门槛），其余仍用 fileSizeMaxLines。 */
+export function maxLinesFor(path, config = CONFIG) {
+  if (path.endsWith('.css')) return config.cssMaxLines ?? config.fileSizeMaxLines;
+  return config.fileSizeMaxLines;
+}
+
+export function checkFileSize(entries, limit = null) {
+  const config = typeof limit === 'number' ? { ...CONFIG, fileSizeMaxLines: limit } : CONFIG;
+  return entries.filter((entry) => entry.lines > maxLinesFor(entry.path, config));
+}
+
+/** CSS 行数棘轮：已登记基线只允许下降，当前行数超过基线即失败；基线缺失返回 null。 */
+export function checkCssLines(entries, baseline) {
+  const lines = baseline?.lines;
+  if (!lines || typeof lines !== 'object') return null;
+  return entries
+    .filter((entry) => entry.path.endsWith('.css'))
+    .filter((entry) => typeof lines[entry.path] === 'number' && entry.lines > lines[entry.path])
+    .map((entry) => ({ path: entry.path, lines: entry.lines, baseline: lines[entry.path] }));
 }
 
 export function collectFiles(root, dirs = ['src', 'scripts', 'tests', 'src-tauri/src']) {
@@ -49,12 +66,28 @@ function walk(dir, root, results) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.cwd();
-  const violations = checkFileSize(collectFiles(root));
-  if (violations.length > 0) {
-    for (const item of violations) {
-      process.stderr.write(`FILE_TOO_LONG ${item.path} ${item.lines} > 600\n`);
-    }
-    process.exit(1);
+  const files = collectFiles(root);
+  const violations = checkFileSize(files);
+  let failed = violations.length > 0;
+  for (const item of violations) {
+    process.stderr.write(`FILE_TOO_LONG ${item.path} ${item.lines} > ${maxLinesFor(item.path)}\n`);
   }
+  let baseline;
+  try {
+    baseline = JSON.parse(readFileSync(join(root, 'docs/baselines/css-lines.json'), 'utf8'));
+  } catch {
+    baseline = null;
+  }
+  const growth = baseline === null ? null : checkCssLines(files, baseline);
+  if (growth === null) {
+    process.stderr.write('CSS_LINES_BASELINE_MISSING docs/baselines/css-lines.json\n');
+    failed = true;
+  } else {
+    for (const item of growth) {
+      process.stderr.write(`CSS_LINES_GROWTH ${item.path} ${item.lines} > ${item.baseline}\n`);
+    }
+    if (growth.length > 0) failed = true;
+  }
+  if (failed) process.exit(1);
   process.stdout.write('file-size: ok\n');
 }

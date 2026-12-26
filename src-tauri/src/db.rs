@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::workspace::ensure_layout;
 use rusqlite::{params, Connection};
 use serde::Serialize;
@@ -6,9 +6,18 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 const MIGRATIONS: &[(&str, &str)] =
     &[("0001_init.sql", include_str!("../migrations/0001_init.sql"))];
+const KEEP_DB_BACKUPS: usize = 5;
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub(crate) fn open_connection(path: impl AsRef<Path>) -> Result<Connection, AppError> {
+    let connection = Connection::open(path)?;
+    connection.busy_timeout(BUSY_TIMEOUT)?;
+    Ok(connection)
+}
 
 const TABLES: &[&str] = &[
     "notes",
@@ -27,10 +36,54 @@ pub struct DbStats {
     pub tables: BTreeMap<String, i64>,
 }
 
+fn prune_backups(dir: &Path, keep: usize) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("state-") && name.ends_with(".db"))
+        })
+        .collect();
+    files.sort();
+    if files.len() > keep {
+        // 长度守卫：只有超出 keep 才切片，len - keep 恒为正。
+        for path in &files[..files.len() - keep] {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn backup_before_migrate(
+    connection: &Connection,
+    root: &Path,
+    pending: &[&str],
+) -> Result<(), AppError> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let dir = root.join(".touchstone/backups");
+    fs::create_dir_all(&dir)?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let target = dir.join(format!("state-{stamp}.db"));
+    connection
+        .execute("VACUUM INTO ?1", [target.to_string_lossy().to_string()])
+        .map_err(|error| AppError::new(ErrorCode::Internal, format!("迁移前备份失败：{error}")))?;
+    prune_backups(&dir, KEEP_DB_BACKUPS);
+    log::info!("迁移前已备份数据库：{}", target.display());
+    Ok(())
+}
+
 pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
     ensure_layout(root)?;
     let path = root.join(".touchstone/state.db");
-    let mut connection = Connection::open(path)?;
+    let mut connection = open_connection(path)?;
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.execute_batch(
@@ -47,6 +100,14 @@ pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
         for row in rows {
             applied.insert(row?);
         }
+    }
+    let pending: Vec<&str> = MIGRATIONS
+        .iter()
+        .filter(|(name, _)| !applied.contains(*name))
+        .map(|(name, _)| *name)
+        .collect();
+    if let Err(error) = backup_before_migrate(&connection, root, &pending) {
+        log::warn!("迁移前备份跳过：{}", error.message);
     }
 
     let mut versions = Vec::new();
@@ -66,6 +127,7 @@ pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
     }
 
     seed_minimal_metadata(&connection)?;
+    log::info!("数据库迁移完成：{}", versions.join(", "));
     Ok(versions)
 }
 
@@ -93,7 +155,7 @@ fn seed_minimal_metadata(connection: &Connection) -> Result<(), AppError> {
 
 pub fn stats(root: &Path) -> Result<DbStats, AppError> {
     let path = root.join(".touchstone/state.db");
-    let connection = Connection::open(path)?;
+    let connection = open_connection(path)?;
     let mut migrations = Vec::new();
     {
         let mut statement =
@@ -241,7 +303,7 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
         }
     }
 
-    let mut connection = Connection::open(root.join(".touchstone/state.db"))?;
+    let mut connection = open_connection(root.join(".touchstone/state.db"))?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     let transaction = connection.transaction()?;
     transaction.execute("DELETE FROM note_versions", [])?;
@@ -286,216 +348,4 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::tempdir;
-
-    #[test]
-    fn migrations_are_idempotent() {
-        let root = tempdir().unwrap();
-        let first = migrate(root.path()).unwrap();
-        let second = migrate(root.path()).unwrap();
-        assert_eq!(first, vec!["0001_init.sql".to_string()]);
-        assert_eq!(second, first);
-    }
-
-    fn settings_map(root: &Path) -> BTreeMap<String, String> {
-        let connection = Connection::open(root.join(".touchstone/state.db")).unwrap();
-        let mut statement = connection
-            .prepare("SELECT key, value FROM settings")
-            .unwrap();
-        let rows = statement
-            .query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .unwrap();
-        rows.map(Result::unwrap).collect()
-    }
-
-    #[test]
-    fn seeds_minimal_metadata_on_empty_database() {
-        let root = tempdir().unwrap();
-        migrate(root.path()).unwrap();
-
-        let settings = settings_map(root.path());
-        assert_eq!(
-            settings.get("schema_version").map(String::as_str),
-            Some("0001_init.sql")
-        );
-        assert_eq!(
-            settings.get("app_version").map(String::as_str),
-            Some(env!("CARGO_PKG_VERSION"))
-        );
-        assert!(settings
-            .get("workspace_initialized_at")
-            .is_some_and(|value| !value.is_empty()));
-    }
-
-    #[test]
-    fn metadata_seed_is_idempotent() {
-        let root = tempdir().unwrap();
-        migrate(root.path()).unwrap();
-        let first = settings_map(root.path());
-        migrate(root.path()).unwrap();
-        let second = settings_map(root.path());
-        assert_eq!(first, second);
-    }
-
-    #[test]
-    fn upgrade_rewrites_schema_and_app_version_but_keeps_initialized_at() {
-        let root = tempdir().unwrap();
-        migrate(root.path()).unwrap();
-        {
-            let connection = Connection::open(root.path().join(".touchstone/state.db")).unwrap();
-            connection
-                .execute(
-                    "UPDATE settings SET value = ?1 WHERE key IN ('schema_version', 'app_version')",
-                    params!["0.0.1-legacy"],
-                )
-                .unwrap();
-            connection
-                .execute(
-                    "UPDATE settings SET value = ?1 WHERE key = 'workspace_initialized_at'",
-                    params!["2026-01-01T00:00:00+08:00"],
-                )
-                .unwrap();
-        }
-
-        migrate(root.path()).unwrap();
-
-        let settings = settings_map(root.path());
-        assert_eq!(
-            settings.get("schema_version").map(String::as_str),
-            Some("0001_init.sql")
-        );
-        assert_eq!(
-            settings.get("app_version").map(String::as_str),
-            Some(env!("CARGO_PKG_VERSION"))
-        );
-        assert_eq!(
-            settings.get("workspace_initialized_at").map(String::as_str),
-            Some("2026-01-01T00:00:00+08:00")
-        );
-    }
-
-    #[test]
-    fn stats_reports_empty_tables() {
-        let root = tempdir().unwrap();
-        migrate(root.path()).unwrap();
-        let stats = stats(root.path()).unwrap();
-        assert_eq!(stats.migrations, vec!["0001_init.sql".to_string()]);
-        assert_eq!(stats.tables.get("notes"), Some(&0));
-        assert_eq!(stats.tables.len(), TABLES.len());
-    }
-
-    fn write_note(root: &Path, file: &str, id: &str, body: &str) {
-        let dir = root.join("library");
-        fs::create_dir_all(&dir).unwrap();
-        let meta = serde_json::json!({
-            "id": id,
-            "title": format!("标题 {id}"),
-            "status": "reviewed",
-            "verdict": "open",
-            "tags": [],
-            "source": { "kind": "manual", "path": "", "sha256": "", "importedAt": "2026-12-24T10:00:00+08:00" },
-            "cleaning": { "mode": "fidelity", "report": null, "coverage": null },
-            "rag": { "docId": null, "publishedTitle": null, "publishedAt": null, "contentHash": null, "workspace": "rag2" },
-            "createdAt": "2026-12-24T10:00:00+08:00",
-            "updatedAt": "2026-12-24T10:00:00+08:00"
-        });
-        fs::write(
-            dir.join(file),
-            format!(
-                "---\n{}\n---\n{body}",
-                serde_json::to_string(&meta).unwrap()
-            ),
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn rebuild_restores_notes_and_versions_after_database_deleted() {
-        let root = tempdir().unwrap();
-        write_note(root.path(), "note-a.md", "note-a", "# A\n\n正文 A");
-        write_note(root.path(), "note-b.md", "note-b", "# B");
-        migrate(root.path()).unwrap();
-        let result = rebuild_from_markdown(root.path()).unwrap();
-        assert_eq!(result.notes, 2);
-        assert_eq!(result.versions, 2);
-        assert!(result.skipped.is_empty());
-
-        let before = stats(root.path()).unwrap();
-        assert_eq!(before.tables.get("notes"), Some(&2));
-        assert_eq!(before.tables.get("note_versions"), Some(&2));
-
-        // 删除 state.db 后仍能从 Markdown 完整重建。
-        fs::remove_file(root.path().join(".touchstone/state.db")).unwrap();
-        let rebuilt = rebuild_from_markdown(root.path()).unwrap();
-        assert_eq!(rebuilt.notes, 2);
-        let restored = stats(root.path()).unwrap();
-        assert_eq!(restored.tables.get("notes"), Some(&2));
-        assert_eq!(restored.tables.get("note_versions"), Some(&2));
-    }
-
-    #[test]
-    fn rebuild_skips_invalid_files_and_removes_stale_rows() {
-        let root = tempdir().unwrap();
-        write_note(root.path(), "note-a.md", "note-a", "正文 A");
-        fs::write(root.path().join("library/broken.md"), "没有 frontmatter").unwrap();
-        fs::write(
-            root.path().join("library/bad-status.md"),
-            "---\n{\"id\":\"note-c\",\"title\":\"C\",\"status\":\"unknown\",\"verdict\":\"open\",\"updatedAt\":\"2026-12-24T10:00:00+08:00\"}\n---\n正文",
-        )
-        .unwrap();
-        write_note(root.path(), "dup.md", "note-a", "重复 id");
-        migrate(root.path()).unwrap();
-        {
-            let connection = Connection::open(root.path().join(".touchstone/state.db")).unwrap();
-            connection
-                .execute(
-                    "INSERT INTO notes (id, path, title, status, verdict, body_hash, updated_at) \
-                     VALUES ('stale', 'library/stale.md', '旧行', 'draft', 'open', 'h', '2026-01-01T00:00:00+08:00')",
-                    [],
-                )
-                .unwrap();
-        }
-
-        let result = rebuild_from_markdown(root.path()).unwrap();
-        assert_eq!(result.notes, 1);
-        assert_eq!(result.versions, 1);
-        let reasons: Vec<&str> = result
-            .skipped
-            .iter()
-            .map(|item| item.reason.as_str())
-            .collect();
-        assert_eq!(
-            reasons,
-            vec![
-                "frontmatter 的 status 不合法：unknown",
-                "笔记缺少 frontmatter",
-                "笔记 id 重复：note-a"
-            ]
-        );
-        let stats = stats(root.path()).unwrap();
-        assert_eq!(stats.tables.get("notes"), Some(&1));
-        let connection = Connection::open(root.path().join(".touchstone/state.db")).unwrap();
-        let stale: i64 = connection
-            .query_row("SELECT COUNT(*) FROM notes WHERE id = 'stale'", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        assert_eq!(stale, 0);
-    }
-
-    #[test]
-    fn rebuild_is_idempotent() {
-        let root = tempdir().unwrap();
-        write_note(root.path(), "note-a.md", "note-a", "正文 A");
-        let first = rebuild_from_markdown(root.path()).unwrap();
-        let second = rebuild_from_markdown(root.path()).unwrap();
-        assert_eq!(first, second);
-        let stats = stats(root.path()).unwrap();
-        assert_eq!(stats.tables.get("notes"), Some(&1));
-        assert_eq!(stats.tables.get("note_versions"), Some(&1));
-    }
-}
+mod tests;
