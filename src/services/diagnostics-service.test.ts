@@ -162,3 +162,66 @@ test('模块清单来自注册表原样透传', async () => {
     },
   ]);
 });
+
+test('导出诊断包走注入出口；未注入时给出明确错误', async () => {
+  const exportBundle = vi.fn(async () => '/tmp/logs/diagnostics-demo.md');
+  const service = createDiagnosticsService(deps({ exporter: { exportBundle } }));
+  await expect(service.exportBundle()).resolves.toBe('/tmp/logs/diagnostics-demo.md');
+  expect(exportBundle).toHaveBeenCalledTimes(1);
+  const preview = createDiagnosticsService(deps());
+  await expect(preview.exportBundle()).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: '当前环境不支持导出诊断包',
+  });
+});
+
+test('注入隐私统计时快照带本次会话遮蔽计数，未注入时不出现', async () => {
+  const withPrivacy = createDiagnosticsService(
+    deps({
+      privacyStats: () => ({
+        counts: { email: 1, phone: 2, ipv4: 0, secret: 3 },
+        total: 6,
+      }),
+    }),
+  );
+  expect((await withPrivacy.snapshot()).privacy).toEqual({
+    counts: { email: 1, phone: 2, ipv4: 0, secret: 3 },
+    total: 6,
+  });
+  const withoutPrivacy = createDiagnosticsService(deps());
+  expect((await withoutPrivacy.snapshot()).privacy).toBeUndefined();
+});
+
+test('完整性对账走注入出口；未注入时给出明确错误', async () => {
+  const report = {
+    notesInDb: 2,
+    filesOnDisk: 1,
+    chunksInIndex: 3,
+    missingFiles: ['library/gone.md'],
+    unindexedFiles: [],
+    staleChunks: [],
+    truncated: false,
+  };
+  const check = vi.fn(async () => report);
+  const service = createDiagnosticsService(deps({ integrity: { check } }));
+  await expect(service.checkIntegrity()).resolves.toEqual(report);
+  expect(check).toHaveBeenCalledTimes(1);
+  const preview = createDiagnosticsService(deps());
+  await expect(preview.checkIntegrity()).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: '当前环境不支持完整性检查',
+  });
+});
+
+test('完整性对账透传适配器抛出的原始错误', async () => {
+  const service = createDiagnosticsService(
+    deps({
+      integrity: {
+        check: vi.fn(async () => {
+          throw new Error('数据库被占用');
+        }),
+      },
+    }),
+  );
+  await expect(service.checkIntegrity()).rejects.toThrow('数据库被占用');
+});

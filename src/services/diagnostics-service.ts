@@ -1,4 +1,13 @@
-import type { Clock, DatabaseMaintenance, DbRebuildResult } from '@ports';
+import { TouchstoneError } from '@kernel';
+import type { PrivacyStats } from '@kernel';
+import type {
+  Clock,
+  DatabaseMaintenance,
+  DbRebuildResult,
+  DiagnosticsExport,
+  IntegrityCheck,
+  IntegrityReport,
+} from '@ports';
 import type { ModuleRegistry, ModuleStatus } from './module-registry';
 
 export type HealthState = 'ok' | 'warn' | 'off';
@@ -25,6 +34,8 @@ export interface DiagnosticsSnapshot {
   readonly logsPath: string;
   readonly modules: readonly ModuleStatus[];
   readonly checkedAt: string;
+  /** 本地隐私网关本次会话累计遮蔽统计（ADR 0053）；未注入时不出现。 */
+  readonly privacy?: PrivacyStats;
 }
 
 export interface DiagnosticsService {
@@ -32,6 +43,10 @@ export interface DiagnosticsService {
   snapshot(): Promise<DiagnosticsSnapshot>;
   /** 触发「从 Markdown 重建数据库」，原样返回结果供设置页展示。 */
   rebuildDatabase(): Promise<DbRebuildResult>;
+  /** 导出脱敏诊断包到日志目录并返回路径（ADR 0060）。 */
+  exportBundle(): Promise<string>;
+  /** 只读核对数据库、磁盘笔记与向量索引（ADR 0061），不做自动修复。 */
+  checkIntegrity(): Promise<IntegrityReport>;
 }
 
 export interface DiagnosticsServiceDeps {
@@ -49,8 +64,13 @@ export interface DiagnosticsServiceDeps {
   /** 检索服务展示名：内置检索引擎 / RAG2 桥 / 检索（已关闭）。 */
   readonly ragLabel?: string;
   readonly database: DatabaseMaintenance;
+  /** 诊断包出口；浏览器预览未注入时给出明确错误而不是静默成功。 */
+  readonly exporter?: DiagnosticsExport;
+  /** 完整性对账出口；浏览器预览未注入时给出明确错误。 */
+  readonly integrity?: IntegrityCheck;
   readonly modules: ModuleRegistry;
   readonly clock: Pick<Clock, 'now'>;
+  readonly privacyStats?: () => PrivacyStats;
 }
 
 function messageOf(error: unknown): string {
@@ -147,11 +167,26 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
         logsPath: deps.logsPath,
         modules: await deps.modules.list(),
         checkedAt: deps.clock.now(),
+        ...(deps.privacyStats ? { privacy: deps.privacyStats() } : {}),
       };
     },
 
     rebuildDatabase() {
       return deps.database.rebuildFromMarkdown();
+    },
+
+    exportBundle() {
+      if (!deps.exporter) {
+        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持导出诊断包'));
+      }
+      return deps.exporter.exportBundle();
+    },
+
+    checkIntegrity() {
+      if (!deps.integrity) {
+        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持完整性检查'));
+      }
+      return deps.integrity.check();
     },
   };
 }

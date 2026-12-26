@@ -44,6 +44,16 @@ test('诊断面板展示未知漂移、禁用模块与重建跳过清单', async
       versions: 3,
       skipped: [{ path: 'library/bad.md', reason: 'frontmatter 缺 id' }],
     })),
+    exportBundle: vi.fn(async () => '/tmp/logs/diagnostics-demo.md'),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
   };
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
 
@@ -77,6 +87,16 @@ test('诊断面板检测与重建失败给出错误，刷新可重试', async ()
     rebuildDatabase: vi.fn(async () => {
       throw new Error('磁盘只读');
     }),
+    exportBundle: vi.fn(async () => '/tmp/logs/diagnostics-demo.md'),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
   };
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
 
@@ -119,6 +139,11 @@ const EXTRA_CONFIG: AppConfigValues = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragContextual: 'off',
+  privacyRedact: false,
+  assistantMemory: 'keyword',
+  ragSelfCheck: 'off',
+  agentTools: false,
   imageUrl: '',
   imageModel: '',
   imageSize: '1024x1024',
@@ -371,4 +396,101 @@ test('模型列表为空或未提供发现接口时给出明确空态与重试�
     '当前环境未提供模型发现接口，请检查应用装配',
   );
   expect(screen.queryByTestId('omlx-fetch-models')).not.toBeInTheDocument();
+});
+
+test('诊断面板展示本地隐私网关本次会话遮蔽计数', async () => {
+  const diagnostics: DiagnosticsService = {
+    snapshot: vi.fn(async () => ({
+      services: [],
+      index: { chunks: 1, drift: false, detail: '索引一致（1 块）' },
+      workspacePath: '/tmp/ws',
+      logsPath: '/tmp/ws/.touchstone/jobs',
+      modules: [],
+      checkedAt: '2026-12-26T12:00:00+08:00',
+      privacy: {
+        counts: { email: 1, phone: 2, ipv4: 3, secret: 4 },
+        total: 10,
+      },
+    })),
+    rebuildDatabase: vi.fn(async () => ({ notes: 0, versions: 0, skipped: [] })),
+    exportBundle: vi.fn(async () => '/tmp/logs/diagnostics-demo.md'),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
+  };
+  render(<DiagnosticsPanel diagnostics={diagnostics} />);
+  const line = await screen.findByTestId('privacy-stats');
+  expect(line).toHaveTextContent(
+    '本地隐私网关：本次会话已遮蔽 10 处（邮箱 1 · 手机号 2 · IPv4 3 · 密钥 4）',
+  );
+});
+
+test('点击导出诊断包调用服务并展示返回路径', async () => {
+  const exportBundle = vi.fn(
+    async () => '/Users/demo/Library/Logs/com.touchstone.app/diagnostics-demo.md',
+  );
+  const diagnostics: DiagnosticsService = {
+    snapshot: vi.fn(async () => ({
+      services: [],
+      index: { chunks: 0, drift: false, detail: '空索引' },
+      workspacePath: '/tmp/ws',
+      logsPath: '/tmp/ws/.touchstone/jobs',
+      modules: [],
+      checkedAt: '2026-12-26T12:00:00+08:00',
+    })),
+    rebuildDatabase: vi.fn(async () => ({ notes: 0, versions: 0, skipped: [] })),
+    exportBundle,
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
+  };
+  render(<DiagnosticsPanel diagnostics={diagnostics} />);
+  await userEvent.click(await screen.findByTestId('export-diagnostics'));
+  expect(exportBundle).toHaveBeenCalledTimes(1);
+  expect(await screen.findByTestId('export-path')).toHaveTextContent(
+    '/Users/demo/Library/Logs/com.touchstone.app/diagnostics-demo.md',
+  );
+  expect(screen.queryByTestId('export-error')).not.toBeInTheDocument();
+});
+
+test('导出诊断包失败时展示错误信息', async () => {
+  const diagnostics: DiagnosticsService = {
+    snapshot: vi.fn(async () => ({
+      services: [],
+      index: { chunks: 0, drift: false, detail: '空索引' },
+      workspacePath: '/tmp/ws',
+      logsPath: '/tmp/ws/.touchstone/jobs',
+      modules: [],
+      checkedAt: '2026-12-26T12:00:00+08:00',
+    })),
+    rebuildDatabase: vi.fn(async () => ({ notes: 0, versions: 0, skipped: [] })),
+    exportBundle: vi.fn(async () => {
+      throw new Error('磁盘只读');
+    }),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
+  };
+  render(<DiagnosticsPanel diagnostics={diagnostics} />);
+  await userEvent.click(await screen.findByTestId('export-diagnostics'));
+  expect(await screen.findByTestId('export-error')).toHaveTextContent('导出失败：磁盘只读');
+  expect(screen.queryByTestId('export-path')).not.toBeInTheDocument();
 });

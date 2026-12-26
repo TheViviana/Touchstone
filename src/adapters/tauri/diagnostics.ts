@@ -1,0 +1,55 @@
+import { TouchstoneError, toTouchstoneError } from '@kernel';
+import type { DiagnosticsExport, IntegrityCheck, IntegrityReport } from '@ports';
+import type { InvokeFn } from './fs';
+
+/** 桌面端：调用 Rust `diagnostics_export`，校验返回路径后再交给界面。 */
+export function createTauriDiagnosticsExport(invoke: InvokeFn): DiagnosticsExport {
+  return {
+    async exportBundle() {
+      try {
+        const path = await invoke('diagnostics_export');
+        if (typeof path !== 'string' || path.trim() === '') {
+          throw new TouchstoneError('STATE_INVALID', '诊断包导出结果格式非法');
+        }
+        return path;
+      } catch (error) {
+        throw toTouchstoneError(error, 'STATE_INVALID');
+      }
+    },
+  };
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isIntegrityReport(value: unknown): value is IntegrityReport {
+  if (typeof value !== 'object' || value === null) return false;
+  const report = value as Record<string, unknown>;
+  return (
+    typeof report.notesInDb === 'number' &&
+    typeof report.filesOnDisk === 'number' &&
+    typeof report.chunksInIndex === 'number' &&
+    isStringList(report.missingFiles) &&
+    isStringList(report.unindexedFiles) &&
+    isStringList(report.staleChunks) &&
+    typeof report.truncated === 'boolean'
+  );
+}
+
+/** 桌面端：调用 Rust `integrity_check`，校验报告结构后再交给界面。 */
+export function createTauriIntegrityCheck(invoke: InvokeFn): IntegrityCheck {
+  return {
+    async check() {
+      try {
+        const report = await invoke('integrity_check');
+        if (!isIntegrityReport(report)) {
+          throw new TouchstoneError('STATE_INVALID', '完整性对账结果格式非法');
+        }
+        return report;
+      } catch (error) {
+        throw toTouchstoneError(error, 'STATE_INVALID');
+      }
+    },
+  };
+}

@@ -3,6 +3,7 @@ import type {
   DiagnosticsService,
   DiagnosticsSnapshot,
   HealthState,
+  IntegrityReport,
   ModuleStatus,
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
@@ -46,6 +47,12 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
   const [rebuilding, setRebuilding] = useState(false);
   const [rebuildResult, setRebuildResult] = useState<DbRebuildResult | null>(null);
   const [rebuildError, setRebuildError] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportPath, setExportPath] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [checkingIntegrity, setCheckingIntegrity] = useState(false);
+  const [integrity, setIntegrity] = useState<IntegrityReport | null>(null);
+  const [integrityError, setIntegrityError] = useState('');
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -74,6 +81,34 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
       setRebuildError(errorMessage(error));
     } finally {
       setRebuilding(false);
+    }
+  }
+
+  async function checkIntegrity(): Promise<void> {
+    if (checkingIntegrity) return;
+    setCheckingIntegrity(true);
+    setIntegrityError('');
+    setIntegrity(null);
+    try {
+      setIntegrity(await diagnostics.checkIntegrity());
+    } catch (error) {
+      setIntegrityError(errorMessage(error));
+    } finally {
+      setCheckingIntegrity(false);
+    }
+  }
+
+  async function exportBundle(): Promise<void> {
+    if (exporting) return;
+    setExporting(true);
+    setExportError('');
+    setExportPath('');
+    try {
+      setExportPath(await diagnostics.exportBundle());
+    } catch (error) {
+      setExportError(errorMessage(error));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -127,6 +162,13 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
           <p className="settings-diagnostics__line" data-testid="logs-path">
             日志位置：<code>{snapshot.logsPath}</code>
           </p>
+          {snapshot.privacy ? (
+            <p className="settings-diagnostics__line" data-testid="privacy-stats">
+              本地隐私网关：本次会话已遮蔽 {snapshot.privacy.total} 处（邮箱{' '}
+              {snapshot.privacy.counts.email} · 手机号 {snapshot.privacy.counts.phone} · IPv4{' '}
+              {snapshot.privacy.counts.ipv4} · 密钥 {snapshot.privacy.counts.secret}）
+            </p>
+          ) : null}
           <p className="settings-diagnostics__line" data-testid="diagnostics-checked-at">
             检测时间：{snapshot.checkedAt}
           </p>
@@ -178,6 +220,85 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
             </ul>
           ) : null}
         </div>
+      ) : null}
+      <button
+        type="button"
+        className="button button--ghost settings-diagnostics__rebuild"
+        data-testid="check-integrity"
+        disabled={checkingIntegrity}
+        onClick={() => void checkIntegrity()}
+      >
+        {checkingIntegrity ? '检查中…' : '检查完整性'}
+      </button>
+      {integrityError ? (
+        <p className="error-banner" role="alert" data-testid="integrity-error">
+          检查失败：{integrityError}
+        </p>
+      ) : null}
+      {integrity ? (
+        <div className="settings-diagnostics__result" data-testid="integrity-report" role="status">
+          <p>
+            数据库 {integrity.notesInDb} 篇 · 磁盘 {integrity.filesOnDisk} 篇 · 索引{' '}
+            {integrity.chunksInIndex} 篇
+          </p>
+          {integrity.missingFiles.length === 0 &&
+          integrity.unindexedFiles.length === 0 &&
+          integrity.staleChunks.length === 0 ? (
+            <p data-testid="integrity-clean">未发现不一致。</p>
+          ) : null}
+          {integrity.missingFiles.length > 0 ? (
+            <div>
+              <p>数据库有但磁盘缺失（{integrity.missingFiles.length}）：</p>
+              <ul className="settings-diagnostics__list" data-testid="integrity-missing">
+                {integrity.missingFiles.slice(0, 10).map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {integrity.unindexedFiles.length > 0 ? (
+            <div>
+              <p>磁盘有但数据库缺失（{integrity.unindexedFiles.length}）：</p>
+              <ul className="settings-diagnostics__list" data-testid="integrity-unindexed">
+                {integrity.unindexedFiles.slice(0, 10).map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {integrity.staleChunks.length > 0 ? (
+            <div>
+              <p>索引中的过期块（{integrity.staleChunks.length}）：</p>
+              <ul className="settings-diagnostics__list" data-testid="integrity-stale">
+                {integrity.staleChunks.slice(0, 10).map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {integrity.truncated ? (
+            <p data-testid="integrity-truncated">清单已截断，每类最多显示 10 条。</p>
+          ) : null}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className="button button--ghost settings-diagnostics__export"
+        data-testid="export-diagnostics"
+        disabled={exporting}
+        onClick={() => void exportBundle()}
+      >
+        {exporting ? '导出中…' : '导出诊断包'}
+      </button>
+      {exportError ? (
+        <p className="error-banner" role="alert" data-testid="export-error">
+          导出失败：{exportError}
+        </p>
+      ) : null}
+      {exportPath ? (
+        <p className="settings-diagnostics__line" data-testid="export-path" role="status">
+          诊断包：<code>{exportPath}</code>
+        </p>
       ) : null}
     </section>
   );

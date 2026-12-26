@@ -33,6 +33,18 @@ test('浏览器预览分支：不调用宿主 invoke，地址来自 Vite 环境�
   expect(composed.props.settings).toBeUndefined();
 });
 
+test('浏览器预览分支：memoryAgentTools 可开启内置工具循环（E2E 入口）', async () => {
+  const composed = await composeApp({
+    isTauri: false,
+    invoke: vi.fn<InvokeFn>(),
+    env: {},
+    memoryAgentTools: true,
+  });
+
+  expect(composed.endpoints.agentTools).toBe(true);
+  expect(composed.props.ask?.agentToolsEnabled?.()).toBe(true);
+});
+
 test('浏览器预览分支：无内存源文件时仍可装配', async () => {
   const composed = await composeApp({
     isTauri: false,
@@ -131,6 +143,11 @@ test('Tauri 分支：读取配置与工作区根目录，注入 Rust 桥与原�
     ragMinScore: 0,
     ragRerank: false,
     ragRerankModel: 'bge-reranker-v2-m3',
+    ragContextual: 'off',
+    privacyRedact: false,
+    assistantMemory: 'keyword',
+    ragSelfCheck: 'off',
+    agentTools: false,
     routeChatModel: '',
     routeWritingModel: '',
     routeTranslateModel: '',
@@ -243,7 +260,7 @@ test('Tauri 分支：诊断快照聚合服务、路径与内置模块，MinerU �
     id: 'mineru',
     name: 'MinerU',
     status: 'ok',
-    detail: 'MinerU 可用（auto）',
+    detail: 'MinerU 可用（auto · v2.1.0）',
   });
   expect(snapshot.workspacePath).toBe('/tmp/touchstone-vault');
   expect(snapshot.logsPath).toBe('/tmp/touchstone-vault/.touchstone/jobs');
@@ -394,6 +411,17 @@ test('Tauri 分支：保存配置立即同步运行时模型地址与路由；�
         body: JSON.stringify({ data: [{ id: 'm-a' }, { id: 'm-b' }] }),
       };
     }
+    if (command === 'integrity_check') {
+      return {
+        notesInDb: 1,
+        filesOnDisk: 1,
+        chunksInIndex: 1,
+        missingFiles: [],
+        unindexedFiles: [],
+        staleChunks: [],
+        truncated: false,
+      };
+    }
     return null;
   }) as unknown as InvokeFn;
 
@@ -415,10 +443,27 @@ test('Tauri 分支：保存配置立即同步运行时模型地址与路由；�
   expect(calls.some((call) => call.command === 'rag_http' && call.args?.path === '/reload')).toBe(
     true,
   );
+  await expect(composed.props.diagnostics!.checkIntegrity()).resolves.toMatchObject({
+    notesInDb: 1,
+    truncated: false,
+  });
+  expect(calls.some((call) => call.command === 'integrity_check')).toBe(true);
 });
 
 test('预览分支：内置问答在模型/嵌入不可达时返回失败结果而不抛出，且触发内置检索设置读取', async () => {
   const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
   const result = await preview.props.ask!.ask('测试问题').catch((error: unknown) => error);
   expect(result).toBeDefined();
+});
+
+test('预览分支：诊断包导出与完整性检查均明确降级为 STATE_INVALID', async () => {
+  const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
+  await expect(preview.props.diagnostics!.checkIntegrity()).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: '当前环境不支持完整性检查',
+  });
+  await expect(preview.props.diagnostics!.exportBundle()).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: '当前环境不支持导出诊断包',
+  });
 });

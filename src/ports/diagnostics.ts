@@ -18,3 +18,24 @@ export interface DatabaseMaintenance {
   /** 扫描 library/*.md 重建 notes 与 note_versions，返回写入计数与跳过文件。 */
   rebuildFromMarkdown(): Promise<DbRebuildResult>;
 }
+
+export interface DiagnosticsExport {
+  /** 导出脱敏诊断包，返回生成文件路径（ADR 0060）。 */
+  exportBundle(): Promise<string>;
+}
+
+/** 只读完整性对账报告（ADR 0061）：数据库、磁盘与索引的计数与差集。 */
+export interface IntegrityReport {
+  notesInDb: number;
+  filesOnDisk: number;
+  chunksInIndex: number;
+  missingFiles: string[];
+  unindexedFiles: string[];
+  staleChunks: string[];
+  truncated: boolean;
+}
+
+export interface IntegrityCheck {
+  /** 只读核对数据库、磁盘笔记与向量索引，不自动修复。 */
+  check(): Promise<IntegrityReport>;
+}
