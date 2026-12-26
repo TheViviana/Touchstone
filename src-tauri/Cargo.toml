@@ -27,7 +27,14 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "j
 futures-util = "0.3"
 tokio = { version = "1", features = ["time"] }
 tauri-plugin-window-state = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-log = "2"
+log = "0.4"
 
 [dev-dependencies]
 tempfile = "3"
+
+# 发布构建保留行号级调试信息（ADR 0063）；体积测量见 docs/ChangeLog.md CL-229。
+[profile.release]
+debug = 1
