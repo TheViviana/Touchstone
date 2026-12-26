@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-247 · 2026-12-26 · P0 收口 · e2e-desktop 收尾挂起加固：关连接、命令超时、看门狗与 job 超时
+
+- 依据：并回 `ci.yml` 后首跑 run 51965950040（`785b4be`）：`dispatch`/`quality`/`rust`/`e2e`/`rag-regression-schema` 全绿，`e2e-desktop` job 三条链路 15:13:16 全部通过并打印「桌面 E2E 三条链路全部通过」，但 node 进程不退出直到 15:27 人工取消（job log 无后续输出）；根因：`mock-server.mjs` 的 `close()` 只调 `server.close()`，一直等应用（reqwest）保留的 keep-alive 连接断开；同链路其它 `fetch` 也无超时，任一驱动命令卡死都会把 CI 步拖满默认 6 小时。
+- 改动文件：`scripts/e2e-desktop/mock-server.mjs`（`close()` 在 `server.close()` 后调 `server.closeAllConnections?.()` 强制断开全部连接）、`scripts/e2e-desktop/webdriver.mjs`（`request()` 加单命令超时默认 30s 的 `AbortSignal.timeout`；`waitForDriver` 的 `/status` 2s、`createSession` 的 `POST /session` 30s 超时）、`scripts/e2e-desktop/run.mjs`（抽出 `runFlows()`；8 分钟整体看门狗 `TOUCHSTONE_E2E_TIMEOUT_MS` 到点强制 `exit(1)`；失败 catch 后 2s 强制退出兜底）、`.github/workflows/ci.yml`（`e2e-desktop` job 加 `timeout-minutes: 25`）、`scripts/gates/e2e-desktop-harness.test.mjs`（新增 2 条回归：`mock.close` 不被 keep-alive 连接挂住、WebDriver 命令超时拒绝）、`docs/adr/0064-linux-desktop-e2e-blocker.md`（补 run 51965950040 记录与加固说明）、`docs/06-TESTING.md`（六之三补超时与收尾说明）、`docs/ChangeLog.md`。
+- 验证命令与结果：`node --check scripts/e2e-desktop/{webdriver,mock-server,run}.mjs` 通过；`node --test scripts/gates/e2e-desktop-harness.test.mjs` → 2 pass / 0 fail（修复前 `mock.close()` 在 keep-alive 连接存在时不会 resolve）；`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test:gates`、`pnpm gate:docs`、`pnpm gate:adr`、`pnpm gate:changelog` 通过；真实 Linux CI 复验留待推送后核验。
+- 结论：通过（本机回归与门禁）；等待推送后 `ci` run 的 `e2e-desktop` job 在收尾正常退出并全绿。
+- 遗留项：推送后核验 `ci` run（quality / rust / e2e / e2e-desktop）全绿，补记真实 run 号，清理临时令牌与临时分支。
+
 ### CL-246 · 2026-12-26 · P0 收口 · 把 e2e-desktop 并回 ci.yml 必需检查并同步触发矩阵
 
 - 依据：ADR 0064「实跑通过后另开一轮把 job 并回 `ci.yml` 必需检查并把本 ADR 改为已实施」；`e2e-desktop` run 51963416203 已实跑通过；用户指示 P0 无问题后提交推送并进入下一步。

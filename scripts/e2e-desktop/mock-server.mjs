@@ -113,6 +113,12 @@ export async function startMockServer() {
   });
   return {
     port: MOCK_PORT,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise((resolve) => {
+        // 应用（reqwest）会保留 keep-alive 连接；只调 server.close() 会一直等连接自然断开，
+        // 导致 node 进程挂住、CI 步超时。close 后强制断开全部连接。
+        server.close(() => resolve());
+        server.closeAllConnections?.();
+      }),
   };
 }

@@ -80,6 +80,7 @@
 - 隔离：临时目录通过 `TOUCHSTONE_WORKSPACE` / `TOUCHSTONE_CONFIG_DIR` / `TOUCHSTONE_LOG_DIR` 注入，写入独立 `config.toml`（`rag_engine = "builtin"`）与 `secrets.json`（假 key），不碰真实用户目录与生产库。
 - Mock 服务：`scripts/e2e-desktop/mock-server.mjs` 在 `127.0.0.1:18765` 固定端口提供 `/v1/models`、`/v1/embeddings`（固定 16 维确定性向量）、`/v1/chat/completions`（JSON/SSE）与 `/health`，不依赖真实模型与外网。
 - 三条链路：① 合成拖入临时 Markdown → 待审核 → 进入审核保存 → 工作台出现笔记；② 发布（断言成功含「文档命中 /docs」）→ 知识库检索「备份」命中 → 撤回（断言「已确认移出 /docs」与状态「已撤回」）；③ 结束会话后重启同一工作区，断言笔记与「已撤回」发布记录仍在。
+- 超时与收尾（CL-247）：单条 WebDriver 命令 30s 超时（`/status` 2s、建会话 30s），mock 服务 `close()` 调 `server.closeAllConnections()` 不等待应用 keep-alive 连接，脚本 8 分钟整体看门狗（`TOUCHSTONE_E2E_TIMEOUT_MS` 可调）与失败后 2s 强制退出，`ci.yml` job `timeout-minutes: 25`；回归测试 `scripts/gates/e2e-desktop-harness.test.mjs`。
 - 当前状态：方案 A 独立 workflow 实跑 run 51963416203（`0363dbc`）三条链路全绿、artifact `summary.json` 为 `{"ok": true, "failure": null}`；CL-246 已把 job 并回 `ci.yml` 必需检查并同步触发矩阵、删除独立 workflow。本机 `pnpm test:e2e:desktop` 在 macOS 不可跑（`tauri-driver` 不支持 macOS），以 Linux CI 结果为准；真实 run 记录见 ADR 0064。
 
 ## 六之二、`pnpm check` 的边界

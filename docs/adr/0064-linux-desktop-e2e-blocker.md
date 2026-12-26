@@ -73,6 +73,13 @@ macOS 真机继续用启动探针）。
   `FileNotFound`（本机循环复现 ~1/6，插桩确认失败在 `rename` 且临时文件已被删）。已给 `tmp_cleanup` 三个
   调用 `cleanup_stale_temps` 的测试加 `IsolatedConfigDir`（持 `TEST_CONFIG_ENV_LOCK` 并指向自有临时目录，
   Drop 恢复原值），CL-245。
+- 2026-12-26 并回 `ci.yml` 后首跑 `ci` run 51965950040（`785b4be`）：`dispatch` / `quality` / `rust` / `e2e` /
+  `rag-regression-schema` 全绿（`rust` 在 Linux 上通过，验证 CL-245）；`e2e-desktop` job 三条链路在
+  15:13:16 全部通过并打印「桌面 E2E 三条链路全部通过」，但 node 进程不退出、卡在收尾（`mock.close()` 的
+  `server.close()` 等待应用保留的 keep-alive 连接），人工取消。加固（CL-247）：`mock-server.mjs` 的 `close()`
+  调 `server.closeAllConnections()`；`webdriver.mjs` 的单条 WebDriver 命令 30s、`/status` 2s、建会话 30s 超时；
+  `run.mjs` 8 分钟整体看门狗与失败后 2s 强制退出；`ci.yml` 的 `e2e-desktop` job 设 `timeout-minutes: 25`；
+  新增 `scripts/gates/e2e-desktop-harness.test.mjs` 回归两条无界等待。复验 run 见下条记录。
 
 ## 并回 ci.yml（已实施，CL-246）
 

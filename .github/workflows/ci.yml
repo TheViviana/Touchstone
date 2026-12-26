@@ -151,6 +151,8 @@ jobs:
     needs: dispatch
     if: needs.dispatch.outputs['e2e-desktop'] == 'true'
     runs-on: ubuntu-latest
+    # 兜底：脚本看门狗 8 分钟；job 级 25 分钟覆盖 apt/cargo install/构建时间。
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

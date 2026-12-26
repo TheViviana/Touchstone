@@ -13,11 +13,13 @@ export class WebDriverClient {
     return `/session/${this.sessionId}${suffix}`;
   }
 
-  async request(method, path, body) {
+  async request(method, path, body, timeoutMs = 30_000) {
+    // 单条 WebDriver 命令必须有超时：驱动/应用卡死时不能把整个 CI 步拖到 6 小时。
     const response = await fetch(`${this.baseUrl}${path}`, {
       method,
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await response.text();
     let parsed;
@@ -180,7 +182,9 @@ export async function waitForDriver(baseUrl, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`${baseUrl}/status`);
+      const response = await fetch(`${baseUrl}/status`, {
+        signal: AbortSignal.timeout(2_000),
+      });
       if (response.ok) return;
     } catch {
       // tauri-driver 尚未监听，继续等待。
@@ -205,6 +209,8 @@ export async function createSession(baseUrl, binary, timeoutMs = 30_000) {
             },
           },
         }),
+        // 创建会话要拉起整个应用；给足 30 秒但绝不能无限等。
+        signal: AbortSignal.timeout(30_000),
       });
       const text = await response.text();
       let parsed;

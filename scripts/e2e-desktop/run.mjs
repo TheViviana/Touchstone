@@ -241,12 +241,28 @@ function collectArtifacts(envPaths, driverProcess, failure) {
   );
 }
 
+const OVERALL_TIMEOUT_MS = Number(process.env.TOUCHSTONE_E2E_TIMEOUT_MS || 8 * 60_000);
+
 async function main() {
   if (!existsSync(binary)) {
     throw new Error(
       `找不到桌面 debug 二进制：${binary}；请先执行 pnpm tauri build --debug --no-bundle`,
     );
   }
+  // 看门狗：任何一步（驱动、应用、mock 关闭）卡死都强制失败退出，不让 CI 步无限挂起。
+  const watchdog = setTimeout(() => {
+    log(`整体超时（${OVERALL_TIMEOUT_MS}ms），强制失败退出`);
+    process.exit(1);
+  }, OVERALL_TIMEOUT_MS);
+  try {
+    await runFlows();
+  } finally {
+    clearTimeout(watchdog);
+  }
+  log('桌面 E2E 三条链路全部通过');
+}
+
+async function runFlows() {
   mkdirSync(artifactsDir, { recursive: true });
   const envPaths = makeEnvironment();
   const mock = await startMockServer();
@@ -284,7 +300,6 @@ async function main() {
       log(`保留临时目录：${envPaths.base}`);
     }
   }
-  log('桌面 E2E 三条链路全部通过');
 }
 
 main().catch((error) => {
@@ -292,4 +307,6 @@ main().catch((error) => {
     `e2e-desktop 失败：${error instanceof Error ? error.stack : String(error)}\n`,
   );
   process.exitCode = 1;
+  // 失败收尾若仍残留未释放句柄（socket/子进程），2 秒后强制退出，不让 CI 步挂住。
+  setTimeout(() => process.exit(1), 2_000).unref();
 });
