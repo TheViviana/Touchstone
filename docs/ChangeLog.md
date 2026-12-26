@@ -2,7 +2,7 @@
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
-> 更新：2026-12-25
+> 更新：2026-12-26
 
 ## 一、规则
 
@@ -31,6 +31,293 @@
 | [changelog/2026-12.md](./changelog/2026-12.md) | CL-001～CL-111 | 111    | 2026-12-24 从主账本迁出，按编号倒序 |
 
 ## 四、记录（倒序）
+
+### CL-232 · 2026-12-26 · 平台后置 · Windows 两项未来坑登记为 backlog（P0-5 C9）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C9（R9）；AGENTS.md 文档登记要求。
+- 改动文件：`docs/backlog/windows-deferred.md`（新增：`canonicalize()` 的 `\\?\` 前缀进入界面与 `DiskFull` 只判 Unix errno 28 两项的现象/影响面/修法草案/触发条件）、`docs/00-INDEX.md`（文档地图登记 backlog 行并同步 baselines 说明）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm gate:docs` → 通过；`pnpm gate:docs` 检查索引链接与路径存在性全绿。
+- 结论：通过。两项 Windows 问题只登记不修，记录现象、影响与修法草案，跨平台适配启动前必须逐项处理。
+- 遗留项：Windows 条件编译与真机验证待跨平台阶段执行。
+
+### CL-231 · 2026-12-26 · 诊断能力 · 诊断包纳入最新轮转日志（P0-5 C8）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C8（R8）。
+- 改动文件：`src-tauri/src/diagnostics.rs`（`latest_rotated_log` 按文件名取最新 `touchstone_*.log`，`render_logs` 先拼轮转日志再拼当前 `touchstone.log`，每行加 `[文件名]` 来源前缀，合并后仍截尾 200 行，空/缺失回落可读文案）、`src-tauri/src/diagnostics/tests.rs`（新增诊断包含最新轮转日志断言、轮转+当前合并截尾 200 行与来源标注测试，旧日志不入选）、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked --quiet` → **262 passed**（含新增诊断测试）；`pnpm gate:rust-coverage` → ok（lines 84.6294%，基线 84.4356%，随后按棘轮抬至 84.6294%）。
+- 结论：通过。诊断包在日志轮转后仍保留上一份日志尾部并明确标注来源文件，便于启动失败后对账。
+- 遗留项：无。
+
+### CL-230 · 2026-12-26 · 质量门禁 · CSS 行数上限与只降不升棘轮（P0-5 C7）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C7（R7）；ADR 0010 棘轮规则。
+- 改动文件：`config/quality-gates.json`（新增 `cssMaxLines: 6600`）、`scripts/gates/file-size.mjs`（`SOURCE_EXTENSIONS` 加 `.css`，`.css` 走 `maxLinesFor` 的独立上限；新增 `checkCssLines` 与 `docs/baselines/css-lines.json` 基线读取，缺失/损坏按失败处理，当前行数 > 基线报 `CSS_LINES_GROWTH`）、`scripts/gates/gates.test.mjs`（CSS 7000 行失败/6000 行通过、棘轮 6515 > 6514 失败/6500 通过/基线缺失返回 null）、`docs/baselines/css-lines.json`（新增：`src/styles/app.css` 基线 6514 行，按 `countLines` 口径）、`Prompt.md` 第七节文件长度行、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm test:gates` → 129 pass；`node scripts/gates/file-size.mjs` → `file-size: ok`（app.css 6514 ≤ 基线 6514 ≤ 上限 6600）；`pnpm gate:baseline` 通过。
+- 结论：通过。禁止新增 CSS 行数与继续膨胀；P1-3 拆分时随拆分同步下调基线。
+- 遗留项：`src/styles/app.css` 6514 行体量仍偏大，留待 P1-3 拆分并逐步下调基线。
+
+### CL-229 · 2026-12-26 · 发布构建 · release profile 保留行号级调试信息（P0-5 C6）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C6（R6）；ADR 0063。
+- 改动文件：`src-tauri/Cargo.toml`（追加 `[profile.release] debug = 1`）、`docs/adr/0063-release-debug-info.md`（新增：只保留行号表、体积涨幅 >15% 必须回退）、`docs/adr/README.md`（登记 0063，下一位 0064）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm tauri build --target aarch64-apple-darwin` 两次实测：未开启时 `.app` 23384 KB（22.83 MiB）/ `.dmg` 9384 KB（9.16 MiB）；开启后 `.app` 26140 KB（25.52 MiB，+11.79%）/ `.dmg` 9740 KB（9.51 MiB，+3.79%），涨幅均低于 15% 阈值，退出码 0。
+- 结论：通过。保留行号级调试信息，发布产物未超 15% 体积阈值。
+- 遗留项：无。
+
+### CL-228 · 2026-12-26 · 数据安全 · fs_ops 原子写统一收口到 atomic_file（P0-5 C5）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C5（R5）；ADR 0060/0062。
+- 改动文件：`src-tauri/src/fs_ops.rs`（`write_atomic` 保留 trash 备份与哈希返回，删除自建 `.tmp-` 写入 + `sync_all` + `rename`，改调 `atomic_file::write`；`backup` 由 `fs::write` 改 `atomic_file::write`；`write_bytes` 同样收口；`uuid` 仍用于 `trash_path`/`store_original` 保留；测试新增 `has_tmp_residue` 断言写后全工作区无 `.tmp-` 残留）、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked --quiet` → **262 passed**（`atomic_write_keeps_previous_content_in_trash` 仍绿并新增临时文件残留断言）。
+- 结论：通过。原子写只剩 `atomic_file` 一套实现，具备父目录 fsync 与唯一临时名，trash 备份同为原子写。
+- 遗留项：无。
+
+### CL-227 · 2026-12-26 · 错误体验 · retryable 错误横幅落地对话发送与索引重建场景（P0-5 C4）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C4（R4）；ADR 0059。
+- 改动文件：`src/ui/shell/ErrorBanner.tsx`（新增：`message` + 可选 `retryable`/`onRetry`，仅 `retryable === true && onRetry` 时渲染「重试」按钮）、`src/ui/shell/ErrorBanner.test.tsx`（新增 2 用例：可重试点击回调、不可重试/缺回调不显示按钮）、`src/ui/index.ts`（导出组件与类型）、`src/services/chat-sessions.ts`（`ChatMessage.retryable?: boolean` 与 `parseMessage` 字段保留）、`src/ui/chat/ChatView.tsx`（失败时用 `toTouchstoneError(error).retryable === true` 落盘可重试标记，重生成先清空）、`src/ui/chat/MessageList.tsx`（错误状态改用 `ErrorBanner`，`onRetry` 复用 `onRegenerate`）、`src/ui/chat/chat.test.tsx`（新增可重试失败点击「重试」重新发起请求断言，并断言旧失败场景无重试按钮）、`src/ui/settings/RagPanel.tsx`（连接/重载/重建失败记录 `failure{message,retryable,action}` 并渲染 `ErrorBanner`，按 action 重新执行；`RagStatusList` 拆分降低行数）、`src/ui/settings/RagStatusList.tsx`（新增状态只读列表组件，承接原 10 项状态展示）、`src/ui/settings/RagPanel.test.tsx`（新增重建/连接/重载可重试重试成功 3 用例与不可重试 1 用例）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm typecheck` → 通过；`pnpm lint` → 0 error / 0 warning；`pnpm test:coverage` → 248 文件 / 1719 用例全部通过，覆盖 98.40% 行 / 96.60% 语句 / 96.87% 函数 / 89.66% 分支；`pnpm gate:coverage-delta` → ok（lines 98.4%，baseline 98.4%）；`pnpm gate:file-size` → ok；`pnpm test:e2e` → 20 passed。
+- 结论：通过。错误横幅只在结构化错误明确 `retryable` 且调用方提供回调时才出现重试按钮，对话发送与索引重建两条真实路径均已接线。
+- 遗留项：无。
+
+### CL-226 · 2026-12-26 · 错误码 · ErrorCode 宏化单一来源（P0-5 C3）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C3（R3）；ADR 0059。
+- 改动文件：`src-tauri/src/error.rs`（新增 `macro_rules! error_codes!` 表，一次展开 `Enum`/`ALL`/`as_str` 三个生成物，枚举加 `Deserialize`，39 个线上字符串逐字不变；新增 `error_code_all_is_unique_and_round_trips` 断言 39 个码不重复、serde JSON 往返与 `as_str` 一致）、`scripts/gates/ipc.mjs`（`parseRustErrorCodes` 优先解析 `error_codes! { Variant => "CODE", }` 宏表，兼容旧 `pub enum ErrorCode` 解析）、`scripts/gates/ipc.test.mjs`（新增宏表解析与生成表同步用例）、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo test --locked --quiet` → **262 passed**；`pnpm gen:error-codes` → `gen:error-codes ok (39 codes)`，`src/kernel/error-codes.generated.ts` 无内容变化；`pnpm gate:ipc` → `ipc: ok (68 commands, 0 unmatched, 39 error codes synced)`；`pnpm test:gates` → 129 pass。
+- 结论：通过。39 个错误码只写一张表，新增变体不会再漏进 `ALL` 或 `as_str`，IPC 门禁仍校验 39 码同步。
+- 遗留项：无。
+
+### CL-225 · 2026-12-26 · 状态层 · AppState 配置文件按 mtime+size 惰性重载（P0-5 C2）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C2（R2）；ADR 0058。
+- 改动文件：`src-tauri/src/state.rs`（新增 `ConfigStamp`/`file_stamp`，`AppState` 增加 `config_path`、`config_stamp`、`config_warned`；`config()` 先比对 mtime+size，变化才 `load_or_create()`；`set_config` 刷新 stamp 并复位告警；`config_changed_on_disk` 在 `for_test` 无路径时恒 false；`warn_stale_once` 用 `AtomicBool::swap` 去抖，写坏配置保留旧快照且只告警一次，修好后重新加载并复位；新增 `config_reloads_when_file_changes_externally` 与 `broken_config_keeps_last_good_snapshot_and_warns_once` 两测试）、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked --quiet` → **262 passed**（含新增 2 测试）。
+- 结论：通过。外部手改 `config.toml` 无需重启即生效；写坏配置继续使用上一份可用配置且不刷日志。
+- 遗留项：无。
+
+### CL-224 · 2026-12-26 · RAG 评测 · 引用命中率诊断脚本与限时豁免落账（P0-5 C1）
+
+- 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C1（R1）；既有限时豁免机制（rag-history waived 四字段 + 过期阻断）。
+- 改动文件：`scripts/diagnose-citations.mjs`（新增：读 `reports/rag-answer-eval.json` 与 `docs/baselines/rag-answer-history.jsonl` 末行，报告与历史批次不一致时在 `reports/rag-gold/*-report.json` 按 `generatedAt` 匹配最新报告；逐条输出 `id | question | expected[] | actualCited[] | retrievedTop5[] | 归类`，按编号漂移/多引/未召回分类并统计多数类；支持 `--report`/`--history`/`--gold`）、`docs/baselines/rag-answer-history.jsonl`（末尾追加一行带 `waived/waivedReason/waivedAt/waivedUntil/waivedBy` 的豁免记录，不删历史行、不改既有 `status=failed`）、`docs/ChangeLog.md`。
+- 验证命令与结果：`node scripts/diagnose-citations.mjs` → 自动匹配历史末行对应的 `reports/rag-gold/s1b-report.json`（generatedAt 2026-12-26T09:25:04.235Z，引用范围 30，未命中 9）；9 条 miss（F02/F08/F09/F17/M04/M06/M10/B02/B06）归类统计 `编号漂移 0 · 多引 0 · 未召回 9`，多数类 未召回 9/9；`node scripts/release-check.mjs --release` → `release-check: WAIVED 答案级评测 ... 至 2027-01-25T23:59:59+08:00 ... status=failed, accuracy=0.9167 citationHitRate=0.7` 后 `release-check: ok (0.5.0)`，退出码 0。
+- 结论：通过。诊断确认 9/9 为期望文档未进入引用的检索召回问题，不属于编号漂移或多引，按规则不改引用代码，改用 ≤30 天限时豁免并排入 P1-4 性能与检索线。
+- 遗留项：引用命中率 0.7 未达 0.85 阈值，豁免至 2027-01-25 到期自动阻断，需在 P1-4 修复检索排序/召回并重跑 live 评测。
+
+### CL-223 · 2026-12-26 · 覆盖率回补：日志目标构造补测（P0-4 修正）
+
+- 依据：用户《砚-P0-4 修正提示词-覆盖率回补》；CL-221/CL-222 遗留的 `gate:rust-coverage` 唯一失败项。
+- 失败数字：修正前审计环境 `RUST_COV lines 84.1181%` 低于基线 `84.1447%`（差 -0.0266pp，允许 0pp）；根因是 `src-tauri/src/lib.rs` 中 `log_file_target()` / `build_log_targets()` 的 17 行可执行代码无测试覆盖，且 `TOUCHSTONE_LOG_DIR` 环境分支未被执行。
+- 改动文件：`src-tauri/src/lib.rs`（测试模块替换为 `log_target_tests`，复用 `TEST_CONFIG_ENV_LOCK`，`Restore` 提升为模块级并用带 Drop 恢复的 `with_log_dir` 覆盖：默认平台日志目录、覆盖文件夹、空白覆盖按未设置处理、debug 追加 Stdout/release 仅文件的 `build_log_targets` 长度断言、无覆盖与空白覆盖的 `build_log_targets` 分支、纯函数空白拒绝，以及显式覆盖 `Restore` 的 Some/None 恢复分支；锁获取改为 `PoisonError::into_inner` 函数引用，消除不确定覆盖；未改生产逻辑）；`Prompt.md` 第七节与 `docs/baselines/rust-coverage.json`（按连续两次实测由 84.1447% 上调至 84.4356%，不下调基线）；本条账本。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked` → **256 passed**（250 + 6 净增）；`pnpm gate:rust-coverage` 连续两次 → ok（lines 84.4356%，基线 84.1447%，随后按棘轮抬至 84.4356%，不再出现 ±0.02pp 抖动）；`pnpm probe:launch` → 4/4 PASS；`pnpm check` 的 Web/门禁/构建步骤全部通过，末尾仍只余既有 `release:check` 答案级评测基线 `status=failed`（CL-217 既有问题，与本次覆盖回补无关）。
+- 结论：通过。日志目标构造与环境分支已被真实断言覆盖，Rust 覆盖率稳定回到基线之上并留有余量。
+- 遗留项：`state.rs` 六处启动副作用失败 warn 与 `diagnostics.rs` 缺省分支仍为历史未覆盖项（非本批引入，本轮按方案未改动）；工作树已有前序未提交改动，未拆独立 commit。
+
+### CL-222 · 2026-12-26 · 并发与启动探针 · 真实二进制启动探针与检查入口（P0-4 C2+C3）
+
+- 依据：用户《砚-P0-4 提示词-并发与启动探针》第二节 C2 与第三节 C3；ADR 0062。
+- 改动文件：`scripts/probe-launch.mjs`（新增：纯 Node 子进程探针，不引测试框架；每场景 `mkdtemp` 隔离三个环境变量并断言临时目录前缀，违反退出 2；S1 冷启动/S2 配置损坏/S3 只读工作区/S4 双实例；macOS 单实例 socket 被占用时退出 2 提示先退出应用）、`scripts/probe/README.md`（新增：不用 tauri-driver 的原因、S1~S4 覆盖、失败日志顺序、CI Linux 未覆盖需发布前本地跑）、`package.json`（`probe:launch`、`probe:launch:build`、`check:full` 带 `--probe`、`release:check:final` 前接 `pnpm probe:launch`）、`scripts/check.mjs`（新增 `--probe` 开关，默认 `pnpm check` 不跑探针；头注同步）、`docs/06-TESTING.md`（测试分层补真实二进制探针行）、`docs/ChangeLog.md`。CI workflow 无 macOS job，未假装 CI 覆盖。
+- 验证命令与结果：`node --check scripts/probe-launch.mjs && node --check scripts/check.mjs` → 通过；`pnpm probe:launch:build` → 构建 debug 二进制并输出 `PASS S1 正常冷启动`、`PASS S2 配置损坏`（`CONFIG_INVALID` 非 0 退出且不改写配置）、`PASS S3 工作区只读`（可读错误码、无 panic/crash）、`PASS S4 双实例`（第二实例 3 秒内退出码 0、启动日志 1 条），`探针结果：4/4 PASS`；`pnpm test` → 247 文件 / 1712 passed；`pnpm test:coverage` → 行 98.40%、语句 96.60%、函数 96.86%、分支 89.65%；`pnpm test:e2e` → 20 passed；`pnpm test:gates`、`pnpm test:contract`、`pnpm gate:file-size`、`pnpm gate:ipc`（68 commands / 39 codes）、`pnpm gate:versions`、`pnpm gate:test-count`（runtime 1712 / source 1702 / files 247）全部 ok；`pnpm gate:baseline`、`pnpm gate:adr`（62 docs）、`pnpm gate:docs` ok。
+- 结论：通过。真实二进制启动四场景可重复验证，探针默认不进 `pnpm check`、`pnpm check:full` 与 `pnpm release:check:final` 已接入；所有探针目录均隔离，不触碰用户真实库。
+- 遗留项：探针为 macOS 桌面本地验证，当前 Linux CI 不运行（README 已写明发布前手动）；本阶段工作树仍基于前序未提交改动，C1~C3 未拆独立 commit。
+
+### CL-221 · 2026-12-26 · 并发与启动探针 · 原子写去碰撞、私有写、配置串行与单实例（P0-4 C1）
+
+- 依据：用户《砚-P0-4 提示词-并发与启动探针》第二节 C1；ADR 0036、ADR 0060 修订、ADR 0062。
+- 改动文件：
+  - Rust：`src-tauri/src/atomic_file.rs`（临时名 `.<name>.tmp-<pid>-<seq>` 使用进程内 `AtomicU64` 消除同进程并发写同名碰撞；新增 `write_private` Unix 创建即 `0o600`）；`src-tauri/src/secret_store.rs`（删除自有 `write_private_file`/临时文件拼接，收编到 `atomic_file::write_private`）；`src-tauri/src/config_save.rs`（`static SAVE_LOCK: Mutex<()>` 覆盖 `save_config_to` 整段 read→merge→write，poison 用 `into_inner`；测试新增并发更新与整份保存串行回归，并注明整份配置替换语义下后写胜出的边界）；`src-tauri/src/lib.rs`（引入并首位注册 `tauri-plugin-single-instance`，第二实例聚焦 main 后退出 0；`AppState::init` 失败改为 setup 内记录 `启动初始化失败：{error}` 后 `std::process::exit(1)`，不再 expect/panic/崩溃日志；日志目标支持 `TOUCHSTONE_LOG_DIR` 走 `TargetKind::Folder` 隔离，附 2 个目标解析测试）；`src-tauri/src/state.rs`（启动清理 tmp 后立即重建 `.touchstone/tmp` 保证启动布局齐全）；`src-tauri/Cargo.toml`/`Cargo.lock`（新增 `tauri-plugin-single-instance = "2"`，唯一新增依赖）；`src-tauri/src/secret_store/tests.rs`（0600 重写无残留用例）；`src-tauri/src/atomic_file.rs` 测试（并发 200 次写入不交错、私有写 0600）；`src-tauri/src/config_save.rs` 测试（两并发字段保留、20 线程整份保存无半截/无 tmp）。
+  - 文档：`docs/adr/0062-single-instance-and-write-serialization.md`（新增：单实例前提、跨进程并发不做、进程内写串行与整份配置语义边界、启动失败退出策略）、`docs/adr/README.md`（登记 0062，下一位 0063）、`docs/adr/0060-diagnostics-logging-and-crash-fallback.md`（修订启动失败与日志目录环境隔离）、`Prompt.md` 第七节、`docs/baselines/rust-coverage.json`、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked` → **250 passed**（243 + 7：atomic 2、config 2、secret 1、lib 日志目标 2）；`pnpm gate:rust-coverage` → ok（lines 84.1447%，基线 83.9967%；按棘轮抬基线到 84.1447%）；`pnpm typecheck`、`pnpm lint`、`pnpm format:check` 通过；`pnpm probe:launch:build` → `探针结果：4/4 PASS`。
+- 结论：通过。同进程并发写互不覆盖，凭据创建即 0600；配置保存整段串行；单实例提前于所有插件并阻断第二进程业务初始化；启动失败可读错误码 + 非 0 退出且无 panic/crash，日志可隔离到临时目录。
+- 遗留项：`config_save` 的 IPC 仍是整份配置替换，锁不提供跨字段并发补丁能力（需版本号或 patch 协议，已在 ADR 0062 明确为后续边界）；跨进程写入（CLI/同步客户端）未支持，需另立 ADR；工作树已有前序未提交改动，未拆独立 commit。
+
+### CL-220 · 2026-12-26 · 数据安全与可恢复 · 只读完整性对账命令与诊断面板接线（P0-3 C4）
+
+- 依据：用户《砚-P0-3 提示词-数据安全与可恢复》第六节 C4；ADR 0061；CL-218/CL-219。
+- 改动文件：
+  - Rust：`src-tauri/src/integrity.rs`（新增：`IntegrityReport`/`check` 只读对账，三方计数与缺失/未入库/过期块差集，每类最多 50 条并置 `truncated`，10 个测试含 malformed/snake_case/publish_records/manifest/truncated/IO 边界）；`src-tauri/src/commands/maintenance.rs`（新增 `integrity_check`，经 `spawn_blocking` 执行并附 1 个命令核心测试）；`src-tauri/src/commands/mod.rs`、`src-tauri/src/lib.rs`（`mod integrity;` 并注册第 68 条命令）。
+  - 前端：`src/ports/diagnostics.ts`（`IntegrityReport` 与独立 `IntegrityCheck` 接口）、`src/ports/index.ts`、`src/adapters/tauri/diagnostics.ts`（`createTauriIntegrityCheck` 结构校验与错误映射）、`src/adapters/index.ts`、`src/services/diagnostics-service.ts`（`checkIntegrity()`，未注入时 `STATE_INVALID: 当前环境不支持完整性检查`）、`src/services/index.ts`、`src/compose-assist.ts`（仅桌面端有 fs 时注入 `integrity`）、`src/ui/settings/DiagnosticsPanel.tsx`（导出诊断包上方「检查完整性」按钮、计数/前 10 条清单/截断提示，`data-testid` 为 `check-integrity`/`integrity-report` 等）；测试 `src/adapters/tauri/diagnostics.test.ts`、`src/services/diagnostics-service.test.ts`、`src/ui/settings/DiagnosticsPanel.test.tsx` 与拆出的 `src/ui/settings/DiagnosticsPanel.integrity.test.tsx`（成功/失败/截断与二次重试）、`src/ui/shell/SettingsButton.test.tsx`、`src/test/settings-button-helpers.ts`、`tests/wiring/compose.test.ts`。
+  - 文档：`docs/adr/0061-integrity-check-readonly-reconciliation.md`（新增）、`docs/adr/README.md`（登记 0061，下一位 0062）、`docs/02-MODULES.md` 三·10（integrity 归属与禁止 ui 直接 import）、`docs/10-TROUBLESHOOTING.md`（备份/对账/配置原子写排障）、`Prompt.md` 第七节、`docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`、本条账本。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked --quiet` → 243 passed（全量）；`pnpm gate:rust-coverage` → ok（lines 83.9967%，基线 83.7593%；随后按棘轮抬基线到 83.9967%）；`pnpm typecheck` ≥ `pnpm lint` → 0 error/0 warning；`pnpm test` → 247 文件 / 1712 passed；`pnpm test:e2e` → 20 passed；`pnpm test:coverage` → 行 98.40%（12809/13017）、语句 96.60%（14422/14929）、函数 96.86%（3434/3545）、分支 89.65%（9705/10825）；`pnpm gate:coverage-delta` → ok（lines 98.4%，baseline 98.4%）；`pnpm gate:ipc` → ok（68 commands、0 unmatched、39 error codes synced）；`pnpm test:gates` → 126 pass；`pnpm test:contract` → 16 pass；`pnpm gate:test-count` → ok（runtime 1712, source 1702, files 246, each 5）；`pnpm build` → 通过；`pnpm gate:bundle-size` → ok（js gzip 1375224 B，css gzip 25603 B）；`pnpm gate:baseline` → ok（覆盖率基线 98.4%/89.65%、Rust 83.9967%、用例 1702 个）。
+- 结论：通过。只读对账只报告事实、不建目录不写库不修索引；前端经 ports/adapters/services/ui 四层接线，浏览器预览明确降级为 `STATE_INVALID`，面板展示三方计数与前 10 条清单并提示截断。
+- 遗留项：工作树在阶段开始前已有大量前序未提交改动，本阶段未按方案拆成 C1→C4 四个独立 commit；`scripts/gates/ipc.mjs` 本身动态解析注册表命令数，无需硬编码 67→68（实跑输出即 68 commands）；`pnpm check` 末尾 `release:check` 仍受既有 `docs/baselines/rag-answer-history.jsonl` 最新条目 `status=failed` 影响，与本次改动无关。
+
+### CL-219 · 2026-12-26 · 数据安全与可恢复 · 迁移前 VACUUM INTO 备份与保留 5 份（P0-3 C3）
+
+- 依据：用户《砚-P0-3 提示词-数据安全与可恢复》第五节 C3。
+- 改动文件：`src-tauri/src/db.rs`（`KEEP_DB_BACKUPS=5`、`backup_before_migrate` 在算出 pending 后应用前执行 `VACUUM INTO .touchstone/backups/state-<yyyyMMdd-HHmmss>.db`，`prune_backups` 只保留最近 5 份；备份失败仅 `log::warn` 不阻断迁移，成功 `log::info`；pending 为空不备份）；`src-tauri/src/db/tests.rs`（侧置拆分并新增 `migrate_backs_up_database_before_pending_migrations`、`backup_failure_does_not_block_migration`、`prune_backups_keeps_newest_five` 等回归）。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked --quiet` → 243 passed（含备份用例：空库迁移后 `backups/` 出现 1 个可被 `Connection::open` 打开且仅含迁移前表结构的 `.db`；再次迁移不新增备份；备份目录被文件占用时迁移仍成功）；`pnpm gate:rust-coverage` → ok（最终全量 lines 83.9967%）。
+- 结论：通过。迁移前快照可恢复，保留最近 5 份；备份失败只告警不阻断启动；空迁移不产生噪音备份。
+- 遗留项：工作树已有前序未提交改动，未拆 C3 独立 commit。
+
+### CL-218 · 2026-12-26 · 数据安全与可恢复 · P0-2 收口、原子写与 SQLite 并发（P0-3 C1+C2）
+
+- 依据：用户《砚-P0-3 提示词-数据安全与可恢复》第四节 C1 与第五节 C2；ADR 0060；CL-217 遗留项。
+- 改动文件：
+  - C1：`src-tauri/src/lib.rs`（debug 构建日志目标追加 `TargetKind::Stdout`，release 仍仅 LogDir；新增 `mod atomic_file;`）；`src-tauri/src/diagnostics.rs`（`export_bundle(root: &Path, config: &AppConfig)`、`strip_query` 去 `?query`/`#fragment` 应用于全部 `*_url`、诊断包/崩溃日志原子写、`diagnostics-*.md` 与 `crash-*.log` 各保留最近 20 份、崩溃文件名追加进程内序号避免并发覆盖）；`src-tauri/src/commands/diagnostics.rs`（先取 root/config 快照再 `spawn_blocking`，join 失败映射 `INTERNAL.retryable()`）；`src-tauri/src/diagnostics/tests.rs`（侧置拆分；新增 `strip_query_removes_query_and_fragment`、`app_identifier_matches_tauri_config`、`export_bundle_never_contains_secret_values` 哨兵 `SENTINEL-SECRET-9f3a17`、`prune_dir_keeps_newest_entries_and_ignores_other_files`）；关键路径日志埋点 `workspace.rs`/`fs_ops.rs`/`publish_lock.rs`/`rag_index.rs`/`http_egress.rs`（日志汇总 helper 移至 `http_egress/extra.rs` 控行数）/`jobs.rs`/`db.rs`/`trash.rs`/`secret_store.rs`/`config_save.rs`（不含密钥/请求头体/正文/prompt）。
+  - C2：`src-tauri/src/atomic_file.rs`（新增：同目录临时文件 + write_all + sync_all + rename + 失败清理 + 父目录 sync 忽略；3 个测试含不可写父目录与 rename 失败清理）；`src-tauri/src/config/files.rs`/`config/tests.rs`（首次创建原子写 + 不可写目录不留半截 config 回归）；`src-tauri/src/config_save.rs`（保存统一走 `atomic_file::write` 并记录路径/mtime）；`src-tauri/src/rag_index.rs`/`rag_index/tests.rs`（manifest 回填原子写 + 无残留 tmp/指纹断言）；`src-tauri/src/db.rs`（`open_connection` 统一 `busy_timeout(5s)`，迁移/统计/重建三处替换）；`src-tauri/src/jobs.rs`（连接 `busy_timeout(5s)`）。
+- 验证命令与结果：`grep -rn "log::" src-tauri/src | wc -l` → 36（跨 14 个源文件，满足 ≥20）；`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked --quiet` → 243 passed（含 atomic_file 3、config 不可写目录、rag_index 无残留 tmp、db 两连接持锁 1 秒并发 busy_timeout 回归）；`pnpm gate:rust-coverage` → ok（最终全量 lines 83.9967%，基线 83.7593%）。
+- 结论：通过。诊断导出不阻塞 async 运行时且哨兵密钥与 URL query 均不落盘；状态文件写入具备崩溃原子性；并发连接等待 5 秒而非立即 `SQLITE_BUSY`。
+- 遗留项：工作树已有前序未提交改动，未拆 C1/C2 独立 commit。
+
+### CL-217 · 2026-12-26 · 工程治理 · 可诊断性、诊断包与崩溃兜底（含 P0-1 边界回归）
+
+- 依据：`docs/adr/0060-diagnostics-logging-and-crash-fallback.md`；用户《砚-P0-2 提示词-可诊断性与崩溃兜底》；CL-215/CL-216 遗留项。
+- 改动文件：
+  - Rust：`src-tauri/Cargo.toml`/`Cargo.lock`（新增 `tauri-plugin-log = "2"`、`log = "0.4"`）；`src-tauri/src/diagnostics.rs`（新增：日志目录、配置白名单脱敏、诊断包导出、panic 钩子与崩溃报告、200 行日志尾部截取）；`src-tauri/src/commands/diagnostics.rs`（`diagnostics_export`）、`commands/mod.rs`；`src-tauri/src/lib.rs`（crate 级 `deny(unwrap_used, expect_used)`、`tauri-plugin-log` 5MB KeepOne 轮转、panic 钩子安装、启动日志、`diagnostics_export` 注册、启动失败日志 + 唯一带理由 allow 的 expect）；`src-tauri/src/state.rs`（启动 `set_context`、`log::warn!` 替换 eprintln、锁中毒不再 expect）；边界回归测试 `fs_ops/edge_tests.rs`（0 字节文件、只读目录 → FILE_READ_ONLY）、`workspace.rs`（`..` 与符号链接 → FILE_ESCAPE）、`db.rs`（schema_migrations 缺失走重建）。
+  - 前端：`src/ports/diagnostics.ts`/`src/ports/index.ts`（`DiagnosticsExport`）；`src/adapters/tauri/diagnostics.ts`（新增）与 `src/adapters/index.ts`；`src/services/diagnostics-service.ts`（`exportBundle` 注入端口，预览缺失明确报错）；`src/compose-assist.ts`；`src/ui/settings/DiagnosticsPanel.tsx`（导出按钮、路径展示、失败提示，复用现有样式不改布局）；测试 `src/adapters/tauri/diagnostics.test.ts`（新增）、`diagnostics-service.test.ts`、`DiagnosticsPanel.test.tsx`、`SettingsButton.test.tsx`、`src/test/settings-button-helpers.ts`。
+  - 文档：`docs/adr/0060-diagnostics-logging-and-crash-fallback.md`（新增）、`docs/adr/README.md`、`docs/02-MODULES.md` 三·10、`docs/10-TROUBLESHOOTING.md`、`Prompt.md` 第七节、`docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`。
+- 验证命令与结果：`cargo test --locked --quiet` → 220 passed；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo fmt --check` → 通过；`cargo llvm-cov --locked --summary-only` → 83.7593%；`pnpm test:coverage` → 246 文件 / 1700 运行时用例（声明 1690），行 98.39% / 语句 96.60% / 函数 96.85% / 分支 89.62%；`node scripts/gates/ipc.mjs` → ok（67 commands、0 unmatched、39 error codes synced）；`node scripts/gates/baseline.mjs` → ok；`node scripts/gates/file-size.mjs` → ok；`node scripts/gates/adr.mjs` → ok（60 docs）；`node scripts/gates/docs.mjs` → ok；`pnpm typecheck` / `pnpm lint` / `pnpm build` → 通过；`pnpm gate:bundle-size` → ok（js gzip 1374649 B，css gzip 25603 B）。
+- 结论：通过。桌面端日志落盘到系统日志目录并轮转；诊断包导出与崩溃日志包含版本/构建时间/工作区/schema/索引/脱敏配置/最近任务与日志，且密钥仅 set/unset；panic 钩子先落盘再交还原钩子；生产 Rust 零 `unwrap`、仅保留带理由的启动 `expect`。
+- 遗留项：`pnpm check` 末尾 `release:check` 仍因工作树既有 `docs/baselines/rag-answer-history.jsonl` 最新条目 `status=failed` 失败，与本次改动无关。
+
+### CL-216 · 2026-12-26 · 工程治理 · 错误码收口为 ErrorCode 枚举并前后端同步
+
+- 依据：`docs/adr/0059-error-code-taxonomy.md`；`Prompt.md` 6.6 错误契约；用户《砚-S1-S2 改动清单》S2。
+- 改动文件：
+  - Rust：`src-tauri/src/error.rs`（`ErrorCode` 39 变体 + `ALL` + serde 枚举、`AppError.detail/retryable`、`io()`、IO/SQLite 精确映射）；`src-tauri/src/commands/secrets.rs` 与各模块去掉字符串码字面量并做 `STATE_INVALID` 分流（`fs_ops.rs`、`rag_index.rs`、`jobs.rs`/`jobs/run.rs`、`mineru.rs`、`secret_store.rs`、`http_egress.rs`/`http_egress/state.rs`/`http_egress/stt.rs`、`publish_lock.rs`、`job_guard.rs`、`workspace.rs`、`config.rs`、`db.rs`、`trash.rs` 等）；对应测试断言更新；为满足 600 行门禁侧置拆分 `src-tauri/src/http_egress/events.rs`、`src-tauri/src/mineru/probe.rs`、`src/kernel/rag/rag-manifest.test.ts`。
+  - 前端与脚本：`src/kernel/error-codes.generated.ts`（生成）、`src/kernel/errors.ts`（从生成表导入，`TouchstoneError` 增 `detail`/`retryable`）、`src/adapters/tauri/http-bridge.ts`、`src/adapters/tauri/media.ts`（透传 `detail`/`retryable`）；`scripts/gen-error-codes.mjs`、`scripts/gates/ipc.mjs`（静态同步校验）、`scripts/gates/ipc.test.mjs`、`package.json`（`gen:error-codes`）；测试 `errors.test.ts`、`http-bridge.test.ts`、`media.test.ts`。
+  - 文档：`docs/adr/0059-error-code-taxonomy.md`、`docs/adr/README.md`、`docs/02-MODULES.md` 三·10、`Prompt.md` 6.6 与第七节、`docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`。
+- 验证命令与结果：`cargo test --locked --quiet` → 207 passed，退出码 0；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning，退出码 0；`cargo fmt --check` → 通过；`pnpm gen:error-codes` → 39 codes；`node scripts/gates/ipc.mjs` → ok（66 commands、0 unmatched、39 error codes synced）；`pnpm test:coverage` → 245 文件 / 1695 运行时用例，行 98.39% / 语句 96.60% / 函数 96.85% / 分支 89.62%；`cargo llvm-cov --locked --summary-only` → 83.2978%；`node scripts/gates/baseline.mjs` → ok；`node scripts/gates/test-count.mjs` → ok；`node scripts/gates/coverage-delta.mjs` → ok；`node scripts/gates/rust-coverage.mjs` → ok。
+- 结论：通过，39 个错误码（18 个既有前端码 + 9 个既有 Rust 出口码 + 12 个精确新码）线上字符串不变，前端生成表与 Rust 枚举由 `gate:ipc` 锁定，`STATE_INVALID` 收敛为并发/状态冲突类语义。
+- 遗留项：`pnpm check` 末尾 `release:check` 仍因工作树既有 `docs/baselines/rag-answer-history.jsonl` 最新条目 `status=failed`（accuracy 0.9167、citationHitRate 0.7000）失败，该项与本次错误码治理无关，未改动评测证据。
+
+### CL-215 · 2026-12-26 · 工程治理 · Rust 运行时状态收口到 AppState
+
+- 依据：`docs/adr/0058-runtime-app-state.md`；`docs/02-MODULES.md` 三·10；用户《砚-S1-S2 改动清单》S1。
+- 改动文件：`src-tauri/src/state.rs`（新增 `Workspace`/`AppState`、`init()`、`for_test()`、`config()/set_config()/reload_config()` 与状态测试）；`src-tauri/src/workspace.rs`（`workspace_root`→`resolve_root`）；`src-tauri/src/lib.rs`（`state::AppState::init()` + `app.manage(state)`，移除 setup 内的全局解析与副作用内联）；`src-tauri/src/commands/app.rs`、`db.rs`、`fs.rs`、`imports.rs`、`jobs.rs`、`mineru.rs`、`rag.rs`、`http.rs`、`media.rs`（全部命令注入 `State<'_, AppState>`，取 `state.workspace().root()` / `state.config()`；`config_load` 走 `reload_config`，`config_save` 回写 `set_config`）；`commands/rag.rs` 指令核心改为可测私有异步函数；`docs/adr/0058-runtime-app-state.md`、`docs/adr/README.md`、`docs/02-MODULES.md`、`Plan.md`、`Prompt.md` 第七节、`docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`。
+- 验证命令与结果：命令层 `grep load_or_create` / `grep workspace_root()` → 0 命中；`cargo test --locked --quiet` → 207 passed；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`node scripts/gates/ipc.mjs` → ok（66 commands）；`pnpm test:coverage` → 245 文件 / 1695 运行时用例，行 98.39% / 分支 89.62%；`node scripts/gates/baseline.mjs` → ok（Rust 83.2978%）；`node scripts/gates/file-size.mjs` → ok。
+- 结论：通过，66 条命令共用启动期一次解析并规范化的工作区与 `RwLock<Arc<AppConfig>>` 运行时配置，启动副作用顺序与失败语义保持不变，保留 `TOUCHSTONE_WORKSPACE` 优先级与测试用 `for_test`。
+- 遗留项：`#[cfg(test)] TEST_CONFIG_ENV_LOCK` 仍保留（仅用于直接验证环境变量策略的配置/凭据/工作区测试，非运行时单例）。
+
+### CL-214 · 2026-12-26 · 验证 · RAG 快排落地：答案 0.9167 达标，引用 0.7000 仍差 0.15
+
+- 依据：ADR 0057；ADR 0056 的 P0/P1/P2 顺序（默认快排、召回补丁、3 轮稳定性）；CL-213 S0 基线。
+- 改动文件：`src/kernel/rag/fusion.ts`（新增 `FAST_WEIGHTS`、`FAST_FLOOR`、`fastFuse`、`normalizeByMax`）、`src/kernel/rag/bm25.ts`（`includeMeta` 选项）、`src/adapters/rag/builtin/keyword.ts`（元数据进倒排）、`src/services/retrieval-search.ts`（`fastRank`、`quotaTop`、地板、未重排命中不再拼上下文）、`src/ports/rag-engine.ts`（`rankMode`）、`src/compose-rag.ts`（出厂 `rankMode='fast'`）、`scripts/rag-gold-bridge.mjs` / `rag-gold-run.mjs`（`--rank-mode`）、`scripts/rag-gold-retrieval.mjs`（新增，只跑检索量覆盖）、`src/kernel/rag/rag-core.test.ts`、`src/services/retrieval-search.test.ts`、`src/services/retrieval-service.test.ts`、`tests/contract/rag-answer-eval.test.mjs`（REG-025～030 标记与断言）、`package.json`（`test:rag-gold:retrieval`）、`docs/adr/0057-rag-fast-rank-fusion.md`、`docs/adr/README.md`、`docs/08-RAG-REGRESSION.md`（5.1 S1 基线、REG-025～030、触发矩阵）、`Prompt.md` 第七节、`Plan.md` M7、本条账本。
+- 验证命令与结果：`./node_modules/.bin/tsc --noEmit` → 通过；`./node_modules/.bin/eslint`（改动文件）→ 通过；`./node_modules/.bin/vitest run` → 244 文件 / 1691 用例通过；`node scripts/gates/reg.mjs` → ok（30 entries）；`node scripts/gates/docs.mjs` → ok；`node scripts/rag-gold-retrieval.mjs --rank-mode fast` → fact 前 8 覆盖 0.7333（22/30，S0 为 19/30），`--rank-mode rrf` → 0.6667（20/30）；`node scripts/rag-gold-run.mjs --tag s1b --chat-model Qwen3.5-9B-OptiQ-4bit` 60 题完成后 `rag-gold-score --tag s1b` → 答案 0.9167（55/60）、引用命中 0.7000（21/30）、块级支撑 0.6667（20/30，诊断）、fact 0.9000 / multi 0.9167 / bait 0.8750 / refuse 1.0000，miss `F02,F27,F28,M03,B01`。
+- 试验记录（未采纳）：纯特征融合 0.6000（18/30）被否；RRF 骨架无配额 0.6333（19/30）；同文档配额 1 检索 0.8333（25/30）、引用 0.7333（22/30），但答案 0.8333（50/60）低于 0.90，未作默认。
+- 结论：部分通过。答案线达标（单轮 0.9167）；引用 0.7000 与检索覆盖 0.7333 未达 0.85/0.95。引用 9 道漏项中 `F04/F08/F09/F17` 为双语语料期望英文原版、实际引用中文对照版，属金样口径问题待拍板；`F02/F07/F13/F29/F30` 为真实召回漏点。
+- 遗留项：稳定性仍 1 轮（`stabilityRuns=3` 未满足，报告标 `insufficient-runs`）；`docs/baselines/rag-answer-history.jsonl` 已追加 s1/s1b 两行试验记录（s1 为配额 1 的试验，非最终配置）；全部改动未 `git add`、未推送。
+
+### CL-213 · 2026-12-26 · 验证 · RAG 题库扩到 60 题并跑通 S0：0.90 压线，引用/召回 0.63 未达标
+
+- 依据：`docs/reviews/2026-12-26-rag-accuracy-review.md` 第十三节用户拍板「默认走快排、目标线 0.90、题库扩到 60 再跑通 S0」；ADR 0056。
+- 改动文件：`tests/fixtures/rag2/gold_set_v3.json`（新增，60 题：fact 30 / multi 12 / bait 8 / refuse 10，新题带 evidence）、`tests/fixtures/rag2/corpus.lock.json`（新增，120 篇 / 1340326 字 / 逐篇 sha256）、`scripts/rag-gold-check.mjs`（新增，结构 + 引文原文 + 答案键依据 + 语料锁）、`scripts/rag-gold-bridge.mjs`（新增，加载真实 retrieval-service 暴露 /ask）、`scripts/rag-gold-run.mjs`（新增，可断点续跑/分片，温度固定 0）、`scripts/rag-gold-score.mjs`（新增，离线计分，取最差轮）、`scripts/rag-answer-eval.mjs`（60 题、分题型、文档级引用 + 块级支撑诊断、稳定性、原始答案落盘）、`config/quality-gates.json`（items 60、answerMin 0.90、stabilityRuns 3）、`tests/contract/rag2-fixture.test.mjs`、`tests/contract/rag-answer-eval.test.mjs`（v3 60 题 + 锁）、`package.json`（test:rag-gold / :live / :score）、`Prompt.md`（第七节两行阈值与 S0 证据）、`docs/08-RAG-REGRESSION.md`（60 题口径/命令/S0 基线）、`docs/adr/0056-rag-accuracy-s0-decisions.md`、`docs/adr/README.md`、`docs/reviews/2026-12-26-rag-accuracy-review.md`、`Plan.md`、本条账本。
+- 验证命令与结果：`node scripts/rag-gold-check.mjs --corpus …` → ok（60 题；fact=30 multi=12 bait=8 refuse=10；内容校验已执行）；`node --test tests/contract/rag2-fixture.test.mjs tests/contract/rag-answer-eval.test.mjs` → 9 pass；`node scripts/rag-gold-score.mjs --tag s0` → 答案 0.9000（54/60）、引用命中 0.6333（19/30）、块级支撑 0.4667（14/30，诊断）、fact 0.8667 / multi 0.9167 / bait 0.8750 / refuse 1.0000，miss `F02,F05,F17,F27,M03,B01`，退出码 1（引用未达标）；`node scripts/gates/docs.mjs` → docs: ok；S0 取证 60 题逐题记录在 `reports/rag-gold/s0.jsonl`（不入库）。
+- 结论：部分通过。题库与测量链路可用，答案达 0.90 但为单轮压线；引用与 fact 前 8 覆盖均 0.6333，引用未命中的 11 道 fact 里 9 道是期望文档未进前 8，瓶颈在召回/排序。未放宽阈值、未删题、未改默认引擎。
+- 遗留项：3 轮稳定性未跑（报告标 insufficient-runs）；快排 `ragRankMode` 与特征融合未实现；multi 的 keys 覆盖未离线复核（hits 未存正文）；全部新增文件未 git add、未推送。
+
+### CL-212 · 2026-12-26 · 验证 · 默认 RRF 新方案 P0：本地重排延迟/覆盖选型未通过门槛
+
+- 依据：`Plan.md` M7 遗留项“默认 RRF 检索覆盖 0.4348 未达标”；用户确认先做 P0 本地重排选型、P1 适配器、P2 基线收口。
+- 改动文件：`docs/benchmarks/rag-builtin.md`（§6 补 CL-211 分批实测、新增 §7 P0 延迟与覆盖表）、`Plan.md`（M7 本地重排项记录 P0 未通过，默认保持 `ragRerank=false`）、本条账本。
+- 验证命令与结果：本机 `bge-reranker-v2-m3` MPS fp16 `/v1/rerank` 单次 3 次均值 → 8 篇 470.7ms、16 篇 504.7ms、24 篇 666.3ms、40 篇 1025.1ms、80 篇 1986.7ms；2741 块缓存 + 31 题 gold 全链路 → cap=8 覆盖 16/23=0.6957 / p95=2186ms、cap=12 19/23=0.8261 / 2832ms、cap=16 18/23=0.7826 / 4003ms、cap=24 18/23=0.7826 / 5742ms、cap=40 19/23=0.8261 / 9487ms；不设上限 22/23=0.9565 但约 6.3s（CL-209）。
+- 结论：部分通过。P0 门槛未通过：候选截断牺牲覆盖，完整候选下当前 Python/MPS 运行时过慢，`retCov≥0.95` 与 `p95<800ms` 不能同时满足；未修改默认 `ragRerank=false`、未放宽阈值、未进入 P1 内置适配器实现。
+- 遗留项：需要更快运行时/更小多语 cross-encoder（如量化 ONNX）重新跑 P0；先确认依赖与模型再评估 P1。
+
+### CL-211 · 2026-12-26 · 功能 · 上下文检索 model 分批/超时改造与默认 `off` 口径统一
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §2.4 S2 口径差异与 10 万块 `ragContextual='model'` 单次整篇调用问题；`docs/adr/0051-contextual-retrieval.md` 决策 1/5；用户确认执行。
+- 改动文件：`src/kernel/rag/contextual.ts`（删除 `CONTEXT_MAX_CALLS_PER_DOC=2`，新增 `CONTEXT_BLOCKS_PER_CALL=8`、`CONTEXT_MAX_ATTEMPTS_PER_BATCH=2`、`CONTEXT_CALL_TIMEOUT_MS=120_000`、`CONTEXT_MAX_OUTPUT_TOKENS=2048`，保留总预算 60 次 / 12000 字）、`src/services/index-service.ts`（每批 8 块调用、单批最多 2 次尝试、预算耗尽/失败则该篇余下块回退 `deterministic`）、`src/adapters/llm/omlx.ts`（`ChatOptions.timeoutMs` 单次请求超时覆盖）、`src/adapters/llm/context-model.ts`（新增 `ContextModelOptions`，默认 120s / 2048 token，不覆盖显式配置模型）、`src/services/index-service.test.ts`（10 块分批 `[8,2]`、重试预算边界）、`src/adapters/llm/context-model.test.ts`（默认/覆盖断言）、`src/adapters/llm/omlx.test.ts`（超时覆盖）、`Prompt.md`、`docs/04-USER-GUIDE.md`、`docs/11-FOLLOWUP-OPTIMIZATION.md`（默认统一 `off`、S2 保持 `off`、待确认问题同步）、`docs/adr/0051-contextual-retrieval.md`（不切默认 `off` 及原因）、`docs/benchmarks/rag-builtin.md`、`Plan.md`、本条账本。
+- 验证命令与结果：`pnpm exec vitest run src/services/index-service.test.ts src/adapters/llm/context-model.test.ts src/adapters/llm/omlx.test.ts` → 相关用例全绿；真实浅量模型 + 真实嵌入 `/tmp/verify-context-batch.mjs` → 10 块分 2 批 `[8,2]`、总耗时 28389ms、缓存 10/10；`pnpm test:coverage` → 244 文件 / 1683 运行时用例通过，98.38% 行 / 96.60% 语句 / 96.84% 函数 / 89.62% 分支，退出码 0；`pnpm check` → all steps passed（含 release:check、Rust），退出码 0。
+- 结论：通过。上下文 `model` 不再整篇一次发送；默认值文档与 ADR 统一为 `off`，未改运行时代码默认值。
+- 遗留项：10 万块 `model` 全量重建在单轮 60 次 / 12000 字预算下无法一次完成，需长时预热或另行调整预算；本轮代码改动后 `pnpm test:e2e` 未重跑。
+
+### CL-210 · 2026-12-26 · 验证 · 补充 MinerU 真实样本并复跑 bench:pdf（默认仍 builtin）
+
+- 依据：`Plan.md` M7 未勾选“MinerU 新上游样本 `bench:pdf`”；用户要求补充缺失样本（可使用本地文档）。
+- 改动文件：`docs/benchmarks/pdf-engine-ab.md`（§八真实样本清单、§十新增 CL-210 实测记录）、`Plan.md`（M7 该项勾选并记录结论）、本条账本；基准结果归档 `docs/benchmarks/results/2026-12-26-mineru-ai-principles.json`、`docs/benchmarks/results/2026-12-26-mineru-ai-agent-concepts.json`；本机样本目录 `.touchstone-bench/raw/` 新增 `ai-principles-whitepaper-15p.pdf`、`ai-agent-concepts-17p.pdf`（不入库）。
+- 验证命令与结果：
+  - `pnpm bench:pdf --engine both --set real --sample ai-principles-whitepaper-15p.pdf --out docs/benchmarks/results/2026-12-26-mineru-ai-principles.json` → 内置 0.565s / 7801 字符 / 1 表 / 55 标题；MinerU 4.4.6 101.5s / 7709 字符 / 0 表 / 76 标题；coverage 0.9264、inOrder 0.9752 → `verdict=fail`，exit 0。
+  - `pnpm bench:pdf --engine both --set real --sample ai-agent-concepts-17p.pdf --out docs/benchmarks/results/2026-12-26-mineru-ai-agent-concepts.json` → 内置 1.006s / 8053 字符 / 2 标题 / 2 图；MinerU 4.4.6 193.4s / 8593 字符 / 4 表 / 8 标题；coverage 0.7522、inOrder 0.9785 → `verdict=fail`，exit 0。
+  - `pnpm exec prettier --write docs/benchmarks/pdf-engine-ab.md Plan.md docs/ChangeLog.md docs/benchmarks/results/2026-12-26-mineru-*.json` → 5 文件均 `unchanged`；`pnpm gate:docs` → `docs: ok`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-210, archived 111)`，均 exit 0。
+- 结论：通过（样本与基准已补充并归档；两份新样本 MinerU 均未达 A/B 门槛，默认引擎保持 `builtin`；未修改阈值、未删除失败结果）。
+- 遗留项：本轮补充为真实样本覆盖，非 MinerU 上游新块类型样本；上游发布新块类型/主版本后仍需按 `docs/benchmarks/pdf-engine-ab.md` 口径补样复测。
+
+### CL-209 · 2026-12-26 · 验证 · 真实环境遗留项复测：RAG live、答案评测、上下文实测与 4a E2E
+
+- 依据：`Plan.md` M7 未勾选真实环境遗留验证；用户要求“处理遗留内容，并保证准确率命中率”。
+- 改动文件：`src/compose.ts`（增加 `memoryAgentTools` 浏览器预览/E2E 入口）、`src/main.tsx`（读取 `__TOUCHSTONE_AGENT_TOOLS__` 注入组合根）、`e2e/builtin-host.ts`（假宿主支持脚本化 `tool_calls` 与工具开关）、新增 `e2e/tools.spec.ts`（4a 工具卡片与 staging 确认）、`tests/wiring/compose.test.ts`（装配测试）；文档：`docs/benchmarks/rag-builtin.md`、`docs/08-RAG-REGRESSION.md`、`Plan.md`、`Prompt.md` 与本条账本；证据历史：`docs/baselines/rag-regression-history.jsonl`、`docs/baselines/rag-answer-history.jsonl`。
+- 验证命令与结果：
+  - 隔离 120 篇历史文档 / 2741 块 builtin 桥（`--rerank-model bge-reranker-v2-m3`）→ `rag-regression --live --engine builtin` → `retCov=0.9565 (22/23)`、miss `F08`，exit 0；同语料默认 RRF 桥 → `retCov=0.4348 (10/23)`，exit 1（失败行已入历史）。`pnpm perf:rag` 默认 RRF → `p95=48.0ms limit=800ms`，exit 0；带重排路径单次约 6.3s 触发脚本 5s 超时。
+  - 隔离 8012 旧 RAG2 桥（本轮真实嵌入 2741 块，`--rerank`）→ `TOUCHSTONE_RAG_URL=http://127.0.0.1:8012 pnpm test:answer-eval --live` → `accuracy=0.871 (27/31)`、`citationHitRate=0.8824 (15/17)`，miss `F02,F14,F17,B01`，exit 0。
+  - 上下文检索真实端点实测（本机 oMLX 轻量模型 + 真实嵌入）→ 4 篇 / 4 块：`off` 5995ms、`deterministic` 5857ms、`model` 冷 21546ms（5 次调用 / 21384ms，3 条缓存，1 篇重试后降级）、暖缓存 9344ms（2 次调用 / 9084ms，命中 3/4=75%）；6 篇 / 149 块：`off` 6402ms、`deterministic` 6521ms（+1.9%）；全量 120 篇 / 2741 块 `off` 225315ms（`deterministic` 全量复测被环境短时离线中断，未推算）。
+  - `pnpm test:e2e e2e/tools.spec.ts` → 1 passed（`propose_note` 待确认 → 确认后 `data-status=confirmed`、写入 `staging/`，工作台 `note-row` 仍为 0）。
+  - `pnpm typecheck`、`pnpm lint` → 通过（0 error / 0 warning）；`pnpm test:coverage` → 244 文件 / 1679 运行时用例全绿，覆盖率 98.37% 行 / 96.60% 语句 / 96.84% 函数 / 89.60% 分支；`pnpm check` → all steps passed（含 Rust 199 passed、build、release:check、gate:*）；`pnpm test:e2e` → 20 passed；`pnpm gate:docs/adr/reg/changelog/deps/file-size/baseline` 复跑通过。
+- 结论：部分通过。检索覆盖与答案/引用命中率在**重排开启**配置下达标，默认 RRF 仅 0.4348 未达标，已保留失败记录与质量风险；4a 浏览器预览 E2E 已补齐并关闭（假宿主 + Memory staging，未覆盖原生 Tauri 磁盘链路）；上下文 `model` 档已完成小样本真实缓存/降级验证，10 万块全量基准与 MinerU 新样本仍未执行。
+- 遗留项：默认 RRF 达标路径（需外部 `/v1/rerank` 或新方案，待用户决策）；`ragContextual='model'` 10 万块全量基准与 31 题 `retCov` 对比；MinerU 新上游样本 `bench:pdf`；`docs/11` §2.4 S2 默认 `deterministic` 与当前默认 `off` 的口径差异。
+
+### CL-208 · 2026-12-26 · 功能 · 受控工具调用 4a：白名单工具循环与待审草稿确认
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §4.4（用户确认只做 4a，不做 4b）；`Prompt.md` 4.1/6.2/6.4.1/9.8；ADR 0055。
+- 改动文件：新增 `src/kernel/agent/tools.ts`、`src/kernel/agent/tools.test.ts`、`src/ports/agent-tools.ts`、`src/adapters/llm/tool-chat.ts`、`src/adapters/llm/tool-chat.test.ts`、`src/services/tool-loop.ts`、`src/services/tool-loop.test.ts`、`src/ui/chat/ToolCallCards.tsx`、`src/ui/chat/ToolCallCards.test.tsx`、`docs/adr/0055-controlled-agent-tools.md`；修改 `src/kernel/index.ts`、`src/ports/index.ts`、`src/ports/citations.ts`、`src/adapters/llm/omlx.ts`、`src/adapters/index.ts`、`src/services/ask-service.ts`、`src/services/index.ts`、`src/compose-rag.ts`、`src/compose.ts`、`src/ui/chat/ChatView.tsx`、`src/ui/chat/MessageList.tsx`、`src/ui/chat/chat.test.tsx`、`src/ui/chat/chat-answer.test.tsx`、`src/styles/app.css`、`scripts/fake-services/llm.mjs`、`tests/contract/fake-services.test.mjs`、`src/compose-rag.test.ts`、`docs/08-RAG-REGRESSION.md`（REG-024）、`Prompt.md`、`Plan.md`、`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`、`docs/10-TROUBLESHOOTING.md` 与本条账本。
+- 验证命令与结果：`pnpm test:unit` / `pnpm test:coverage` → 244 文件 / 1668 声明用例（运行时 1678）全绿，覆盖率 98.37% 行 / 96.60% 语句 / 96.84% 函数 / 89.60% 分支，`pnpm gate:coverage-delta` → ok；`pnpm test:contract` → 15 passed；`pnpm typecheck`、`pnpm lint`、`pnpm format:check` → 通过（0 error/0 warning）；`pnpm check:rust` → 199 passed；`pnpm gate:reg` → ok (24 entries)；`pnpm test:e2e` → 19 passed；`pnpm gate:baseline` → ok（最终状态复跑）。
+- 结论：通过（4a 默认关闭；只读工具自动执行，`propose_note` 仅写 `staging/` 且必须逐次确认；4b MCP 未实现、未新增 IPC 命令）。
+- 遗留项：未新增 4a 的 Playwright E2E 与真实 Tauri 审核台手工验收；`omlx.streamEvents` 未解析流式 `tool_calls` 增量（4a 工具轮次走非流式 `ToolChatPort`）；4b MCP 安全评审与实现不在本轮范围。
+
+### CL-207 · 2026-12-26 · 功能 · MinerU 版本探测、支持窗口与覆盖报告块类型计数
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §4.7；`Prompt.md` 6.3/6.7；ADR 0012 修订。
+- 改动文件：新增 `src-tauri/src/mineru/version.rs`、`src/kernel/pdf-engine.ts`、`src/kernel/pdf-engine.test.ts`；修改 `src-tauri/src/mineru.rs`、`src-tauri/src/mineru/tests.rs`、`src-tauri/src/commands/mineru.rs`、`src/ports/pdf-engine.ts`、`src/ports/importer.ts`、`src/adapters/importers/mineru/{client,middle-json,probe}.ts`、`src/adapters/importers/mineru/middle-json.test.ts`、`src/adapters/tauri/{mineru,pdf-engines}.ts`、`src/adapters/tauri/pdf-engines.test.ts`、`src/services/{pdf-engine-import,import-service}.ts`、`src/kernel/{coverage,coverage-blocks}.ts`、`src/kernel/{coverage,coverage-blocks}.test.ts`、`src/ui/staging/CoverageReport.tsx`、`src/ui/staging/CoverageReport.test.tsx`、`src/ui/settings/ImportPanel.tsx`、`tests/config/tauri-config.test.ts`、`tests/wiring/compose.test.ts`、`docs/adr/0012-external-pdf-engine.md`、`docs/10-TROUBLESHOOTING.md`、`docs/benchmarks/pdf-engine-ab.md`、`Prompt.md`、`Plan.md` 与本条账本。
+- 验证命令与结果：`pnpm test:unit` → 全绿（含导入/MinerU/覆盖率模块用例）；`pnpm test:import` → 13 passed；`pnpm check:rust` → fmt + clippy + 199 passed；`pnpm gate:rust-coverage` → ok（82.3011%，基线 82.3011%）；`pnpm typecheck` / `pnpm lint` / `pnpm format:check` → 通过；`pnpm gate:baseline` → ok。
+- 结论：通过（Rust 探测返回版本，TS 支持 1.x–4.x 并给可操作提示；未知块归 `unknown` 并在 warnings 列出原始类型与数量，不静默丢；默认引擎仍为 `builtin`）。
+- 遗留项：未获得新上游 MinerU 样本，`docs/benchmarks/pdf-engine-ab.md` 未补新实测；A/B 判决与默认引擎不变。
+
+### CL-206 · 2026-12-26 · 功能 · 长期回忆落工作区文件与向量召回降级
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §4.5；`Prompt.md` 5.1/6.2/6.4.1；ADR 0054。
+- 改动文件：新增 `src/kernel/assistant-memory.ts`、`src/kernel/assistant-memory.test.ts`、`docs/adr/0054-vector-assistant-memory.md`；修改 `src/ports/assistant-records.ts`、`src/adapters/{browser,memory,tauri}/assistant-records.ts` 及其测试、`src/services/assistant-memory.ts`、`src/services/assistant-memory.test.ts`、`src/services/assistant-stores.ts`、`src/compose.ts`、`src/compose-rag.ts`、`src/ui/assistant/assistant-context.ts`、`src/ui/assistant/assistant.test.tsx`、`src/ui/settings/PromptsPanel.tsx`、`src/ports/config.ts`、`src/adapters/tauri/app-config.ts` 及测试、`src-tauri/src/config.rs`、`src-tauri/src/config/render.rs`、`src-tauri/src/config/tests.rs`、`src/ui/settings/RagPanel.tsx` 及测试、`Prompt.md`、`Plan.md` 与本条账本。
+- 验证命令与结果：`pnpm test:unit` / `pnpm test:coverage` → 全绿且覆盖率阈值通过（`pnpm gate:coverage-delta` ok）；`pnpm typecheck` / `pnpm lint` / `pnpm format:check` → 通过；`pnpm gate:baseline` → ok；`pnpm check:rust` → 199 passed。
+- 结论：通过（`assistant/memories.json` 为真相，旧 KV 首次读取迁移一次；`assistantMemory` 三档默认 `keyword`；`vector` 失败/不可用回退关键词，不丢文本）。
+- 遗留项：真实 Tauri 重启/重装后的迁移手工验收未单独执行（由适配器与 compose 集成测试覆盖）；无新增运行时依赖。
+
+### CL-205 · 2026-12-26 · 功能 · 本地隐私网关：出网 JSON 字符串遮蔽与诊断计数
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §4.6（用户确认统一开关，不做回环/局域网分流、不做流式占位符还原、嵌入/重排不脱敏）；`Prompt.md` 第二节/6.4.1；ADR 0053。
+- 改动文件：新增 `src/kernel/privacy.ts`、`src/kernel/privacy.test.ts`、`src/adapters/llm/egress-guard.ts`、`src/adapters/llm/egress-guard.test.ts`、`docs/adr/0053-local-privacy-gateway.md`；修改 `src/kernel/index.ts`、`src/compose.ts`、`src/compose-assist.ts`、`src/services/diagnostics-service.ts`、`src/services/diagnostics-service.test.ts`、`src/ui/settings/DiagnosticsPanel.tsx`、`src/ui/settings/DiagnosticsPanel.test.tsx`、`src/ui/settings/RagPanel.tsx`、`src/ui/settings/RagPanel.test.tsx`、`src/ports/config.ts`、`src/adapters/tauri/app-config.ts` 及测试、`src-tauri/src/config.rs`、`src-tauri/src/config/render.rs`、`src-tauri/src/config/tests.rs`、`tests/config/tauri-config.test.ts`、`tests/wiring/compose.test.ts`、`Prompt.md`、`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`、`docs/08-RAG-REGRESSION.md`、`docs/10-TROUBLESHOOTING.md`、`Plan.md` 与本条账本。
+- 验证命令与结果：`pnpm test:unit` → 全绿；`pnpm test:contract` → 15 passed；`pnpm typecheck` / `pnpm lint` / `pnpm format:check` → 通过；`pnpm test:e2e` → 19 passed；`pnpm gate:baseline` → ok。
+- 结论：通过（`privacyRedact` 默认 `false`，开启后所有出网适配器共用 fetch 包装，仅遮蔽 JSON 字符串四类形态；计数只存会话内存并显示于诊断；嵌入/重排不在范围且文档明示）。
+- 遗留项：未做模型 NER、流式占位符还原与回环/局域网分流（方案明确不做）；真实云端端点出网抓包验收未执行。
+
+### CL-204 · 2026-12-26 · 功能 · 引用核验与答案自检：三档模式、逐句徽标与评测指标
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §4.2；`Prompt.md` 6.4.1；ADR 0052。
+- 改动文件：新增 `src/kernel/rag/claim-check.ts`、`src/kernel/rag/claim-check.test.ts`、`src/ports/answer-check.ts`、`src/adapters/llm/claim-judge.ts`、`src/adapters/llm/claim-judge.test.ts`、`src/services/answer-check-service.ts`、`src/services/answer-check-service.test.ts`、`docs/adr/0052-answer-self-check.md`；修改 `src/kernel/rag/index.ts`、`src/ports/index.ts`、`src/ports/citations.ts`、`src/adapters/llm/omlx.ts`、`src/adapters/index.ts`、`src/services/ask-service.ts`、`src/services/index.ts`、`src/compose-rag.ts`、`src/compose-rag.test.ts`、`src/ui/chat/ChatView.tsx`、`src/ui/chat/MessageList.tsx`、`src/ui/chat/chat-answer.test.tsx`、`src/styles/app.css`、`scripts/rag-answer-eval.mjs`、`tests/contract/rag-answer-eval.test.mjs`、`src/ports/config.ts`、`src/adapters/tauri/app-config.ts` 及测试、`src-tauri/src/config.rs`、`src-tauri/src/config/render.rs`、`src-tauri/src/config/tests.rs`、`src/ui/settings/RagPanel.tsx` 及测试、`Prompt.md`、`docs/08-RAG-REGRESSION.md`、`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`、`docs/10-TROUBLESHOOTING.md`、`Plan.md` 与本条账本。
+- 验证命令与结果：`pnpm test:unit` / `pnpm test:coverage` → 全绿（含核验服务、UI 徽标、降级与 blocking 用例）；`pnpm test:contract` → 15 passed（含 `claimSupport` 指标）；`pnpm test:answer-eval` → `rag-answer-eval: offline schema ok (31 items)`；`pnpm typecheck` / `pnpm lint` / `pnpm format:check` → 通过；`pnpm gate:baseline` → ok。
+- 结论：通过（核验只读、不落盘、不阻断问答；`ragSelfCheck` 默认 `off`；模型超时/非法 JSON 降级为未核验；`blocking` 未通过禁用写入待验证）。
+- 遗留项：未运行 `pnpm test:answer-eval --live`（需在线桥与模型，新增指标不回退待真实环境验证）；未新增 E2E 核验链路（由组件与服务测试覆盖）。
+
+### CL-203 · 2026-12-26 · 功能 · 上下文检索：嵌入文本上下文行、派生缓存与预算降级
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §4.1；`Prompt.md` 5.1/6.4/6.4.1；ADR 0051。
+- 改动文件：新增 `src/kernel/rag/contextual.ts`、`src/kernel/rag/contextual.test.ts`、`src/ports/rag-engine.ts`（`ContextGeneratorPort`）、`src/adapters/llm/context-model.ts`、`src/adapters/llm/context-model.test.ts`、`docs/adr/0051-contextual-retrieval.md`；修改 `src/kernel/rag/{manifest,index}.ts`、`src/services/index-service.ts`、`src/services/index-service.test.ts`、`src/compose-rag.ts`、`src/compose.ts`、`src/ports/config.ts`、`src/adapters/tauri/app-config.ts` 及测试、`src-tauri/src/config.rs`、`src-tauri/src/config/render.rs`、`src-tauri/src/config/tests.rs`、`src/ui/settings/RagPanel.tsx` 及测试、`Prompt.md`、`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`、`docs/08-RAG-REGRESSION.md`、`docs/10-TROUBLESHOOTING.md`、`docs/benchmarks/rag-builtin.md`、`Plan.md` 与本条账本。
+- 验证命令与结果：`pnpm test:unit` / `pnpm test:coverage` → 全绿且覆盖率阈值通过（`pnpm gate:coverage-delta` ok）；`pnpm typecheck` / `pnpm lint` / `pnpm format:check` → 通过；`pnpm gate:baseline` → ok；`pnpm gate:deps` / `pnpm gate:file-size` → ok。
+- 结论：通过（`ragContextual` 默认 `off`；确定性/模型两档只改嵌入文本，块 ID 与偏移不变并入指纹触发全量重建；模型档单文档最多 2 次、总预算 60 次/12000 字，失败超预算降回确定性并写派生缓存）。
+- 遗留项：未在真实模型端点与 10 万块规模实测 `model` 档重建耗时与缓存命中率，也未运行 `pnpm test:rag-regression --live` 对比（已记入 `docs/benchmarks/rag-builtin.md` 与 `Plan.md` M7）。
+
+### CL-202 · 2026-12-26 · 功能 · 推理模型适配与结构化输出：思考分离与降级重试
+
+- 依据：`docs/11-FOLLOWUP-OPTIMIZATION.md` §4.3；`Prompt.md` 6.2/6.4；ADR 0050。
+- 改动文件：新增 `src/ports/assistant-model.ts`、`src/kernel/structured.ts`、`src/kernel/structured.test.ts`、`docs/adr/0050-assistant-model-capabilities.md`；修改 `src/adapters/llm/omlx.ts` 及测试、`src/adapters/llm/{panorama-model,writing-model}.ts` 及测试、`src/ports/{writing,panorama,translate,citations,rag-engine}.ts`、`src/services/{model-chat,retrieval-service,writing-service}.ts` 及测试、`src/ui/chat/{ChatView,MessageList}.tsx`、`src/ui/write/WritingPanel.tsx` 及测试、`src/kernel/panorama.ts`、`src/styles/app.css`、`Prompt.md`、`docs/04-USER-GUIDE.md`、`docs/10-TROUBLESHOOTING.md`、`docs/adr/README.md`、`Plan.md` 与本条账本。
+- 验证命令与结果：`pnpm test:unit` → 全绿（含 oMLX 双字段 SSE、`response_format` 400/422 降级、消费点思考隔离用例）；`pnpm typecheck` / `pnpm lint` / `pnpm format:check` → 通过；`pnpm gate:baseline` → ok。
+- 结论：通过（`streamEvents` 分离 `reasoning_content`/`reasoning`，思考只留在当前轮折叠展示，不进历史/译文/生成记录；`chat` 解析 reasoning/toolCalls；不支持结构化输出时自动降级重试一次，无用户配置）。
+- 遗留项：无独立开关；真实推理模型端点联调需人工；工具调用增量流式解析留待 4b。
+
+### CL-201 · 2026-12-26 · 文档 · 优化后续优化候选方案：补强模块化、低耦合与工程化流程
+
+- 依据：用户要求：评审 `docs/11-FOLLOWUP-OPTIMIZATION.md` 是否还能优化，注意模块化、低耦合，并符合项目在知识、设计、文档、测试、回归上的工程化思维与流程；本轮仍只改文档，不改业务代码。
+- 改动文件：`docs/11-FOLLOWUP-OPTIMIZATION.md`（第二版：新增 §2「架构与耦合约束」（分层落点总表、7 条耦合控制规则、端口与数据契约清单、5 个开关注册表、切片与合并纪律）、§3「工程化流程：知识→设计→文档→测试→回归」（9 步流水线、文档产出矩阵、测试与回归矩阵、门禁对照表、完成定义）、各项补「模块切分 / 切片 / 规格与决策」；配置键由 13 个收窄为 5 个开关；隐私网关改为组合根窄端口装饰器并明确不覆盖嵌入/重排；补待确认问题）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec prettier --write docs/11-FOLLOWUP-OPTIMIZATION.md docs/ChangeLog.md` → 2 文件格式化完成；`pnpm gate:docs` → `docs: ok`，退出码 0；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-201, archived 111)`，退出码 0；`git status --short` → 仅 `docs/11-FOLLOWUP-OPTIMIZATION.md`、`docs/ChangeLog.md` 两个文档改动。
+- 结论：通过，方案第二版已落盘；未改 `Prompt.md`、ADR、源码与门禁阈值。
+- 遗留项：待用户确认 §5 的 5 个问题；确认后按 Wave 1 从「3 推理模型适配与结构化输出」S1 起走「规格 → ADR → 实现与测试」流程。
+
+### CL-200 · 2026-12-26 · 文档 · 新增后续优化候选方案（待评审）并落盘
+
+- 依据：用户要求：围绕上下文检索、引用核验与答案自检、推理模型适配与结构化输出、受控工具调用（MCP 客户端）、向量化长期记忆、本地隐私网关、解析跟进 MinerU 升级 7 项出方案先评审，并落盘作为后续优化内容；本轮只出方案，不改业务代码。
+- 改动文件：`docs/11-FOLLOWUP-OPTIMIZATION.md`（新增：7 项方案的总览、执行顺序、逐项现状落点/方案/配置与数据契约/验收标准/风险与回退/估算、公共流程与待确认问题、明确不做清单）；`docs/00-INDEX.md`（「三、决策与设计」登记新文档）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec prettier --write docs/11-FOLLOWUP-OPTIMIZATION.md docs/00-INDEX.md` → 2 文件格式化完成；`pnpm gate:docs` → `docs: ok`，退出码 0；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-200, archived 111)`，退出码 0；`git status --short` → 仅 `docs/00-INDEX.md`、`docs/11-FOLLOWUP-OPTIMIZATION.md`、`docs/ChangeLog.md` 三个文档改动。
+- 结论：通过，候选方案已落盘为待评审文档；未改 `Prompt.md`、未建 ADR、未改任何源码与门禁阈值。
+- 遗留项：方案待用户确认（执行顺序、默认开关策略、第 4 项是否先只做 4a 内置受控工具）；确认后按 Wave 1 逐项走 `Prompt.md` 修订 → ADR → 实现与测试。
 
 ### CL-199 · 2026-12-25 · 文章侧栏 · 标签加号图标与输入框聚焦样式优化
 

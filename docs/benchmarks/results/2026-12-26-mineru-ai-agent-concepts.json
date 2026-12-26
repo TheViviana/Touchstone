@@ -1,0 +1,58 @@
+{
+  "generatedAt": "2026-12-26T04:38:26.411Z",
+  "set": "real",
+  "engine": {
+    "id": "mineru",
+    "version": "4.4.6",
+    "mode": "pipeline"
+  },
+  "files": [
+    {
+      "name": "ai-agent-concepts-17p.pdf",
+      "pages": null,
+      "sha256": "943ac7022b2cf44de7e4235e3f3bad42e8e1e565047566026c500f6025cabc4c",
+      "metrics": {
+        "chars": {
+          "source": 8474,
+          "output": 8593,
+          "ratio": 1.014
+        },
+        "tables": {
+          "source": 4,
+          "output": 4
+        },
+        "tableRows": {
+          "source": 15,
+          "output": 15
+        },
+        "tableCells": {
+          "source": 85,
+          "output": 85
+        },
+        "headings": {
+          "source": 8,
+          "output": 8
+        },
+        "images": {
+          "source": 0,
+          "output": 0,
+          "unmeasured": true
+        },
+        "orderMatch": false,
+        "paragraphOrder": {
+          "source": 928,
+          "matched": 698,
+          "coverage": 0.7522,
+          "inOrder": 0.9785,
+          "orderMatch": false
+        }
+      },
+      "verdict": "fail",
+      "warnings": [],
+      "limitations": [],
+      "durationMs": 193397,
+      "peakMemoryMb": null
+    }
+  ],
+  "failures": []
+}

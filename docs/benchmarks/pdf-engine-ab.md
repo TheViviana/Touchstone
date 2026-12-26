@@ -109,7 +109,7 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 
 ## 八、当前状态与实测记录
 
-- 真实样本：2 份，只在本机 `.touchstone-bench/raw/`（`physics-philosophy.pdf` 6 页、`deepseek-harness.pdf` 120 页），未脱敏、不入库；可分发子集仍为 0 份。
+- 真实样本：4 份，只在本机 `.touchstone-bench/raw/`（`physics-philosophy.pdf` 6 页、`deepseek-harness.pdf` 120 页、`ai-agent-concepts-17p.pdf` 17 页、`ai-principles-whitepaper-15p.pdf` 15 页），未脱敏、不入库；可分发子集仍为 0 份。后两份于 2026-12-26 从本机公开报告复制补充（CL-210）。
 - 引擎：MinerU 4.4.6（`uv tool install --python 3.12 "mineru[core]"`，basic 档模型经 ModelScope 下载到本机 `~/.mineru/models`）。
 - 复现方式：`pnpm bench:pdf --engine both --set real`（`scripts/bench-pdf.mjs`）。脚本经 Vite SSR 复用适配层（`createPdfImporter` + `createBuiltinPdfEngine` + `createMineruPdfEngine`）与 `countMarkdown`，不在脚本里重写计数口径；MinerU 侧命令仍是 `mineru-kit parse <原件> --output <临时目录> --format zip`，要求本机 `mineru-kit`（`TOUCHSTONE_MINERU_BIN` 或 PATH），缺失时记入 `failures` 而不是静默跳过。
 - 归档：结果按第五节字段写 `docs/benchmarks/results/<日期>-<引擎>.json`。2026-12-23 用 `--engine both` 复跑同一批本机样本（内置 6 页 101ms、120 页 1559ms；MinerU 6 页 7.6s、120 页 118.0s），`paragraphOrder` 已是可测值而非 `null`：`physics-philosophy` 覆盖 0.7802 / 有序 0.8318，`deepseek-harness` 覆盖 0.7773 / 有序 0.8812，均未达 §六 硬门槛，两份结果 `verdict=fail`。
@@ -135,3 +135,13 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 - 2026-12-24（CL-135）：用默认 `standard/ocr` 重采样 `physics-philosophy.pdf`（引擎 MinerU 4.4.6，`pnpm bench:pdf --engine mineru --set real --sample physics-philosophy.pdf`）：耗时 59.3 s，chars 6121（内置 6159 的 99.38%），headings 15，表格/图片 0，`paragraphOrder` coverage 0.7861 / inOrder 0.8330 → `orderMatch=false`、`verdict=fail`，warning 为字符覆盖率 99.64%。OCR 档能找回此前漏掉的句子，但阅读顺序仍不达 §六 硬门槛，默认 `builtin` 不变；120 页 `deepseek-harness.pdf` 本轮未重跑，切换评估仍不成立。
 
 - 2026-12-24（CL-136）：用默认 `standard/ocr` 重采样 `deepseek-harness.pdf`（`pnpm bench:pdf --engine mineru --set real --sample deepseek-harness.pdf`）：耗时 979.1 s（16.3 min，已超过 §六 的 10 分钟可用性门槛），chars 90972（内置 89084 的 102.1%），headings 169，表格 34/187/648（正文 31/188/641 不一致），图片 25/25，`paragraphOrder` coverage 0.7899 / inOrder 0.8812 → `orderMatch=false`、`verdict=fail`。结果归档 `docs/benchmarks/results/2026-12-24-mineru-deepseek-ocr.json` 与 `2026-12-24-mineru-physics-ocr.json`；默认 `builtin` 继续不变。
+
+## 十、2026-12-26 MinerU 版本与块类型跟进（CL-207）
+
+- 适配层新增 MinerU 版本探测与支持窗口 1.x–4.x：`mineru_probe` 返回解析版本，设置页与诊断显示 `v版本` 并提示手动升级；`auto` 探测不可用回退内置并写 warning，`mineru` 强制档不静默降级。
+- 覆盖报告新增 `blockTypes` 计数与 `unknown` 归类，未知块类型写入 `warnings` 不静默丢；既有 A/B 门槛（第 6 节）与默认 `builtin` 不变。
+- 待真实上游样本：上游发布新块类型/新主版本后，按本文件口径补充样本与 `pnpm bench:pdf` 实测记录；在获得新样本前不以旧样本或推测数字替代。
+- 2026-12-26（CL-210）补充两份本机真实样本（公开报告，复制到 `.touchstone-bench/raw/`，不入库），按既有口径逐份运行 `pnpm bench:pdf --engine both --set real --sample <文件名>`：
+  - `ai-principles-whitepaper-15p.pdf`（15 页）：内置 0.565s / 7801 字符 / 1 表（12 行、26 格）/ 55 标题 / 1 图；MinerU 4.4.6 101.5s / 7709 字符（内置输出的 98.8%）/ 0 表 / 76 标题 / 0 图；`paragraphOrder` coverage 0.9264、inOrder 0.9752 → `verdict=fail`（顺序两项均未达 §六 门槛，且表格数 0 < 内置 1）。
+  - `ai-agent-concepts-17p.pdf`（17 页，内置报告 2 页无文本层）：内置 1.006s / 8053 字符 / 表格不可测 / 2 标题 / 2 图；MinerU 4.4.6 193.4s / 8593 字符（内置输出的 106.7%）/ 4 表 / 8 标题 / 0 图；`paragraphOrder` coverage 0.7522、inOrder 0.9785 → `verdict=fail`（覆盖未达 §六 门槛）。
+  - 归档：`docs/benchmarks/results/2026-12-26-mineru-ai-principles.json`、`docs/benchmarks/results/2026-12-26-mineru-ai-agent-concepts.json`。判定：两份新样本 MinerU 均 `fail`，耗时未超 10 分钟可用性门槛；MinerU 4.4.6 在更广真实样本上仍有阅读顺序/内容覆盖缺口与表格抽取差异，**默认 `builtin` 继续不变**。本轮补充的是真实样本覆盖，不等于上游已发布“新块类型”样本；后续上游变更仍按本节口径单独补样。

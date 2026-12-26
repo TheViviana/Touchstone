@@ -1,0 +1,58 @@
+{
+  "generatedAt": "2026-12-26T04:36:13.642Z",
+  "set": "real",
+  "engine": {
+    "id": "mineru",
+    "version": "4.4.6",
+    "mode": "pipeline"
+  },
+  "files": [
+    {
+      "name": "ai-principles-whitepaper-15p.pdf",
+      "pages": null,
+      "sha256": "6aeccedc4c14aa7b1118bb32c37591715db71cc64e728e4c06413170e574109d",
+      "metrics": {
+        "chars": {
+          "source": 7627,
+          "output": 7709,
+          "ratio": 1.0108
+        },
+        "tables": {
+          "source": 0,
+          "output": 0
+        },
+        "tableRows": {
+          "source": 0,
+          "output": 0
+        },
+        "tableCells": {
+          "source": 0,
+          "output": 0
+        },
+        "headings": {
+          "source": 76,
+          "output": 76
+        },
+        "images": {
+          "source": 0,
+          "output": 0,
+          "unmeasured": true
+        },
+        "orderMatch": false,
+        "paragraphOrder": {
+          "source": 869,
+          "matched": 805,
+          "coverage": 0.9264,
+          "inOrder": 0.9752,
+          "orderMatch": false
+        }
+      },
+      "verdict": "fail",
+      "warnings": [],
+      "limitations": [],
+      "durationMs": 101481,
+      "peakMemoryMb": null
+    }
+  ],
+  "failures": []
+}

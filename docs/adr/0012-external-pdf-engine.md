@@ -150,3 +150,9 @@ export interface PdfParseEngine {
 
 - 允许显式授权的官方远程解析：新增 `mineru_mode = "official"` 与 `mineru_upload_consent`，经已装 `mineru-kit parse ... --remote` 调用官方 API；未授权不探测、不上传、不静默回退本地，本地失败也不会自动回退云端。详见 ADR 0038。
 - 修复 Rust 参数白名单，允许追加 `--tier` / `--ocr-mode` / `--remote` 并真实透传；超时上限由 10 分钟放宽到 30 分钟；默认 OCR 仍为 `ocr`（质量优先），可在「设置 → 导入与解析」改 `auto`/`txt` 或档位。
+
+## 修订（2026-12-26，CL-207）
+
+- 版本探测：Rust `mineru_probe` 返回解析到的版本号（`ProbeOutcome.version` 与纯函数 `parse_version_output`），TS 适配层探测结果带版本，诊断 detail 带 `v版本`，设置页展示版本提示与手动升级提示（不自动下载或联网检查）。
+- 支持窗口：MinerU 主版本 1.x–4.x（`MINERU_VERSION_MIN_MAJOR=1`、`MINERU_VERSION_MAX_MAJOR=4`）；低于、高于或无法识别版本号视为不可用并给可操作提示，`auto` 仍按护栏回退内置并写 warning，`mineru` 强制档报错不静默降级。白名单 argv 不变，不新增 IPC 命令。
+- 块类型覆盖：`CoverageBlockType` 移入 `src/kernel/coverage.ts` 并新增 `unknown`；覆盖报告新增可选 `blockTypes` 计数，MinerU Middle JSON 映射新块类型，未映射类型归入 `unknown` 并在 `warnings` 写明原始类型与数量（不静默丢）；覆盖报告组件新增「块类型」小节。该字段为追加字段，不破坏旧报告与 6.3.3 阈值。

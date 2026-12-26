@@ -1,6 +1,6 @@
 # ADR 索引
 
-> 决策记录按编号排列；状态以各文件头部为准，正文在实现变化后以文末「修订」节为准。新增 ADR 顺延编号（下一位 0049），并在本表登记。
+> 决策记录按编号排列；状态以各文件头部为准，正文在实现变化后以文末「修订」节为准。新增 ADR 顺延编号（下一位 0064），并在本表登记。
 
 | 编号                                                                | 标题                                                                              | 状态   |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------ |
@@ -53,6 +53,20 @@
 | [ADR 0047](./0047-tauri-ipc-e2e-deferral.md)                        | 真机 IPC 端到端测试延期与补偿控制                                                 | 已实施 |
 | [ADR 0048](./0048-assistant-records-persistence.md)                 | 概念解释与对话历史落盘：concepts/<note-id>.json 与 .touchstone/chat/sessions.json | 已实施 |
 | [ADR 0049](./0049-composition-root-contract.md)                     | 组合根契约定型：偏好存储实例化、服务单例工厂化、AppProps 注入应用服务域与偏好单轨 | 已实施 |
+| [ADR 0050](./0050-assistant-model-capabilities.md)                  | 对话能力扩展与兼容策略：思考事件、结构化输出与工具调用类型                        | 已实施 |
+| [ADR 0051](./0051-contextual-retrieval.md)                          | 上下文检索：嵌入文本口径、上下文缓存与降级边界                                    | 已实施 |
+| [ADR 0052](./0052-answer-self-check.md)                             | 引用核验与答案自检：只读位置与三档模式                                            | 已实施 |
+| [ADR 0053](./0053-local-privacy-gateway.md)                         | 本地隐私网关：出网边界、覆盖范围与 fail-open 口径                                 | 已实施 |
+| [ADR 0054](./0054-vector-assistant-memory.md)                       | 长期回忆：工作区文件真相、旧 KV 迁移与向量召回降级                                | 已实施 |
+| [ADR 0055](./0055-controlled-agent-tools.md)                        | 受控工具调用（4a）：白名单循环、待审草稿与 MCP 边界                               | 已实施 |
+| [ADR 0056](./0056-rag-accuracy-s0-decisions.md)                     | RAG 准确率：默认快排、0.90 目标与 60 题基线                                       | 已接受 |
+| [ADR 0057](./0057-rag-fast-rank-fusion.md)                          | RAG 默认排序改为快排特征融合                                                      | 已接受 |
+| [ADR 0058](./0058-runtime-app-state.md)                             | Rust 运行时状态收口到 AppState                                                    | 已实施 |
+| [ADR 0059](./0059-error-code-taxonomy.md)                           | 错误码收口为 ErrorCode 枚举并前后端同步                                           | 已实施 |
+| [ADR 0060](./0060-diagnostics-logging-and-crash-fallback.md)        | 可诊断性、诊断包导出与崩溃兜底                                                    | 已实施 |
+| [ADR 0061](./0061-integrity-check-readonly-reconciliation.md)       | 完整性对账口径与只读边界                                                          | 已实施 |
+| [ADR 0062](./0062-single-instance-and-write-serialization.md)       | 单实例与进程内写串行化边界                                                        | 已实施 |
+| [ADR 0063](./0063-release-debug-info.md)                            | 发布构建保留行号级调试信息                                                        | 已实施 |
 
 ## 已被修订取代的条款
 

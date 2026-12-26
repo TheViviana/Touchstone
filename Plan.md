@@ -4,7 +4,7 @@
 > **谁来读**：每轮执行编码的 AI 代理、验收人。
 > **何时读**：每轮开始前读"当前里程碑"整块；每轮结束后只更新状态与完成记录栏。
 > **最后更新**：2026-12-25
-> **当前状态**：M0 地基、M1 Markdown 核心、M2 导入与清洗、M1.5 阅读与编辑内核、M3 发布与 RAG 闭环、M3.1 三视图/对话视图、M4 翻译与 AI 写作（CL-098/101/108/130/133/140/141/142/143，ADR 0023/0025/0030/0031/0032/0033/0034）、M5 全景/模块与诊断（CL-144、ADR 0035）均已验收；M6（内置 RAG 接管，ADR 0045）已实施但未完成验收（🔄：真机停服冷启动与真实嵌入端点下的 10 万块基准未执行，见 `docs/benchmarks/rag-builtin.md`）。 2026-12-25 补充（ADR 0046、CL-166～CL-171）：图像生成、语音朗读 TTS、语音输入 STT（CL-171，用户确认接受麦克风权限与打包配置）、模型路由与系统提示词变量落地；计划任务与 AnythingLLM 非目标项见用户指南第十节。
+> **当前状态**：M0 地基、M1 Markdown 核心、M2 导入与清洗、M1.5 阅读与编辑内核、M3 发布与 RAG 闭环、M3.1 三视图/对话视图、M4 翻译与 AI 写作（CL-098/101/108/130/133/140/141/142/143，ADR 0023/0025/0030/0031/0032/0033/0034）、M5 全景/模块与诊断（CL-144、ADR 0035）均已验收；M6（内置 RAG 接管，ADR 0045）已实施但未完成验收（🔄：真机停服冷启动与真实嵌入端点下的 10 万块基准未执行，见 `docs/benchmarks/rag-builtin.md`）。 2026-12-25 补充（ADR 0046、CL-166～CL-171）：图像生成、语音朗读 TTS、语音输入 STT（CL-171，用户确认接受麦克风权限与打包配置）、模型路由与系统提示词变量落地；计划任务与 AnythingLLM 非目标项见用户指南第十节。2026-12-26 补充（ADR 0058/0059、CL-215/CL-216）：Rust 运行时状态收口到 `AppState`、错误码收口到 `ErrorCode` 枚举并由 Rust 生成前端表；本轮只做工程治理，不改用户可见行为。
 
 **上位约束**：本文件只能拆解 `Prompt.md`，不得新增需求。此处出现的任何需求，都必须能在 `Prompt.md` 第二至九节找到出处；找不到即视为越界，需先改 `Prompt.md`。
 
@@ -483,6 +483,60 @@ cd src-tauri && cargo test --offline && cargo clippy --offline --all-targets -- 
 | 2026-12-24 | 单测 180 文件 / 1265 声明用例（运行时 1275）全绿；覆盖率 98.20% 行 / 96.22% 语句 / 96.51% 函数 / 88.90% 分支；Rust 158 passed + clippy 通过；`gate:deps/file-size/docs/adr/ipc/flaky/test-count/license/coverage-delta/baseline` 通过 | CL-161         |
 
 > 2026-12-25 状态修正：真机停服冷启动与真实嵌入端点下 10 万块基准仍未执行（见 `Prompt.md` 第七节与 `docs/benchmarks/rag-builtin.md`），按验收铁律恢复为 🔄；这两项通过前不得标 ✅，发布检查也用 `builtin` live 证据门禁兜底（CL-176）。
+
+---
+
+## M7 · 后续优化（Wave 1–3：ADR 0051～0055，ADR 0012 修订）🔄
+
+**目标**：按用户已确认的 `docs/11-FOLLOWUP-OPTIMIZATION.md` 方案落地 7 项后续优化：Wave 1 项 3 推理模型适配与结构化输出 → 项 1 上下文检索 → 项 2 引用核验与答案自检；Wave 2 项 6 本地隐私网关 → 项 5 向量化长期记忆 → 项 7 MinerU 升级跟进；Wave 3 项 4a 受控内置工具（4b MCP 不实现）。
+
+**范围**：`src/kernel/{structured,privacy,assistant-memory,coverage,coverage-blocks,rag/contextual,rag/claim-check,agent/tools}.ts`、`src/ports/{assistant-model,rag-engine,answer-check,assistant-records,agent-tools,citations,config}.ts`、`src/adapters/llm/{omlx,context-model,claim-judge,egress-guard,tool-chat}.ts`、`src/services/{model-chat,index-service,answer-check-service,ask-service,assistant-memory,tool-loop,diagnostics-service,pdf-engine-import}.ts`、`src/ui/{chat,settings,import}/**`、`src-tauri/src/{mineru.rs,mineru/version.rs,config.rs,config/files.rs}`、`Prompt.md`、ADR、`docs/` 与账本。
+**不做**：4b MCP 客户端（安全评审前置）、流式 `tool_calls` 增量拼接、隐私模型 NER、嵌入/重排脱敏、回环/局域网分流与流式占位符还原；不改对话历史/笔记/发布文档格式。
+
+**验收标准**
+
+- [x] 项 3：双字段思考分离不落盘、`response_format` 降级重试一次、`parseStructured` 与消费点迁移；`Prompt.md` 6.2/6.4 与 ADR 0050、CL-202
+- [x] 项 1：`ragContextual` 三档、上下文行 ≤60 字与缓存、预算降级、块 ID/偏移不变并入指纹；ADR 0051、CL-203；2026-12-26 CL-211 补齐 8 块/批分批、120s 单批超时与文档默认 `off` 口径统一
+- [x] 项 2：`ClaimJudgePort`/`answer-check-service` 三档核验、越界降级、UI 徽标与写入限制、`answer-eval` 追加 `claimSupport`；ADR 0052、CL-204
+- [x] 项 6：出网 fetch 包装按 JSON 字符串递归遮蔽四类高置信形态、只记计数、诊断展示、开关五处同步；ADR 0053、CL-205
+- [x] 项 5：`assistant/memories.json` 文件真相与旧 KV 迁移、`assistantMemory` 三档、向量缓存与失败回退关键词；ADR 0054、CL-206
+- [x] 项 7：Rust 探测版本、TS 支持 1.x–4.x 并给提示、覆盖报告 `blockTypes` 与 `unknown` 不静默丢；ADR 0012 修订、CL-207
+- [x] 项 4a：工具清单/参数校验、`tool-loop`、`propose_note` 仅待确认且只写 staging、UI 卡片与确认、默认关闭、REG-024；ADR 0055、CL-208
+- [x] `pnpm typecheck`、`pnpm lint`、`pnpm test:unit`、`pnpm test:contract`、`pnpm test:import`、`pnpm test:rag-regression`、`pnpm check:rust` 通过
+- [x] `pnpm test:coverage` + `pnpm gate:coverage-delta` + `pnpm gate:baseline` 通过；`docs/04`、`docs/05`、`docs/08`、`docs/10` 已同步
+- [ ] 真实环境遗留验证（2026-12-26 CL-209/211/212 更新）：
+  - [x] `rag-regression --live`（重排开启 22/23 = 0.9565 通过；默认 RRF 10/23 = 0.4348 失败，已如实入历史，风险未消除）
+  - [x] `answer-eval --live`（隔离旧桥 2741 块：`accuracy=0.871 (27/31)`、`citationHitRate=0.8824 (15/17)`，达标）
+  - [x] `perf:rag` 默认 RRF（`p95=48.0ms limit=800ms` 通过；重排开启路径约 6.3s 超脚本 5s 超时）
+  - [x] 4a 工具卡片→staging E2E（浏览器预览 + 假宿主，新增 `e2e/tools.spec.ts`：`propose_note` 待确认 → 确认写入 staging，通过；非原生 Tauri 磁盘链路）
+  - [x] `ragContextual='model'` 小样本真实实测（4 块：冷 21.5s / 5 次调用、暖 9.3s / 2 次调用、缓存命中 3/4，失败自动降级；6 篇 149 块 deterministic 较 off 增加约 1.9%）
+  - [x] 上下文 `model` 分批与超时改造（CL-211：每批 8 块、单批重试 1 次、120s 超时、2048 token；10 块真实浅量模型实测 2 批 `[8,2]`、28.4s、缓存 10/10）
+  - [ ] `ragContextual='model'` 10 万块全量重建耗时/缓存命中率与 31 题 `retCov` 对比（单轮预算 60 次 / 12000 字上限决定单轮无法覆盖全部块，全量需长时预热；未测，不伪造）
+  - [x] MinerU 新样本 `bench:pdf`（2026-12-26 CL-210 补充 2 份本机真实样本：15 页 0.9264/0.9752、17 页 0.7522/0.9785，均 fail；默认 `builtin` 不变；上游新块类型样本仍需随上游变更补样）
+  - [ ] 默认 RRF 检索覆盖达标路径（CL-212 本地重排 P0：MPS fp16 候选截断到 8–40 时覆盖 0.6957–0.8261、p95 2.2–9.5s，完整候选 0.9565 但约 6.3s；两项门槛未同时达标，需更快运行时/更小模型后再进入 P1，默认仍 `ragRerank=false`）
+  - [x] 60 题 v3 与 S0 基线（CL-213，ADR 0056）：默认 RRF、温度 0、单轮 → 答案 0.9000（54/60）、引用 0.6333（19/30）、fact 前 8 覆盖 0.6333（19/30），引用与召回未达标；已定「默认快排 + 0.90 + 3 轮取最差」
+  - [ ] S1 快排（CL-214，ADR 0057）：默认 `rankMode=fast`、BM25 纳入标题/章节、同文档配额 2、地板 0.18 → 答案 0.9167（55/60）、引用 0.7000（21/30）、fact 前 8 覆盖 0.7333（22/30）；引用与覆盖未达标，稳定性 1/3 轮。下一步：双语原版文档与 Google 评审子文档的召回/路由，补满 3 轮后再谈 0.85
+
+**验证命令**
+
+```bash
+pnpm typecheck && pnpm lint
+pnpm test:unit && pnpm test:coverage && pnpm gate:coverage-delta && pnpm gate:baseline
+pnpm test:contract && pnpm test:import && pnpm test:rag-regression && pnpm test:answer-eval
+pnpm test:e2e
+pnpm check:rust && pnpm gate:rust-coverage
+pnpm gate:deps && pnpm gate:file-size && pnpm gate:test-count && pnpm gate:flaky && pnpm gate:docs && pnpm gate:adr && pnpm gate:reg && pnpm gate:changelog && pnpm check
+```
+
+**完成记录栏**
+
+| 日期       | 验证输出摘要                                                                                                                                                                                                                                                                                                               | ChangeLog 条目 |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 2026-12-26 | `pnpm check` / `pnpm check:full` 全绿；244 文件 / 1668 声明用例（运行时 1678）；覆盖率 98.37% 行 / 96.60% 语句 / 96.84% 函数 / 89.60% 分支；Rust 199 passed、行覆盖 82.3011%；E2E 19 passed；contract 15、import 13、gates 123；`gate:baseline`/`gate:coverage-delta`/`gate:rust-coverage` 均 ok；真实环境遗留项见未勾选项 | CL-202～CL-208 |
+| 2026-12-26 | 真实环境复测：内置引擎 live 重排开启 `retCov=0.9565` 通过（默认 RRF `0.4348` 失败）；答案评测 `0.871 / 0.8824` 通过；默认 `perf:rag p95=48.0ms`；上下文 model 档 4 块实测冷 21.5s / 暖 9.3s、缓存命中 3/4；新增 4a 工具卡片 E2E 通过；全量校验结果见 CL-209                                                                | CL-209         |
+| 2026-12-26 | 补充 2 份本机真实 PDF 样本跑 `bench:pdf`：15 页样本 coverage 0.9264 / inOrder 0.9752、17 页样本 0.7522 / 0.9785，均 `fail`；MinerU 4.4.6 耗时 101.5s / 193.4s，未超 10 分钟；默认 `builtin` 不变；`gate:docs` / `gate:changelog` 通过                                                                                      | CL-210         |
+| 2026-12-26 | 上下文 `model` 分批/超时改造：每批 8 块、单批重试 1 次、120s 超时 / 2048 token；10 块真实浅量模型实测 2 批 `[8,2]`、28.4s、缓存 10/10；默认口径统一为 `off`（未改运行时代码默认）；`test:coverage` 244 文件 / 1683 运行时用例，98.38% 行 / 96.60% 语句 / 96.84% 函数 / 89.62% 分支                                         | CL-211         |
+| 2026-12-26 | 默认 RRF 本地重排 P0：MPS fp16 候选截断 8–40 覆盖 0.6957–0.8261 / p95 2.2–9.5s，完整候选 0.9565 但约 6.3s；覆盖与延迟未同时达标，未改默认 `ragRerank=false`、未放宽阈值、未进入 P1                                                                                                                                         | CL-212         |
 
 ---
 
