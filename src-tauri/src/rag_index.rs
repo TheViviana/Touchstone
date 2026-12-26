@@ -4,7 +4,7 @@
 //! 写入走 `.touchstone/index.staging/` → 原子换名，旧索引备份为 `.touchstone/index.prev/`。
 //! 所有路径固定在工作区内，命令不接受路径参数或任意 argv。
 
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::workspace;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -169,7 +169,7 @@ fn staging_dir(root: &Path) -> Result<PathBuf, AppError> {
     let resolved = workspace::resolve_inside(root, STAGING_DIR)?;
     if resolved.exists() && !resolved.is_dir() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             "索引暂存路径不是目录，拒绝写入",
         ));
     }
@@ -178,7 +178,10 @@ fn staging_dir(root: &Path) -> Result<PathBuf, AppError> {
 
 fn parse_manifest(raw: &str) -> Result<IndexManifest, AppError> {
     let manifest: IndexManifest = serde_json::from_str(raw).map_err(|error| {
-        AppError::new("STATE_INVALID", format!("manifest 不是合法 JSON：{error}"))
+        AppError::new(
+            ErrorCode::IndexStale,
+            format!("manifest 不是合法 JSON：{error}"),
+        )
     })?;
     validate_manifest(&manifest)?;
     Ok(manifest)
@@ -187,7 +190,7 @@ fn parse_manifest(raw: &str) -> Result<IndexManifest, AppError> {
 pub fn validate_manifest(manifest: &IndexManifest) -> Result<(), AppError> {
     if manifest.version != 1 {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             format!("不支持的索引格式版本：{}", manifest.version),
         ));
     }
@@ -195,14 +198,14 @@ pub fn validate_manifest(manifest: &IndexManifest) -> Result<(), AppError> {
     // 只要还有块，维度就必须在有效范围内。
     if manifest.dim > 16384 || (manifest.chunk_count > 0 && manifest.dim == 0) {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexDimMismatch,
             format!("向量维度不合法：{}", manifest.dim),
         ));
     }
     let total: usize = manifest.docs.iter().map(|doc| doc.chunks).sum();
     if total != manifest.chunk_count {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             format!(
                 "manifest 块数不一致：chunkCount={} docs 合计={}",
                 manifest.chunk_count, total
@@ -212,7 +215,7 @@ pub fn validate_manifest(manifest: &IndexManifest) -> Result<(), AppError> {
     let active = manifest.docs.iter().filter(|doc| !doc.tombstone).count();
     if active != manifest.doc_count {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             format!(
                 "manifest 文档数不一致：docCount={} 有效文档={}",
                 manifest.doc_count, active
@@ -223,8 +226,9 @@ pub fn validate_manifest(manifest: &IndexManifest) -> Result<(), AppError> {
 }
 
 fn read_chunks(path: &Path, expected: usize) -> Result<Vec<String>, AppError> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| AppError::new("STATE_INVALID", format!("无法读取块文件：{error}")))?;
+    let text = fs::read_to_string(path).map_err(|error| {
+        AppError::new(ErrorCode::IndexStale, format!("无法读取块文件：{error}"))
+    })?;
     let mut ids = Vec::with_capacity(expected);
     let mut seen = HashSet::new();
     for (line_no, line) in text.lines().enumerate() {
@@ -233,13 +237,13 @@ fn read_chunks(path: &Path, expected: usize) -> Result<Vec<String>, AppError> {
         }
         let chunk: ChunkRef = serde_json::from_str(line).map_err(|error| {
             AppError::new(
-                "STATE_INVALID",
+                ErrorCode::IndexStale,
                 format!("chunks.jsonl 第 {} 行不合法：{error}", line_no + 1),
             )
         })?;
         if chunk.id.trim().is_empty() || !seen.insert(chunk.id.clone()) {
             return Err(AppError::new(
-                "STATE_INVALID",
+                ErrorCode::IndexStale,
                 format!("chunks.jsonl 第 {} 行缺少 id 或 id 重复", line_no + 1),
             ));
         }
@@ -247,7 +251,7 @@ fn read_chunks(path: &Path, expected: usize) -> Result<Vec<String>, AppError> {
     }
     if ids.len() != expected {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             format!("块数不一致：manifest={expected} chunks.jsonl={}", ids.len()),
         ));
     }
@@ -255,15 +259,16 @@ fn read_chunks(path: &Path, expected: usize) -> Result<Vec<String>, AppError> {
 }
 
 fn read_vectors(path: &Path, dim: usize, count: usize) -> Result<Vec<f32>, AppError> {
-    let bytes = fs::read(path)
-        .map_err(|error| AppError::new("STATE_INVALID", format!("无法读取向量文件：{error}")))?;
+    let bytes = fs::read(path).map_err(|error| {
+        AppError::new(ErrorCode::IndexStale, format!("无法读取向量文件：{error}"))
+    })?;
     let expected = count
         .checked_mul(dim)
         .and_then(|value| value.checked_mul(4))
-        .ok_or_else(|| AppError::new("STATE_INVALID", "向量尺寸溢出"))?;
+        .ok_or_else(|| AppError::new(ErrorCode::IndexStale, "向量尺寸溢出"))?;
     if bytes.len() != expected {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             format!("向量字节数不一致：期望 {expected}，实际 {}", bytes.len()),
         ));
     }
@@ -276,15 +281,22 @@ fn read_vectors(path: &Path, dim: usize, count: usize) -> Result<Vec<f32>, AppEr
 
 fn load_from_dir(dir: &Path) -> Result<LoadedIndex, AppError> {
     let started = Instant::now();
-    let manifest_raw = fs::read_to_string(dir.join("manifest.json"))
-        .map_err(|error| AppError::new("STATE_INVALID", format!("索引不存在或不可读：{error}")))?;
+    let manifest_raw = fs::read_to_string(dir.join("manifest.json")).map_err(|error| {
+        AppError::new(
+            ErrorCode::IndexStale,
+            format!("索引不存在或不可读：{error}"),
+        )
+    })?;
     let manifest = parse_manifest(&manifest_raw)?;
     let chunk_ids = read_chunks(&dir.join("chunks.jsonl"), manifest.chunk_count)?;
     let vectors = read_vectors(&dir.join("vectors.bin"), manifest.dim, manifest.chunk_count)?;
-    let disk_fp =
-        disk_fingerprint(dir).ok_or_else(|| AppError::new("STATE_INVALID", "索引指纹不可计算"))?;
+    let disk_fp = disk_fingerprint(dir)
+        .ok_or_else(|| AppError::new(ErrorCode::IndexStale, "索引指纹不可计算"))?;
     if manifest.fingerprint.trim().is_empty() {
-        return Err(AppError::new("STATE_INVALID", "manifest 缺少 fingerprint"));
+        return Err(AppError::new(
+            ErrorCode::IndexStale,
+            "manifest 缺少 fingerprint",
+        ));
     }
     Ok(LoadedIndex {
         disk_fp,
@@ -300,7 +312,10 @@ fn load_from_dir(dir: &Path) -> Result<LoadedIndex, AppError> {
 fn validate_staging(staging: &Path) -> Result<IndexManifest, AppError> {
     let manifest_path = staging.join("manifest.json");
     let raw = fs::read_to_string(&manifest_path).map_err(|error| {
-        AppError::new("STATE_INVALID", format!("暂存索引缺少 manifest：{error}"))
+        AppError::new(
+            ErrorCode::IndexStale,
+            format!("暂存索引缺少 manifest：{error}"),
+        )
     })?;
     let mut manifest = parse_manifest(&raw)?;
     let chunk_ids = read_chunks(&staging.join("chunks.jsonl"), manifest.chunk_count)?;
@@ -323,11 +338,11 @@ fn validate_staging(staging: &Path) -> Result<IndexManifest, AppError> {
     if manifest.fingerprint.is_empty() {
         manifest.fingerprint = fingerprint.clone();
         let updated = serde_json::to_string_pretty(&manifest)
-            .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?;
-        fs::write(&manifest_path, updated)?;
+            .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()))?;
+        crate::atomic_file::write(&manifest_path, updated.as_bytes())?;
     } else if manifest.fingerprint != fingerprint {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             format!(
                 "manifest 指纹与内容不一致：{} ≠ {}",
                 manifest.fingerprint, fingerprint
@@ -344,7 +359,7 @@ fn remove_dir_if_exists(path: &Path) -> Result<(), AppError> {
             Ok(())
         }
         Ok(_) => Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             format!("{} 不是目录，拒绝替换", path.display()),
         )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -357,7 +372,7 @@ pub fn commit_in(root: &Path) -> Result<RagIndexStatus, AppError> {
     let staging = staging_dir(root)?;
     if !staging.is_dir() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexStale,
             "没有可提交的暂存索引（.touchstone/index.staging）",
         ));
     }
@@ -374,13 +389,21 @@ pub fn commit_in(root: &Path) -> Result<RagIndexStatus, AppError> {
             let _ = fs::rename(&prev, &target);
         }
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::Internal,
             format!("索引原子替换失败：{error}"),
         ));
     }
+    let started = Instant::now();
     match load_from_dir(&target) {
         Ok(loaded) => {
             let status = loaded.status(false);
+            let (elapsed, chunks, dim, docs) = (
+                started.elapsed().as_millis(),
+                status.chunks,
+                status.dim,
+                status.doc_count,
+            );
+            log::info!("index_commit {chunks} {dim} {docs} {elapsed}ms");
             *state().lock().unwrap_or_else(|poison| poison.into_inner()) = Some(loaded);
             Ok(status)
         }
@@ -391,6 +414,7 @@ pub fn commit_in(root: &Path) -> Result<RagIndexStatus, AppError> {
                 let _ = fs::rename(&prev, &target);
             }
             let _ = fs::rename(&target, &staging);
+            log::warn!("索引提交失败已回滚：{}", error.code.as_str());
             Err(error)
         }
     }
@@ -428,10 +452,13 @@ pub fn reload_in(root: &Path) -> Result<RagIndexStatus, AppError> {
     match load_from_dir(&dir) {
         Ok(loaded) => {
             let status = loaded.status(false);
+            let (loaded_ms, chunks, dim) = (loaded.load_ms, status.chunks, status.dim);
+            log::info!("index_reload {chunks} {dim} {loaded_ms}ms");
             *state().lock().unwrap_or_else(|poison| poison.into_inner()) = Some(loaded);
             Ok(status)
         }
         Err(error) => {
+            log::warn!("索引重载失败：{}", error.code.as_str());
             let mut guard = state().lock().unwrap_or_else(|poison| poison.into_inner());
             if let Some(loaded) = guard.as_mut() {
                 loaded.last_error = Some(error.message.clone());
@@ -453,7 +480,7 @@ fn cosine_dot(vectors: &[f32], base: usize, query: &[f32], dim: usize) -> f32 {
 pub fn search_in(root: &Path, query: &[f32], top_k: usize) -> Result<Vec<VectorHit>, AppError> {
     if top_k == 0 || top_k > MAX_TOP_K {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("top_k 必须在 1–{MAX_TOP_K} 之间"),
         ));
     }
@@ -464,10 +491,10 @@ pub fn search_in(root: &Path, query: &[f32], top_k: usize) -> Result<Vec<VectorH
     let guard = state().lock().unwrap_or_else(|poison| poison.into_inner());
     let loaded = guard
         .as_ref()
-        .ok_or_else(|| AppError::new("STATE_INVALID", "索引尚未加载"))?;
+        .ok_or_else(|| AppError::new(ErrorCode::IndexNotLoaded, "索引尚未加载"))?;
     if loaded.manifest.dim != query.len() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::IndexDimMismatch,
             format!(
                 "查询维度不符：索引 {} 维，查询 {} 维",
                 loaded.manifest.dim,
@@ -475,6 +502,7 @@ pub fn search_in(root: &Path, query: &[f32], top_k: usize) -> Result<Vec<VectorH
             ),
         ));
     }
+    let started = Instant::now();
     let dim = loaded.manifest.dim;
     let mut scored: Vec<(usize, f32)> = Vec::with_capacity(loaded.chunk_ids.len());
     for position in 0..loaded.chunk_ids.len() {
@@ -482,14 +510,17 @@ pub fn search_in(root: &Path, query: &[f32], top_k: usize) -> Result<Vec<VectorH
         scored.push((position, score));
     }
     scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    Ok(scored
+    let hits: Vec<VectorHit> = scored
         .into_iter()
         .take(top_k)
         .map(|(position, score)| VectorHit {
             chunk_id: loaded.chunk_ids[position].clone(),
             score,
         })
-        .collect())
+        .collect();
+    let (elapsed, hit_count) = (started.elapsed().as_millis(), hits.len());
+    log::info!("index_search top_k={top_k} hits={hit_count} {elapsed}ms");
+    Ok(hits)
 }
 
 #[cfg(test)]

@@ -52,13 +52,13 @@ impl SecretBackend for FakeBackend {
 #[test]
 fn normalize_trims_and_rejects_invalid_keys() {
     assert_eq!(normalize_key("  sk-test \n").unwrap(), "sk-test");
-    assert_eq!(normalize_key("   ").unwrap_err().code, "STATE_INVALID");
-    assert_eq!(normalize_key("sk\nkey").unwrap_err().code, "STATE_INVALID");
+    assert_eq!(normalize_key("   ").unwrap_err().code, "INVALID_INPUT");
+    assert_eq!(normalize_key("sk\nkey").unwrap_err().code, "INVALID_INPUT");
     assert_eq!(
         normalize_key(&"a".repeat(MAX_KEY_BYTES + 1))
             .unwrap_err()
             .code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
 }
 
@@ -153,6 +153,30 @@ fn local_file_store_roundtrips_with_private_permissions() {
     assert!(!path.exists());
     // 重复删除不存在文件仍视为成功。
     clear_llm_key_with(&store).unwrap();
+}
+
+#[test]
+fn local_file_store_rewrites_secret_with_0600_and_no_temp_residue() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("com.touchstone.app").join("secrets.json");
+    let store = LocalFileStore::new(&path);
+    set_llm_key_with(&store, "sk-first").unwrap();
+    set_mineru_key_with(&store, "mu-second").unwrap();
+    assert_eq!(require_llm_key_with(&store).unwrap(), "sk-first");
+    assert_eq!(require_mineru_key_with(&store).unwrap(), "mu-second");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    let leftovers: Vec<_> = fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.contains(".tmp-"))
+        .collect();
+    assert!(leftovers.is_empty(), "凭据目录残留临时文件：{leftovers:?}");
 }
 
 #[test]
@@ -251,9 +275,9 @@ fn public_wrappers_use_config_dir_override() {
 
 #[test]
 fn config_dir_error_maps_to_auth_failed() {
-    let error = AppError::new("CONFIG_INVALID", "找不到用户配置目录");
+    let error = AppError::new(ErrorCode::ConfigInvalid, "找不到用户配置目录");
     let mapped = AppError::new(
-        "LLM_AUTH_FAILED",
+        ErrorCode::LlmAuthFailed,
         format!("无法定位本地配置目录：{}", error.message),
     );
     assert_eq!(mapped.code, "LLM_AUTH_FAILED");

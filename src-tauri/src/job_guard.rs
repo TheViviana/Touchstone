@@ -5,7 +5,7 @@
 //! 唯一能把外部进程拉起来的入口，宽一点就等于任意命令执行。
 
 use crate::config::AppConfig;
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +19,7 @@ const ARG_COUNT: usize = 7;
 const INDEX_ARG_COUNT: usize = 10;
 
 fn invalid(message: impl Into<String>) -> AppError {
-    AppError::new("STATE_INVALID", message)
+    AppError::new(ErrorCode::StateInvalid, message)
 }
 
 /// 规范化：绝对路径 + 最长已存在祖先 canonicalize 后拼回缺失部分。

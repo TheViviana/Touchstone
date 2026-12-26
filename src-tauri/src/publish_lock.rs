@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::workspace::{ensure_layout, resolve_inside};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -30,12 +30,13 @@ pub fn acquire_publish_lock(root: &Path, stale_ms: i64) -> Result<u32, AppError>
                 });
                 file.write_all(payload.to_string().as_bytes())?;
                 file.sync_all()?;
+                log::info!("发布锁已获取：pid={pid}");
                 return Ok(pid);
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 if !lock_is_stale(&path, stale_ms)? {
                     return Err(AppError::new(
-                        "STATE_INVALID",
+                        ErrorCode::StateInvalid,
                         "发布锁已被占用，请等待当前发布结束后重试",
                     ));
                 }
@@ -45,7 +46,7 @@ pub fn acquire_publish_lock(root: &Path, stale_ms: i64) -> Result<u32, AppError>
         }
     }
     Err(AppError::new(
-        "STATE_INVALID",
+        ErrorCode::StateInvalid,
         "发布锁获取失败：锁文件反复被占用",
     ))
 }
@@ -78,6 +79,7 @@ pub fn release_publish_lock(root: &Path, pid: u32) -> Result<bool, AppError> {
         return Ok(false);
     }
     fs::remove_file(&path)?;
+    log::info!("发布锁已释放：pid={pid}");
     Ok(true)
 }
 

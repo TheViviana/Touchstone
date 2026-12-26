@@ -1,49 +1,108 @@
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+
+mod atomic_file;
 mod commands;
 mod config;
 mod config_save;
 mod db;
+mod diagnostics;
 mod error;
 mod fs_ops;
 mod http_egress;
+mod integrity;
 mod job_guard;
 mod jobs;
 mod mineru;
 mod publish_lock;
 mod rag_index;
 mod secret_store;
+mod state;
 mod trash;
 mod workspace;
 
 pub use error::AppError;
+use std::path::PathBuf;
+use tauri::Manager;
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 
 #[cfg(test)]
 pub(crate) static TEST_CONFIG_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LogFileTarget {
+    Folder { path: PathBuf, file_name: String },
+    Platform { file_name: String },
+}
+
+/// 正常使用写系统日志目录；探针/测试通过 `TOUCHSTONE_LOG_DIR` 把日志隔离到临时目录。
+fn log_file_target(override_dir: Option<String>) -> LogFileTarget {
+    let file_name = "touchstone".to_string();
+    match override_dir.filter(|value| !value.trim().is_empty()) {
+        Some(path) => LogFileTarget::Folder {
+            path: PathBuf::from(path),
+            file_name,
+        },
+        None => LogFileTarget::Platform { file_name },
+    }
+}
+
+fn build_log_targets() -> Vec<Target> {
+    let mut targets = vec![
+        match log_file_target(std::env::var("TOUCHSTONE_LOG_DIR").ok()) {
+            LogFileTarget::Folder { path, file_name } => Target::new(TargetKind::Folder {
+                path,
+                file_name: Some(file_name),
+            }),
+            LogFileTarget::Platform { file_name } => Target::new(TargetKind::LogDir {
+                file_name: Some(file_name),
+            }),
+        },
+    ];
+    // 开发与 CI 要能在终端看到日志；打包后只留文件，避免泄漏到系统控制台。
+    if cfg!(debug_assertions) {
+        targets.push(Target::new(TargetKind::Stdout));
+    }
+    targets
+}
+
+/// 进程启动失败：记录错误后以非 0 退出，不触发 panic 与崩溃日志（ADR 0060 修订）。
 pub fn run() {
-    tauri::Builder::default()
+    diagnostics::install_panic_hook();
+    let outcome = tauri::Builder::default()
+        // 单实例必须位于所有插件之前：第二个进程聚焦已有窗口后立即退出（ADR 0062）。
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .clear_targets()
+                .targets(build_log_targets())
+                .level(log::LevelFilter::Info)
+                .max_file_size(5 * 1024 * 1024)
+                .rotation_strategy(RotationStrategy::KeepOne)
+                .build(),
+        )
         .manage(http_egress::EgressState::default())
-        .setup(|_app| {
-            let root = workspace::workspace_root()?;
-            workspace::ensure_layout(&root)?;
-            db::migrate(&root)?;
-            // 回收站只保留 30 天（ADR 0027）。清理失败只影响磁盘占用，不拦启动。
-            if let Err(error) = trash::prune(&root) {
-                eprintln!("回收站清理跳过：{error}");
-            }
-            // 先回收上次崩溃遗留的 MinerU 进程组，再清理临时目录，避免删掉仍在写入的目录。
-            if let Err(error) = mineru::recover_orphan(&root) {
-                eprintln!("MinerU 残留进程回收跳过：{error}");
-            }
-            // 任务记录与 jsonl 按天数与条数双上限清理（ADR 0009 修订）。
-            if let Err(error) = jobs::prune(&root, jobs::RETENTION_DAYS, jobs::MAX_RETAINED_JOBS) {
-                eprintln!("任务记录清理跳过：{error}");
-            }
-            // 上次进程崩溃遗留的临时转换目录在启动时清掉。
-            if let Err(error) = workspace::prune_tmp(&root) {
-                eprintln!("临时目录清理跳过：{error}");
-            }
+        .setup(|app| {
+            let state = match state::AppState::init() {
+                Ok(state) => state,
+                Err(error) => {
+                    // setup 返回 Err 会让 Tauri 内部 panic 并触发崩溃日志；启动失败改为明确记录后退出。
+                    log::error!("启动初始化失败：{error}");
+                    std::process::exit(1);
+                }
+            };
+            log::info!(
+                "砚启动 v{} 工作区 {}",
+                env!("CARGO_PKG_VERSION"),
+                state.workspace().root().display()
+            );
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -74,6 +133,8 @@ pub fn run() {
             commands::db::db_migrate,
             commands::db::db_stats,
             commands::db::db_rebuild_from_markdown,
+            commands::diagnostics::diagnostics_export,
+            commands::maintenance::integrity_check,
             commands::mineru::mineru_probe,
             commands::mineru::mineru_run,
             commands::mineru::mineru_cleanup,
@@ -114,6 +175,122 @@ pub fn run() {
             commands::media::stt_models,
             commands::media::stt_transcribe,
         ])
-        .run(tauri::generate_context!())
-        .expect("砚启动失败");
+        .run(tauri::generate_context!());
+    if let Err(error) = &outcome {
+        log::error!("砚启动失败：{error}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod log_target_tests {
+    use super::*;
+
+    struct Restore(Option<std::ffi::OsString>);
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            match self.0.take() {
+                Some(previous) => std::env::set_var("TOUCHSTONE_LOG_DIR", previous),
+                None => std::env::remove_var("TOUCHSTONE_LOG_DIR"),
+            }
+        }
+    }
+
+    fn with_log_dir<T>(value: Option<&str>, run: impl FnOnce() -> T) -> T {
+        let _lock = crate::TEST_CONFIG_ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _restore = Restore(std::env::var_os("TOUCHSTONE_LOG_DIR"));
+        match value {
+            Some(path) => std::env::set_var("TOUCHSTONE_LOG_DIR", path),
+            None => std::env::remove_var("TOUCHSTONE_LOG_DIR"),
+        }
+        run()
+    }
+
+    #[test]
+    fn log_file_target_defaults_to_platform_log_dir() {
+        assert_eq!(
+            log_file_target(None),
+            LogFileTarget::Platform {
+                file_name: "touchstone".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn log_file_target_uses_override_folder() {
+        assert_eq!(
+            log_file_target(Some("/tmp/probe-logs".to_string())),
+            LogFileTarget::Folder {
+                path: std::path::PathBuf::from("/tmp/probe-logs"),
+                file_name: "touchstone".to_string(),
+            }
+        );
+    }
+
+    #[test]
+    fn blank_override_is_treated_as_unset() {
+        with_log_dir(Some("   "), || {
+            assert_eq!(
+                log_file_target(std::env::var("TOUCHSTONE_LOG_DIR").ok()),
+                LogFileTarget::Platform {
+                    file_name: "touchstone".to_string()
+                }
+            );
+        });
+    }
+
+    #[test]
+    fn build_log_targets_keeps_stdout_in_debug_builds() {
+        let targets = with_log_dir(Some("/tmp/probe-targets"), build_log_targets);
+        // release 构建只有文件目标；debug 额外加 Stdout。
+        let expected = if cfg!(debug_assertions) { 2 } else { 1 };
+        assert_eq!(targets.len(), expected);
+    }
+
+    #[test]
+    fn build_log_targets_without_override_uses_platform_default() {
+        let targets = with_log_dir(None, build_log_targets);
+        let expected = if cfg!(debug_assertions) { 2 } else { 1 };
+        assert_eq!(targets.len(), expected);
+    }
+
+    #[test]
+    fn build_log_targets_with_blank_override_falls_back_to_platform() {
+        let targets = with_log_dir(Some("   "), build_log_targets);
+        let expected = if cfg!(debug_assertions) { 2 } else { 1 };
+        assert_eq!(targets.len(), expected);
+    }
+
+    #[test]
+    fn blank_override_is_rejected_without_env_lookup() {
+        assert_eq!(
+            log_file_target(Some("  \t ".to_string())),
+            LogFileTarget::Platform {
+                file_name: "touchstone".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn restore_puts_previous_log_dir_back() {
+        let _lock = crate::TEST_CONFIG_ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let saved = std::env::var_os("TOUCHSTONE_LOG_DIR");
+        std::env::remove_var("TOUCHSTONE_LOG_DIR");
+        drop(Restore(Some(std::ffi::OsString::from(
+            "/tmp/restore-check",
+        ))));
+        assert_eq!(
+            std::env::var("TOUCHSTONE_LOG_DIR").unwrap(),
+            "/tmp/restore-check"
+        );
+        match saved {
+            Some(previous) => std::env::set_var("TOUCHSTONE_LOG_DIR", previous),
+            None => std::env::remove_var("TOUCHSTONE_LOG_DIR"),
+        }
+    }
 }

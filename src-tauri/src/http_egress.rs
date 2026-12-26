@@ -1,11 +1,11 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use futures_util::future::{AbortRegistration, Abortable};
 use futures_util::StreamExt;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use reqwest::{Client, Method, RequestBuilder, Url};
 use serde::Serialize;
 use std::future::Future;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// 超时与上限的单一来源（ADR 0028）：与适配器既有 `timeoutMs` / `streamTimeoutMs` 口径一致。
 pub const RAG_TIMEOUT: Duration = Duration::from_secs(5);
@@ -29,6 +29,8 @@ pub use media::*;
 mod stt;
 pub use stt::*;
 
+mod events;
+pub use events::*;
 mod state;
 #[cfg(test)]
 pub use state::validate_request_id;
@@ -64,7 +66,7 @@ impl TranslateProvider {
             "google" => Ok(Self::Google),
             "mymemory" => Ok(Self::MyMemory),
             _ => Err(AppError::new(
-                "HTTP_ENDPOINT_REJECTED",
+                ErrorCode::HttpEndpointRejected,
                 format!("未知翻译源：{value}"),
             )),
         }
@@ -75,26 +77,30 @@ mod client;
 pub use client::client;
 
 fn parse_http_url(raw: &str) -> Result<Url, AppError> {
-    let url = Url::parse(raw)
-        .map_err(|_| AppError::new("HTTP_ENDPOINT_REJECTED", format!("服务地址不合法：{raw}")))?;
+    let url = Url::parse(raw).map_err(|_| {
+        AppError::new(
+            ErrorCode::HttpEndpointRejected,
+            format!("服务地址不合法：{raw}"),
+        )
+    })?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             "只允许 http/https 地址",
         ));
     }
     if url.host_str().is_none() {
-        return Err(AppError::new("HTTP_ENDPOINT_REJECTED", "缺少主机名"));
+        return Err(AppError::new(ErrorCode::HttpEndpointRejected, "缺少主机名"));
     }
     if url.query().is_some() || url.fragment().is_some() {
         return Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             "服务地址不允许携带查询串或片段",
         ));
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             "服务地址不允许内嵌凭据",
         ));
     }
@@ -110,14 +116,14 @@ fn endpoint_with_path(base: &str, path: &str) -> Result<Url, AppError> {
         || path.contains("//")
     {
         return Err(AppError::new(
-            "HTTP_PATH_REJECTED",
+            ErrorCode::HttpPathRejected,
             format!("路径不合法：{path}"),
         ));
     }
     let mut url = parse_http_url(base.trim())?;
     if !url.path().trim_end_matches('/').is_empty() {
         return Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             "服务地址不允许携带路径前缀",
         ));
     }
@@ -131,7 +137,7 @@ pub fn rag_method(path: &str) -> Result<Method, AppError> {
         "/health" | "/docs" => Ok(Method::GET),
         "/search" | "/ask" | "/reload" | "/feedback" => Ok(Method::POST),
         _ => Err(AppError::new(
-            "HTTP_PATH_REJECTED",
+            ErrorCode::HttpPathRejected,
             format!("RAG 路径不在白名单：{path}"),
         )),
     }
@@ -165,12 +171,15 @@ fn validate_json_body(body: Option<&str>) -> Result<Option<&str>, AppError> {
     };
     if text.len() > MAX_REQUEST_BODY_BYTES {
         return Err(AppError::new(
-            "HTTP_REQUEST_TOO_LARGE",
+            ErrorCode::HttpRequestTooLarge,
             format!("请求体超过上限 {MAX_REQUEST_BODY_BYTES} 字节"),
         ));
     }
     if serde_json::from_str::<serde_json::Value>(text).is_err() {
-        return Err(AppError::new("HTTP_REQUEST_INVALID", "请求体不是合法 JSON"));
+        return Err(AppError::new(
+            ErrorCode::HttpRequestInvalid,
+            "请求体不是合法 JSON",
+        ));
     }
     Ok(Some(text))
 }
@@ -184,7 +193,7 @@ pub fn validate_lang_code(code: &str) -> Result<(), AppError> {
         Ok(())
     } else {
         Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             format!("语言码不合法：{code}"),
         ))
     }
@@ -197,11 +206,11 @@ pub fn translate_endpoint(
     target_lang: &str,
 ) -> Result<Url, AppError> {
     if text.trim().is_empty() {
-        return Err(AppError::new("STATE_INVALID", "没有可翻译的内容"));
+        return Err(AppError::new(ErrorCode::InvalidInput, "没有可翻译的内容"));
     }
     if text.chars().count() > MAX_TRANSLATE_CHARS {
         return Err(AppError::new(
-            "HTTP_REQUEST_TOO_LARGE",
+            ErrorCode::HttpRequestTooLarge,
             format!("翻译文本超过单次上限 {MAX_TRANSLATE_CHARS} 字符"),
         ));
     }
@@ -241,9 +250,9 @@ fn content_type_of(response: &reqwest::Response) -> String {
 
 fn transport_error(error: reqwest::Error) -> AppError {
     if error.is_timeout() {
-        AppError::new("HTTP_TIMEOUT", "请求超时")
+        AppError::new(ErrorCode::HttpTimeout, "请求超时")
     } else {
-        AppError::new("HTTP_TRANSPORT", format!("网络请求失败：{error}"))
+        AppError::new(ErrorCode::HttpTransport, format!("网络请求失败：{error}"))
     }
 }
 
@@ -256,7 +265,7 @@ async fn collect_limited(response: reqwest::Response, limit: usize) -> Result<St
         total += chunk.len();
         if total > limit {
             return Err(AppError::new(
-                "HTTP_RESPONSE_TOO_LARGE",
+                ErrorCode::HttpResponseTooLarge,
                 format!("响应超过上限 {limit} 字节"),
             ));
         }
@@ -284,7 +293,7 @@ pub async fn send_once(
         })
     })
     .await
-    .map_err(|_| AppError::new("HTTP_TIMEOUT", "请求超时"))?
+    .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
 }
 
 fn rag_request(
@@ -298,7 +307,7 @@ fn rag_request(
     let payload = validate_json_body(body)?;
     if method == Method::GET && payload.is_some() {
         return Err(AppError::new(
-            "HTTP_REQUEST_INVALID",
+            ErrorCode::HttpRequestInvalid,
             "GET 请求不接受请求体",
         ));
     }
@@ -326,12 +335,16 @@ fn auth_header(api_key: &str) -> Result<reqwest::header::HeaderValue, AppError> 
     let trimmed = api_key.trim();
     if trimmed.is_empty() {
         return Err(AppError::new(
-            "LLM_AUTH_FAILED",
+            ErrorCode::LlmAuthFailed,
             "尚未配置 oMLX API Key，请先在左下角「设置」中保存",
         ));
     }
-    reqwest::header::HeaderValue::from_str(&format!("Bearer {trimmed}"))
-        .map_err(|_| AppError::new("LLM_AUTH_FAILED", "API Key 格式不合法，请在设置中重新保存"))
+    reqwest::header::HeaderValue::from_str(&format!("Bearer {trimmed}")).map_err(|_| {
+        AppError::new(
+            ErrorCode::LlmAuthFailed,
+            "API Key 格式不合法，请在设置中重新保存",
+        )
+    })
 }
 
 fn llm_models_request(
@@ -394,7 +407,7 @@ where
 {
     let response = tokio::time::timeout(idle_timeout, request.send())
         .await
-        .map_err(|_| AppError::new("HTTP_TIMEOUT", "请求超时"))?
+        .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
         .map_err(transport_error)?;
     let status = response.status().as_u16();
     let content_type = content_type_of(&response);
@@ -407,7 +420,7 @@ where
     loop {
         let next = tokio::time::timeout(idle_timeout, stream.next())
             .await
-            .map_err(|_| AppError::new("HTTP_TIMEOUT", "流式响应超时"))?;
+            .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "流式响应超时"))?;
         match next {
             None => break,
             Some(Ok(chunk)) => {
@@ -417,7 +430,7 @@ where
                 total += chunk.len();
                 if total > max_bytes {
                     return Err(AppError::new(
-                        "HTTP_RESPONSE_TOO_LARGE",
+                        ErrorCode::HttpResponseTooLarge,
                         format!("流式响应超过上限 {max_bytes} 字节"),
                     ));
                 }
@@ -465,7 +478,9 @@ pub async fn run_rag_json(
     body: Option<&str>,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
+    let started = Instant::now();
     let result = run_cancellable(registration, rag_json(client(), base, path, body)).await;
+    extra::log_http_outcome("rag", started, &result);
     state.finish(request_id);
     result
 }
@@ -478,7 +493,9 @@ pub async fn run_llm_json(
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
+    let started = Instant::now();
     let result = run_cancellable(registration, llm_json(client(), base, body, api_key)).await;
+    extra::log_http_outcome("llm", started, &result);
     state.finish(request_id);
     result
 }
@@ -490,7 +507,9 @@ pub async fn run_llm_models(
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
+    let started = Instant::now();
     let result = run_cancellable(registration, llm_models_json(client(), base, api_key)).await;
+    extra::log_http_outcome("llm_models", started, &result);
     state.finish(request_id);
     result
 }
@@ -504,11 +523,13 @@ pub async fn run_translate(
 ) -> Result<HttpResponsePayload, AppError> {
     let provider = TranslateProvider::parse(provider)?;
     let registration = state.register(request_id)?;
+    let started = Instant::now();
     let result = run_cancellable(
         registration,
         translate_json(client(), provider, text, target_lang),
     )
     .await;
+    extra::log_http_outcome("translate", started, &result);
     state.finish(request_id);
     result
 }
@@ -524,7 +545,13 @@ where
     F: FnMut(StreamPart) -> Result<(), AppError>,
 {
     let registration = state.register(request_id)?;
+    let started = Instant::now();
     let result = run_cancellable(registration, rag_ask_stream(client(), base, body, emit)).await;
+    if let Err(error) = &result {
+        let elapsed = started.elapsed().as_millis();
+        let code = error.code.as_str();
+        log::warn!("stream_failed rag_stream {code} {elapsed}ms");
+    }
     state.finish(request_id);
     result
 }
@@ -559,32 +586,10 @@ where
 {
     match Abortable::new(future, registration).await {
         Ok(result) => result,
-        Err(_) => Err(AppError::new("HTTP_ABORTED", "请求已取消")),
+        Err(_) => Err(AppError::new(ErrorCode::HttpAborted, "请求已取消").retryable()),
     }
 }
 
-/// Channel 控制帧的 JSON 形状（TS `http-bridge` 按 type 分发）。
-pub fn headers_event_json(status: u16, content_type: &str) -> String {
-    serde_json::json!({
-        "type": "headers",
-        "status": status,
-        "contentType": content_type,
-    })
-    .to_string()
-}
-
-pub fn done_event_json() -> &'static str {
-    r#"{"type":"done"}"#
-}
-
-pub fn error_event_json(error: &AppError) -> String {
-    serde_json::json!({
-        "type": "error",
-        "code": error.code,
-        "message": error.message,
-    })
-    .to_string()
-}
 #[cfg(test)]
 mod race_tests;
 #[cfg(test)]

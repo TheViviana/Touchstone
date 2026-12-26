@@ -9,23 +9,23 @@ fn mineru_validation_and_probe_cover_error_paths() {
 
     assert_eq!(
         validate_bin("/definitely/missing/mineru").unwrap_err().code,
-        "STATE_INVALID"
+        "FILE_NOT_FOUND"
     );
     let dir = tempdir().unwrap();
     let dir_text = dir.path().to_str().unwrap();
-    assert_eq!(validate_bin(dir_text).unwrap_err().code, "STATE_INVALID");
+    assert_eq!(validate_bin(dir_text).unwrap_err().code, "INVALID_INPUT");
     let non_exec = NamedTempFile::new().unwrap();
     let non_exec_path = non_exec.path().to_str().unwrap();
     assert_eq!(
         validate_bin(non_exec_path).unwrap_err().code,
-        "STATE_INVALID"
+        "FILE_READ_ONLY"
     );
 
     assert_eq!(
         validate_input(root.path(), "inbox/originals/missing.md")
             .unwrap_err()
             .code,
-        "STATE_INVALID"
+        "FILE_NOT_FOUND"
     );
     let nested_pid = root.path().join("nested/pid");
     write_pid_file(&nested_pid, 1234).unwrap();

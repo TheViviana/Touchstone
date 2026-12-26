@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use futures_util::future::{AbortHandle, AbortRegistration};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
@@ -50,11 +50,11 @@ impl EgressState {
         let mut cancelled = self.cancelled.lock().map_err(|_| lock_error())?;
         let mut pending = self.pending.lock().map_err(|_| lock_error())?;
         if cancelled.remove(request_id) {
-            return Err(AppError::new("HTTP_ABORTED", "请求已取消"));
+            return Err(AppError::new(ErrorCode::HttpAborted, "请求已取消").retryable());
         }
         if pending.contains_key(request_id) {
             return Err(AppError::new(
-                "STATE_INVALID",
+                ErrorCode::StateInvalid,
                 format!("请求已在进行：{request_id}"),
             ));
         }
@@ -83,7 +83,7 @@ impl EgressState {
 }
 
 fn lock_error() -> AppError {
-    AppError::new("STATE_INVALID", "请求取消表不可用")
+    AppError::new(ErrorCode::Internal, "请求取消表不可用").retryable()
 }
 
 pub fn validate_request_id(request_id: &str) -> Result<(), AppError> {
@@ -95,6 +95,6 @@ pub fn validate_request_id(request_id: &str) -> Result<(), AppError> {
     if valid {
         Ok(())
     } else {
-        Err(AppError::new("STATE_INVALID", "request_id 非法"))
+        Err(AppError::new(ErrorCode::InvalidInput, "request_id 非法"))
     }
 }

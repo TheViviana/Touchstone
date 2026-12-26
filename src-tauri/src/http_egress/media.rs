@@ -34,28 +34,31 @@ pub fn tts_speech_endpoint(base: &str) -> Result<Url, AppError> {
 pub fn parse_media_url(raw: &str) -> Result<Url, AppError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > 4096 {
-        return Err(AppError::new("HTTP_ENDPOINT_REJECTED", "图片地址不合法"));
+        return Err(AppError::new(
+            ErrorCode::HttpEndpointRejected,
+            "图片地址不合法",
+        ));
     }
     let url = Url::parse(trimmed)
-        .map_err(|_| AppError::new("HTTP_ENDPOINT_REJECTED", "图片地址不合法"))?;
+        .map_err(|_| AppError::new(ErrorCode::HttpEndpointRejected, "图片地址不合法"))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             "只允许 http/https 地址",
         ));
     }
     if url.host_str().is_none() {
-        return Err(AppError::new("HTTP_ENDPOINT_REJECTED", "缺少主机名"));
+        return Err(AppError::new(ErrorCode::HttpEndpointRejected, "缺少主机名"));
     }
     if url.fragment().is_some() {
         return Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             "图片地址不允许携带片段",
         ));
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(AppError::new(
-            "HTTP_ENDPOINT_REJECTED",
+            ErrorCode::HttpEndpointRejected,
             "图片地址不允许内嵌凭据",
         ));
     }
@@ -65,7 +68,7 @@ pub fn parse_media_url(raw: &str) -> Result<Url, AppError> {
 pub fn resolve_image_timeout(timeout_ms: u32) -> Result<Duration, AppError> {
     if !(IMAGE_TIMEOUT_MIN_MS..=IMAGE_TIMEOUT_MAX_MS).contains(&timeout_ms) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "image_timeout_ms 必须在 10000–300000 之间",
         ));
     }
@@ -117,7 +120,7 @@ async fn collect_bytes_limited(
         total += chunk.len();
         if total > limit {
             return Err(AppError::new(
-                "HTTP_RESPONSE_TOO_LARGE",
+                ErrorCode::HttpResponseTooLarge,
                 format!("响应超过上限 {limit} 字节"),
             ));
         }
@@ -143,7 +146,7 @@ pub async fn send_binary(
         })
     })
     .await
-    .map_err(|_| AppError::new("HTTP_TIMEOUT", "请求超时"))?
+    .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
 }
 
 pub async fn image_models_json(

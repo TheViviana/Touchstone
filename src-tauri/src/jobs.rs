@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::workspace::{ensure_layout, resolve_inside};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -39,7 +39,9 @@ pub struct JobRecord {
 
 fn connection(root: &Path) -> Result<Connection, AppError> {
     let path = root.join(".touchstone/state.db");
-    Ok(Connection::open(path)?)
+    let connection = Connection::open(path)?;
+    connection.busy_timeout(std::time::Duration::from_secs(5))?;
+    Ok(connection)
 }
 
 fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
@@ -61,15 +63,21 @@ pub fn enqueue(root: &Path, kind: &str, input_json: &str) -> Result<JobRecord, A
     ensure_layout(root)?;
     if !KINDS.contains(&kind) {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("未知任务类型：{kind}"),
         ));
     }
     let input = serde_json::from_str::<serde_json::Value>(input_json).map_err(|error| {
-        AppError::new("STATE_INVALID", format!("任务输入不是合法 JSON：{error}"))
+        AppError::new(
+            ErrorCode::InvalidInput,
+            format!("任务输入不是合法 JSON：{error}"),
+        )
     })?;
     if !input.is_object() {
-        return Err(AppError::new("STATE_INVALID", "任务输入必须是 JSON 对象"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "任务输入必须是 JSON 对象",
+        ));
     }
 
     let record = JobRecord {
@@ -96,6 +104,7 @@ pub fn enqueue(root: &Path, kind: &str, input_json: &str) -> Result<JobRecord, A
         ],
     )?;
     append_log(root, &record)?;
+    log::info!("任务入队：id={} kind={kind}", record.id);
     Ok(record)
 }
 
@@ -109,33 +118,39 @@ pub fn finish(
     ensure_layout(root)?;
     if status != "succeeded" && status != "failed" {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("非法任务状态：{status}"),
         ));
     }
     let current = status_of(root, id)?
-        .ok_or_else(|| AppError::new("STATE_INVALID", format!("任务不存在：{id}")))?;
+        .ok_or_else(|| AppError::new(ErrorCode::FileNotFound, format!("任务不存在：{id}")))?;
     if current.status != "running" {
-        return Err(AppError::new("STATE_INVALID", format!("任务已收尾：{id}")));
+        return Err(AppError::new(
+            ErrorCode::StateInvalid,
+            format!("任务已收尾：{id}"),
+        ));
     }
 
     let output = match output_json {
         Some(text) => Some(
             serde_json::from_str::<serde_json::Value>(text).map_err(|failure| {
-                AppError::new("STATE_INVALID", format!("任务输出不是合法 JSON：{failure}"))
+                AppError::new(
+                    ErrorCode::InvalidInput,
+                    format!("任务输出不是合法 JSON：{failure}"),
+                )
             })?,
         ),
         None => None,
     };
     if status == "succeeded" && output.is_none() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("成功收尾必须带 output：{id}"),
         ));
     }
     if status == "failed" && error.is_none() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("失败收尾必须带 error：{id}"),
         ));
     }
@@ -164,6 +179,13 @@ pub fn finish(
         finished_at: Some(finished_at),
     };
     append_log(root, &record)?;
+    let elapsed_ms = chrono::DateTime::parse_from_rfc3339(&record.started_at)
+        .map(|started| {
+            (chrono::Local::now() - started.with_timezone(&chrono::Local)).num_milliseconds()
+        })
+        .unwrap_or(-1);
+    let (id, kind) = (&record.id, &record.kind);
+    log::info!("job_finish {id} {kind} {status} {elapsed_ms}ms");
     Ok(record)
 }
 
@@ -298,12 +320,12 @@ mod tests {
     }
 
     #[test]
-    fn unknown_job_maps_to_state_invalid() {
+    fn unknown_job_maps_to_file_not_found() {
         let root = setup();
 
         assert!(status_of(root.path(), "job-missing").unwrap().is_none());
         let error = finish(root.path(), "job-missing", "succeeded", Some("{}"), None).unwrap_err();
-        assert_eq!(error.code, "STATE_INVALID");
+        assert_eq!(error.code, "FILE_NOT_FOUND");
     }
 
     #[test]
@@ -331,13 +353,13 @@ mod tests {
             finish(root.path(), &first.id, "succeeded", None, None)
                 .unwrap_err()
                 .code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
         assert_eq!(
             finish(root.path(), &second.id, "failed", None, None)
                 .unwrap_err()
                 .code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
         assert_eq!(
             status_of(root.path(), &first.id).unwrap().unwrap().status,
@@ -370,17 +392,17 @@ mod tests {
 
         assert_eq!(
             enqueue(root.path(), "clean", "{}").unwrap_err().code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
         assert_eq!(
             enqueue(root.path(), "import", "not-json").unwrap_err().code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
         assert_eq!(
             finish(root.path(), "job-missing", "running", None, None)
                 .unwrap_err()
                 .code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
     }
 

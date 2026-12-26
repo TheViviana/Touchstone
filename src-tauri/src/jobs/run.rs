@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use serde::Serialize;
 
 const MAX_TIMEOUT_MS: u64 = 600_000;
@@ -38,11 +38,11 @@ pub fn run_program(
     timeout_ms: u64,
 ) -> Result<ProgramOutput, AppError> {
     if command.trim().is_empty() {
-        return Err(AppError::new("STATE_INVALID", "任务命令不能为空"));
+        return Err(AppError::new(ErrorCode::InvalidInput, "任务命令不能为空"));
     }
     if timeout_ms == 0 || timeout_ms > MAX_TIMEOUT_MS {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             format!("任务超时必须在 1..={MAX_TIMEOUT_MS} 毫秒内：{timeout_ms}"),
         ));
     }
@@ -68,7 +68,7 @@ pub fn run_program(
             let _ = std::fs::remove_file(&out_path);
             let _ = std::fs::remove_file(&err_path);
             return Err(AppError::new(
-                "STATE_INVALID",
+                ErrorCode::Internal,
                 format!("无法启动任务命令：{error}"),
             ));
         }
@@ -90,7 +90,7 @@ pub fn run_program(
                 let _ = std::fs::remove_file(&out_path);
                 let _ = std::fs::remove_file(&err_path);
                 return Err(AppError::new(
-                    "STATE_INVALID",
+                    ErrorCode::Internal,
                     format!("任务进程状态读取失败：{error}"),
                 ));
             }
@@ -195,17 +195,17 @@ mod tests {
     fn run_program_rejects_empty_command_and_invalid_timeout() {
         assert_eq!(
             run_program("  ", &[], 1_000).unwrap_err().code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
         assert_eq!(
             run_program("/bin/sh", &[], 0).unwrap_err().code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
         assert_eq!(
             run_program("/bin/sh", &[], MAX_TIMEOUT_MS + 1)
                 .unwrap_err()
                 .code,
-            "STATE_INVALID"
+            "INVALID_INPUT"
         );
     }
 }

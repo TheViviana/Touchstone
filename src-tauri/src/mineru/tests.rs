@@ -57,7 +57,7 @@ fn rejects_argv_outside_whitelist() {
         timeout_ms: 1_000,
     };
     let error = run_spec(root.path(), &spec).unwrap_err();
-    assert_eq!(error.code, "STATE_INVALID");
+    assert_eq!(error.code, "INVALID_INPUT");
 
     // 只换输出格式也不行：`markdown` 不含 Middle JSON，结构与 Markdown 无法交叉核对。
     let mut markdown = parse_spec(
@@ -68,7 +68,7 @@ fn rejects_argv_outside_whitelist() {
     markdown.args[5] = "markdown".to_string();
     assert_eq!(
         run_spec(root.path(), &markdown).unwrap_err().code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
 }
 
@@ -97,7 +97,7 @@ fn rejects_inputs_outside_originals_and_outputs_outside_tmp() {
     mismatched_cwd.cwd = ".touchstone/tmp/mineru/other".to_string();
     assert_eq!(
         run_spec(root.path(), &mismatched_cwd).unwrap_err().code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
 }
 
@@ -189,7 +189,7 @@ fn rejects_relative_or_non_executable_bin() {
     let root = workspace_root();
     assert_eq!(
         validate_bin("mineru-kit").unwrap_err().code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
 
     let plain = root.path().join("plain.txt");
@@ -266,7 +266,7 @@ fn extract_requires_tmp_paths_and_zip_suffix() {
         )
         .unwrap_err()
         .code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
 }
 
@@ -401,14 +401,14 @@ fn check_parse_args_accepts_tier_ocr_and_remote_only() {
         ],
     ] {
         let args: Vec<String> = bad.into_iter().map(String::from).collect();
-        assert_eq!(check_parse_args(&args).unwrap_err().code, "STATE_INVALID");
+        assert_eq!(check_parse_args(&args).unwrap_err().code, "INVALID_INPUT");
     }
 
     let mut no_format = base.clone();
     no_format.truncate(4);
     assert_eq!(
         check_parse_args(&no_format).unwrap_err().code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
 }
 
@@ -446,7 +446,10 @@ fn remote_mode_fails_before_spawn_when_key_missing() {
     spec.args.push("--remote".to_string());
 
     let error = run_spec_with_key(root.path(), &spec, || {
-        Err(AppError::new("LLM_AUTH_FAILED", "尚未配置 MinerU API Key"))
+        Err(AppError::new(
+            ErrorCode::LlmAuthFailed,
+            "尚未配置 MinerU API Key",
+        ))
     })
     .unwrap_err();
     assert_eq!(error.code, "LLM_AUTH_FAILED");
@@ -469,11 +472,40 @@ fn local_mode_removes_inherited_remote_key() {
     let spec = parse_spec(bin, ".touchstone/tmp/mineru/job-local", 5_000);
     std::env::set_var("MINERU_API_KEY", "should-not-leak");
     let code = run_spec_with_key(root.path(), &spec, || {
-        Err(AppError::new("STATE_INVALID", "不应调用"))
+        Err(AppError::new(ErrorCode::StateInvalid, "不应调用"))
     });
     std::env::remove_var("MINERU_API_KEY");
     assert_eq!(code.unwrap(), 0);
     let key =
         fs::read_to_string(root.path().join(".touchstone/tmp/mineru/job-local/key.txt")).unwrap();
     assert_eq!(key, "none");
+}
+
+#[test]
+fn parse_version_output_handles_common_shapes() {
+    assert_eq!(
+        crate::mineru::parse_version_output("mineru-kit 2.1.0"),
+        Some("2.1.0".to_string())
+    );
+    assert_eq!(
+        crate::mineru::parse_version_output("mineru-kit version 4.4.6\nbuild abc"),
+        Some("4.4.6".to_string())
+    );
+    assert_eq!(
+        crate::mineru::parse_version_output("v1.2"),
+        Some("1.2.0".to_string())
+    );
+    assert_eq!(crate::mineru::parse_version_output("1.2.3.4"), None);
+    assert_eq!(crate::mineru::parse_version_output("build 12"), None);
+    assert_eq!(crate::mineru::parse_version_output(""), None);
+}
+
+#[test]
+fn probe_bins_exposes_parsed_version() {
+    let root = workspace_root();
+    let bin = fake_bin(root.path(), "echo 'mineru-kit 2.1.0'");
+    let found = probe_bins(&[bin]);
+    assert_eq!(found.version.as_deref(), Some("2.1.0"));
+    let missing = probe_bins(&[]);
+    assert_eq!(missing.version, None);
 }

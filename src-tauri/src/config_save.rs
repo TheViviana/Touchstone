@@ -1,7 +1,11 @@
 use crate::config::{self, AppConfig};
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// 配置保存必须串行：read → merge → write 之间被打断会丢更新或读到旧文件。
+static SAVE_LOCK: Mutex<()> = Mutex::new(());
 
 fn env_active(lookup: &impl Fn(&str) -> Option<String>, key: &str) -> bool {
     lookup(key).is_some_and(|value| !value.trim().is_empty())
@@ -149,21 +153,12 @@ fn read_file_config(path: &PathBuf) -> Result<AppConfig, AppError> {
     Ok(toml::from_str(&fs::read_to_string(path)?)?)
 }
 
-fn write_config_atomic(path: &PathBuf, config: &AppConfig) -> Result<(), AppError> {
+fn write_config_atomic(path: &Path, config: &AppConfig) -> Result<(), AppError> {
     let parent = path
         .parent()
-        .ok_or_else(|| AppError::new("CONFIG_INVALID", "配置路径无效"))?;
+        .ok_or_else(|| AppError::new(ErrorCode::ConfigInvalid, "配置路径无效"))?;
     fs::create_dir_all(parent)?;
-    let tmp = parent.join(format!("config.toml.tmp-{}", std::process::id()));
-    fs::write(&tmp, config::default_config_text(config)?)?;
-    #[cfg(windows)]
-    if path.exists() {
-        let _ = fs::remove_file(path);
-    }
-    if let Err(error) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(error.into());
-    }
+    crate::atomic_file::write(path, config::default_config_text(config)?.as_bytes())?;
     Ok(())
 }
 
@@ -172,6 +167,9 @@ pub fn save_config_to(
     mut incoming: AppConfig,
     lookup: impl Fn(&str) -> Option<String>,
 ) -> Result<AppConfig, AppError> {
+    let _guard = SAVE_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     config::normalize_config(&mut incoming)?;
     // 保存前先校验用户输入（含官方 API 授权），再合并环境覆盖字段落盘。
     config::validate_config(&incoming)?;
@@ -179,6 +177,15 @@ pub fn save_config_to(
     let mut merged = merge_config(&existing, incoming, &lookup);
     config::validate_config(&merged)?;
     write_config_atomic(path, &merged)?;
+    let modified = fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .map(|time| {
+            let stamp: chrono::DateTime<chrono::Local> = time.into();
+            stamp.to_rfc3339()
+        })
+        .unwrap_or_else(|| "未知".to_string());
+    log::info!("配置已保存：{}（mtime={modified}）", path.display());
     config::apply_env_overrides(&mut merged, &lookup);
     config::validate_mineru_mode(&merged.mineru_mode)?;
     Ok(merged)
@@ -188,6 +195,24 @@ pub fn save_config(incoming: AppConfig) -> Result<(AppConfig, PathBuf), AppError
     let path = config::config_path()?;
     let config = save_config_to(&path, incoming, |key| std::env::var(key).ok())?;
     Ok((config, path))
+}
+
+#[cfg(test)]
+fn update_config_locked(
+    path: &PathBuf,
+    lookup: impl Fn(&str) -> Option<String>,
+    update: impl FnOnce(&mut AppConfig),
+) -> Result<AppConfig, AppError> {
+    let _guard = SAVE_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let mut config = read_file_config(path)?;
+    update(&mut config);
+    config::normalize_config(&mut config)?;
+    config::validate_config(&config)?;
+    write_config_atomic(path, &config)?;
+    config::apply_env_overrides(&mut config, &lookup);
+    Ok(config)
 }
 
 #[cfg(test)]
@@ -283,6 +308,71 @@ mod tests {
         let error = save_config_to(&path, AppConfig::default(), |_| None).unwrap_err();
         assert_eq!(error.code, "CONFIG_INVALID");
         assert_eq!(fs::read_to_string(&path).unwrap(), "not = [toml");
+    }
+
+    #[test]
+    fn config_save_keeps_both_concurrent_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        save_config_to(&path, AppConfig::default(), |_| None).unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let mut handles = Vec::new();
+        for is_llm in [true, false] {
+            let path = path.clone();
+            let barrier = std::sync::Arc::clone(&barrier);
+            handles.push(std::thread::spawn(move || {
+                barrier.wait();
+                update_config_locked(
+                    &path,
+                    |_| None,
+                    |config| {
+                        if is_llm {
+                            config.llm_model = "model-a".to_string();
+                        } else {
+                            config.tts_model = "tts-b".to_string();
+                        }
+                    },
+                )
+                .unwrap();
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let parsed: AppConfig = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(parsed.llm_model, "model-a");
+        assert_eq!(parsed.tts_model, "tts-b");
+    }
+
+    #[test]
+    fn config_save_to_serializes_concurrent_full_document_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let mut handles = Vec::new();
+        for index in 0..20 {
+            let path = path.clone();
+            handles.push(std::thread::spawn(move || {
+                let incoming = AppConfig {
+                    llm_model: format!("model-{index}"),
+                    tts_model: format!("tts-{index}"),
+                    ..Default::default()
+                };
+                save_config_to(&path, incoming, |_| None).unwrap();
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let parsed: AppConfig = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let index = parsed.llm_model.strip_prefix("model-").unwrap();
+        assert_eq!(parsed.tts_model, format!("tts-{index}"));
+        let leftovers: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| name.contains(".tmp-"))
+            .collect();
+        assert!(leftovers.is_empty());
     }
 
     #[test]

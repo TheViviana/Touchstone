@@ -20,7 +20,7 @@ fn base64_decode_roundtrips_and_rejects_invalid_input() {
     ] {
         assert_eq!(
             base64_decode(bad).unwrap_err().code,
-            "STATE_INVALID",
+            "INVALID_INPUT",
             "{bad}"
         );
     }
@@ -101,7 +101,7 @@ fn stt_transcribe_preserves_upstream_errors_and_validates_inputs() {
         ))
         .unwrap_err()
         .code,
-        "STATE_INVALID"
+        "MODEL_UNAVAILABLE"
     );
     assert_eq!(
         block_on(stt_transcribe_json(
@@ -115,7 +115,7 @@ fn stt_transcribe_preserves_upstream_errors_and_validates_inputs() {
         ))
         .unwrap_err()
         .code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
     assert_eq!(
         block_on(stt_transcribe_json(

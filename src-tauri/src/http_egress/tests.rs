@@ -87,7 +87,7 @@ fn request_id_validation_rejects_blank_long_and_symbols() {
     assert!(validate_request_id("req-1_A").is_ok());
     for invalid in ["", "has space", "a/b", &"a".repeat(65)] {
         let error = validate_request_id(invalid).unwrap_err();
-        assert_eq!(error.code, "STATE_INVALID");
+        assert_eq!(error.code, "INVALID_INPUT");
     }
 }
 
@@ -148,8 +148,8 @@ fn duplicate_register_rejected_and_finish_frees_id() {
 #[test]
 fn state_rejects_invalid_request_ids() {
     let state = EgressState::default();
-    assert_eq!(state.register("bad id").unwrap_err().code, "STATE_INVALID");
-    assert_eq!(state.cancel("bad id").unwrap_err().code, "STATE_INVALID");
+    assert_eq!(state.register("bad id").unwrap_err().code, "INVALID_INPUT");
+    assert_eq!(state.cancel("bad id").unwrap_err().code, "INVALID_INPUT");
 }
 
 #[test]
@@ -258,7 +258,7 @@ fn translate_endpoint_builds_fixed_google_and_mymemory_urls() {
         translate_endpoint(TranslateProvider::Google, "   ", "en")
             .unwrap_err()
             .code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
     assert_eq!(
         translate_endpoint(TranslateProvider::Google, &"字".repeat(2001), "en")
@@ -319,7 +319,7 @@ fn event_json_frames_carry_type_and_fields() {
         serde_json::from_str::<serde_json::Value>(done_event_json()).unwrap()["type"],
         "done"
     );
-    let error = AppError::new("HTTP_TIMEOUT", "请求超时");
+    let error = AppError::new(ErrorCode::HttpTimeout, "请求超时");
     let frame: serde_json::Value = serde_json::from_str(&error_event_json(&error)).unwrap();
     assert_eq!(frame["type"], "error");
     assert_eq!(frame["code"], "HTTP_TIMEOUT");
@@ -488,7 +488,7 @@ fn stream_request_rejects_oversize_and_propagates_emit_errors() {
         Duration::from_secs(2),
         1024,
         |part| match part {
-            StreamPart::Chunk(_) => Err(AppError::new("HTTP_CHANNEL_FAILED", "通道断开")),
+            StreamPart::Chunk(_) => Err(AppError::new(ErrorCode::HttpChannelFailed, "通道断开")),
             StreamPart::Headers { .. } => Ok(()),
         },
     ))

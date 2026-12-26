@@ -148,7 +148,25 @@ fn commit_loads_index_and_search_returns_nearest() {
     assert_eq!(status.chunks, 2);
     assert_eq!(status.dim, 2);
     assert!(!status.drift);
-    assert!(root.path().join(INDEX_DIR).is_dir());
+    let index_dir = root.path().join(INDEX_DIR);
+    assert!(index_dir.is_dir());
+    let leftovers: Vec<String> = fs::read_dir(&index_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.contains(".tmp-"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "manifest 不应残留临时文件：{leftovers:?}"
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(index_dir.join("manifest.json")).unwrap())
+            .unwrap();
+    assert!(!manifest["fingerprint"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
     let hits = search_in(root.path(), &[0.0, 1.0], 2).unwrap();
     assert_eq!(hits.len(), 2);
     assert_eq!(hits[0].chunk_id, "b");
@@ -167,7 +185,7 @@ fn commit_rejects_bad_staging_and_keeps_old_index() {
     // 坏暂存：向量字节数与 manifest 不符
     write_staging(root.path(), &["a", "b"], &[1.0, 0.0], 2);
     let error = commit_in(root.path()).unwrap_err();
-    assert_eq!(error.code, "STATE_INVALID");
+    assert_eq!(error.code, "INDEX_STALE");
     let status = status_in(root.path());
     assert_eq!(status.loaded_fp, old_fp);
     assert_eq!(status.chunks, 1);
@@ -306,7 +324,7 @@ fn staging_and_manifest_error_paths_are_reported() {
     // 暂存路径是普通文件而不是目录时拒绝提交。
     fs::write(root.path().join(STAGING_DIR), b"not-a-dir").unwrap();
     let error = commit_in(root.path()).unwrap_err();
-    assert_eq!(error.code, "STATE_INVALID");
+    assert_eq!(error.code, "INDEX_STALE");
     fs::remove_file(root.path().join(STAGING_DIR)).unwrap();
 
     // 暂存目录缺少 manifest。
@@ -318,7 +336,7 @@ fn staging_and_manifest_error_paths_are_reported() {
     assert!(parse_manifest("{oops").is_err());
     assert!(validate_staging(&root.path().join(STAGING_DIR)).is_err());
 
-    // 索引目录缺少 fingerprint 或文件不可读时返回 STATE_INVALID。
+    // 索引目录缺少 fingerprint 或文件不可读时返回 INDEX_STALE。
     let missing = tempdir().unwrap();
     assert!(load_from_dir(&missing.path().join("nope")).is_err());
     fs::create_dir_all(missing.path().join("idx")).unwrap();

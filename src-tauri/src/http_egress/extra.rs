@@ -72,3 +72,22 @@ pub async fn run_llm_rerank(
     state.finish(request_id);
     result
 }
+
+pub(super) fn log_http_outcome(
+    service: &str,
+    started: Instant,
+    result: &Result<HttpResponsePayload, AppError>,
+) {
+    let elapsed = started.elapsed().as_millis();
+    match result {
+        Ok(payload) if payload.status >= 400 => {
+            let status = payload.status;
+            log::warn!("http_non_2xx {service} status={status} {elapsed}ms");
+        }
+        Ok(_) => {}
+        Err(error) => {
+            let code = error.code.as_str();
+            log::warn!("http_failed {service} {code} {elapsed}ms");
+        }
+    }
+}

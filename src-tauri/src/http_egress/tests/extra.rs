@@ -26,7 +26,7 @@ fn translate_provider_parse_accepts_known_and_wrapper_maps_errors() {
         block_on(run_translate(&state, "tr-2", "google", "  ", "en"))
             .unwrap_err()
             .code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
     assert_eq!(
         block_on(translate_json(
@@ -37,7 +37,7 @@ fn translate_provider_parse_accepts_known_and_wrapper_maps_errors() {
         ))
         .unwrap_err()
         .code,
-        "STATE_INVALID"
+        "INVALID_INPUT"
     );
 }
 
@@ -227,17 +227,14 @@ fn stream_request_handles_send_timeout_and_broken_body() {
 }
 
 #[test]
-fn poisoned_lock_maps_to_state_invalid() {
+fn poisoned_lock_maps_to_internal() {
     let state = EgressState::default();
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _guard = state.pending.lock().unwrap();
         panic!("poison pending");
     }));
-    assert_eq!(
-        state.register("poison-1").unwrap_err().code,
-        "STATE_INVALID"
-    );
-    assert_eq!(state.cancel("poison-2").unwrap_err().code, "STATE_INVALID");
+    assert_eq!(state.register("poison-1").unwrap_err().code, "INTERNAL");
+    assert_eq!(state.cancel("poison-2").unwrap_err().code, "INTERNAL");
     state.finish("poison-1");
 }
 

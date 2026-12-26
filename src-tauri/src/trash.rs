@@ -48,6 +48,7 @@ pub fn prune_older_than(root: &Path, retention: Duration) -> Result<usize, AppEr
             }
         }
     }
+    log::info!("回收站清理完成：removed={removed}");
     Ok(removed)
 }
 

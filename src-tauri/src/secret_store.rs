@@ -1,8 +1,7 @@
 use crate::config;
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// 本地凭据文件（ADR 0036）：只存应用所需的 API Key，不访问系统钥匙串。
@@ -91,7 +90,7 @@ impl LocalFileStore {
 
     pub(crate) fn at_config_dir() -> Result<Self, AppError> {
         let dir = config::config_dir()
-            .map_err(|error| AppError::new("LLM_AUTH_FAILED", error.message))?;
+            .map_err(|error| AppError::new(ErrorCode::LlmAuthFailed, error.message))?;
         Ok(Self::new(dir.join(SECRET_FILE_NAME)))
     }
 }
@@ -124,26 +123,6 @@ fn read_doc_from(path: &Path) -> Result<StoredSecrets, String> {
     })
 }
 
-fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path).map_err(|error| error.to_string())?;
-    file.write_all(bytes).map_err(|error| error.to_string())?;
-    file.sync_all().map_err(|error| error.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-            .map_err(|error| error.to_string())?;
-    }
-    Ok(())
-}
-
 fn delete_secret_at(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -156,28 +135,11 @@ fn write_doc_to(path: &Path, doc: &StoredSecrets) -> Result<(), String> {
     if doc.is_empty() {
         return delete_secret_at(path);
     }
-    let parent = path
-        .parent()
-        .ok_or_else(|| "凭据文件路径无效".to_string())?;
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    if path.parent().is_none() {
+        return Err("凭据文件路径无效".to_string());
+    }
     let payload = serde_json::to_vec_pretty(doc).map_err(|error| error.to_string())?;
-    let tmp = path.with_extension(format!("json.tmp-{}", std::process::id()));
-    write_private_file(&tmp, &payload)?;
-    #[cfg(windows)]
-    {
-        // Windows 的 rename 不覆盖既有文件；先删旧文件再替换。
-        if path.exists() {
-            if let Err(error) = fs::remove_file(path) {
-                let _ = fs::remove_file(&tmp);
-                return Err(error.to_string());
-            }
-        }
-    }
-    if let Err(error) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(error.to_string());
-    }
-    Ok(())
+    crate::atomic_file::write_private(path, &payload).map_err(|error| error.to_string())
 }
 
 impl SecretBackend for LocalFileStore {
@@ -196,7 +158,7 @@ impl SecretBackend for LocalFileStore {
 
 fn store_error(action: &str, detail: String) -> AppError {
     AppError::new(
-        "LLM_AUTH_FAILED",
+        ErrorCode::LlmAuthFailed,
         format!("无法访问本地 API Key 存储（{action}）：{detail}"),
     )
 }
@@ -205,10 +167,10 @@ fn store_error(action: &str, detail: String) -> AppError {
 pub fn normalize_key(raw: &str) -> Result<String, AppError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(AppError::new("STATE_INVALID", "API Key 不能为空"));
+        return Err(AppError::new(ErrorCode::InvalidInput, "API Key 不能为空"));
     }
     if trimmed.len() > MAX_KEY_BYTES || trimmed.chars().any(char::is_control) {
-        return Err(AppError::new("STATE_INVALID", "API Key 格式不合法"));
+        return Err(AppError::new(ErrorCode::InvalidInput, "API Key 格式不合法"));
     }
     Ok(trimmed.to_string())
 }
@@ -220,6 +182,16 @@ fn status_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<bool, Ap
     Ok(doc.get(kind).is_some_and(|value| !value.trim().is_empty()))
 }
 
+fn kind_name(kind: SecretKind) -> &'static str {
+    match kind {
+        SecretKind::OmlxApiKey => "llm",
+        SecretKind::MineruApiKey => "mineru",
+        SecretKind::ImageApiKey => "image",
+        SecretKind::TtsApiKey => "tts",
+        SecretKind::SttApiKey => "stt",
+    }
+}
+
 fn set_with(backend: &dyn SecretBackend, kind: SecretKind, raw: &str) -> Result<(), AppError> {
     let key = normalize_key(raw)?;
     let mut doc = backend
@@ -228,7 +200,9 @@ fn set_with(backend: &dyn SecretBackend, kind: SecretKind, raw: &str) -> Result<
     doc.set(kind, Some(key));
     backend
         .write_doc(&doc)
-        .map_err(|detail| store_error("写入", detail))
+        .map_err(|detail| store_error("写入", detail))?;
+    log::info!("凭据已保存：kind={}", kind_name(kind));
+    Ok(())
 }
 
 fn clear_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<(), AppError> {
@@ -241,7 +215,9 @@ fn clear_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<(), AppEr
     } else {
         backend.write_doc(&doc)
     };
-    outcome.map_err(|detail| store_error("删除", detail))
+    outcome.map_err(|detail| store_error("删除", detail))?;
+    log::info!("凭据已清除：kind={}", kind_name(kind));
+    Ok(())
 }
 
 fn require_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<String, AppError> {
@@ -251,7 +227,7 @@ fn require_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<String,
     match doc.get(kind) {
         Some(raw) if !raw.trim().is_empty() => Ok(raw.trim().to_string()),
         _ => Err(AppError::new(
-            "LLM_AUTH_FAILED",
+            ErrorCode::LlmAuthFailed,
             match kind {
                 SecretKind::OmlxApiKey => MISSING_LLM_KEY,
                 SecretKind::MineruApiKey => MISSING_MINERU_KEY,
