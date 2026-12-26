@@ -3,10 +3,20 @@ import type { Page } from '@playwright/test';
 
 export const DEFAULT_E2E_ANSWER = '每周做一次全量备份，增量每日。';
 
+export interface ScriptedToolCall {
+  id?: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
 export interface BuiltinHostOptions {
   sources?: Record<string, string>;
   answer?: string;
   models?: string[];
+  /** 在浏览器预览无 Tauri 配置存储时开启工具循环（测试入口）。 */
+  agentTools?: boolean;
+  /** 首次带 tools 的对话请求返回这些 tool_calls；收到 tool 回填后返回 answer。 */
+  toolCalls?: ScriptedToolCall[];
 }
 
 /**
@@ -18,9 +28,13 @@ export interface BuiltinHostOptions {
  */
 export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = {}): Promise<void> {
   await page.addInitScript(
-    ({ sources, answer, models }) => {
-      const holder = window as unknown as { __TOUCHSTONE_SOURCES__?: Record<string, string> };
+    ({ sources, answer, models, agentTools, toolCalls }) => {
+      const holder = window as unknown as {
+        __TOUCHSTONE_SOURCES__?: Record<string, string>;
+        __TOUCHSTONE_AGENT_TOOLS__?: boolean;
+      };
       holder.__TOUCHSTONE_SOURCES__ = { ...(holder.__TOUCHSTONE_SOURCES__ ?? {}), ...sources };
+      if (agentTools) holder.__TOUCHSTONE_AGENT_TOOLS__ = true;
 
       const json = (value: unknown, status = 200): Response =>
         new Response(JSON.stringify(value), {
@@ -61,13 +75,43 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
           });
         }
         if (url.endsWith('/v1/chat/completions') || url.endsWith('/chat/completions')) {
-          let payload: { model?: string; stream?: boolean } = {};
+          let payload: {
+            model?: string;
+            stream?: boolean;
+            tools?: unknown[];
+            messages?: Array<{ role?: string }>;
+          } = {};
           try {
             payload = JSON.parse(String(init?.body ?? '{}')) as typeof payload;
           } catch {
             return json({ error: 'invalid chat payload' }, 400);
           }
           const model = payload.model ?? models[0] ?? 'e2e-chat';
+          const hasToolResult = (payload.messages ?? []).some((message) => message.role === 'tool');
+          if (
+            Array.isArray(payload.tools) &&
+            payload.tools.length > 0 &&
+            toolCalls &&
+            toolCalls.length > 0 &&
+            !hasToolResult
+          ) {
+            return json({
+              model,
+              choices: [
+                {
+                  message: {
+                    role: 'assistant',
+                    content: '',
+                    tool_calls: toolCalls.map((call, index) => ({
+                      id: call.id ?? `call-${index + 1}`,
+                      type: 'function',
+                      function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+                    })),
+                  },
+                },
+              ],
+            });
+          }
           if (payload.stream !== true) {
             return json({ model, choices: [{ message: { content: answer } }] });
           }
@@ -92,6 +136,8 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
       sources: options.sources ?? {},
       answer: options.answer ?? DEFAULT_E2E_ANSWER,
       models: options.models ?? ['e2e-chat'],
+      agentTools: options.agentTools ?? false,
+      toolCalls: options.toolCalls ?? [],
     },
   );
 }

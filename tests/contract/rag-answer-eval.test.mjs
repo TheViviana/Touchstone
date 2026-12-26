@@ -6,17 +6,18 @@ import {
   answerGroups,
   isRefusal,
   scoreAnswerItem,
+  scoreClaimSupport,
   summarize,
   validateGold,
 } from '../../scripts/rag-answer-eval.mjs';
 
 const gold = JSON.parse(
-  readFileSync(join(process.cwd(), 'tests/fixtures/rag2/gold_set_v2.json'), 'utf8'),
+  readFileSync(join(process.cwd(), 'tests/fixtures/rag2/gold_set_v3.json'), 'utf8'),
 );
 
-test('金样 31 题答案键结构合法，bait 题都有判据', () => {
+test('金样 60 题答案键结构合法，bait 题都有判据', () => {
   assert.deepEqual(validateGold(gold), []);
-  assert.equal(gold.items.length, 31);
+  assert.equal(gold.items.length, 60);
 });
 
 test('语义分组：组内任一写法命中即满足，达到 60% 判正确', () => {
@@ -99,4 +100,61 @@ test('汇总：答案正确率与引用命中率分开统计，跨文档题不�
     summary.misses.map((item) => item.id),
     ['F-2'],
   );
+});
+
+test('引用核验支持率：有 claimChecks 时统计 supported 占比，无数据返回 null', () => {
+  assert.equal(scoreClaimSupport({ answer: 'x' }), null);
+  assert.equal(scoreClaimSupport({ claimChecks: [] }), null);
+  const scored = scoreClaimSupport({
+    claimChecks: [{ level: 'supported' }, { level: 'partial' }, { level: 'unsupported' }],
+  });
+  assert.deepEqual(scored, { supported: 1, total: 3, rate: 0.3333 });
+  const summary = summarize([{ id: 'A', type: 'fact', keys: ['x'], doc: 'a.md' }], {
+    A: {
+      answer: 'x [1]',
+      citations: [{ doc: 'a.md' }],
+      claimChecks: [{ level: 'supported' }, { level: 'unsupported' }],
+    },
+  });
+  assert.equal(summary.claimScope, 1);
+  assert.equal(summary.claimSupported, 1);
+  assert.equal(summary.claimSupportRate, 0.5);
+});
+
+// REG-030：引用命中按文档级入门禁，块级支撑单列诊断。
+test('引用：文档名命中进门禁，块正文支撑单列，不混为一谈', () => {
+  const item = {
+    id: 'F-2',
+    type: 'fact',
+    doc: ['a.md'],
+    answer_keys: [['环境变量']],
+  };
+  const weak = scoreAnswerItem(
+    item,
+    { answer: '配置放在环境变量里。', citations: [{ doc: 'a.md', text: '本文讲日志轮转。' }] },
+    { strictCitation: true },
+  );
+  assert.equal(weak.citationHit, true, '文档名命中仍计引用命中');
+  assert.equal(weak.citationSupport, false, '块正文不支撑时 support=false');
+
+  const supported = scoreAnswerItem(
+    item,
+    {
+      answer: '配置放在环境变量里 [1]。',
+      citations: [{ doc: 'a.md', text: '推荐把配置存储于环境变量。' }],
+    },
+    { strictCitation: true },
+  );
+  assert.equal(supported.citationHit, true);
+
+  const outOfRange = scoreAnswerItem(
+    item,
+    {
+      answer: '配置放在环境变量里 [9]。',
+      citations: [{ doc: 'a.md', text: '推荐把配置存储于环境变量。' }],
+    },
+    { strictCitation: true },
+  );
+  assert.equal(outOfRange.citationHit, true);
+  assert.equal(outOfRange.citationSupport, true);
 });

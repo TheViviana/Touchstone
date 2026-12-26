@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { historyEntry } from './gates/rag-history.mjs';
 
-const goldPath = join(process.cwd(), 'tests/fixtures/rag2/gold_set_v2.json');
+const goldPath = join(process.cwd(), 'tests/fixtures/rag2/gold_set_v3.json');
 const reportPath = join(process.cwd(), 'reports/rag-regression.json');
 const historyPath = join(process.cwd(), 'docs/baselines/rag-regression-history.jsonl');
 const config = JSON.parse(
@@ -30,8 +30,8 @@ function fail(message) {
 
 function loadGold() {
   const data = JSON.parse(readFileSync(goldPath, 'utf8'));
-  if (!Array.isArray(data.items) || data.items.length !== 31) {
-    fail(`gold set 应有 31 题，实际 ${data.items?.length ?? 0}`);
+  if (!Array.isArray(data.items) || data.items.length !== 60) {
+    fail(`gold set 应有 60 题，实际 ${data.items?.length ?? 0}`);
   }
   for (const item of data.items) {
     if (!item.id || !item.q || !item.type) {

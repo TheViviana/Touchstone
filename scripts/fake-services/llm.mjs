@@ -49,6 +49,45 @@ export function startFakeLlm({ port = 0, apiKey = 'test-key' } = {}) {
         return;
       }
 
+      // 受控工具调用契约：带 tools 且还没有工具回填时，先要求调用 search_notes；
+      // 收到 tool 角色消息后返回基于工具结果的固定回答。
+      const messages = Array.isArray(body.messages) ? body.messages : [];
+      const lastRole = messages.at(-1)?.role;
+      if (Array.isArray(body.tools) && body.tools.length > 0 && lastRole !== 'tool') {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            model: body.model ?? 'fake',
+            choices: [
+              {
+                message: {
+                  content: '',
+                  tool_calls: [
+                    {
+                      id: 'call-fake-1',
+                      type: 'function',
+                      function: { name: 'search_notes', arguments: '{"query":"自由"}' },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 1, completion_tokens: 2 },
+          }),
+        );
+        return;
+      }
+      if (Array.isArray(body.tools) && body.tools.length > 0 && lastRole === 'tool') {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            model: body.model ?? 'fake',
+            choices: [{ message: { content: '根据工具结果回答 [1]' } }],
+            usage: { prompt_tokens: 1, completion_tokens: 2 },
+          }),
+        );
+        return;
+      }
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(
         JSON.stringify({

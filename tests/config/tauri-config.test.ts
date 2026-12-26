@@ -61,6 +61,8 @@ const FETCH_FALLBACK_ALLOWED = new Set([
   'src/adapters/llm/omlx.ts',
   'src/adapters/http/media.ts',
   'src/adapters/translate/online.ts',
+  // 隐私网关只包装各出网适配器的 fetch，浏览器预览才回落到 globalThis.fetch。
+  'src/adapters/llm/egress-guard.ts',
 ]);
 
 function connectDirective(csp: string): string[] {

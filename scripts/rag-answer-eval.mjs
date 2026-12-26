@@ -2,11 +2,20 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { answerHistoryEntry } from './gates/rag-history.mjs';
+import { checkGold } from './rag-gold-check.mjs';
 
 /**
- * RAG 答案级评测：对金样 31 题逐题调用桥的 `/ask`，按 `meta.scoring` 的口径量化
- * 答案正确率与引用命中率，并记入 `docs/baselines/rag-answer-history.jsonl`。
- * 默认只校验金样结构与答案键；`--live` 才访问桥（生产 8010 只读，或 8011 隔离桥）。
+ * RAG 答案级评测：对金样 60 题逐题调用桥的 `/ask`，量化答案正确率、分题型准确率、
+ * 引用命中率与多轮稳定性，写入 `reports/rag-answer-eval.json` 与只追加历史。
+ *
+ * 口径（与 docs/08-RAG-REGRESSION.md 对齐）：
+ * - 答案：answer_keys 语义组满足率 ≥ 0.6 判对；refuse 必须明确拒答；bait 必须纠正前提。
+ * - 引用：默认严格模式。期望文档命中是必要条件；答案带 [n] 时编号必须落在引用范围内；
+ *   无 [n] 时至少一条引用块的正文要能支撑一个答案组，避免「把所有 hits 当引用」虚高。
+ * - 稳定性：默认连跑 3 轮，同一题跨轮对错翻转记为 unstable；门禁取最差一轮。
+ * - 温度：由桥固定（`--temperature`，默认 0），脚本不传，避免调用方漏传导致漂移。
+ *
+ * 离线只校验结构；`--live` 才访问桥。
  */
 
 const REFUSE_MARKERS = [
@@ -22,6 +31,8 @@ const REFUSE_MARKERS = [
   '不能确定',
 ];
 const SEMANTIC_GROUP_MIN = 0.6;
+const DEFAULT_GOLD = 'tests/fixtures/rag2/gold_set_v3.json';
+const DEFAULT_RUNS = 3;
 
 export function normalizeAnswer(text) {
   return String(text ?? '')
@@ -57,8 +68,28 @@ export function isRefusal(answer) {
   return REFUSE_MARKERS.some((marker) => normalized.includes(normalizeAnswer(marker)));
 }
 
-/** 单题评分：返回是否正确、判据缺失项与引用是否命中期望文档。 */
-export function scoreAnswerItem(item, response) {
+function citationMatchesStrict(item, answer, citations) {
+  const expectedDocs = Array.isArray(item.doc) ? item.doc.filter((doc) => doc !== '跨文档') : [];
+  if (expectedDocs.length === 0) return { hit: citations.length > 0, support: null, weak: false };
+  const docHit = citations.some((citation) => expectedDocs.includes(citation?.doc));
+  const hasText = citations.every((citation) => String(citation?.text ?? '').trim() !== '');
+  if (!hasText) return { hit: docHit, support: null, weak: docHit };
+  const groups = answerGroups(item);
+  const support = citations.some((citation) => {
+    if (!expectedDocs.includes(citation?.doc)) return false;
+    const text = normalizeAnswer(citation?.text ?? '');
+    return (
+      text !== '' &&
+      groups.some((group) => group.some((key) => text.includes(normalizeAnswer(key))))
+    );
+  });
+  // 门禁看「引用的文档对不对」（与历史口径可比）；块级支撑单列为 support，避免截断文本造成假阴性。
+  return { hit: docHit, support, weak: docHit && !support };
+}
+
+/** 单题评分：返回是否正确、判据缺失项、引用是否命中与引用是否弱证据。 */
+export function scoreAnswerItem(item, response, options = {}) {
+  const strictCitation = options.strictCitation !== false;
   const answer = String(response?.answer ?? '');
   const citations = Array.isArray(response?.citations) ? response.citations : [];
   const citedDocs = new Set(citations.map((citation) => citation?.doc).filter(Boolean));
@@ -83,30 +114,91 @@ export function scoreAnswerItem(item, response) {
   }
 
   const citationExpected = expectedDocs.length > 0;
-  const citationHit = citationExpected
-    ? expectedDocs.some((doc) => citedDocs.has(doc))
-    : citations.length > 0;
+  let citationHit;
+  let citationWeak = false;
+  let citationSupport = null;
+  if (!citationExpected) {
+    citationHit = citations.length > 0;
+  } else if (strictCitation) {
+    const strict = citationMatchesStrict(item, answer, citations);
+    citationHit = strict.hit;
+    citationWeak = strict.weak;
+    citationSupport = strict.support;
+  } else {
+    citationHit = expectedDocs.some((doc) => citedDocs.has(doc));
+  }
 
-  return { correct, missing, citationHit, citationExpected, citedDocs: [...citedDocs] };
+  return {
+    correct,
+    missing,
+    citationHit,
+    citationExpected,
+    citationWeak,
+    citationSupport,
+    citedDocs: [...citedDocs],
+  };
 }
 
-/** 汇总全部题目：答案正确率、引用命中率与逐题明细。 */
-export function summarize(items, responses) {
+/** 引用核验得分：响应带 claimChecks 时统计 supported 占比；没有核验数据返回 null。 */
+export function scoreClaimSupport(response) {
+  const checks = Array.isArray(response?.claimChecks) ? response.claimChecks : [];
+  if (checks.length === 0) return null;
+  const supported = checks.filter((check) => check?.level === 'supported').length;
+  return { supported, total: checks.length, rate: Number((supported / checks.length).toFixed(4)) };
+}
+
+function rate(numerator, denominator) {
+  return denominator === 0 ? 0 : Number((numerator / denominator).toFixed(4));
+}
+
+export function summarizeByType(details) {
+  const byType = {};
+  for (const detail of details) {
+    const bucket = (byType[detail.type] ??= { items: 0, correct: 0 });
+    bucket.items += 1;
+    if (detail.correct) bucket.correct += 1;
+  }
+  return Object.fromEntries(
+    Object.entries(byType).map(([type, bucket]) => [
+      type,
+      { ...bucket, accuracy: rate(bucket.correct, bucket.items) },
+    ]),
+  );
+}
+
+/** 汇总全部题目：答案正确率、引用命中率、引用核验支持率与逐题明细。 */
+export function summarize(items, responses, options = {}) {
   const details = items.map((item) => {
-    const scored = scoreAnswerItem(item, responses[item.id]);
-    return { id: item.id, type: item.type, ...scored };
+    const scored = scoreAnswerItem(item, responses[item.id], options);
+    const claimSupport = scoreClaimSupport(responses[item.id]);
+    return {
+      id: item.id,
+      type: item.type,
+      ...scored,
+      ...(claimSupport ? { claimSupport } : {}),
+    };
   });
   const correct = details.filter((item) => item.correct).length;
   const citationScope = details.filter((item) => item.citationExpected);
   const citationHits = citationScope.filter((item) => item.citationHit).length;
+  const supportScope = citationScope.filter((item) => item.citationSupport !== null);
+  const supportHits = supportScope.filter((item) => item.citationSupport).length;
+  const claimScope = details.filter((item) => item.claimSupport);
+  const claimTotal = claimScope.reduce((sum, item) => sum + item.claimSupport.total, 0);
+  const claimSupported = claimScope.reduce((sum, item) => sum + item.claimSupport.supported, 0);
   return {
     items: items.length,
     correct,
-    accuracy: items.length === 0 ? 0 : Number((correct / items.length).toFixed(4)),
+    accuracy: rate(correct, items.length),
     citationScope: citationScope.length,
     citationHits,
-    citationHitRate:
-      citationScope.length === 0 ? 0 : Number((citationHits / citationScope.length).toFixed(4)),
+    citationHitRate: rate(citationHits, citationScope.length),
+    citationWeak: citationScope.filter((item) => item.citationWeak).length,
+    citationSupportRate: supportScope.length === 0 ? null : rate(supportHits, supportScope.length),
+    claimScope: claimScope.length,
+    claimSupported,
+    claimSupportRate: claimTotal === 0 ? null : rate(claimSupported, claimTotal),
+    perType: summarizeByType(details),
     misses: details
       .filter((item) => !item.correct)
       .map((item) => ({ id: item.id, missing: item.missing })),
@@ -115,72 +207,182 @@ export function summarize(items, responses) {
 }
 
 export function validateGold(data) {
-  const problems = [];
-  if (!Array.isArray(data?.items) || data.items.length !== 31) {
-    problems.push(`gold set 应有 31 题，实际 ${data?.items?.length ?? 0}`);
-    return problems;
-  }
-  for (const item of data.items) {
-    if (
-      item.type === 'bait' &&
-      (!Array.isArray(item.answer_keys) || item.answer_keys.length === 0)
-    ) {
-      problems.push(`${item.id}（bait）缺少 answer_keys`);
-    }
-    if (item.answer_keys !== undefined) {
-      const valid =
-        Array.isArray(item.answer_keys) &&
-        item.answer_keys.every((group) => Array.isArray(group) && group.length > 0);
-      if (!valid) problems.push(`${item.id} answer_keys 必须是 list[list[str]]`);
-    }
-  }
-  return problems;
+  return checkGold(data).problems;
 }
 
-async function fetchAnswer(baseUrl, question) {
-  const response = await fetch(`${baseUrl}/ask`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ query: question, stream: false }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!response.ok) throw new Error(`/ask 返回 ${response.status}`);
+async function fetchJson(url, init, timeoutMs) {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  if (!response.ok)
+    throw new Error(`${url} 返回 ${response.status}：${(await response.text()).slice(0, 200)}`);
   return response.json();
+}
+
+async function fetchAnswer(baseUrl, question, timeoutMs) {
+  return fetchJson(
+    `${baseUrl}/ask`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: question, stream: false }),
+    },
+    timeoutMs,
+  );
+}
+
+function parseArgs(argv) {
+  const value = (flag, fallback) => {
+    const index = argv.indexOf(flag);
+    return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback;
+  };
+  return {
+    live: argv.includes('--live'),
+    gold: value('--gold', DEFAULT_GOLD),
+    runs: Number(value('--runs', 0)) || 0,
+    tag: value('--tag', ''),
+    out: value('--out', 'reports/rag-answer-eval.json'),
+    timeoutMs: Number(value('--timeout-ms', 240_000)),
+    strictCitation: !argv.includes('--no-strict-citation'),
+  };
+}
+
+function compactAnswers(responses) {
+  return Object.fromEntries(
+    Object.entries(responses).map(([id, response]) => [
+      id,
+      {
+        answer: String(response?.answer ?? ''),
+        citations: (Array.isArray(response?.citations) ? response.citations : []).map(
+          (citation) => ({
+            doc: citation?.doc ?? null,
+            chunk_id: citation?.chunk_id ?? null,
+          }),
+        ),
+        ...(response?.abstained !== undefined ? { abstained: response.abstained } : {}),
+        ...(response?.elapsedMs !== undefined ? { elapsedMs: response.elapsedMs } : {}),
+        ...(response?.error ? { error: response.error } : {}),
+      },
+    ]),
+  );
+}
+
+function aggregate(runs, gold) {
+  const worst = runs.reduce(
+    (acc, run) => ({
+      accuracy: Math.min(acc.accuracy, run.accuracy),
+      citationHitRate: Math.min(acc.citationHitRate, run.citationHitRate),
+    }),
+    { accuracy: 1, citationHitRate: 1 },
+  );
+  const perType = {};
+  for (const [type, bucket] of Object.entries(runs[0]?.perType ?? {})) {
+    const values = runs.map((run) => run.perType[type]?.accuracy ?? 0);
+    perType[type] = {
+      items: bucket.items,
+      min: Math.min(...values),
+      mean: Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(4)),
+    };
+  }
+  const unstable = [];
+  for (const item of gold.items) {
+    const verdicts = runs.map(
+      (run) => run.details.find((detail) => detail.id === item.id)?.correct,
+    );
+    if (new Set(verdicts).size > 1) unstable.push(item.id);
+  }
+  const thresholds = gold.meta?.thresholds ?? {};
+  const perTypeProblems = Object.entries(thresholds)
+    .filter(([type]) => perType[type])
+    .filter(([type, min]) => typeof min === 'number' && perType[type].min < min)
+    .map(([type, min]) => `${type} 最差一轮 ${perType[type].min} < ${min}`);
+  return {
+    runs: runs.length,
+    worstAccuracy: worst.accuracy,
+    worstCitationHitRate: worst.citationHitRate,
+    meanAccuracy: Number(
+      (runs.reduce((sum, run) => sum + run.accuracy, 0) / runs.length).toFixed(4),
+    ),
+    perType,
+    unstable,
+    perTypeProblems,
+  };
 }
 
 async function main() {
   const root = process.cwd();
-  const live = process.argv.includes('--live');
-  const gold = JSON.parse(readFileSync(join(root, 'tests/fixtures/rag2/gold_set_v2.json'), 'utf8'));
+  const args = parseArgs(process.argv.slice(2));
+  const gold = JSON.parse(readFileSync(join(root, args.gold), 'utf8'));
   const problems = validateGold(gold);
   if (problems.length > 0) {
     for (const problem of problems) process.stderr.write(`rag-answer-eval: ${problem}\n`);
     process.exit(1);
   }
-  if (!live) {
+  if (!args.live) {
     process.stdout.write(`rag-answer-eval: offline schema ok (${gold.items.length} items)\n`);
     return;
   }
 
   const config = JSON.parse(readFileSync(join(root, 'config/quality-gates.json'), 'utf8'));
+  const runs = args.runs || Number(config.rag.stabilityRuns ?? DEFAULT_RUNS);
   const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8010';
-  const responses = {};
-  for (const item of gold.items) {
-    responses[item.id] = await fetchAnswer(baseUrl, item.q);
+  const health = await fetchJson(`${baseUrl}/health`, {}, 10_000);
+  const minAccuracy = Number(config.rag.answerMin ?? 0.9);
+  const minCitation = Number(config.rag.citationHitMin ?? 0.85);
+
+  const runSummaries = [];
+  const answerLog = {};
+  for (let run = 1; run <= runs; run += 1) {
+    const responses = {};
+    for (const item of gold.items) {
+      try {
+        responses[item.id] = await fetchAnswer(baseUrl, item.q, args.timeoutMs);
+      } catch (error) {
+        responses[item.id] = { answer: '', citations: [], error: String(error?.message ?? error) };
+      }
+    }
+    answerLog[`run${run}`] = compactAnswers(responses);
+    runSummaries.push(summarize(gold.items, responses, { strictCitation: args.strictCitation }));
+    const summary = runSummaries.at(-1);
+    process.stdout.write(
+      `rag-answer-eval: run ${run}/${runs} accuracy=${summary.accuracy} ` +
+        `(${summary.correct}/${summary.items}) citation=${summary.citationHitRate} ` +
+        `(${summary.citationHits}/${summary.citationScope})\n`,
+    );
   }
-  const summary = summarize(gold.items, responses);
+
+  const agg = aggregate(runSummaries, gold);
+  const misses = [...new Set(runSummaries.flatMap((run) => run.misses.map((miss) => miss.id)))];
   const report = {
     generatedAt: new Date().toISOString(),
     baseUrl,
-    gold: 'tests/fixtures/rag2/gold_set_v2.json',
-    ...summary,
+    gold: args.gold,
+    ...(args.tag ? { tag: args.tag } : {}),
+    health,
+    strictCitation: args.strictCitation,
+    thresholds: {
+      accuracy: minAccuracy,
+      citationHitRate: minCitation,
+      perType: gold.meta?.thresholds ?? null,
+      runs,
+    },
+    ...agg,
+    runs: runSummaries.map((run) => ({
+      accuracy: run.accuracy,
+      correct: run.correct,
+      items: run.items,
+      citationHitRate: run.citationHitRate,
+      citationHits: run.citationHits,
+      citationScope: run.citationScope,
+      citationWeak: run.citationWeak,
+      perType: run.perType,
+      misses: run.misses,
+    })),
+    misses,
+    answers: answerLog,
   };
-  const reportPath = join(root, 'reports/rag-answer-eval.json');
+  const reportPath = join(root, args.out);
   mkdirSync(dirname(reportPath), { recursive: true });
   writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
 
-  const minAccuracy = Number(config.rag.answerMin ?? 0.8);
-  const minCitation = Number(config.rag.citationHitMin ?? 0.85);
   const historyPath = join(root, 'docs/baselines/rag-answer-history.jsonl');
   mkdirSync(dirname(historyPath), { recursive: true });
   appendFileSync(
@@ -188,21 +390,31 @@ async function main() {
     `${JSON.stringify(
       answerHistoryEntry({
         at: report.generatedAt,
-        items: report.items,
-        correct: report.correct,
-        accuracy: report.accuracy,
-        citationHitRate: report.citationHitRate,
+        items: gold.items.length,
+        correct: runSummaries.at(-1).correct,
+        accuracy: agg.worstAccuracy,
+        citationHitRate: agg.worstCitationHitRate,
         accuracyThreshold: minAccuracy,
         citationThreshold: minCitation,
-        misses: report.misses.map((item) => item.id),
+        misses,
+        ...(health.engine ? { engine: health.engine } : {}),
+        ...(args.tag ? { tag: args.tag } : {}),
       }),
     )}\n`,
   );
 
   process.stdout.write(
-    `rag-answer-eval: accuracy=${report.accuracy} (${report.correct}/${report.items}) citationHitRate=${report.citationHitRate} (${report.citationHits}/${report.citationScope})\n`,
+    `rag-answer-eval: worst accuracy=${agg.worstAccuracy} mean=${agg.meanAccuracy} ` +
+      `citation=${agg.worstCitationHitRate} unstable=${agg.unstable.length} → ${args.out}\n`,
   );
-  if (summary.accuracy < minAccuracy || summary.citationHitRate < minCitation) {
+  const failed =
+    agg.worstAccuracy < minAccuracy ||
+    agg.worstCitationHitRate < minCitation ||
+    agg.perTypeProblems.length > 0;
+  if (failed) {
+    if (agg.perTypeProblems.length > 0) {
+      process.stderr.write(`rag-answer-eval: 分题型未达标 ${agg.perTypeProblems.join('；')}\n`);
+    }
     process.stderr.write(
       `rag-answer-eval: 低于阈值 accuracy>=${minAccuracy} citationHitRate>=${minCitation}\n`,
     );

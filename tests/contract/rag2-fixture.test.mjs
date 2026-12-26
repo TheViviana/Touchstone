@@ -4,12 +4,17 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const gold = JSON.parse(
-  readFileSync(join(process.cwd(), 'tests/fixtures/rag2/gold_set_v2.json'), 'utf8'),
+  readFileSync(join(process.cwd(), 'tests/fixtures/rag2/gold_set_v3.json'), 'utf8'),
 );
 
-test('31 题回归集结构完整', () => {
-  assert.equal(gold.items.length, 31);
-  assert.equal(gold.meta.index_snapshot.chunks, 2440);
+test('60 题回归集结构完整，语料锁与题量一致', () => {
+  assert.equal(gold.items.length, 60);
+  assert.deepEqual(gold.meta.counts, { fact: 30, multi: 12, bait: 8, refuse: 10 });
+  const lock = JSON.parse(
+    readFileSync(join(process.cwd(), 'tests/fixtures/rag2/corpus.lock.json'), 'utf8'),
+  );
+  assert.equal(lock.docs, gold.meta.corpus.docs);
+  assert.ok(lock.files.every((file) => /^[0-9a-f]{16}$/.test(file.sha256)));
 });
 
 test('每题都有 id、类型与问题；可检索题必须有期望文档', () => {

@@ -5,13 +5,16 @@ import { spawnSync } from 'node:child_process';
  * - `pnpm check`：全量，含 Rust 检查；
  * - `pnpm check:full`（`node scripts/check.mjs --coverage`）：在本地补跑覆盖率与棘轮，等价 CI quality 的 Web 部分；
  * - `node scripts/check.mjs --ci`：CI quality job 使用，额外跑覆盖率与棘轮，不含 Rust（由独立 rust job 负责）；
- * - `node scripts/check.mjs --rust-only`：只跑 Rust 检查。
+ * - `node scripts/check.mjs --rust-only`：只跑 Rust 检查；
+ * - `node scripts/check.mjs --probe`（或 `pnpm check:full`）：追加真实二进制启动探针（需先构建 debug 二进制）。
  */
 const args = new Set(process.argv.slice(2));
 const ci = args.has('--ci');
 const rustOnly = args.has('--rust-only');
 // 覆盖率默认只在 CI 跑（本地全量会慢一倍）；给了 --coverage 就在本地补齐，避免"本地全绿、CI 红在覆盖率"。
 const coverage = ci || args.has('--coverage');
+// 真实二进制启动探针会开窗且要求已构建二进制，默认不进 check；--probe 或 check:full 才带上。
+const probe = args.has('--probe');
 
 const rustStep = ['check:rust', ['pnpm', 'check:rust']];
 
@@ -43,6 +46,7 @@ const webSteps = [
   ['build', ['pnpm', 'build']],
   ['gate:bundle-size', ['pnpm', 'gate:bundle-size']],
   ['gate:baseline', ['pnpm', 'gate:baseline']],
+  ...(probe ? [['probe:launch', ['pnpm', 'probe:launch']]] : []),
   ['release:check', ['pnpm', 'release:check']],
 ];
 

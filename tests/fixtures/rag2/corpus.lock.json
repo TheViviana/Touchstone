@@ -1,0 +1,608 @@
+{
+  "root_hint": "/Users/zero/Downloads/Crucible/开发基础知识库/01-完整Markdown知识库",
+  "generated_at": "2026-12-26T06:03:41.638Z",
+  "docs": 120,
+  "chars": 1340326,
+  "files": [
+    {
+      "path": "00-总索引.md",
+      "sha256": "e07a4491aedb5c2a",
+      "chars": 5082
+    },
+    {
+      "path": "01-开工基础/开发项目开工指南.md",
+      "sha256": "70b4435d91b13ed4",
+      "chars": 6017
+    },
+    {
+      "path": "01-开工基础/项目开工模板.md",
+      "sha256": "47c9a25915624c2a",
+      "chars": 1605
+    },
+    {
+      "path": "02-ProGit/00-01-Scott-Chacon-序.md",
+      "sha256": "a0f245c232c365de",
+      "chars": 1171
+    },
+    {
+      "path": "02-ProGit/00-02-Ben-Straub-序.md",
+      "sha256": "e09536699a59cbf0",
+      "chars": 253
+    },
+    {
+      "path": "02-ProGit/00-03-献辞.md",
+      "sha256": "812d587f29cd92c4",
+      "chars": 122
+    },
+    {
+      "path": "02-ProGit/00-04-贡献者.md",
+      "sha256": "669f501cf8563bd4",
+      "chars": 25675
+    },
+    {
+      "path": "02-ProGit/00-05-引言.md",
+      "sha256": "e25636c110224bca",
+      "chars": 1758
+    },
+    {
+      "path": "02-ProGit/00-目录.md",
+      "sha256": "08f7ca60f3fb22d2",
+      "chars": 681
+    },
+    {
+      "path": "02-ProGit/01-起步.md",
+      "sha256": "fc654e36580c27f0",
+      "chars": 13810
+    },
+    {
+      "path": "02-ProGit/02-Git-基础.md",
+      "sha256": "d89d017f9b0c572f",
+      "chars": 39574
+    },
+    {
+      "path": "02-ProGit/03-Git-分支.md",
+      "sha256": "71e20505529658d5",
+      "chars": 29365
+    },
+    {
+      "path": "02-ProGit/04-服务器上的-Git.md",
+      "sha256": "2921e72c609c7144",
+      "chars": 23741
+    },
+    {
+      "path": "02-ProGit/05-分布式-Git.md",
+      "sha256": "11d3704779e397cd",
+      "chars": 35961
+    },
+    {
+      "path": "02-ProGit/06-GitHub.md",
+      "sha256": "644ae2bce5f4da5e",
+      "chars": 35254
+    },
+    {
+      "path": "02-ProGit/07-Git-工具.md",
+      "sha256": "5ad681ee72b90ca8",
+      "chars": 114781
+    },
+    {
+      "path": "02-ProGit/08-自定义-Git.md",
+      "sha256": "89b4277090661530",
+      "chars": 34753
+    },
+    {
+      "path": "02-ProGit/09-Git-与其他系统.md",
+      "sha256": "87c4f3f15d563257",
+      "chars": 62262
+    },
+    {
+      "path": "02-ProGit/10-Git-内部原理.md",
+      "sha256": "6a2dcb92a560fd7d",
+      "chars": 49578
+    },
+    {
+      "path": "02-ProGit/A-其他环境中的-Git.md",
+      "sha256": "5505141045ceead2",
+      "chars": 12523
+    },
+    {
+      "path": "02-ProGit/B-在你的应用中嵌入-Git.md",
+      "sha256": "fb1f1f818b42db1c",
+      "chars": 14961
+    },
+    {
+      "path": "02-ProGit/C-Git-命令.md",
+      "sha256": "2149046f44b74f21",
+      "chars": 16850
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/00-目录.md",
+      "sha256": "fec9da868b942860",
+      "chars": 1877
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/00-课程动机.md",
+      "sha256": "a0cce2af2ea5a0f8",
+      "chars": 2066
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/01-Automation.md",
+      "sha256": "f6553b86e8c68ef0",
+      "chars": 4368
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/02-Backups.md",
+      "sha256": "b4c0541db54ea838",
+      "chars": 8759
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/03-Command-line-environment.md",
+      "sha256": "028b148190b3a0f8",
+      "chars": 10953
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/04-Course-Overview.md",
+      "sha256": "e4047ab1a5f27992",
+      "chars": 1302
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/05-Data-Wrangling.md",
+      "sha256": "a3b831217c7918c3",
+      "chars": 15464
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/06-Dotfiles.md",
+      "sha256": "3577715f5fc6a901",
+      "chars": 5506
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/07-Editors.md",
+      "sha256": "f835b58adeb02e91",
+      "chars": 10947
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/08-Machine-Introspection.md",
+      "sha256": "07d329eac5b4e048",
+      "chars": 5680
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/09-OS-Customization.md",
+      "sha256": "5d9a8c2520f57dfd",
+      "chars": 2806
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/10-Package-Management-and-Dependency-Management.md",
+      "sha256": "115f7ea1a22aad2b",
+      "chars": 4293
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/11-Program-Introspection.md",
+      "sha256": "a4cf8567d92dd663",
+      "chars": 1880
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/12-Remote-Machines.md",
+      "sha256": "bc06481eefb07b19",
+      "chars": 10492
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/13-Security-and-Privacy.md",
+      "sha256": "e745e58892ac7a0a",
+      "chars": 10453
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/14-Shell-and-Scripting.md",
+      "sha256": "f9fae56fdbcfca35",
+      "chars": 13824
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/15-Version-Control.md",
+      "sha256": "1a7bb5b76eb7ef61",
+      "chars": 18476
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/16-Virtual-Machines-and-Containers.md",
+      "sha256": "673cf221b539ff9c",
+      "chars": 5401
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2019-英文专题/17-Web-and-Browsers.md",
+      "sha256": "70b987b77ec110ef",
+      "chars": 9887
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/01-课程概览与-shell.md",
+      "sha256": "1d982c672b42ee75",
+      "chars": 7996
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/02-Shell-工具和脚本.md",
+      "sha256": "0b1baba7662ac374",
+      "chars": 12194
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/03-编辑器-Vim.md",
+      "sha256": "6fd3ae99e7637b97",
+      "chars": 10412
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/04-数据整理.md",
+      "sha256": "f7eb482426d1514f",
+      "chars": 9927
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/05-命令行环境.md",
+      "sha256": "cd717b1f8b6dabe3",
+      "chars": 15335
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/06-版本控制Git.md",
+      "sha256": "11df6b0c98a5ba89",
+      "chars": 13958
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/07-调试及性能分析.md",
+      "sha256": "c11a2a59abf67a54",
+      "chars": 19532
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/08-元编程.md",
+      "sha256": "3d892289a6f40b68",
+      "chars": 6831
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/09-安全和密码学.md",
+      "sha256": "b0965d73ab8bc3e6",
+      "chars": 9272
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/10-大杂烩.md",
+      "sha256": "aadafe31cc36c4f0",
+      "chars": 12655
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2020/11-提问和回答.md",
+      "sha256": "1795f91fd480c656",
+      "chars": 10085
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/01-课程概览-+-Shell-入门.md",
+      "sha256": "5c73fc6b2e2f63d0",
+      "chars": 14857
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/02-命令行环境.md",
+      "sha256": "070c3b820be9d143",
+      "chars": 25430
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/03-开发环境与工具.md",
+      "sha256": "2f0fcc46ed7f521a",
+      "chars": 10246
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/04-Debugging-and-Profiling.md",
+      "sha256": "9322022c88388db8",
+      "chars": 29963
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/05-Version-Control-and-Git.md",
+      "sha256": "a0d759b7b5e8772b",
+      "chars": 19000
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/06-Packaging-and-Shipping-Code.md",
+      "sha256": "e07507b172d4ec4b",
+      "chars": 37543
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/07-智能体编程.md",
+      "sha256": "9b6f048da6182023",
+      "chars": 10116
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/08-不止于代码.md",
+      "sha256": "836df01d54fa57af",
+      "chars": 7089
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/2026/09-代码质量.md",
+      "sha256": "5c7a3deb15ea0f4d",
+      "chars": 9190
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/assets/files/example-c.md",
+      "sha256": "91d877bb7c79b7f4",
+      "chars": 354
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/assets/files/example-data-xml.md",
+      "sha256": "6875d9e32f07e2de",
+      "chars": 24096
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/assets/files/logger-py.md",
+      "sha256": "1a6d1f28500e7d51",
+      "chars": 1959
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/assets/files/sorts-py.md",
+      "sha256": "8307b6a90b3ca11d",
+      "chars": 1349
+    },
+    {
+      "path": "03-MIT-计算机教育中缺失的一课/assets/files/vimrc.md",
+      "sha256": "b6273a546d614dfc",
+      "chars": 3284
+    },
+    {
+      "path": "04-Google代码评审/00-中文导读.md",
+      "sha256": "d6f980bd79763dec",
+      "chars": 656
+    },
+    {
+      "path": "04-Google代码评审/README.md",
+      "sha256": "164b15aafad8e721",
+      "chars": 1165
+    },
+    {
+      "path": "04-Google代码评审/review/developer/cl-descriptions.md",
+      "sha256": "545e07a06def562d",
+      "chars": 7907
+    },
+    {
+      "path": "04-Google代码评审/review/developer/handling-comments.md",
+      "sha256": "2a34fed2637a9017",
+      "chars": 4324
+    },
+    {
+      "path": "04-Google代码评审/review/developer/index.md",
+      "sha256": "10421c370a34c711",
+      "chars": 647
+    },
+    {
+      "path": "04-Google代码评审/review/developer/small-cls.md",
+      "sha256": "7a95b372e79af08b",
+      "chars": 12052
+    },
+    {
+      "path": "04-Google代码评审/review/emergencies.md",
+      "sha256": "0fbcd49950fe1b0f",
+      "chars": 3128
+    },
+    {
+      "path": "04-Google代码评审/review/index.md",
+      "sha256": "2ba6bf488464f9a0",
+      "chars": 2719
+    },
+    {
+      "path": "04-Google代码评审/review/reviewer/comments.md",
+      "sha256": "a09d7f01fefe7a2c",
+      "chars": 4364
+    },
+    {
+      "path": "04-Google代码评审/review/reviewer/index.md",
+      "sha256": "06299c5d45d89545",
+      "chars": 786
+    },
+    {
+      "path": "04-Google代码评审/review/reviewer/looking-for.md",
+      "sha256": "dd54ed7c49b8febd",
+      "chars": 11265
+    },
+    {
+      "path": "04-Google代码评审/review/reviewer/navigate.md",
+      "sha256": "134749fdc816b26b",
+      "chars": 4118
+    },
+    {
+      "path": "04-Google代码评审/review/reviewer/pushback.md",
+      "sha256": "70457491b781d03f",
+      "chars": 4292
+    },
+    {
+      "path": "04-Google代码评审/review/reviewer/speed.md",
+      "sha256": "4f67559e15e608c6",
+      "chars": 7064
+    },
+    {
+      "path": "04-Google代码评审/review/reviewer/standard.md",
+      "sha256": "701aa9207d95b7f0",
+      "chars": 5717
+    },
+    {
+      "path": "05-Twelve-Factor/00-目录.md",
+      "sha256": "a3e3e67d452fd450",
+      "chars": 1193
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/00-目录.md",
+      "sha256": "736269a970e49c20",
+      "chars": 533
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/00-简介.md",
+      "sha256": "6424b5ac57e33712",
+      "chars": 329
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/00-背景.md",
+      "sha256": "85a5844b99b2881d",
+      "chars": 651
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/00-读者对象.md",
+      "sha256": "47713e859149f552",
+      "chars": 46
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/01-基准代码.md",
+      "sha256": "9f94f910c97d8207",
+      "chars": 836
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/02-依赖.md",
+      "sha256": "e1c6be71367fa24f",
+      "chars": 1080
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/03-配置.md",
+      "sha256": "2293c96e5ea5e1be",
+      "chars": 1225
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/04-后端服务.md",
+      "sha256": "f84b75829ac0674b",
+      "chars": 1292
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/05-构建发布运行.md",
+      "sha256": "2f7a4edd20b32ec9",
+      "chars": 896
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/06-进程.md",
+      "sha256": "d014c9077d5d2215",
+      "chars": 1073
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/07-端口绑定.md",
+      "sha256": "53bdbcb612c451da",
+      "chars": 910
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/08-并发.md",
+      "sha256": "8284b8c20004fd93",
+      "chars": 1197
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/09-易处理.md",
+      "sha256": "bafcbaba459d206e",
+      "chars": 1287
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/10-开发与线上等价.md",
+      "sha256": "54bd14694a630da5",
+      "chars": 2122
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/11-日志.md",
+      "sha256": "1952345cdb6f8095",
+      "chars": 840
+    },
+    {
+      "path": "05-Twelve-Factor/中文经典版/12-管理进程.md",
+      "sha256": "10d997fb92c4fca6",
+      "chars": 931
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/admin-processes.md",
+      "sha256": "1e37e60118e4fddf",
+      "chars": 1866
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/background.md",
+      "sha256": "889c9549db04c45f",
+      "chars": 1464
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/backing-services.md",
+      "sha256": "cdcf9d210ac6709b",
+      "chars": 2918
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/build-release-run.md",
+      "sha256": "84a3274a4a936053",
+      "chars": 2649
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/codebase.md",
+      "sha256": "c33e23b3e9cbd233",
+      "chars": 2130
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/concurrency.md",
+      "sha256": "4029074882edab3a",
+      "chars": 2993
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/config.md",
+      "sha256": "da4b656402eb32bd",
+      "chars": 3239
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/dependencies.md",
+      "sha256": "b162aec0dfe0d338",
+      "chars": 2109
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/dev-prod-parity.md",
+      "sha256": "42d8e1e795752907",
+      "chars": 3830
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/disposability.md",
+      "sha256": "0e60ad0815c64a1a",
+      "chars": 2528
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/intro.md",
+      "sha256": "a4ad16f969a95a85",
+      "chars": 987
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/logs.md",
+      "sha256": "5014d6773fa5fc07",
+      "chars": 2492
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/port-binding.md",
+      "sha256": "231e3b5da1c699b4",
+      "chars": 2371
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/processes.md",
+      "sha256": "49de37f8f4ea1d67",
+      "chars": 2539
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/toc.md",
+      "sha256": "bf38f628b6a2634a",
+      "chars": 1073
+    },
+    {
+      "path": "05-Twelve-Factor/更新稿-英文/who.md",
+      "sha256": "927974d43a8c99d6",
+      "chars": 149
+    },
+    {
+      "path": "06-语义化版本/语义化版本2.0.0-中文.md",
+      "sha256": "e38553c027c974e1",
+      "chars": 8194
+    },
+    {
+      "path": "06-语义化版本/语义化版本2.0.0-英文.md",
+      "sha256": "3a3e02d033696a59",
+      "chars": 17209
+    },
+    {
+      "path": "07-gitignore模板/00-使用说明.md",
+      "sha256": "f67ebfb2457d5b1f",
+      "chars": 5954
+    },
+    {
+      "path": "07-gitignore模板/01-根目录常用模板.md",
+      "sha256": "4943f555c4eb93cd",
+      "chars": 129176
+    },
+    {
+      "path": "07-gitignore模板/02-Global平台与编辑器模板.md",
+      "sha256": "6940b85c4131d79f",
+      "chars": 23551
+    },
+    {
+      "path": "07-gitignore模板/03-community社区模板.md",
+      "sha256": "3c6b3a750438ee52",
+      "chars": 41376
+    }
+  ]
+}

@@ -74,3 +74,37 @@ test('AnythingLLM 健康检查可用', async () => {
   assert.equal(response.status, 200);
   assert.equal((await response.json()).ok, true);
 });
+
+test('oMLX 工具调用契约：先返回 tool_calls，回填 tool 消息后给最终回答', async () => {
+  const request = (messages) =>
+    fetch(`${llm.url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${llm.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'fake-chat',
+        messages,
+        tools: [
+          {
+            type: 'function',
+            function: { name: 'search_notes', parameters: { type: 'object' } },
+          },
+        ],
+      }),
+    }).then((response) => response.json());
+
+  const first = await request([{ role: 'user', content: '自由是什么' }]);
+  const call = first.choices[0].message.tool_calls[0];
+  assert.equal(call.type, 'function');
+  assert.equal(call.function.name, 'search_notes');
+  assert.deepEqual(JSON.parse(call.function.arguments), { query: '自由' });
+
+  const second = await request([
+    { role: 'user', content: '自由是什么' },
+    { role: 'assistant', content: '', tool_calls: [call] },
+    { role: 'tool', tool_call_id: call.id, name: 'search_notes', content: '{"ok":true}' },
+  ]);
+  assert.equal(second.choices[0].message.content, '根据工具结果回答 [1]');
+});
