@@ -22,7 +22,8 @@ macOS 真机继续用启动探针）。
 ## 本轮实现（待 CI 实跑验证，未声称通过）
 
 - `.github/workflows/e2e-desktop.yml`：仅 `workflow_dispatch`，`ubuntu-latest`；安装
-  `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf xvfb webkit2gtk-driver`，
+  `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf xvfb`，
+  驱动包按镜像自动选 `webkitgtk-webdriver`（26.04 起）或回退 `webkit2gtk-driver`（24.04）；
   `cargo install tauri-driver --locked --version 0.1.5`，`pnpm tauri build --debug --no-bundle`，
   `xvfb-run -a pnpm test:e2e:desktop`，始终上传 `reports/e2e-desktop` artifact。
 - `scripts/e2e-desktop/`：零新增 npm 依赖，`webdriver.mjs` 用 Node 内置 `fetch` 走 W3C WebDriver
@@ -42,6 +43,18 @@ macOS 真机继续用启动探针）。
   `启动对账 一致` 断言；新增 S5「工作区被移走」场景；`pnpm probe:launch` 实测 **5/5 PASS**。
 - 命令层与界面层回归：`cargo test --locked`（286+）覆盖导入写入、回收站恢复、崩溃半写清理与
   20 次 SIGKILL 自愈、启动对账日志等；`pnpm test:e2e` 继续覆盖浏览器预览界面链路。
+
+## CI 实跑记录
+
+- 2026-12-26 实跑 ① `e2e-desktop` run 51961386809（`a839c27`）：失败于「Install Tauri Linux
+  dependencies」——`ubuntu-latest` 已是 Ubuntu 26.04，`webkit2gtk-driver` 改名
+  `webkitgtk-webdriver`（apt exit 100）。已把 workflow 改为优先装 `webkitgtk-webdriver`、失败回退
+  `webkit2gtk-driver`，并 `command -v WebKitWebDriver` 校验；重新触发后结果见后续记录。
+- 2026-12-26 实跑 ② `ci` run 51961365684（`a839c27`）：e2e 通过、quality 进行中；rust job 的
+  `cargo test --locked` 在 Linux 失败 1 例：`workspace::tests::resolve_root_env_and_config_fallback_plus_prune_variants`
+  依赖宿主真实文档目录（macOS 上有默认 `Touchstone Vault`，Linux CI 没有），与本轮
+  「配置工作区不存在即 WORKSPACE_INVALID」语义相撞。已把该测试改为把 `config.toml` 指向临时工作区，
+  不再依赖宿主目录（CL-243）。
 
 ## 后续动作
 

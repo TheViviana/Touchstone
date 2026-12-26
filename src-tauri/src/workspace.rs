@@ -218,8 +218,12 @@ mod tests {
         std::env::remove_var("TOUCHSTONE_WORKSPACE");
         let cfg_dir = tempdir().unwrap();
         std::env::set_var("TOUCHSTONE_CONFIG_DIR", cfg_dir.path());
-        let expected = config::load_or_create().unwrap().0.workspace;
-        assert_eq!(resolve_root().unwrap(), PathBuf::from(expected));
+        // 不依赖宿主真实文档目录（macOS 有默认 Vault、Linux CI 没有）：
+        // 首次创建 config.toml 后把 workspace 指到已建好的临时工作区，验证无环境变量时走配置回退。
+        let (mut cfg, cfg_path) = config::load_or_create().unwrap();
+        cfg.workspace = root.path().to_string_lossy().to_string();
+        fs::write(&cfg_path, config::default_config_text(&cfg).unwrap()).unwrap();
+        assert_eq!(resolve_root().unwrap(), root.path());
         std::env::remove_var("TOUCHSTONE_CONFIG_DIR");
 
         fs::create_dir_all(root.path().join(".touchstone/tmp")).unwrap();

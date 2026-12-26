@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-243 · 2026-12-26 · P0 收口补丁 · 首次真实 CI 实跑修正：桌面驱动包名与工作区测试宿主依赖
+
+- 依据：GitHub Actions 真实 run 51961386809（`e2e-desktop`）与 51961365684（`ci` rust job，commit `a839c27`）。
+- 改动文件：`.github/workflows/e2e-desktop.yml`（ubuntu-latest 已是 Ubuntu 26.04，`webkit2gtk-driver` 改名为 `webkitgtk-webdriver`；改为优先安装 `webkitgtk-webdriver`、失败回退 `webkit2gtk-driver`，并 `command -v WebKitWebDriver` 校验）、`src-tauri/src/workspace.rs`（`resolve_root_env_and_config_fallback_plus_prune_variants` 不再读取宿主真实文档目录的默认 `Touchstone Vault`，改为把 config.toml 的 workspace 指向已建好的临时工作区再走配置回退）、`docs/adr/0064-linux-desktop-e2e-blocker.md`（补 CI 实跑记录与驱动包名兼容说明）、`docs/06-TESTING.md`（同步驱动包名）、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings` 通过（0 warning）；`cargo test --locked workspace::` → 11 passed / 0 failed（含修复用例）；`pnpm format:check` 通过；`pnpm gate:docs` → ok；`pnpm gate:adr` → ok (64 docs)；`pnpm gate:file-size` → ok。Linux CI 复跑结果待本轮推送后核验。
+- 结论：首次 CI 实跑暴露的两处问题已修；`e2e-desktop` 仍未通过，不宣称覆盖。
+- 遗留项：重新推送后复跑 ci（rust/quality）并重新触发 `e2e-desktop`，盯真实 run 日志继续收敛。
+
 ### CL-242 · 2026-12-26 · P0 收口补丁 · Linux WebDriver 桌面 E2E 方案 A 草案与触发矩阵（C3）
 
 - 依据：用户《砚-P0 收口补丁提示词——探针断言、横幅动作与 Linux E2E 拍板》C3；用户选择方案 A；ADR 0064。

@@ -25,7 +25,10 @@ jobs:
       - name: Install Tauri Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf xvfb webkit2gtk-driver
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf xvfb
+          # ubuntu-latest（26.04）起驱动包名是 webkitgtk-webdriver，旧镜像仍是 webkit2gtk-driver。
+          sudo apt-get install -y webkitgtk-webdriver || sudo apt-get install -y webkit2gtk-driver
+          command -v WebKitWebDriver
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked --version 0.1.5
       - run: pnpm install --frozen-lockfile
