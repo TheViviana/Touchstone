@@ -1,4 +1,4 @@
-# ADR 0064：Linux WebDriver 桌面 E2E（方案 A 已实现，待 CI 实跑）
+# ADR 0064：Linux WebDriver 桌面 E2E（方案 A 已在 CI 实跑通过，待并回 ci.yml）
 
 - 状态：提议中
 - 日期：2026-12-26
@@ -60,7 +60,19 @@ macOS 真机继续用启动探针）。
   `pnpm tauri build --debug --no-bundle`，应用在 Xvfb + WebDriver 会话中真实启动并完成导入写入
   （日志 `original_stored`、`job_finish import succeeded`），失败于 `waitForText('staging-title')`：
   WebKitWebDriver 的 Get Element Text 对被省略号裁剪的元素返回空串（artifact 截图显示条目已渲染）。
-  已把文本读取改为 `textContent`（`textOf`，CL-244），重新触发 run 5196… 待核验。
+  已把文本读取改为 `textContent`（`textOf`，CL-244）。
+- 2026-12-26 修复推送 `0363dbc` 后：`e2e-desktop` run 51963416203 **通过**。artifact `run.log` 记录三条链路
+  全部通过（「链路 ① 通过：笔记已进入审核并出现在工作台」；链路②发布成功、检索命中「每周做一次全量备份，
+  增量每日一次」、撤回成功并确认移出 `/docs`；「链路 ③ 通过：重启后笔记与发布记录仍在」），`summary.json`
+  为 `{"ok": true, "failure": null}`。
+- 2026-12-26 同一提交的 `ci` run 51963399782 在 rust job 再次失败（286 例中 1 例）：定位为**测试间竞态**，
+  不是 Linux 宿主依赖。`tmp_cleanup::tests::crash_kill_20_times_rebuilds_consistent_workspace` 等调用
+  `cleanup_stale_temps` 的测试未隔离 `TOUCHSTONE_CONFIG_DIR`，`clean_config_dir` 会把并行测试
+  （`workspace::tests::resolve_root_env_and_config_fallback_plus_prune_variants`、
+  `config::tests::load_or_create_*`）正在写的 `.config.toml.tmp-*` 删掉，`atomic_file` 的 `rename` 随后偶发
+  `FileNotFound`（本机循环复现 ~1/6，插桩确认失败在 `rename` 且临时文件已被删）。已给 `tmp_cleanup` 三个
+  调用 `cleanup_stale_temps` 的测试加 `IsolatedConfigDir`（持 `TEST_CONFIG_ENV_LOCK` 并指向自有临时目录，
+  Drop 恢复原值），CL-245。
 
 ## 后续动作
 

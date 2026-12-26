@@ -67,7 +67,7 @@
 | [ADR 0061](./0061-integrity-check-readonly-reconciliation.md)       | 完整性对账口径与只读边界                                                          | 已实施 |
 | [ADR 0062](./0062-single-instance-and-write-serialization.md)       | 单实例与进程内写串行化边界                                                        | 已实施 |
 | [ADR 0063](./0063-release-debug-info.md)                            | 发布构建保留行号级调试信息                                                        | 已实施 |
-| [ADR 0064](./0064-linux-desktop-e2e-blocker.md)                     | Linux WebDriver 桌面 E2E（方案 A 已实现，待 CI 实跑）                             | 提议中 |
+| [ADR 0064](./0064-linux-desktop-e2e-blocker.md)                     | Linux WebDriver 桌面 E2E（方案 A 已在 CI 实跑通过，待并回 ci.yml）                | 提议中 |
 
 ## 已被修订取代的条款
 

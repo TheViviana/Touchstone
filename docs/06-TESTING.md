@@ -72,7 +72,7 @@
 
 超过阈值先定位来源，再决定优化或立 ADR 调整；不得只改阈值。
 
-## 六之三、Linux 桌面 WebDriver E2E（ADR 0064 方案 A，待 CI 实跑）
+## 六之三、Linux 桌面 WebDriver E2E（ADR 0064 方案 A，已在 CI 实跑通过、待并回 ci.yml）
 
 - 定位：补齐 ADR 0047 的 Linux 真实二进制桌面链路，覆盖命令层（导入原件与审核保存、发布/检索/撤回、重启持久化）；macOS 真机仍用启动探针 `scripts/probe-launch.mjs`（S1–S5）。
 - 触发：`.github/workflows/e2e-desktop.yml` 仅 `workflow_dispatch` 手动触发，**尚未并入 `ci.yml` 必过门禁**；在真实 CI 跑通前不得宣称该腿已通过。
@@ -80,7 +80,7 @@
 - 隔离：临时目录通过 `TOUCHSTONE_WORKSPACE` / `TOUCHSTONE_CONFIG_DIR` / `TOUCHSTONE_LOG_DIR` 注入，写入独立 `config.toml`（`rag_engine = "builtin"`）与 `secrets.json`（假 key），不碰真实用户目录与生产库。
 - Mock 服务：`scripts/e2e-desktop/mock-server.mjs` 在 `127.0.0.1:18765` 固定端口提供 `/v1/models`、`/v1/embeddings`（固定 16 维确定性向量）、`/v1/chat/completions`（JSON/SSE）与 `/health`，不依赖真实模型与外网。
 - 三条链路：① 合成拖入临时 Markdown → 待审核 → 进入审核保存 → 工作台出现笔记；② 发布（断言成功含「文档命中 /docs」）→ 知识库检索「备份」命中 → 撤回（断言「已确认移出 /docs」与状态「已撤回」）；③ 结束会话后重启同一工作区，断言笔记与「已撤回」发布记录仍在。
-- 当前状态：脚本与 workflow 已落盘，ADR 0064 状态保持「提议中」；需用户提交并推送分支后触发 `workflow_dispatch` 获取真实 run 日志。若一轮内无法收敛则保留真实失败日志并改为方案 B 延后至 P1。
+- 当前状态：`e2e-desktop` run 51963416203（`0363dbc`）实跑通过——三条链路全绿、artifact `summary.json` 为 `{"ok": true, "failure": null}`；本机 `pnpm test:e2e:desktop` 在 macOS 不可跑（`tauri-driver` 不支持 macOS）。ADR 0064 状态保持「提议中」，下一轮把 job 并回 `ci.yml` 必需检查并同步触发矩阵后再改「已实施」。
 
 ## 六之二、`pnpm check` 的边界
 

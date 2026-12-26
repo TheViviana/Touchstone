@@ -110,6 +110,37 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
+    /// 测试隔离：`cleanup_stale_temps` 会按 `TOUCHSTONE_CONFIG_DIR` 清理配置目录里的半写临时文件。
+    /// 调用它的测试必须独占该环境变量并指向自己的临时目录，否则会删掉并行测试正在写入的
+    /// config 临时文件，造成偶发 FILE_NOT_FOUND。
+    struct IsolatedConfigDir {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        previous: Option<std::ffi::OsString>,
+    }
+
+    impl IsolatedConfigDir {
+        fn new(dir: &Path) -> Self {
+            let lock = crate::TEST_CONFIG_ENV_LOCK
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let previous = std::env::var_os("TOUCHSTONE_CONFIG_DIR");
+            std::env::set_var("TOUCHSTONE_CONFIG_DIR", dir);
+            Self {
+                _lock: lock,
+                previous,
+            }
+        }
+    }
+
+    impl Drop for IsolatedConfigDir {
+        fn drop(&mut self) {
+            match &self.previous {
+                Some(value) => std::env::set_var("TOUCHSTONE_CONFIG_DIR", value),
+                None => std::env::remove_var("TOUCHSTONE_CONFIG_DIR"),
+            }
+        }
+    }
+
     #[test]
     fn tmp_name_pattern_is_strict() {
         assert!(is_tmp_name(".note.md.tmp-123-45"));
@@ -123,6 +154,8 @@ mod tests {
 
     #[test]
     fn removes_only_residual_temps_and_skips_symlink_and_trash() {
+        let cfg_dir = tempdir().unwrap();
+        let _cfg = IsolatedConfigDir::new(cfg_dir.path());
         let root = tempdir().unwrap();
         let managed = [
             "library",
@@ -209,6 +242,9 @@ mod tests {
             }
         }
 
+        // 父进程独占配置目录，避免 clean_config_dir 误清其他并行测试的 config 临时文件。
+        let cfg_dir = tempdir().unwrap();
+        let _cfg = IsolatedConfigDir::new(cfg_dir.path());
         let root = tempdir().unwrap();
         crate::workspace::ensure_layout(root.path()).unwrap();
         let target = root.path().join("library/note.md");
@@ -272,19 +308,15 @@ mod tests {
 
     #[test]
     fn removes_config_dir_residual_temp() {
-        let _guard = crate::TEST_CONFIG_ENV_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
         let cfg_dir = tempdir().unwrap();
+        let _cfg = IsolatedConfigDir::new(cfg_dir.path());
         fs::write(cfg_dir.path().join(".config.toml.tmp-7-8"), "half").unwrap();
         fs::write(cfg_dir.path().join("config.toml"), "keep").unwrap();
-        std::env::set_var("TOUCHSTONE_CONFIG_DIR", cfg_dir.path());
         let root = tempdir().unwrap();
 
         let removed = cleanup_stale_temps(root.path());
         assert_eq!(removed, 1);
         assert!(!cfg_dir.path().join(".config.toml.tmp-7-8").exists());
         assert!(cfg_dir.path().join("config.toml").exists());
-        std::env::remove_var("TOUCHSTONE_CONFIG_DIR");
     }
 }

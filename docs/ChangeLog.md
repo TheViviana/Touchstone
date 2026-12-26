@@ -32,6 +32,15 @@
 
 ## 四、记录（倒序）
 
+### CL-245 · 2026-12-26 · P0 收口补丁 · 修复 Rust 测试竞态（cleanup_stale_temps 误删并行测试的 config 临时文件）
+
+- 依据：GitHub Actions 真实 run 51963399782（`ci`，commit `0363dbc`）rust job 失败：`workspace::tests::resolve_root_env_and_config_fallback_plus_prune_variants` 的 `config::load_or_create()` 报 `FileNotFound`；同提交 `e2e-desktop` run 51963416203 已实跑通过（三链路全绿、`summary.json` 为 `{"ok": true, "failure": null}`）。
+- 改动文件：`src-tauri/src/tmp_cleanup.rs`（测试模块新增 `IsolatedConfigDir`：持 `TEST_CONFIG_ENV_LOCK`、把 `TOUCHSTONE_CONFIG_DIR` 指到自有临时目录并在 Drop 恢复原值；`removes_only_residual_temps_and_skips_symlink_and_trash`、`crash_kill_20_times_rebuilds_consistent_workspace`、`removes_config_dir_residual_temp` 三个调用 `cleanup_stale_temps` 的测试改用该隔离守卫）、`docs/adr/0064-linux-desktop-e2e-blocker.md` 与 `docs/adr/README.md`（补 `e2e-desktop` 实跑成功记录与竞态定位/修复记录，标题更新为「已在 CI 实跑通过，待并回 ci.yml」，状态仍为提议中）、`docs/06-TESTING.md`（同步当前状态）、`docs/ChangeLog.md`。
+- 根因：`cleanup_stale_temps` 的 `clean_config_dir()` 按当前 `TOUCHSTONE_CONFIG_DIR` 删除 `.tmp-*`；`tmp_cleanup` 的测试未隔离该环境变量，并行测试写入 `config.toml` 时的 `.config.toml.tmp-*` 被删，`fs::rename` 偶发 `ENOENT` → `FileNotFound`。本机插桩复现确认：失败点在 `atomic_file::write_with` 的 `rename`，`temp_exists=false`，原因即被并行 `clean_config_dir` 清理；修复前循环多次出现 ~1/6，修复后 15 连跑 0 失败。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` 通过；`cargo clippy --locked --all-targets -- -D warnings` 通过；`cargo test --locked --lib` 连续 15 次 → 每次 `test result: ok. 286 passed; 0 failed`（修复前同一命令循环 6 次中 1 次失败、再循环 12 次中 1 次失败）；`cargo test --locked` 全量通过；`pnpm format:check`、`pnpm gate:adr`、`pnpm gate:docs`、`pnpm gate:changelog` 通过。Linux CI 复跑留待推送后核验。
+- 结论：通过（本机复现与修复后连跑验证）；待推送后以 Linux CI rust job 复验。
+- 遗留项：下一轮把 `e2e-desktop` 并回 `ci.yml` 必需检查、同步触发矩阵与文档，并把 ADR 0064 改为「已实施」。
+
 ### CL-244 · 2026-12-26 · P0 收口补丁 · 桌面 E2E 实跑②：WebKitWebDriver 文本读取改走 textContent
 
 - 依据：GitHub Actions 真实 run 51962156904（`e2e-desktop`，commit `aba9f72`）：apt 安装、`tauri-driver`、debug 构建全部成功，应用启动并完成导入（`original_stored`、`job_finish import succeeded`），但 `waitForText('staging-title', …)` 30 秒超时且 `GET /element/:id/text` 返回空串；artifact 截图显示待审核条目与覆盖报告已渲染。
