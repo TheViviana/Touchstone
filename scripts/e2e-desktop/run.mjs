@@ -180,8 +180,8 @@ async function flowPublishSearchWithdraw(driver) {
   await driver.fill('knowledge-search-input', '备份');
   await driver.waitForEnabled('knowledge-search-submit', 10_000);
   await driver.click('knowledge-search-submit');
-  const hit = await driver.waitForElement('knowledge-hit', 30_000);
-  const hitText = await driver.elementText(hit);
+  await driver.waitForElement('knowledge-hit', 30_000);
+  const hitText = await driver.textOf('knowledge-hit');
   assert(hitText.includes('备份'), `检索命中文本缺少查询词：${hitText}`);
   log(`检索命中：${hitText.replace(/\s+/g, ' ').slice(0, 100)}`);
 

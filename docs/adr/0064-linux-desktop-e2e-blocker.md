@@ -55,6 +55,12 @@ macOS 真机继续用启动探针）。
   依赖宿主真实文档目录（macOS 上有默认 `Touchstone Vault`，Linux CI 没有），与本轮
   「配置工作区不存在即 WORKSPACE_INVALID」语义相撞。已把该测试改为把 `config.toml` 指向临时工作区，
   不再依赖宿主目录（CL-243）。
+- 2026-12-26 修复推送 `aba9f72` 后：`ci` run 51962137476 全绿（quality / rust / e2e / rag-regression-schema）；
+  `e2e-desktop` run 51962156904 通过 apt（`webkitgtk-webdriver`）、`tauri-driver 0.1.5` 安装与
+  `pnpm tauri build --debug --no-bundle`，应用在 Xvfb + WebDriver 会话中真实启动并完成导入写入
+  （日志 `original_stored`、`job_finish import succeeded`），失败于 `waitForText('staging-title')`：
+  WebKitWebDriver 的 Get Element Text 对被省略号裁剪的元素返回空串（artifact 截图显示条目已渲染）。
+  已把文本读取改为 `textContent`（`textOf`，CL-244），重新触发 run 5196… 待核验。
 
 ## 后续动作
 

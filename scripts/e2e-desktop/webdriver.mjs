@@ -45,8 +45,18 @@ export class WebDriverClient {
     return value?.[ELEMENT_KEY];
   }
 
-  async elementText(elementId) {
-    return String((await this.request('GET', this.path(`/element/${elementId}/text`))) ?? '');
+  /**
+   * 直接读 DOM 文本：WebKitWebDriver 的 Get Element Text 对 overflow:hidden + 省略号裁剪的
+   * 元素（如 staging-title / note-row）会返回空串，改走 textContent 避免假阴性。
+   */
+  async textOf(testId) {
+    const text = await this.execute(
+      `const el = document.querySelector('[data-testid="' + arguments[0] + '"]');
+       if (!el) return null;
+       return (el.textContent || '').trim();`,
+      [testId],
+    );
+    return text === null || text === undefined ? '' : String(text);
   }
 
   async clickElement(elementId) {
@@ -57,16 +67,6 @@ export class WebDriverClient {
     await this.waitForElement(testId, 30_000);
     const elementId = await this.findElement(testId);
     await this.clickElement(elementId);
-  }
-
-  async sendKeys(testId, text) {
-    const elementId = await this.waitForElement(testId, 15_000);
-    await this.clickElement(elementId);
-    const chars = Array.from(text);
-    await this.request('POST', this.path(`/element/${elementId}/value`), {
-      text,
-      value: chars,
-    });
   }
 
   /** 绕过键盘事件直接写入受控输入框（CJK 文本在 WebKitWebDriver 下经 sendKeys 不稳）。 */
@@ -124,11 +124,8 @@ export class WebDriverClient {
     let lastText = '';
     while (Date.now() < deadline) {
       try {
-        const elementId = await this.findElement(testId);
-        if (elementId) {
-          lastText = await this.elementText(elementId);
-          if (lastText.includes(needle)) return lastText;
-        }
+        lastText = await this.textOf(testId);
+        if (lastText.includes(needle)) return lastText;
       } catch (error) {
         lastText = String(error);
       }

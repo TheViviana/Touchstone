@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-244 · 2026-12-26 · P0 收口补丁 · 桌面 E2E 实跑②：WebKitWebDriver 文本读取改走 textContent
+
+- 依据：GitHub Actions 真实 run 51962156904（`e2e-desktop`，commit `aba9f72`）：apt 安装、`tauri-driver`、debug 构建全部成功，应用启动并完成导入（`original_stored`、`job_finish import succeeded`），但 `waitForText('staging-title', …)` 30 秒超时且 `GET /element/:id/text` 返回空串；artifact 截图显示待审核条目与覆盖报告已渲染。
+- 改动文件：`scripts/e2e-desktop/webdriver.mjs`（新增 `textOf(testId)` 用 `textContent` 读取文本，`waitForText` 改走 `textOf`，绕过 WebKitWebDriver 对被 `overflow:hidden` 省略号裁剪元素返回空串的假阴性；移除不再使用的 `elementText` 与 `sendKeys`）、`scripts/e2e-desktop/run.mjs`（检索命中文本改用 `textOf`）、`docs/adr/0064-linux-desktop-e2e-blocker.md`（补实跑②记录）、`docs/ChangeLog.md`。
+- 验证命令与结果：`node --check scripts/e2e-desktop/webdriver.mjs scripts/e2e-desktop/run.mjs` 通过；`pnpm exec prettier --write` 后格式一致；Linux CI 复跑待推送后核验（`ci` run 51962137476 已在 `aba9f72` 上全绿：quality / rust / e2e / rag-regression-schema）。
+- 结论：尚未通过，继续在真实 CI 上收敛。
+- 遗留项：重新触发 `e2e-desktop` 并核验后续链路（进入审核、发布检索撤回、重启持久化）。
+
 ### CL-243 · 2026-12-26 · P0 收口补丁 · 首次真实 CI 实跑修正：桌面驱动包名与工作区测试宿主依赖
 
 - 依据：GitHub Actions 真实 run 51961386809（`e2e-desktop`）与 51961365684（`ci` rust job，commit `a839c27`）。
