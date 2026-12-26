@@ -83,7 +83,11 @@ macOS 真机继续用启动探针）。
 - 2026-12-26 加固后复验 `ci` run 51968338821（`67c5f9c`）：`dispatch`/`quality`/`rust`/`e2e`/`rag-regression-schema`
   全绿；`e2e-desktop` 不再挂起，但在 `createSession` 处快速失败（`TimeoutError`）：单次 `POST /session` 超时设成 30s，
   而前两次成功 run 从启动脚本到链路①日志的实测冷启动耗时约 32～33 秒，刚好被截断。已把单次建会话超时调到 90s、
-  整体建会话等待调到 120s（CL-248）。再次复验 run 见下条记录。
+  整体建会话等待调到 120s（CL-248）。
+- 2026-12-26 最终复验 `ci` run 51969279279（`f0b388d`）：**全绿**——`dispatch` / `quality` / `rust` /
+  `rag-regression-schema` / `e2e` / `e2e-desktop` 全部 success。`e2e-desktop` job 15:40:35 起三条链路依次通过，
+  15:41:12 打印「桌面 E2E 三条链路全部通过」后正常退出（步骤 11/12 与收尾全 success，artifact 上传成功），
+  不再挂起。ADR 0064 收口完成。
 
 ## 并回 ci.yml（已实施，CL-246）
 

@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-249 · 2026-12-26 · P0 收口 · 补记并回后真实 CI 全绿（run 51969279279）并收口 ADR 0064
+
+- 依据：`ci` run 51969279279（commit `f0b388d`）真实结果：`dispatch`/`quality`/`rust`/`e2e`/`e2e-desktop`/`rag-regression-schema` 全 success；`e2e-desktop` job 日志 15:40:35 起链路①/②/③ 全部通过，15:41:12 打印「桌面 E2E 三条链路全部通过」后正常退出，步骤 11/12 与收尾步骤均 success、artifact 上传成功。
+- 改动文件：`docs/adr/0064-linux-desktop-e2e-blocker.md`（CI 实跑记录补最终全绿 run 与收口结论）、`docs/06-TESTING.md`（六之三当前状态补最终 run）、`docs/ChangeLog.md`。
+- 验证命令与结果：GitHub API 查询 run 51969279279 → `completed success`；各 job：dispatch success、quality success、rust success、e2e success、e2e-desktop success、rag-regression-schema success（rag-regression-live skipped，按设计仅 schedule/manual 触发）；`pnpm format:check`、`pnpm gate:docs`、`pnpm gate:adr`、`pnpm gate:changelog` 通过。
+- 结论：通过。P0-4 两条腿（Linux CI `e2e-desktop` 必需 job + macOS 启动探针）已完成并有真实 CI 证据，P0 收口。
+- 遗留项：无。
+
 ### CL-248 · 2026-12-26 · P0 收口 · 建会话超时放宽到单次 90s / 整体 120s（覆盖 CI 实测 30～33s 冷启动）
 
 - 依据：加固后复验 `ci` run 51968338821（commit `67c5f9c`）：`dispatch`/`quality`/`rust`/`e2e`/`rag-regression-schema` 全绿，`e2e-desktop` job 不再挂起而是在 63s 内快速失败：`e2e-desktop 失败：TimeoutError: The operation was aborted due to timeout`，此时尚未打印「链路 ①」（说明卡在 `createSession` 的 `POST /session`）。对照前两次成功 run（51963416203 从脚本启动到链路①日志 33s；51965950040 为 32s），冷启动拉起应用本身约 30～33 秒，CL-247 设置的 30s 单次请求超时刚好把它截断。
