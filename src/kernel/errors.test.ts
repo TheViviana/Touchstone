@@ -25,7 +25,28 @@ type Contract =
   | 'LLM_STREAM_ABORTED'
   | 'DB_MIGRATION_FAILED'
   | 'CONFIG_INVALID'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'HTTP_TIMEOUT'
+  | 'HTTP_ABORTED'
+  | 'HTTP_TRANSPORT'
+  | 'HTTP_ENDPOINT_REJECTED'
+  | 'HTTP_PATH_REJECTED'
+  | 'HTTP_REQUEST_TOO_LARGE'
+  | 'HTTP_RESPONSE_TOO_LARGE'
+  | 'HTTP_REQUEST_INVALID'
+  | 'HTTP_CHANNEL_FAILED'
+  | 'FILE_NOT_FOUND'
+  | 'FILE_READ_ONLY'
+  | 'DISK_FULL'
+  | 'DB_BUSY'
+  | 'DB_CORRUPT'
+  | 'INDEX_NOT_LOADED'
+  | 'INDEX_STALE'
+  | 'INDEX_DIM_MISMATCH'
+  | 'MODEL_UNAVAILABLE'
+  | 'NET_UNAUTHORIZED'
+  | 'INVALID_INPUT'
+  | 'INTERNAL';
 
 test('ErrorCode 与 Prompt 6.6 契约完全一致', () => {
   expectTypeOf<ErrorCode>().toEqualTypeOf<Contract>();
@@ -40,6 +61,46 @@ test('保留已有 TouchstoneError', () => {
 test('映射带 code 的外部错误对象', () => {
   const mapped = toTouchstoneError({ code: 'RAG_UNAVAILABLE', message: '不可用' });
   expect(mapped).toMatchObject({ code: 'RAG_UNAVAILABLE', message: '不可用' });
+});
+
+test('透传结构化错误的 detail 与 retryable', () => {
+  const mapped = toTouchstoneError({
+    code: 'DB_BUSY',
+    message: '数据库忙',
+    detail: 'database is locked',
+    retryable: true,
+  });
+  expect(mapped).toBeInstanceOf(TouchstoneError);
+  expect(mapped.code).toBe('DB_BUSY');
+  expect(mapped.detail).toBe('database is locked');
+  expect(mapped.retryable).toBe(true);
+  expect(isErrorCode('DB_BUSY')).toBe(true);
+
+  const ignored = toTouchstoneError({
+    code: 'INVALID_INPUT',
+    message: '坏输入',
+    detail: 42,
+    retryable: 'yes',
+  });
+  expect(ignored.detail).toBeUndefined();
+  expect(ignored.retryable).toBeUndefined();
+
+  const explicit = new TouchstoneError('INTERNAL', '内部', {
+    detail: 'trace',
+    retryable: false,
+  });
+  expect(explicit.detail).toBe('trace');
+  expect(explicit.retryable).toBe(false);
+
+  const detailOnly = toTouchstoneError({ code: 'INTERNAL', detail: 'only detail' });
+  expect(detailOnly.detail).toBe('only detail');
+  expect(detailOnly.retryable).toBeUndefined();
+  expect(detailOnly.message).toBe('[object Object]');
+
+  const retryOnly = toTouchstoneError({ code: 'DB_BUSY', retryable: true });
+  expect(retryOnly.retryable).toBe(true);
+  expect(retryOnly.detail).toBeUndefined();
+  expect(isErrorCode(42)).toBe(false);
 });
 
 test('契约外的 code 回退到指定码', () => {

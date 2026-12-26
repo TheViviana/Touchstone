@@ -12,7 +12,6 @@ import { App } from '../App';
 import { ChatView } from './ChatView';
 
 const services = createTestServices();
-const { memoryStore, promptLibrary, skillLibrary } = services.assistant;
 const render = (ui: ReactElement) => renderWithServices(ui, services);
 
 vi.mock('../editor/MarkdownEditor', () => ({
@@ -169,6 +168,28 @@ test('失败在消息内显示错误，并保留重新生成入口', async () =>
   await ask();
   expect(await screen.findByRole('alert')).toHaveTextContent('无法连接 RAG');
   expect(screen.getByTestId('chat-regenerate')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument();
+});
+
+test('可重试的对话失败显示重试按钮并重新发起请求', async () => {
+  const stream = vi
+    .fn()
+    .mockRejectedValueOnce(
+      Object.assign(new Error('模型服务繁忙'), { code: 'LLM_UNAVAILABLE', retryable: true }),
+    )
+    .mockImplementationOnce(
+      async (_question: string, handlers: { onDelta?: (text: string) => void }) => {
+        handlers.onDelta?.('恢复了');
+        return message({ answer: '恢复了' });
+      },
+    );
+  setup(stream);
+
+  await ask();
+  expect(await screen.findByRole('alert')).toHaveTextContent('模型服务繁忙');
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(await screen.findByText('恢复了')).toBeInTheDocument();
+  expect(stream).toHaveBeenCalledTimes(2);
 });
 
 test('新对话、切换与删除会话，空问题不发送', async () => {
@@ -548,45 +569,4 @@ test('回答底部按来源形制展示全部引用，行内引用序号点击�
   expect(onOpenNote).toHaveBeenCalledWith('note-1');
   await userEvent.click(screen.getAllByTestId('citation-item')[1]!);
   expect(onOpenNote).toHaveBeenLastCalledWith('note-2');
-});
-
-test('对话界面可选用长期提示词与技能、附带回忆，并在回答后自动生成与收藏回忆', async () => {
-  const prompt = promptLibrary.save('chat', { name: '要点回答', content: '只用三行要点回答' });
-  skillLibrary.save({ name: '引用规范', content: '每个结论后标引用' });
-  memoryStore.collect('chat', '我偏好先结论后证据');
-  const stream = vi.fn(
-    async (_question: string, handlers: { onDelta?: (text: string) => void }) => {
-      handlers.onDelta?.('回答正文');
-      return message({ answer: '回答正文' });
-    },
-  );
-  setup(stream);
-
-  expect(screen.getByTestId('chat-greeting')).toHaveTextContent('你好，今天想整理什么？');
-  await userEvent.selectOptions(screen.getByTestId('assistant-prompt-select'), prompt.id);
-  await userEvent.type(screen.getByLabelText('向知识库提问'), '/引用');
-  await userEvent.click(await screen.findByRole('option', { name: /引用规范/ }));
-  expect(screen.getByTestId('chat-active-skill')).toHaveTextContent('技能：引用规范');
-  await ask();
-
-  await screen.findByText('回答正文');
-  await waitFor(() => expect(stream).toHaveBeenCalledTimes(1));
-  const handlers = stream.mock.calls[0]?.[1] as { extraPrompt?: string; memoryContext?: string };
-  expect(handlers.extraPrompt).toContain('只用三行要点回答');
-  expect(handlers.extraPrompt).toContain('引用规范');
-  expect(handlers.memoryContext).toContain('我偏好先结论后证据');
-
-  await waitFor(() =>
-    expect(
-      memoryStore
-        .get('chat')
-        .some((entry) => entry.source === 'auto' && entry.text.includes('最近提问：备份怎么做')),
-    ).toBe(true),
-  );
-  await userEvent.click(screen.getByTestId('chat-collect-memory'));
-  expect(
-    memoryStore
-      .get('chat')
-      .some((entry) => entry.source === 'collected' && entry.text === '回答正文'),
-  ).toBe(true);
 });

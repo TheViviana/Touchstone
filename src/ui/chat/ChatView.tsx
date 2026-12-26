@@ -1,6 +1,10 @@
+import { toTouchstoneError } from '@kernel';
 import {
   chatMemoryText,
   formatGreeting,
+  type AgentDraftProposal,
+  type AgentToolEvent,
+  type AnswerCheckReport,
   type AskService,
   type ChatMessage,
   type ChatSessionStore,
@@ -91,6 +95,15 @@ export function ChatView({
   const [selectedModel, setSelectedModel] = useState<string>(() =>
     chatPreferences.loadSelectedModel(),
   );
+  // 思考过程只保留当前轮，不写进会话落盘（ADR 0050）。
+  const [reasoning, setReasoning] = useState<{ messageId: string; text: string } | null>(null);
+  // 引用核验只存在当前视图状态，不落盘（ADR 0052）。
+  const [checkReports, setCheckReports] = useState<Record<string, AnswerCheckReport>>({});
+  // 工具调用卡片只保留当前视图临时事件，不写会话落盘（ADR 0055）。
+  const [toolEvents, setToolEvents] = useState<Record<string, AgentToolEvent[]>>({});
+  const [confirmingDraftId, setConfirmingDraftId] = useState<string | null>(null);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const verifyAvailable = Boolean(ask.verify && (ask.verifyMode?.() ?? 'advisory') !== 'off');
   const [promptId, setPromptId] = useState<string | null>(null);
   const [skillId, setSkillId] = useState<string | null>(null);
   const profile = useUserProfile();
@@ -111,6 +124,13 @@ export function ChatView({
     const controller = new AbortController();
     aborter.current = controller;
     setStreamingId(assistantId);
+    setReasoning(null);
+    setToolEvents((current) => {
+      if (!(assistantId in current)) return current;
+      const next = { ...current };
+      delete next[assistantId];
+      return next;
+    });
     try {
       const extraPrompt = buildExtraPrompt(
         assistant,
@@ -118,7 +138,7 @@ export function ChatView({
         promptId,
         skillOverride === undefined ? skillId : skillOverride,
       );
-      const memoryContext = selectedMemoryContext(assistant, 'chat');
+      const memoryContext = await selectedMemoryContext(assistant, 'chat', question);
       const answer = await ask.stream(question, {
         signal: controller.signal,
         ...(history.length > 0 ? { history } : {}),
@@ -128,6 +148,24 @@ export function ChatView({
         onDelta: (text) => {
           sessions.patch(sessionId, assistantId, {
             text: textOf(sessions, sessionId, assistantId) + text,
+          });
+        },
+        onReasoning: (text) => {
+          setReasoning((current) =>
+            current && current.messageId === assistantId
+              ? { messageId: assistantId, text: current.text + text }
+              : { messageId: assistantId, text },
+          );
+        },
+        onToolEvent: (event) => {
+          setToolEvents((current) => {
+            const previous = current[assistantId] ?? [];
+            const index = previous.findIndex((item) => item.id === event.id);
+            const events =
+              index >= 0
+                ? previous.map((item, itemIndex) => (itemIndex === index ? event : item))
+                : [...previous, event];
+            return { ...current, [assistantId]: events };
           });
         },
       });
@@ -147,6 +185,7 @@ export function ChatView({
       sessions.patch(sessionId, assistantId, {
         status: 'error',
         error: error instanceof Error ? error.message : '提问失败，请稍后重试',
+        retryable: toTouchstoneError(error).retryable === true,
       });
     } finally {
       aborter.current = null;
@@ -190,6 +229,7 @@ export function ChatView({
       status: 'streaming',
       text: '',
       error: undefined,
+      retryable: undefined,
       answer: undefined,
     });
     resetInspector();
@@ -270,6 +310,74 @@ export function ChatView({
     .filter(Boolean)
     .join(' ');
 
+  async function checkAnswer(message: ChatMessage): Promise<void> {
+    if (!ask.verify || message.answer === undefined) return;
+    const history = active?.messages ?? [];
+    const position = history.findIndex((item) => item.id === message.id);
+    const question =
+      history
+        .slice(0, position < 0 ? undefined : position)
+        .reverse()
+        .find((item) => item.role === 'user')?.text ?? '';
+    setCheckingId(message.id);
+    try {
+      const report = await ask.verify({
+        question,
+        answer: message.answer.answer,
+        citations: message.answer.citations,
+      });
+      setCheckReports((current) => ({ ...current, [message.id]: report }));
+    } catch (error) {
+      onNotice?.(`核验失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setCheckingId(null);
+    }
+  }
+
+  function patchToolEvent(eventId: string, patch: Partial<AgentToolEvent>): void {
+    setToolEvents((current) => {
+      let changed = false;
+      const next: Record<string, AgentToolEvent[]> = {};
+      for (const [messageKey, events] of Object.entries(current)) {
+        next[messageKey] = events.map((event) => {
+          if (event.id !== eventId) return event;
+          changed = true;
+          return { ...event, ...patch };
+        });
+      }
+      return changed ? next : current;
+    });
+  }
+
+  async function confirmDraft(proposal: AgentDraftProposal): Promise<void> {
+    if (!ask.confirmDraft) {
+      onNotice?.('当前未接入草稿写入，无法确认');
+      return;
+    }
+    setConfirmingDraftId(proposal.callId);
+    try {
+      const result = await ask.confirmDraft(proposal);
+      if (result.ok) {
+        patchToolEvent(proposal.callId, {
+          status: 'confirmed',
+          result: `已写入待审核区（staging/）：${result.title ?? proposal.title}`,
+        });
+        onNotice?.('草稿已写入审核台，请在待审核区查看');
+      } else {
+        patchToolEvent(proposal.callId, {
+          error: `写入草稿失败：${result.error ?? '未知错误'}`,
+        });
+        onNotice?.(`写入草稿失败：${result.error ?? '未知错误'}`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      patchToolEvent(proposal.callId, { error: `写入草稿失败：${message}` });
+      onNotice?.(`写入草稿失败：${message}`);
+    } finally {
+      setConfirmingDraftId(null);
+    }
+  }
+
   return (
     <div className={chatClass} data-testid="chat-view">
       <SessionList
@@ -319,6 +427,20 @@ export function ChatView({
           onRegenerate={regenerate}
           onCopy={(text) => void copy(text)}
           greeting={formatGreeting(profile)}
+          reasoning={reasoning}
+          checkReports={checkReports}
+          checkingId={checkingId}
+          toolEvents={toolEvents}
+          confirmingDraftId={confirmingDraftId}
+          {...(ask.confirmDraft
+            ? { onConfirmDraft: (proposal: AgentDraftProposal) => void confirmDraft(proposal) }
+            : {})}
+          {...(verifyAvailable
+            ? {
+                onCheckAnswer: (message: ChatMessage) => void checkAnswer(message),
+                onSelectClaimCitation: selectCitation,
+              }
+            : {})}
           onCollectMemory={(text) => {
             memoryStore.collect('chat', text);
             onNotice?.('已收藏到对话回忆');

@@ -1,9 +1,12 @@
-import type { ChatMessage } from '@services';
+import { badgeOf } from '@kernel';
+import type { AgentDraftProposal, AgentToolEvent, AnswerCheckReport, ChatMessage } from '@services';
 import { useEffect, useRef } from 'react';
 import { MarkdownView } from '../markdown/MarkdownView';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { linkCitationMarkers } from './citation-markers';
 import { CitationChips, MessageActions } from './Composer';
 import { stripModelProtocolXml } from './protocol-xml';
+import { ToolCallCards } from './ToolCallCards';
 
 export interface MessageListProps {
   messages: ChatMessage[];
@@ -22,6 +25,17 @@ export interface MessageListProps {
   greeting?: string;
   /** 把回答收藏为长期回忆。 */
   onCollectMemory?(text: string): void;
+  /** 当前轮思考过程（不落盘）；只在对应助手消息上折叠展示。 */
+  reasoning?: { messageId: string; text: string } | null;
+  /** 引用核验报告（按消息 id）；仅配置 rag_self_check 非 off 时传入回调。 */
+  checkReports?: Record<string, AnswerCheckReport>;
+  checkingId?: string | null;
+  onCheckAnswer?(message: ChatMessage): void;
+  onSelectClaimCitation?(messageId: string, index: number): void;
+  /** 受控工具调用卡片（按消息 id，仅当前轮临时状态，不落盘）。 */
+  toolEvents?: Record<string, AgentToolEvent[]>;
+  confirmingDraftId?: string | null;
+  onConfirmDraft?(proposal: AgentDraftProposal): void;
 }
 
 /** 消息流：用户/助手分列，助手流式时逐段追加，完成后再显示引用编号与操作。 */
@@ -38,6 +52,14 @@ export function MessageList({
   onCopy,
   greeting,
   onCollectMemory,
+  reasoning,
+  checkReports,
+  checkingId,
+  onCheckAnswer,
+  onSelectClaimCitation,
+  toolEvents,
+  confirmingDraftId,
+  onConfirmDraft,
 }: MessageListProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const last = messages[messages.length - 1];
@@ -93,6 +115,17 @@ export function MessageList({
             className="chat-message chat-message--assistant"
             data-testid="chat-answer"
           >
+            {reasoning && reasoning.messageId === message.id && reasoning.text.trim() !== '' && (
+              <details className="reasoning-fold" data-testid="chat-reasoning">
+                <summary>思考过程</summary>
+                <div className="reasoning-fold__text">{reasoning.text}</div>
+              </details>
+            )}
+            <ToolCallCards
+              events={toolEvents?.[message.id] ?? []}
+              {...(onConfirmDraft ? { onConfirmDraft } : {})}
+              confirmingId={confirmingDraftId ?? null}
+            />
             {message.status === 'streaming' ? (
               <div className="chat-message__body" data-testid="chat-streaming" aria-live="polite">
                 {stripModelProtocolXml(message.text) ? (
@@ -107,9 +140,11 @@ export function MessageList({
                 <span className="chat-message__cursor" aria-hidden="true" />
               </div>
             ) : message.status === 'error' ? (
-              <p className="error-banner" role="alert">
-                {message.error ?? '提问失败，请稍后重试'}
-              </p>
+              <ErrorBanner
+                message={message.error ?? '提问失败，请稍后重试'}
+                retryable={message.retryable}
+                onRetry={() => onRegenerate(message)}
+              />
             ) : (
               <>
                 <MarkdownView
@@ -129,6 +164,14 @@ export function MessageList({
                     onSelect={(index) => onSelectCitation(message.id, index)}
                   />
                 )}
+                {onCheckAnswer && (
+                  <AnswerCheckPanel
+                    report={checkReports?.[message.id]}
+                    checking={checkingId === message.id}
+                    onCheck={() => onCheckAnswer(message)}
+                    onSelectCitation={(index) => onSelectClaimCitation?.(message.id, index)}
+                  />
+                )}
               </>
             )}
             <MessageActions
@@ -143,6 +186,87 @@ export function MessageList({
         ),
       )}
       <div ref={endRef} />
+    </section>
+  );
+}
+
+/** 引用核验面板：按钮触发逐句核验，展示徽标与降级提示；未启用时整块不渲染。 */
+function AnswerCheckPanel({
+  report,
+  checking,
+  onCheck,
+  onSelectCitation,
+}: {
+  report: AnswerCheckReport | undefined;
+  checking: boolean;
+  onCheck(): void;
+  onSelectCitation(index: number): void;
+}) {
+  return (
+    <section className="answer-check" data-testid="answer-check">
+      <div className="answer-check__head">
+        <button
+          type="button"
+          className="button button--ghost answer-check__button"
+          data-testid="answer-check-button"
+          disabled={checking}
+          onClick={onCheck}
+        >
+          {checking ? '核验中…' : report ? '重新核验引用' : '核验引用'}
+        </button>
+        {report && (
+          <span className="answer-check__summary" data-testid="answer-check-summary">
+            已核验 {report.counts.supported} · 部分支持 {report.counts.partial} · 未通过{' '}
+            {report.counts.unsupported} · 未标注 {report.counts.uncited} · 未核验{' '}
+            {report.counts.unverified}
+          </span>
+        )}
+      </div>
+      {report && (
+        <>
+          {report.degraded && (
+            <p className="answer-check__notice" data-testid="answer-check-degraded">
+              核验降级：{report.degradedReason ?? '引用核验模型不可用'}（结论仅作参考）
+            </p>
+          )}
+          {report.mode === 'blocking' && !report.canAdopt && (
+            <p
+              className="answer-check__notice answer-check__notice--block"
+              data-testid="answer-check-blocked"
+            >
+              核验未通过：blocking 模式下禁止把本回答写入待验证
+            </p>
+          )}
+          {report.claims.length > 0 && (
+            <ol className="answer-check__claims">
+              {report.claims.map((claim) => {
+                const badge = badgeOf(claim.level);
+                return (
+                  <li
+                    key={claim.index}
+                    className="answer-check__claim"
+                    data-testid="claim-check"
+                    data-level={claim.level}
+                  >
+                    <button
+                      type="button"
+                      className={`claim-badge claim-badge--${badge.tone}`}
+                      disabled={claim.markers.length === 0}
+                      title={claim.reason ?? (claim.markers.length > 0 ? '定位到引用' : undefined)}
+                      onClick={() => {
+                        if (claim.markers.length > 0) onSelectCitation(claim.markers[0]! - 1);
+                      }}
+                    >
+                      {badge.label}
+                    </button>
+                    <span className="answer-check__claim-text">{claim.text}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </>
+      )}
     </section>
   );
 }

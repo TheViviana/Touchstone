@@ -1,23 +1,6 @@
-export const ERROR_CODES = [
-  'WORKSPACE_INVALID',
-  'FILE_ESCAPE',
-  'FILE_TOO_LARGE',
-  'IMPORT_UNSUPPORTED',
-  'IMPORT_NO_TEXT',
-  'IMPORT_PARSE_FAILED',
-  'COVERAGE_FAILED',
-  'STATE_INVALID',
-  'RAG_UNAVAILABLE',
-  'RAG_PUBLISH_FAILED',
-  'RAG_VERIFY_FAILED',
-  'RAG_ROLLBACK_FAILED',
-  'LLM_UNAVAILABLE',
-  'LLM_AUTH_FAILED',
-  'LLM_STREAM_ABORTED',
-  'DB_MIGRATION_FAILED',
-  'CONFIG_INVALID',
-  'CANCELLED',
-] as const;
+import { ERROR_CODES } from './error-codes.generated';
+
+export { ERROR_CODES };
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -27,13 +10,23 @@ export function isErrorCode(value: unknown): value is ErrorCode {
   return typeof value === 'string' && ERROR_CODE_SET.has(value);
 }
 
+export interface TouchstoneErrorOptions {
+  cause?: unknown;
+  detail?: string;
+  retryable?: boolean;
+}
+
 export class TouchstoneError extends Error {
   readonly code: ErrorCode;
+  readonly detail?: string;
+  readonly retryable?: boolean;
 
-  constructor(code: ErrorCode, message: string, options?: { cause?: unknown }) {
+  constructor(code: ErrorCode, message: string, options?: TouchstoneErrorOptions) {
     super(message, options);
     this.name = 'TouchstoneError';
     this.code = code;
+    if (options?.detail !== undefined) this.detail = options.detail;
+    if (options?.retryable !== undefined) this.retryable = options.retryable;
   }
 }
 
@@ -47,10 +40,19 @@ export function toTouchstoneError(
 ): TouchstoneError {
   if (isTouchstoneError(error)) return error;
   if (typeof error === 'object' && error !== null && 'code' in error) {
-    const candidate = error as { code?: unknown; message?: unknown };
+    const candidate = error as {
+      code?: unknown;
+      message?: unknown;
+      detail?: unknown;
+      retryable?: unknown;
+    };
+    const options: TouchstoneErrorOptions = {};
+    if (typeof candidate.detail === 'string') options.detail = candidate.detail;
+    if (typeof candidate.retryable === 'boolean') options.retryable = candidate.retryable;
     return new TouchstoneError(
       isErrorCode(candidate.code) ? candidate.code : fallback,
       typeof candidate.message === 'string' ? candidate.message : String(error),
+      options.detail === undefined && options.retryable === undefined ? undefined : options,
     );
   }
   return new TouchstoneError(fallback, error instanceof Error ? error.message : String(error));

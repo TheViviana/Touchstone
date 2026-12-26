@@ -62,6 +62,76 @@ export function checkIpcContract({ libRs, sourceTexts }) {
   return { registered, invoked: [...invoked], violations };
 }
 
+function toScreamingSnake(variant) {
+  return variant
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .toUpperCase();
+}
+
+/** 从 Rust `ErrorCode` 提取线上字符串：优先读 `error_codes!` 单一来源表，兼容旧枚举写法。 */
+export function parseRustErrorCodes(errorRs) {
+  const table = /error_codes!\s*\{([\s\S]*?)\n\}/.exec(errorRs);
+  if (table) {
+    return [...table[1].matchAll(/^\s*([A-Z][A-Za-z0-9]*)\s*=>\s*"([A-Z][A-Z0-9_]*)",/gm)].map(
+      (match) => match[2],
+    );
+  }
+  const block = /pub enum ErrorCode \{([\s\S]*?)\n\}/.exec(errorRs);
+  if (!block) return null;
+  return [...block[1].matchAll(/^\s*([A-Z][A-Za-z0-9]*),/gm)].map((match) =>
+    toScreamingSnake(match[1]),
+  );
+}
+
+export function parseGeneratedErrorCodes(tsSource) {
+  const block = /export const ERROR_CODES = \[([\s\S]*?)\] as const;/.exec(tsSource);
+  if (!block) return [];
+  return [...block[1].matchAll(/'([A-Z][A-Z0-9_]*)'/g)].map((match) => match[1]);
+}
+
+/** Rust 枚举与前端生成表必须逐项、逐序一致（ADR 0059）。 */
+export function checkErrorCodeSync({ errorRs, generatedTs }) {
+  const violations = [];
+  const rustCodes = parseRustErrorCodes(errorRs);
+  if (!rustCodes || rustCodes.length === 0) {
+    violations.push({
+      rule: 'ERROR_CODE_ENUM_MISSING',
+      detail: 'src-tauri/src/error.rs 没有 ErrorCode 枚举',
+    });
+    return violations;
+  }
+  const tsCodes = parseGeneratedErrorCodes(generatedTs);
+  if (tsCodes.length === 0) {
+    violations.push({
+      rule: 'ERROR_CODE_GENERATED_MISSING',
+      detail: 'src/kernel/error-codes.generated.ts 没有 ERROR_CODES 列表',
+    });
+    return violations;
+  }
+  const duplicates = tsCodes.filter((code, index) => tsCodes.indexOf(code) !== index);
+  for (const code of new Set(duplicates)) {
+    violations.push({ rule: 'ERROR_CODE_DUPLICATE', detail: code });
+  }
+  for (const code of rustCodes) {
+    if (!tsCodes.includes(code)) {
+      violations.push({ rule: 'ERROR_CODE_NOT_GENERATED', detail: code });
+    }
+  }
+  for (const code of tsCodes) {
+    if (!rustCodes.includes(code)) {
+      violations.push({ rule: 'ERROR_CODE_STALE_GENERATED', detail: code });
+    }
+  }
+  if (violations.length === 0 && rustCodes.some((code, index) => tsCodes[index] !== code)) {
+    violations.push({
+      rule: 'ERROR_CODE_ORDER_DRIFT',
+      detail: '错误码顺序与 ErrorCode::ALL 不一致，请运行 pnpm gen:error-codes',
+    });
+  }
+  return violations;
+}
+
 export function readIpcSources(root) {
   const libRs = readFileSync(join(root, 'src-tauri/src/lib.rs'), 'utf8');
   const sourceTexts = [];
@@ -82,9 +152,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = process.cwd();
   const { libRs, sourceTexts } = readIpcSources(root);
   const { registered, violations } = checkIpcContract({ libRs, sourceTexts });
+  const errorRs = readFileSync(join(root, 'src-tauri/src/error.rs'), 'utf8');
+  const generatedTs = readFileSync(join(root, 'src/kernel/error-codes.generated.ts'), 'utf8');
+  const codeViolations = checkErrorCodeSync({ errorRs, generatedTs });
+  violations.push(...codeViolations);
   if (violations.length > 0) {
     for (const item of violations) process.stderr.write(`${item.rule} ${item.detail}\n`);
     process.exit(1);
   }
-  process.stdout.write(`ipc: ok (${registered.length} commands, 0 unmatched)\n`);
+  const codeCount = parseRustErrorCodes(errorRs)?.length ?? 0;
+  process.stdout.write(
+    `ipc: ok (${registered.length} commands, 0 unmatched, ${codeCount} error codes synced)\n`,
+  );
 }

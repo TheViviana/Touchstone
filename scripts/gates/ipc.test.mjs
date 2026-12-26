@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkIpcContract, parseRegistered } from './ipc.mjs';
+import {
+  checkErrorCodeSync,
+  checkIpcContract,
+  parseGeneratedErrorCodes,
+  parseRegistered,
+  parseRustErrorCodes,
+} from './ipc.mjs';
 
 const LIB = `
 tauri::generate_handler![
@@ -39,4 +45,82 @@ test('注册但前端从未引用的命令会被点名，重复注册也拦截',
   const rules = result.violations.map((item) => `${item.rule}:${item.detail}`);
   assert.ok(rules.includes('IPC_DUPLICATE_HANDLER:app_info'));
   assert.ok(rules.some((rule) => rule.startsWith('IPC_UNUSED_HANDLER:fs_stat')));
+});
+
+const ERROR_RS = `
+pub enum ErrorCode {
+    NotLoaded,
+    HttpTooLarge,
+    // 注释行不算变体
+    Internal,
+}
+`;
+
+const GENERATED_TS = `
+export const ERROR_CODES = [
+  'NOT_LOADED',
+  'HTTP_TOO_LARGE',
+  'INTERNAL',
+] as const;
+`;
+
+test('错误码枚举按 SCREAMING_SNAKE_CASE 解析并与生成表逐项同步', () => {
+  assert.deepEqual(parseRustErrorCodes(ERROR_RS), ['NOT_LOADED', 'HTTP_TOO_LARGE', 'INTERNAL']);
+  assert.deepEqual(parseGeneratedErrorCodes(GENERATED_TS), [
+    'NOT_LOADED',
+    'HTTP_TOO_LARGE',
+    'INTERNAL',
+  ]);
+  assert.deepEqual(checkErrorCodeSync({ errorRs: ERROR_RS, generatedTs: GENERATED_TS }), []);
+});
+
+test('生成表缺失、过期、重复与顺序漂移都会被拦截', () => {
+  const missing = checkErrorCodeSync({
+    errorRs: ERROR_RS,
+    generatedTs: "export const ERROR_CODES = ['NOT_LOADED', 'INTERNAL'] as const;",
+  });
+  assert.ok(missing.some((item) => item.rule === 'ERROR_CODE_NOT_GENERATED'));
+
+  const stale = checkErrorCodeSync({
+    errorRs: ERROR_RS,
+    generatedTs: `${GENERATED_TS.replace('] as const;', "  'EXTRA',\n] as const;")}`,
+  });
+  assert.ok(stale.some((item) => item.rule === 'ERROR_CODE_STALE_GENERATED'));
+
+  const duplicate = checkErrorCodeSync({
+    errorRs: ERROR_RS,
+    generatedTs: `${GENERATED_TS.replace("'INTERNAL',", "'INTERNAL',\n  'INTERNAL',")}`,
+  });
+  assert.ok(duplicate.some((item) => item.rule === 'ERROR_CODE_DUPLICATE'));
+
+  const order = checkErrorCodeSync({
+    errorRs: ERROR_RS,
+    generatedTs: `export const ERROR_CODES = ['INTERNAL', 'NOT_LOADED', 'HTTP_TOO_LARGE'] as const;`,
+  });
+  assert.ok(order.some((item) => item.rule === 'ERROR_CODE_ORDER_DRIFT'));
+});
+
+test('宏化错误码表解析出线上字符串并与生成表同步', () => {
+  const macroErrorRs = `
+error_codes! {
+    NotLoaded => "NOT_LOADED",
+    HttpTooLarge => "HTTP_TOO_LARGE",
+    Internal => "INTERNAL",
+}
+`;
+  assert.deepEqual(parseRustErrorCodes(macroErrorRs), ['NOT_LOADED', 'HTTP_TOO_LARGE', 'INTERNAL']);
+  assert.deepEqual(checkErrorCodeSync({ errorRs: macroErrorRs, generatedTs: GENERATED_TS }), []);
+});
+
+test('缺少枚举或生成表时报告结构性缺失', () => {
+  assert.ok(
+    checkErrorCodeSync({ errorRs: '', generatedTs: GENERATED_TS }).some(
+      (item) => item.rule === 'ERROR_CODE_ENUM_MISSING',
+    ),
+  );
+  assert.ok(
+    checkErrorCodeSync({ errorRs: ERROR_RS, generatedTs: '' }).some(
+      (item) => item.rule === 'ERROR_CODE_GENERATED_MISSING',
+    ),
+  );
 });

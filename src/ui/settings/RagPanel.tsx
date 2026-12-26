@@ -1,5 +1,13 @@
-import type { KnowledgeService, KnowledgeStatus, RagAdminService } from '@services';
+import { toTouchstoneError } from '@kernel';
+import type {
+  AppConfigValues,
+  KnowledgeService,
+  KnowledgeStatus,
+  RagAdminService,
+} from '@services';
 import { useState } from 'react';
+import { ErrorBanner } from '../shell/ErrorBanner';
+import { RagStatusList } from './RagStatusList';
 import {
   DEFAULT_RAG_TOPK,
   MAX_RAG_TOPK,
@@ -31,23 +39,39 @@ function messageOf(error: unknown, fallback: string): string {
 }
 
 /** 知识库与 RAG：连接配置、状态检测、召回条数与索引维护（类似 AnythingLLM 的工作区设置）。 */
+type RagAction = 'test' | 'reload' | 'rebuild';
+
 export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [failure, setFailure] = useState<{
+    message: string;
+    retryable: boolean;
+    action: RagAction;
+  } | null>(null);
   const [topK, setTopK] = useState(() => String(loadRagTopK()));
   const [directoryTagMode, setDirectoryTagMode] = useState(() => loadDirectoryTagMode());
   const values = config.values;
 
+  function clearFeedback(): void {
+    setMessage('');
+    setFailure(null);
+  }
+
+  function recordFailure(error: unknown, message: string, action: RagAction): void {
+    setFailure({ message, retryable: toTouchstoneError(error).retryable === true, action });
+  }
+
   async function testConnection(): Promise<void> {
     if (!knowledge || busy) return;
     setBusy(true);
-    setMessage('');
+    clearFeedback();
     try {
       setStatus(await knowledge.status());
       setMessage('连接成功');
     } catch (error) {
-      setMessage(`连接失败：${messageOf(error, '无法访问 RAG2 桥')}`);
+      recordFailure(error, `连接失败：${messageOf(error, '无法访问 RAG2 桥')}`, 'test');
     } finally {
       setBusy(false);
     }
@@ -56,13 +80,13 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
   async function reloadIndex(): Promise<void> {
     if (!ragAdmin || busy) return;
     setBusy(true);
-    setMessage('');
+    clearFeedback();
     try {
       const result = await ragAdmin.reload();
       setMessage(`索引已重载${result.loadedFp ? `（指纹 ${result.loadedFp}）` : ''}`);
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
-      setMessage(`重载失败：${messageOf(error, 'RAG 桥拒绝重载')}`);
+      recordFailure(error, `重载失败：${messageOf(error, 'RAG 桥拒绝重载')}`, 'reload');
     } finally {
       setBusy(false);
     }
@@ -71,7 +95,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
   async function rebuildIndex(): Promise<void> {
     if (!ragAdmin || busy) return;
     setBusy(true);
-    setMessage('');
+    clearFeedback();
     try {
       const result = await ragAdmin.rebuild();
       const detail =
@@ -83,7 +107,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
       setMessage(`索引重建完成${detail}（退出码 ${result.exitCode}）`);
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
-      setMessage(`重建失败：${messageOf(error, '索引重建失败')}`);
+      recordFailure(error, `重建失败：${messageOf(error, '索引重建失败')}`, 'rebuild');
     } finally {
       setBusy(false);
     }
@@ -340,6 +364,80 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
                   onChange={(event) => config.update({ ragRerankModel: event.target.value })}
                 />
               </label>
+              <label className="settings-field">
+                <span>上下文检索（索引前附加 ≤60 字上下文，改动会触发全量重建）</span>
+                <select
+                  className="input input--select"
+                  aria-label="上下文检索"
+                  value={values.ragContextual}
+                  disabled={config.saving}
+                  onChange={(event) =>
+                    config.update({
+                      ragContextual: event.target.value as AppConfigValues['ragContextual'],
+                    })
+                  }
+                >
+                  <option value="off">关闭（默认）</option>
+                  <option value="deterministic">确定性上下文</option>
+                  <option value="model">模型生成（失败自动降级）</option>
+                </select>
+              </label>
+              <label className="settings-field">
+                <span>引用核验（核验结果只作提示或禁止写入待验证）</span>
+                <select
+                  className="input input--select"
+                  aria-label="引用核验"
+                  value={values.ragSelfCheck}
+                  disabled={config.saving}
+                  onChange={(event) =>
+                    config.update({
+                      ragSelfCheck: event.target.value as AppConfigValues['ragSelfCheck'],
+                    })
+                  }
+                >
+                  <option value="off">关闭（默认）</option>
+                  <option value="advisory">仅提示与打标</option>
+                  <option value="blocking">核验失败禁止写入待验证</option>
+                </select>
+              </label>
+              <label className="settings-field">
+                <span>长期回忆召回方式（vector 失败自动回退关键词）</span>
+                <select
+                  className="input input--select"
+                  aria-label="长期回忆召回方式"
+                  value={values.assistantMemory}
+                  disabled={config.saving}
+                  onChange={(event) =>
+                    config.update({
+                      assistantMemory: event.target.value as AppConfigValues['assistantMemory'],
+                    })
+                  }
+                >
+                  <option value="off">关闭</option>
+                  <option value="keyword">关键词（默认）</option>
+                  <option value="vector">向量召回</option>
+                </select>
+              </label>
+              <label className="settings-field">
+                <span>本地隐私网关（出网前遮蔽邮箱、手机号、IPv4 与密钥形态串）</span>
+                <input
+                  type="checkbox"
+                  aria-label="启用本地隐私网关"
+                  checked={values.privacyRedact}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ privacyRedact: event.target.checked })}
+                />
+              </label>
+              <label className="settings-field">
+                <span>受控工具调用（只开放内置只读工具，每次执行前需确认）</span>
+                <input
+                  type="checkbox"
+                  aria-label="启用受控工具调用"
+                  checked={values.agentTools}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ agentTools: event.target.checked })}
+                />
+              </label>
             </div>
             <div className="settings-inline-actions">
               <button
@@ -405,54 +503,25 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
             </>
           ) : null}
         </div>
-        {status ? (
-          <dl className="settings-kv" data-testid="rag-status">
-            <div>
-              <dt>索引块数</dt>
-              <dd>{status.chunks}</dd>
-            </div>
-            <div>
-              <dt>向量维度</dt>
-              <dd>{status.dim ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>索引版本</dt>
-              <dd>{status.indexVersion || '—'}</dd>
-            </div>
-            <div>
-              <dt>最近构建时间</dt>
-              <dd>{status.builtAt || '—'}</dd>
-            </div>
-            <div>
-              <dt>索引加载耗时</dt>
-              <dd>{typeof status.loadMs === 'number' ? `${status.loadMs} ms` : '—'}</dd>
-            </div>
-            <div>
-              <dt>上次错误</dt>
-              <dd>{status.lastError || '无'}</dd>
-            </div>
-            <div>
-              <dt>索引漂移</dt>
-              <dd>{status.drift ? '有漂移' : '无漂移'}</dd>
-            </div>
-            <div>
-              <dt>检索策略</dt>
-              <dd>{status.strategy || '—'}</dd>
-            </div>
-            <div>
-              <dt>已加载指纹</dt>
-              <dd>{status.loadedFingerprint || '—'}</dd>
-            </div>
-            <div>
-              <dt>磁盘指纹</dt>
-              <dd>{status.chunksFingerprint || '—'}</dd>
-            </div>
-          </dl>
-        ) : null}
+        {status ? <RagStatusList status={status} /> : null}
         {message ? (
           <p className="settings-hint settings-message" role="status">
             {message}
           </p>
+        ) : null}
+        {failure ? (
+          <ErrorBanner
+            message={failure.message}
+            retryable={failure.retryable}
+            className="settings-message"
+            onRetry={
+              failure.action === 'test'
+                ? () => void testConnection()
+                : failure.action === 'reload'
+                  ? () => void reloadIndex()
+                  : () => void rebuildIndex()
+            }
+          />
         ) : null}
         {!knowledge ? <p className="settings-hint">当前环境未注入知识库服务。</p> : null}
       </section>

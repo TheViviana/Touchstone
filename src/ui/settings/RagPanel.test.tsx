@@ -31,6 +31,11 @@ const VALUES: AppConfigValues = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragContextual: 'off',
+  privacyRedact: false,
+  assistantMemory: 'keyword',
+  ragSelfCheck: 'off',
+  agentTools: false,
   imageUrl: '',
   imageModel: '',
   imageSize: '1024x1024',
@@ -78,6 +83,21 @@ test('RAG 面板：引擎与检索参数改动即写回配置', () => {
 
   fireEvent.change(screen.getByLabelText('重排模型'), { target: { value: 'rerank-x' } });
   expect(update).toHaveBeenCalledWith({ ragRerankModel: 'rerank-x' });
+
+  fireEvent.change(screen.getByLabelText('上下文检索'), { target: { value: 'model' } });
+  expect(update).toHaveBeenCalledWith({ ragContextual: 'model' });
+
+  fireEvent.change(screen.getByLabelText('引用核验'), { target: { value: 'advisory' } });
+  expect(update).toHaveBeenCalledWith({ ragSelfCheck: 'advisory' });
+
+  fireEvent.change(screen.getByLabelText('长期回忆召回方式'), { target: { value: 'vector' } });
+  expect(update).toHaveBeenCalledWith({ assistantMemory: 'vector' });
+
+  fireEvent.click(screen.getByLabelText('启用本地隐私网关'));
+  expect(update).toHaveBeenCalledWith({ privacyRedact: true });
+
+  fireEvent.click(screen.getByLabelText('启用受控工具调用'));
+  expect(update).toHaveBeenCalledWith({ agentTools: true });
 });
 
 test('RAG 面板：内置维护动作把结果摘要显示给用户', async () => {
@@ -99,6 +119,71 @@ test('RAG 面板：内置维护动作把结果摘要显示给用户', async () =
   expect(
     await screen.findByText('索引重建完成：2 篇 / 9 块 / 1024 维，耗时 35 ms（退出码 0）'),
   ).toBeInTheDocument();
+});
+
+test('索引重建失败可重试：显示重试按钮并重新发起重建', async () => {
+  const rebuild = vi
+    .fn()
+    .mockRejectedValueOnce(
+      Object.assign(new Error('嵌入服务繁忙'), { code: 'LLM_UNAVAILABLE', retryable: true }),
+    )
+    .mockResolvedValueOnce({ exitCode: 0, docs: 1, chunks: 2, dim: 1024 });
+  render(<RagPanel config={form()} ragAdmin={{ rebuild } as unknown as RagAdminService} />);
+
+  await userEvent.click(screen.getByTestId('rag-rebuild'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('重建失败：嵌入服务繁忙');
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+  await screen.findByText(/索引重建完成/);
+  expect(rebuild).toHaveBeenCalledTimes(2);
+});
+
+test('不可重试的索引重建失败不显示重试按钮', async () => {
+  const rebuild = vi.fn().mockRejectedValue(new Error('配置缺失'));
+  render(<RagPanel config={form()} ragAdmin={{ rebuild } as unknown as RagAdminService} />);
+
+  await userEvent.click(screen.getByTestId('rag-rebuild'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('重建失败：配置缺失');
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument();
+});
+
+test('连接失败可重试：重试后重新查询状态', async () => {
+  const status = vi
+    .fn()
+    .mockRejectedValueOnce(
+      Object.assign(new Error('桥未启动'), { code: 'RAG_UNAVAILABLE', retryable: true }),
+    )
+    .mockResolvedValueOnce({
+      chunks: 3,
+      dim: 8,
+      indexVersion: '1',
+      builtAt: 'now',
+      drift: false,
+      strategy: 'bm25',
+      loadMs: 1,
+    });
+  render(<RagPanel config={form()} knowledge={{ status } as never} />);
+
+  await userEvent.click(screen.getByRole('button', { name: '测试连接' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('连接失败：桥未启动');
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(await screen.findByText('连接成功')).toBeInTheDocument();
+  expect(status).toHaveBeenCalledTimes(2);
+});
+
+test('索引重载失败可重试：重试后重新加载并显示指纹', async () => {
+  const reload = vi
+    .fn()
+    .mockRejectedValueOnce(
+      Object.assign(new Error('桥忙'), { code: 'RAG_UNAVAILABLE', retryable: true }),
+    )
+    .mockResolvedValueOnce({ reloaded: true, loadedFp: 'fp-2' });
+  render(<RagPanel config={form()} ragAdmin={{ reload } as unknown as RagAdminService} />);
+
+  await userEvent.click(screen.getByTestId('rag-reload'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('重载失败：桥忙');
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(await screen.findByText('索引已重载（指纹 fp-2）')).toBeInTheDocument();
+  expect(reload).toHaveBeenCalledTimes(2);
 });
 
 test('RAG 面板：状态区显示索引块数与加载耗时', async () => {
