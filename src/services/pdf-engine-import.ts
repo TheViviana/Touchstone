@@ -50,6 +50,7 @@ export function importResultFromEngine(
     warnings: [...(input.fallbackWarnings ?? []), ...result.warnings],
     removedBlocks: removedBlocksFrom(result.blocks, REMOVED_REASON),
     unmeasured: result.unmeasured,
+    ...(result.blockTypes ? { blockTypes: result.blockTypes } : {}),
     limitations: result.limitations,
     parser: {
       id: parserId,

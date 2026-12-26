@@ -1,9 +1,10 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::PathBuf;
 
+mod files;
 mod render;
+pub use files::{config_dir, config_path, load_or_create};
 pub use render::{apply_env_overrides, default_config_text};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,6 +74,21 @@ pub struct AppConfig {
     /// 重排模型名。
     #[serde(default = "default_rag_rerank_model")]
     pub rag_rerank_model: String,
+    /// 上下文检索：off / deterministic / model（ADR 0051）。
+    #[serde(default = "default_rag_contextual")]
+    pub rag_contextual: String,
+    /// 本地隐私网关：对外发送前遮蔽敏感形态串。
+    #[serde(default)]
+    pub privacy_redact: bool,
+    /// 长期回忆召回：off / keyword / vector。
+    #[serde(default = "default_assistant_memory")]
+    pub assistant_memory: String,
+    /// 引用核验：off / advisory / blocking。
+    #[serde(default = "default_rag_self_check")]
+    pub rag_self_check: String,
+    /// 受控工具调用（内置只读工具），默认关闭。
+    #[serde(default)]
+    pub agent_tools: bool,
     /// 图像生成服务地址；空串表示跟随 llm_url。
     #[serde(default)]
     pub image_url: String,
@@ -125,6 +141,9 @@ pub const MINERU_TIERS: [&str; 4] = ["flash", "basic", "standard", "advanced"];
 pub const MINERU_OCR_MODES: [&str; 3] = ["auto", "txt", "ocr"];
 pub const MINERU_MODES: [&str; 2] = ["local", "official"];
 pub const RAG_ENGINES: [&str; 3] = ["builtin", "external", "off"];
+pub const RAG_CONTEXTUAL_MODES: [&str; 3] = ["off", "deterministic", "model"];
+pub const ASSISTANT_MEMORY_MODES: [&str; 3] = ["off", "keyword", "vector"];
+pub const RAG_SELF_CHECK_MODES: [&str; 3] = ["off", "advisory", "blocking"];
 pub const IMAGE_SIZES: [&str; 8] = [
     "auto",
     "256x256",
@@ -193,6 +212,18 @@ fn default_rag_rerank_model() -> String {
     "bge-reranker-v2-m3".to_string()
 }
 
+fn default_rag_contextual() -> String {
+    "off".to_string()
+}
+
+fn default_assistant_memory() -> String {
+    "keyword".to_string()
+}
+
+fn default_rag_self_check() -> String {
+    "off".to_string()
+}
+
 fn default_image_size() -> String {
     "1024x1024".to_string()
 }
@@ -250,6 +281,11 @@ impl Default for AppConfig {
             rag_min_score: 0.0,
             rag_rerank: false,
             rag_rerank_model: default_rag_rerank_model(),
+            rag_contextual: default_rag_contextual(),
+            privacy_redact: false,
+            assistant_memory: default_assistant_memory(),
+            rag_self_check: default_rag_self_check(),
+            agent_tools: false,
             image_url: String::new(),
             image_model: String::new(),
             image_size: default_image_size(),
@@ -274,7 +310,7 @@ pub fn validate_pdf_engine(value: &str) -> Result<(), AppError> {
         return Ok(());
     }
     Err(AppError::new(
-        "CONFIG_INVALID",
+        ErrorCode::ConfigInvalid,
         format!("pdf_engine 只能是 builtin/mineru/auto，当前为 {value}"),
     ))
 }
@@ -284,7 +320,7 @@ pub fn validate_mineru_tier(value: &str) -> Result<(), AppError> {
         return Ok(());
     }
     Err(AppError::new(
-        "CONFIG_INVALID",
+        ErrorCode::ConfigInvalid,
         format!("mineru_tier 只能是 flash/basic/standard/advanced，当前为 {value}"),
     ))
 }
@@ -294,7 +330,7 @@ pub fn validate_mineru_ocr_mode(value: &str) -> Result<(), AppError> {
         return Ok(());
     }
     Err(AppError::new(
-        "CONFIG_INVALID",
+        ErrorCode::ConfigInvalid,
         format!("mineru_ocr_mode 只能是 auto/txt/ocr，当前为 {value}"),
     ))
 }
@@ -304,8 +340,38 @@ pub fn validate_rag_engine(value: &str) -> Result<(), AppError> {
         return Ok(());
     }
     Err(AppError::new(
-        "CONFIG_INVALID",
+        ErrorCode::ConfigInvalid,
         format!("rag_engine 只能是 builtin/external/off，当前为 {value}"),
+    ))
+}
+
+pub fn validate_rag_contextual(value: &str) -> Result<(), AppError> {
+    if RAG_CONTEXTUAL_MODES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        ErrorCode::ConfigInvalid,
+        format!("rag_contextual 只能是 off/deterministic/model，当前为 {value}"),
+    ))
+}
+
+pub fn validate_assistant_memory(value: &str) -> Result<(), AppError> {
+    if ASSISTANT_MEMORY_MODES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        ErrorCode::ConfigInvalid,
+        format!("assistant_memory 只能是 off/keyword/vector，当前为 {value}"),
+    ))
+}
+
+pub fn validate_rag_self_check(value: &str) -> Result<(), AppError> {
+    if RAG_SELF_CHECK_MODES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        ErrorCode::ConfigInvalid,
+        format!("rag_self_check 只能是 off/advisory/blocking，当前为 {value}"),
     ))
 }
 
@@ -314,7 +380,7 @@ pub fn validate_mineru_mode(value: &str) -> Result<(), AppError> {
         return Ok(());
     }
     Err(AppError::new(
-        "CONFIG_INVALID",
+        ErrorCode::ConfigInvalid,
         format!("mineru_mode 只能是 local/official，当前为 {value}"),
     ))
 }
@@ -324,7 +390,7 @@ pub fn validate_image_size(value: &str) -> Result<(), AppError> {
         return Ok(());
     }
     Err(AppError::new(
-        "CONFIG_INVALID",
+        ErrorCode::ConfigInvalid,
         format!("image_size 不在允许列表内，当前为 {value}"),
     ))
 }
@@ -334,18 +400,21 @@ pub fn validate_tts_format(value: &str) -> Result<(), AppError> {
         return Ok(());
     }
     Err(AppError::new(
-        "CONFIG_INVALID",
+        ErrorCode::ConfigInvalid,
         format!("tts_format 只能是 mp3/wav/opus/aac/flac/pcm，当前为 {value}"),
     ))
 }
 
 fn validate_text(field: &str, value: &str, required: bool) -> Result<(), AppError> {
     if required && value.trim().is_empty() {
-        return Err(AppError::new("CONFIG_INVALID", format!("{field} 不能为空")));
+        return Err(AppError::new(
+            ErrorCode::ConfigInvalid,
+            format!("{field} 不能为空"),
+        ));
     }
     if value.chars().any(char::is_control) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             format!("{field} 含有非法控制字符"),
         ));
     }
@@ -356,7 +425,7 @@ fn validate_url(field: &str, value: &str) -> Result<(), AppError> {
     validate_text(field, value, true)?;
     if !(value.starts_with("http://") || value.starts_with("https://")) || value.contains(' ') {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             format!("{field} 必须是 http(s) 地址"),
         ));
     }
@@ -381,6 +450,9 @@ pub fn normalize_config(config: &mut AppConfig) -> Result<(), AppError> {
         &mut config.rag_embed_model,
         &mut config.rag_engine,
         &mut config.rag_rerank_model,
+        &mut config.rag_contextual,
+        &mut config.assistant_memory,
+        &mut config.rag_self_check,
         &mut config.image_url,
         &mut config.image_model,
         &mut config.image_size,
@@ -412,24 +484,30 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
     validate_text("rag_embed_model", &config.rag_embed_model, true)?;
     validate_rag_engine(&config.rag_engine)?;
     if !(1..=50).contains(&config.rag_topn) {
-        return Err(AppError::new("CONFIG_INVALID", "rag_topn 必须在 1–50 之间"));
+        return Err(AppError::new(
+            ErrorCode::ConfigInvalid,
+            "rag_topn 必须在 1–50 之间",
+        ));
     }
     if !(1..=200).contains(&config.rag_pool) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "rag_pool 必须在 1–200 之间",
         ));
     }
     if !config.rag_min_score.is_finite() || !(0.0..=1.0).contains(&config.rag_min_score) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "rag_min_score 必须在 0–1 之间",
         ));
     }
     validate_text("rag_rerank_model", &config.rag_rerank_model, true)?;
+    validate_rag_contextual(&config.rag_contextual)?;
+    validate_assistant_memory(&config.assistant_memory)?;
+    validate_rag_self_check(&config.rag_self_check)?;
     if !(200..=4000).contains(&config.rag_chunk_max_chars) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "rag_chunk_max_chars 必须在 200–4000 之间",
         ));
     }
@@ -437,13 +515,13 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
         || config.rag_chunk_min_chars > config.rag_chunk_max_chars
     {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "rag_chunk_min_chars 必须在 20–2000 之间且不大于 rag_chunk_max_chars",
         ));
     }
     if config.rag_chunk_overlap > 1000 || config.rag_chunk_overlap > config.rag_chunk_max_chars {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "rag_chunk_overlap 必须在 0–1000 之间且不大于 rag_chunk_max_chars",
         ));
     }
@@ -451,14 +529,14 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
         || config.rag_section_max_chars < config.rag_chunk_max_chars
     {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "rag_section_max_chars 必须在 400–8000 之间且不小于 rag_chunk_max_chars",
         ));
     }
     validate_text("mineru_bin", &config.mineru_bin, false)?;
     if !config.mineru_bin.is_empty() && !PathBuf::from(&config.mineru_bin).is_absolute() {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "mineru_bin 必须是绝对路径或留空",
         ));
     }
@@ -468,7 +546,7 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
     validate_mineru_mode(&config.mineru_mode)?;
     if config.mineru_mode == "official" && !config.mineru_upload_consent {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "官方 MinerU API 需要显式确认将文档上传到 mineru.net",
         ));
     }
@@ -482,13 +560,13 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
     validate_image_size(&config.image_size)?;
     if !(1..=4).contains(&config.image_count) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "image_count 必须在 1–4 之间",
         ));
     }
     if !(10_000..=300_000).contains(&config.image_timeout_ms) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "image_timeout_ms 必须在 10000–300000 之间",
         ));
     }
@@ -496,7 +574,7 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
     validate_text("tts_voice", &config.tts_voice, true)?;
     if !config.tts_speed.is_finite() || !(0.25..=4.0).contains(&config.tts_speed) {
         return Err(AppError::new(
-            "CONFIG_INVALID",
+            ErrorCode::ConfigInvalid,
             "tts_speed 必须在 0.25–4.0 之间",
         ));
     }
@@ -514,45 +592,6 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
     )?;
     Ok(())
 }
-
-pub fn config_dir() -> Result<PathBuf, AppError> {
-    // 显式指定应用配置目录（测试隔离与便携场景）；默认按平台配置目录 + 应用标识。
-    if let Some(dir) = std::env::var("TOUCHSTONE_CONFIG_DIR")
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-    {
-        return Ok(PathBuf::from(dir));
-    }
-    let base =
-        dirs::config_dir().ok_or_else(|| AppError::new("CONFIG_INVALID", "找不到用户配置目录"))?;
-    Ok(base.join("com.touchstone.app"))
-}
-
-pub fn config_path() -> Result<PathBuf, AppError> {
-    Ok(config_dir()?.join("config.toml"))
-}
-
-pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
-    let path = config_path()?;
-    let mut config = if path.exists() {
-        let text = fs::read_to_string(&path)?;
-        toml::from_str(&text)?
-    } else {
-        let defaults = AppConfig::default();
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(&path, default_config_text(&defaults)?)?;
-        defaults
-    };
-    apply_env_overrides(&mut config, |key| std::env::var(key).ok());
-    validate_pdf_engine(&config.pdf_engine)?;
-    validate_mineru_tier(&config.mineru_tier)?;
-    validate_mineru_ocr_mode(&config.mineru_ocr_mode)?;
-    validate_mineru_mode(&config.mineru_mode)?;
-    Ok((config, path))
-}
-
 #[cfg(test)]
 mod tests;
 

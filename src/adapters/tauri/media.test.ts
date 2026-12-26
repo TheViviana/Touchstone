@@ -100,7 +100,12 @@ test('取消信号中止请求并调用 http_cancel，已取消信号直接拒�
 test('Rust 抛出的结构化错误保留 code 与 message，迟到结果被忽略', async () => {
   const invoke = vi.fn(async (command: string): Promise<unknown> => {
     if (command === 'image_models') {
-      throw { code: 'LLM_AUTH_FAILED', message: '鉴权失败' };
+      throw {
+        code: 'LLM_AUTH_FAILED',
+        message: '鉴权失败',
+        detail: 'HTTP 401',
+        retryable: false,
+      };
     }
     if (command === 'tts_models') throw 'raw failure';
     return null;
@@ -109,6 +114,8 @@ test('Rust 抛出的结构化错误保留 code 与 message，迟到结果被忽�
   await expect(image.models()).rejects.toMatchObject({
     name: 'LLM_AUTH_FAILED',
     message: '鉴权失败',
+    detail: 'HTTP 401',
+    retryable: false,
   });
   const nullMessage = createTauriImageTransport({
     invoke: vi.fn(async () => {
@@ -129,6 +136,23 @@ test('Rust 抛出的结构化错误保留 code 与 message，迟到结果被忽�
   });
   const failing = createTauriImageTransport({ invoke: errorInvoke });
   await expect(failing.models()).rejects.toThrow('network');
+});
+
+test('非字符串 detail 与非布尔 retryable 被忽略', async () => {
+  const image = createTauriImageTransport({
+    invoke: vi.fn(async () => {
+      throw {
+        code: 'LLM_AUTH_FAILED',
+        message: '鉴权失败',
+        detail: 1,
+        retryable: 'yes',
+      };
+    }),
+  });
+  await expect(image.models()).rejects.toMatchObject({
+    name: 'LLM_AUTH_FAILED',
+    message: '鉴权失败',
+  });
 });
 
 test('语音转写出口调用 stt_models 与 stt_transcribe（音频编码为 base64）', async () => {

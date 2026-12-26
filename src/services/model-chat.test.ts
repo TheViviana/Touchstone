@@ -219,3 +219,31 @@ test('直连与桥接都透传本次提示词与长期回忆', async () => {
   expect(streamMessages[0]!.content).toContain('流式提示');
   expect(streamMessages[0]!.content).toContain('流式记忆');
 });
+
+test('直连流式使用 streamEvents 时思考帧单独回调，不拼进答案与引用', async () => {
+  const rag = ragFake();
+  const model = {
+    chat: vi.fn(async () => ({ content: 'unused' })),
+    async *stream() {
+      yield '不应使用';
+    },
+    async *streamEvents() {
+      yield { type: 'reasoning' as const, text: '先查资料' };
+      yield { type: 'reasoning' as const, text: '' };
+      yield { type: 'content' as const, text: '答案 [1]' };
+      yield { type: 'content' as const, text: '' };
+    },
+  };
+  const source = createModelAwareCitationSource({
+    rag,
+    model,
+    prefs: () => ({ ...DEFAULT_CHAT_PREFERENCES }),
+  });
+  const onDelta = vi.fn();
+  const onReasoning = vi.fn();
+  const answer = await source.streamAsk!('问题', { model: 'm1', onDelta, onReasoning });
+  expect(onReasoning.mock.calls.map((call) => call[0])).toEqual(['先查资料']);
+  expect(onDelta.mock.calls.map((call) => call[0])).toEqual(['答案 [1]']);
+  expect(answer.answer).toBe('答案 [1]');
+  expect(answer.citations.map((item) => item.doc)).toEqual(['a.md']);
+});

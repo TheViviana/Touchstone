@@ -13,6 +13,8 @@ export function createOmlxPanoramaModel(chat: Pick<OmlxAdapter, 'chat'>): Panora
     async infer(notes: readonly PanoramaModelNote[]) {
       const result = await chat.chat({
         temperature: 0.1,
+        // 结构化输出：服务端不支持时适配器自动降级重试一次（ADR 0050）。
+        responseFormat: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: JSON.stringify({ notes }) },

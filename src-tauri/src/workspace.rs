@@ -1,5 +1,5 @@
 use crate::config;
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -21,14 +21,17 @@ const LAYOUT: &[&str] = &[
     ".touchstone/generations",
 ];
 
-pub fn workspace_root() -> Result<PathBuf, AppError> {
-    if let Ok(value) = std::env::var("TOUCHSTONE_WORKSPACE") {
-        if !value.trim().is_empty() {
-            return Ok(PathBuf::from(value));
+/// 启动时解析一次工作区根（`AppState::init` 调用）；命令层不得直接调用。
+pub(crate) fn resolve_root() -> Result<PathBuf, AppError> {
+    let (source, path) = match std::env::var("TOUCHSTONE_WORKSPACE") {
+        Ok(value) if !value.trim().is_empty() => ("TOUCHSTONE_WORKSPACE", PathBuf::from(value)),
+        _ => {
+            let (app_config, _) = config::load_or_create()?;
+            ("config.toml", PathBuf::from(app_config.workspace))
         }
-    }
-    let (app_config, _) = config::load_or_create()?;
-    Ok(PathBuf::from(app_config.workspace))
+    };
+    log::info!("工作区根解析：来源={source} 路径={}", path.display());
+    Ok(path)
 }
 
 pub fn ensure_layout(root: &Path) -> Result<(), AppError> {
@@ -43,30 +46,32 @@ pub fn ensure_layout(root: &Path) -> Result<(), AppError> {
 /// 只删真实目录，不跟随符号链接；失败只影响磁盘占用，不阻断启动。
 pub fn prune_tmp(root: &Path) -> Result<bool, AppError> {
     let tmp = root.join(".touchstone/tmp");
-    match fs::symlink_metadata(&tmp) {
+    let removed = match fs::symlink_metadata(&tmp) {
         Ok(meta) if meta.is_dir() => {
             fs::remove_dir_all(&tmp)?;
-            Ok(true)
+            true
         }
-        Ok(_) => Ok(false),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error.into()),
-    }
+        Ok(_) => false,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error.into()),
+    };
+    log::info!("启动清理临时目录：removed={removed}");
+    Ok(removed)
 }
 
 pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
     if relative.trim().is_empty() {
-        return Err(AppError::new("FILE_ESCAPE", "路径为空"));
+        return Err(AppError::new(ErrorCode::FileEscape, "路径为空"));
     }
 
     let requested = Path::new(relative);
     if requested.is_absolute() {
-        return Err(AppError::new("FILE_ESCAPE", "不允许绝对路径"));
+        return Err(AppError::new(ErrorCode::FileEscape, "不允许绝对路径"));
     }
     for component in requested.components() {
         match component {
             Component::Normal(_) | Component::CurDir => {}
-            _ => return Err(AppError::new("FILE_ESCAPE", "路径包含越界片段")),
+            _ => return Err(AppError::new(ErrorCode::FileEscape, "路径包含越界片段")),
         }
     }
 
@@ -77,7 +82,7 @@ pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> 
     if candidate.exists() {
         let resolved = candidate.canonicalize()?;
         if !resolved.starts_with(&root_canonical) {
-            return Err(AppError::new("FILE_ESCAPE", "符号链接逃逸工作区"));
+            return Err(AppError::new(ErrorCode::FileEscape, "符号链接逃逸工作区"));
         }
     }
 
@@ -85,11 +90,11 @@ pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> 
     while !ancestor.exists() {
         ancestor = ancestor
             .parent()
-            .ok_or_else(|| AppError::new("FILE_ESCAPE", "无法解析父目录"))?;
+            .ok_or_else(|| AppError::new(ErrorCode::FileEscape, "无法解析父目录"))?;
     }
     let ancestor_canonical = ancestor.canonicalize()?;
     if !ancestor_canonical.starts_with(&root_canonical) {
-        return Err(AppError::new("FILE_ESCAPE", "父目录逃逸工作区"));
+        return Err(AppError::new(ErrorCode::FileEscape, "父目录逃逸工作区"));
     }
 
     Ok(candidate)
@@ -165,19 +170,19 @@ mod tests {
     }
 
     #[test]
-    fn workspace_root_env_and_config_fallback_plus_prune_variants() {
+    fn resolve_root_env_and_config_fallback_plus_prune_variants() {
         let _guard = crate::TEST_CONFIG_ENV_LOCK
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let root = tempdir().unwrap();
         ensure_layout(root.path()).unwrap();
         std::env::set_var("TOUCHSTONE_WORKSPACE", root.path());
-        assert_eq!(workspace_root().unwrap(), root.path());
+        assert_eq!(resolve_root().unwrap(), root.path());
         std::env::remove_var("TOUCHSTONE_WORKSPACE");
         let cfg_dir = tempdir().unwrap();
         std::env::set_var("TOUCHSTONE_CONFIG_DIR", cfg_dir.path());
         let expected = config::load_or_create().unwrap().0.workspace;
-        assert_eq!(workspace_root().unwrap(), PathBuf::from(expected));
+        assert_eq!(resolve_root().unwrap(), PathBuf::from(expected));
         std::env::remove_var("TOUCHSTONE_CONFIG_DIR");
 
         fs::create_dir_all(root.path().join(".touchstone/tmp")).unwrap();
@@ -196,5 +201,26 @@ mod tests {
                 .code,
             "FILE_ESCAPE"
         );
+    }
+
+    #[test]
+    fn rejects_parent_segments_and_symlinks_with_file_escape_code() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let outside = tempdir().unwrap();
+        fs::write(outside.path().join("secret.txt"), "x").unwrap();
+        symlink(outside.path(), root.path().join("link")).unwrap();
+
+        for path in [
+            "../outside.md",
+            "library/../../escape.md",
+            "link/secret.txt",
+        ] {
+            assert_eq!(
+                resolve_inside(root.path(), path).unwrap_err().code,
+                "FILE_ESCAPE",
+                "应当拒绝越界路径 {path}"
+            );
+        }
     }
 }

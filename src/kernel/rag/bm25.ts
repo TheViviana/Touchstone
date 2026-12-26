@@ -1,4 +1,5 @@
 import { tokenize } from './tokenize';
+import { chunkIndexText } from './text';
 import type { RagChunk } from './types';
 
 export interface Bm25Index {
@@ -12,14 +13,26 @@ export interface Bm25Index {
 export const BM25_K1 = 1.5;
 export const BM25_B = 0.75;
 
+export interface Bm25IndexOptions {
+  /**
+   * 为 true 时把标题与章节路径并入索引文本（`title\nsection\ntext`）。
+   * 内置检索用它补「正文没写标题词」的召回；章节索引仍只用正文，避免重复计分。
+   */
+  includeMeta?: boolean;
+}
+
 /** 从块集合构建 BM25 倒排统计；纯函数，重建幂等。 */
-export function createBm25Index(chunks: readonly RagChunk[]): Bm25Index {
+export function createBm25Index(
+  chunks: readonly RagChunk[],
+  options: Bm25IndexOptions = {},
+): Bm25Index {
+  const includeMeta = options.includeMeta === true;
   const df = new Map<string, number>();
   const docTerms: Array<Map<string, number>> = [];
   const docLengths: number[] = [];
   let total = 0;
   for (const chunk of chunks) {
-    const tokens = tokenize(chunk.text);
+    const tokens = tokenize(includeMeta ? chunkIndexText(chunk) : chunk.text);
     const counts = new Map<string, number>();
     for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
     docTerms.push(counts);

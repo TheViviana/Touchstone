@@ -29,14 +29,22 @@ const TYPE_MAP: Record<string, CoverageBlockType> = {
   page_footnote: 'text',
   footnote: 'text',
   inline_equation: 'text',
+  figure_caption: 'text',
+  table_caption: 'text',
+  table_footnote: 'text',
+  footnote_definition: 'text',
+  algorithm: 'text',
   table: 'table',
   table_body: 'table',
   image: 'image',
   figure: 'image',
   image_body: 'image',
   chart: 'image',
+  flowchart: 'image',
   interline_equation: 'formula',
   equation: 'formula',
+  display_equation: 'formula',
+  formula: 'formula',
   header: 'header',
   footer: 'footer',
   page_number: 'footer',
@@ -138,7 +146,9 @@ function blockFrom(value: unknown, page: number): CoverageBlock | null {
   if (!block) return null;
   const rawType = firstString(block.type) ?? '';
   const text = blockText(block);
-  const type = TYPE_MAP[rawType] ?? (text !== '' ? 'text' : null);
+  const mapped = TYPE_MAP[rawType];
+  // 上游新增类型不丢弃也不猜结构：归为 unknown 并记录原始类型名，交给审计告警与报告计数。
+  const type = mapped ?? (rawType === '' && text === '' ? null : 'unknown');
   if (!type) return null;
 
   const level = Number(block.level);
@@ -150,6 +160,7 @@ function blockFrom(value: unknown, page: number): CoverageBlock | null {
     page,
     bbox: bboxOf(block),
     type,
+    ...(type === 'unknown' ? { unknownType: rawType === '' ? '未标注' : rawType } : {}),
     ...(type === 'heading' ? { level: Number.isInteger(level) && level > 0 ? level : 1 } : {}),
     ...(body !== '' ? { text: body } : {}),
     ...(shaped ? { table: shaped } : {}),

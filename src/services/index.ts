@@ -156,7 +156,12 @@ export type {
   IndexHealth,
   ServiceHealth,
 } from './diagnostics-service';
-export type { DatabaseMaintenance, DbRebuildResult, DbRebuildSkipped } from '@ports';
+export type {
+  DatabaseMaintenance,
+  DbRebuildResult,
+  DbRebuildSkipped,
+  IntegrityReport,
+} from '@ports';
 export { createPanoramaService } from './panorama-service';
 export type { PanoramaRunResult, PanoramaService, PanoramaServiceDeps } from './panorama-service';
 export type { PanoramaModelNote, PanoramaModelPort, PanoramaStore } from '@ports';
@@ -218,3 +223,26 @@ export type { SttService, SttServiceDeps } from './stt-service';
 export { createModelRouting } from './model-routing';
 export type { ModelRouteTask, ModelRouting, ModelRoutingStore } from './model-routing';
 export { resolveChatSystemPrompt } from './model-chat';
+
+export { createAnswerCheckService } from './answer-check-service';
+export type {
+  AnswerCheckDeps,
+  AnswerCheckInput,
+  AnswerCheckReport,
+  AnswerCheckService,
+} from './answer-check-service';
+
+export { createDraftWriter, createToolLoop } from './tool-loop';
+export type {
+  AgentPassage,
+  AgentPublishedEntry,
+  AgentSearchHit,
+  AgentToolExecutors,
+  AgentToolLoop,
+  ToolLoopDeps,
+  ToolLoopHandlers,
+  ToolLoopInput,
+  ToolLoopResult,
+} from './tool-loop';
+
+export type { AgentDraftProposal, AgentDraftResult, AgentToolEvent, AgentToolStatus } from '@ports';

@@ -1,5 +1,9 @@
 import { expect, test, vi } from 'vitest';
-import { createTauriChatHistoryStore, createTauriConceptRecordStore } from './assistant-records';
+import {
+  createTauriChatHistoryStore,
+  createTauriConceptRecordStore,
+  createTauriMemoryRecordStore,
+} from './assistant-records';
 
 test('概念文件按 note-id 读写；读不到返回 null，删除走回收站且幂等', async () => {
   const fs = {
@@ -37,6 +41,20 @@ test('对话历史读写固定路径，读不到返回 null', async () => {
   await store.save('{"sessions":[]}');
   expect(fs.writeAtomic).toHaveBeenCalledWith('.touchstone/chat/sessions.json', '{"sessions":[]}');
 
+  fs.readText.mockRejectedValueOnce(new Error('文件不存在'));
+  await expect(store.load()).resolves.toBeNull();
+});
+
+test('长期回忆读写工作区 assistant/memories.json，读不到返回 null', async () => {
+  const fs = {
+    readText: vi.fn(async () => '{"editor":[],"chat":[]}'),
+    writeAtomic: vi.fn(async () => ({ hash: 'h', bytes: 1 })),
+  };
+  const store = createTauriMemoryRecordStore(fs);
+  await expect(store.load()).resolves.toBe('{"editor":[],"chat":[]}');
+  expect(fs.readText).toHaveBeenCalledWith('assistant/memories.json');
+  await store.save('{"editor":[],"chat":[]}');
+  expect(fs.writeAtomic).toHaveBeenCalledWith('assistant/memories.json', '{"editor":[],"chat":[]}');
   fs.readText.mockRejectedValueOnce(new Error('文件不存在'));
   await expect(store.load()).resolves.toBeNull();
 });

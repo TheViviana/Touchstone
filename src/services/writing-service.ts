@@ -61,6 +61,8 @@ export interface WritingProposal {
   readonly original: string;
   readonly proposal: string;
   readonly record: GenerationRecord;
+  /** 思考过程（ADR 0050）：只用于当前轮折叠展示，不写入生成记录与正文。 */
+  readonly reasoning?: string;
 }
 
 export interface GenerateWritingArgs {
@@ -217,7 +219,12 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
       } catch (error) {
         throw toTouchstoneError(error, 'STATE_INVALID');
       }
-      return { original: args.body, proposal, record };
+      return {
+        original: args.body,
+        proposal,
+        record,
+        ...(generated.reasoning ? { reasoning: generated.reasoning } : {}),
+      };
     },
 
     async generations() {

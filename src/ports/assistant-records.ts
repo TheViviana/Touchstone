@@ -15,3 +15,9 @@ export interface ChatHistoryStore {
   load(): Promise<string | null>;
   save(text: string): Promise<void>;
 }
+
+/** 长期回忆：整份记录一个工作区文件（`assistant/memories.json`），真相在文件、向量仅派生缓存。 */
+export interface MemoryRecordStore {
+  load(): Promise<string | null>;
+  save(text: string): Promise<void>;
+}

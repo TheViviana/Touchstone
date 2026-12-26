@@ -18,6 +18,8 @@ export interface WritingModelRequest {
 export interface WritingModelResult {
   readonly content: string;
   readonly model: string;
+  /** 思考过程（ADR 0050）：只用于当前轮折叠展示，不写入生成记录。 */
+  readonly reasoning?: string;
 }
 
 /** 写作生成端口：服务层只发消息，不关心 oMLX 或假模型实现。 */

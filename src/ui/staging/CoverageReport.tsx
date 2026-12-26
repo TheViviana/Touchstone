@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import type { CoverageMetric, CoverageReport, RemovedBlock } from '@kernel';
-import { CLEANING_THRESHOLDS, STRUCTURE_CONFIRM_MIN_RATIO } from '@kernel';
+import {
+  BLOCK_TYPE_LABEL,
+  BLOCK_TYPE_ORDER,
+  CLEANING_THRESHOLDS,
+  STRUCTURE_CONFIRM_MIN_RATIO,
+} from '@kernel';
 
 export interface CoverageReportProps {
   report: CoverageReport;
@@ -205,6 +210,18 @@ export function CoverageReportView({
             </li>
           ))}
         </ul>
+      )}
+      {report.blockTypes && Object.keys(report.blockTypes).length > 0 && (
+        <div className="coverage-block-types" data-testid="coverage-block-types">
+          <h4 className="coverage-block-types__title">按块类型计数</h4>
+          <ul className="coverage-block-types__list" aria-label="按块类型计数">
+            {BLOCK_TYPE_ORDER.filter((type) => (report.blockTypes?.[type] ?? 0) > 0).map((type) => (
+              <li key={type} data-testid={`coverage-block-type-${type}`}>
+                {BLOCK_TYPE_LABEL[type]}：{report.blockTypes?.[type] ?? 0} 块
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {unmeasured.length > 0 && (
         <ul className="coverage-unmeasured" data-testid="coverage-unmeasured" aria-label="未测指标">

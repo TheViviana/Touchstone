@@ -240,7 +240,8 @@ export function PromptsPanel() {
           <h3 className="settings-card__title">回忆（{memories.length} 条）</h3>
           <p className="settings-card__desc">
             自动回忆随当前笔记或最近一次对话更新；收集的回忆会累积并在下一次生成/提问时附带（最多 12
-            条）。
+            条，保存在工作区
+            assistant/memories.json；开启向量召回后按问题取回，嵌入不可用时回退关键词）。
           </p>
         </div>
         <ul className="settings-list" data-testid="memory-list">

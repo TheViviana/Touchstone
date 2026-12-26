@@ -66,7 +66,7 @@ test('配置 auto 且探测通过时，selection 切到 auto 并给出可用状�
 
   const status = await bootstrap.ready;
 
-  expect(status).toEqual({ mode: 'auto', mineruAvailable: true });
+  expect(status).toEqual({ mode: 'auto', mineruAvailable: true, mineruVersion: '2.1.0' });
   expect(bootstrap.selection.mode).toBe('auto');
   expect(bootstrap.selection.mineru).toBeDefined();
   expect(calls).toEqual(['config_load', 'mineru_probe']);

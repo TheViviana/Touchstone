@@ -306,3 +306,32 @@ test('生成时把本次提示词、技能与长期回忆附加到系统消息',
   expect(system).toContain('我喜欢简洁的书面语');
   window.localStorage.clear();
 });
+
+test('写作结果带思考过程时折叠展示且不写入提案正文', async () => {
+  const packs = createMemoryPromptPackStore({ rewrite: packYaml });
+  const generations = createMemoryGenerationStore();
+  const service = createWritingService({
+    packs,
+    model: {
+      generate: vi.fn(async () => ({
+        content: revised,
+        model: 'reasoner',
+        reasoning: '先概括再改写',
+      })),
+    },
+    generations,
+    clock: { now: () => '2026-12-24T10:00:00.000Z' },
+    ids: { next: (prefix) => `${prefix}-ui-2` },
+  });
+  const onAccept = vi.fn();
+  render(
+    <WritingPanel service={service} noteId="n1" body={'# 原文\n\n原句。'} onAccept={onAccept} />,
+  );
+  await waitFor(() => expect(screen.getByLabelText('提示词包 YAML')).toHaveValue(packYaml));
+  await userEvent.click(screen.getByRole('button', { name: '生成改写' }));
+  const fold = await screen.findByTestId('writing-reasoning');
+  expect(fold).toHaveTextContent('思考过程');
+  expect(fold).toHaveTextContent('先概括再改写');
+  await userEvent.click(screen.getByRole('button', { name: '接受写入' }));
+  expect(onAccept).toHaveBeenCalledWith(revised);
+});

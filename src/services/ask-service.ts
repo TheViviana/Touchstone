@@ -7,6 +7,9 @@ import {
   renderPromptVariables,
 } from '@kernel';
 import type { PromptVariableValues } from '@kernel';
+import type { AgentDraftProposal, AgentDraftResult, SelfCheckMode } from '@ports';
+import type { AnswerCheckReport } from './answer-check-service';
+import type { AgentToolLoop, ToolLoopResult } from './tool-loop';
 import type {
   Clock,
   CitationAnswer,
@@ -47,13 +50,27 @@ export interface AskMessage {
   citations: AskCitation[];
 }
 
+export interface AskVerifyInput {
+  question: string;
+  answer: string;
+  citations: readonly AskCitation[];
+}
+
 export interface AskServiceDeps {
   rag: CitationSource;
   locator: CitationLocator;
   notes: CitationNoteReader;
   clock?: Clock;
+  /** 引用核验（ADR 0052）；未注入时对话页不显示核验入口。 */
+  verify?: (input: AskVerifyInput) => Promise<AnswerCheckReport>;
+  verifyMode?: () => SelfCheckMode;
   /** 长期提示词 / 回忆里的变量取值；所有问答路径（内置、RAG2 桥、直连模型）统一生效。 */
   promptContext?: () => PromptVariableValues;
+  /** 受控工具循环（ADR 0055）；仅 agent_tools 打开时启用。 */
+  agentTools?: () => boolean;
+  toolLoop?: AgentToolLoop;
+  /** 写入用户确认后的草稿（只进 staging/）；未注入时不提供确认入口。 */
+  confirmDraft?: (proposal: AgentDraftProposal) => Promise<AgentDraftResult>;
 }
 
 export interface AskFeedback {
@@ -66,6 +83,13 @@ export interface AskService {
   /** 流式提问：桥每吐一段就回调 `onDelta`，收尾返回完整消息（引用映射与一次性一致）。 */
   stream(question: string, handlers?: CitationStreamHandlers): Promise<AskMessage>;
   feedback(input: AskFeedback): Promise<void>;
+  /** 引用核验与答案自检（可选）：仅配置 rag_self_check 非 off 时注入。 */
+  verify?(input: AskVerifyInput): Promise<AnswerCheckReport>;
+  verifyMode?(): SelfCheckMode;
+  /** 配置是否打开受控工具调用；未注入时视为关闭。 */
+  agentToolsEnabled?(): boolean;
+  /** 用户点击工具卡「确认写入草稿」时调用：只写入 staging/ 待审核区。 */
+  confirmDraft?(proposal: AgentDraftProposal): Promise<AgentDraftResult>;
 }
 
 /** 历史文档没有对应笔记：只留 RAG 侧信息，绝不伪造回跳目标或版本结论。 */
@@ -186,15 +210,46 @@ function createAskService(deps: AskServiceDeps): AskService {
     return trimmed;
   }
 
+  function toolsActive(): boolean {
+    return Boolean(deps.toolLoop && deps.agentTools?.());
+  }
+
   return {
     async ask(question, options) {
       const trimmed = requireQuestion(question);
       const rendered = options ? withRenderedExtra(options) : undefined;
+      if (toolsActive()) {
+        const result = await deps.toolLoop!.run({
+          question: trimmed,
+          ...(options?.history ? { history: options.history } : {}),
+          ...(options?.model ? { model: options.model } : {}),
+          ...(rendered?.extraPrompt ? { extraPrompt: rendered.extraPrompt } : {}),
+          ...(rendered?.memoryContext ? { memoryContext: rendered.memoryContext } : {}),
+        });
+        return finish(trimmed, { answer: result.answer, citations: result.citations });
+      }
       return finish(trimmed, await deps.rag.ask(trimmed, rendered));
     },
 
     async stream(question, handlers = {}) {
       const trimmed = requireQuestion(question);
+      if (toolsActive()) {
+        const rendered = withRenderedExtra({ ...handlers });
+        const result: ToolLoopResult = await deps.toolLoop!.run({
+          question: trimmed,
+          ...(handlers.history ? { history: handlers.history } : {}),
+          ...(handlers.model ? { model: handlers.model } : {}),
+          ...(rendered.extraPrompt ? { extraPrompt: rendered.extraPrompt } : {}),
+          ...(rendered.memoryContext ? { memoryContext: rendered.memoryContext } : {}),
+          ...(handlers.signal ? { signal: handlers.signal } : {}),
+          handlers: {
+            ...(handlers.onDelta ? { onDelta: handlers.onDelta } : {}),
+            ...(handlers.onReasoning ? { onReasoning: handlers.onReasoning } : {}),
+            ...(handlers.onToolEvent ? { onToolEvent: handlers.onToolEvent } : {}),
+          },
+        });
+        return finish(trimmed, { answer: result.answer, citations: result.citations });
+      }
       let emitted = false;
       const onDelta = (text: string) => {
         emitted = true;
@@ -217,6 +272,15 @@ function createAskService(deps: AskServiceDeps): AskService {
     async feedback(input) {
       await deps.rag.feedback({ trace_id: input.traceId, vote: input.vote });
     },
+
+    ...(deps.verify
+      ? {
+          verify: deps.verify,
+          ...(deps.verifyMode ? { verifyMode: deps.verifyMode } : {}),
+        }
+      : {}),
+    ...(deps.agentTools ? { agentToolsEnabled: () => toolsActive() } : {}),
+    ...(deps.confirmDraft ? { confirmDraft: deps.confirmDraft } : {}),
   };
 }
 

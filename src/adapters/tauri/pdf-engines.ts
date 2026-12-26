@@ -17,6 +17,8 @@ import type { FsPort, InvokeFn } from './fs';
 export interface PdfEngineStatus {
   mode: PdfEngineMode;
   mineruAvailable: boolean;
+  /** 探测通过时带版本，供设置页与诊断展示（不自动联网检查升级）。 */
+  mineruVersion?: string;
   reason?: string;
 }
 
@@ -119,6 +121,7 @@ export function createTauriPdfEngines(options: {
       return {
         mode,
         mineruAvailable: availability.available,
+        ...(availability.version ? { mineruVersion: availability.version } : {}),
         ...(availability.reason ? { reason: availability.reason } : {}),
       };
     } catch (error) {

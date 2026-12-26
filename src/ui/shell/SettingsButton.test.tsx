@@ -394,6 +394,16 @@ test('模型与导入：服务检测失败、清除 Key 失败与切换本地模
       throw new Error('服务探测失败');
     }),
     rebuildDatabase: vi.fn(async () => ({ notes: 0, versions: 0, skipped: [] })),
+    exportBundle: vi.fn(async () => '/tmp/logs/diagnostics-demo.md'),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
   };
   render(<SettingsButton settings={settings} diagnostics={diagnostics} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
@@ -437,6 +447,16 @@ test('RAG 维护无知识服务时仍可重载与重建；MinerU 状态异常分
       ],
     })),
     rebuildDatabase: vi.fn(async () => ({ notes: 0, versions: 0, skipped: [] })),
+    exportBundle: vi.fn(async () => '/tmp/logs/diagnostics-demo.md'),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
   };
   render(<SettingsButton settings={settings} diagnostics={diagnostics} ragAdmin={ragAdmin} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
@@ -473,6 +493,16 @@ test('设置面板对非 Error 异常与缺失服务状态给出兜底文案', a
       .mockResolvedValueOnce({ ...diagnosticSnapshot(), services: [] })
       .mockRejectedValueOnce('探测字符串错误'),
     rebuildDatabase: vi.fn(async () => ({ notes: 0, versions: 0, skipped: [] })),
+    exportBundle: vi.fn(async () => '/tmp/logs/diagnostics-demo.md'),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
   };
   render(<SettingsButton settings={settings} diagnostics={diagnostics} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));

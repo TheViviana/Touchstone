@@ -73,10 +73,17 @@ function abortedError(): Error {
 function toError(error: unknown): Error {
   if (error instanceof Error) return error;
   if (typeof error === 'object' && error !== null) {
-    const record = error as { code?: unknown; message?: unknown };
+    const record = error as {
+      code?: unknown;
+      message?: unknown;
+      detail?: unknown;
+      retryable?: unknown;
+    };
     if (typeof record.message === 'string' && record.message !== '') {
-      const wrapped = new Error(record.message);
+      const wrapped: Error & { detail?: string; retryable?: boolean } = new Error(record.message);
       if (typeof record.code === 'string') wrapped.name = record.code;
+      if (typeof record.detail === 'string') wrapped.detail = record.detail;
+      if (typeof record.retryable === 'boolean') wrapped.retryable = record.retryable;
       return wrapped;
     }
   }

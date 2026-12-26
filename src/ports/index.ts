@@ -1,7 +1,26 @@
 export type { Clock, IdGenerator, NoteIssue, NoteRepository, Workspace } from './workspace';
 export type { KeyValueStore } from './key-value';
-export type { ChatHistoryStore, ConceptRecordStore } from './assistant-records';
-export type { DbRebuildResult, DbRebuildSkipped, DatabaseMaintenance } from './diagnostics';
+export type { ChatHistoryStore, ConceptRecordStore, MemoryRecordStore } from './assistant-records';
+export type { ChatStreamEvent, ResponseFormat, ToolCall, ToolSpec } from './assistant-model';
+export type {
+  AgentDraftProposal,
+  AgentDraftResult,
+  AgentToolEvent,
+  AgentToolStatus,
+  McpPort,
+  ToolChatMessage,
+  ToolChatPort,
+  ToolChatRequest,
+  ToolChatResponse,
+} from './agent-tools';
+export type {
+  DbRebuildResult,
+  DbRebuildSkipped,
+  DatabaseMaintenance,
+  DiagnosticsExport,
+  IntegrityCheck,
+  IntegrityReport,
+} from './diagnostics';
 export type { JobKind, JobQueue, JobRecord, JobStatus } from './jobs';
 export type { FileWatcher } from './file-watcher';
 export type { FileDropEvent, FileDropHandlers, FileDropSubscribe } from './file-drop';
@@ -77,7 +96,9 @@ export type {
   IndexRebuildReport,
   KeywordIndexPort,
   LoadedIndexData,
+  ContextGeneratorPort,
   RagChatMessage,
+  RagChatOptions,
   RagChatPort,
   RerankPort,
   RetrievalOutcome,
@@ -125,3 +146,5 @@ export type {
   SttTransport,
   SttTransportRequest,
 } from './media';
+
+export type { ClaimJudgePort, SelfCheckMode } from './answer-check';

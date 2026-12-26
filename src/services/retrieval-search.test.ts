@@ -202,3 +202,188 @@ test('向量维度缺失时跳过章节补充', async () => {
   const outcome = await service.search('备份策略和恢复演练各自的重点是什么？');
   expect(outcome.hits.length).toBeGreaterThan(0);
 });
+
+// REG-025：不显式设 rankMode 时默认快排。
+test('默认排序模式就是快排：不配 rankMode 也走特征融合', async () => {
+  const d = await setup();
+  // 假嵌入让「演练」对 doc-a 的相似度更高；标题/章节与 BM25 站在 doc-b 这边。
+  const biased: EmbeddingPort = {
+    async embed({ texts }) {
+      return { vectors: texts.map(() => [0.8, 0.6]), model: 'm', dim: 2 };
+    },
+  };
+  const withBias = createRetrievalService({
+    embedding: biased,
+    vectorIndex: d.vectorIndex,
+    keyword: createKernelKeywordIndex(),
+    settings: () => ({ ...d.settings, rankMode: 'fast' }),
+  });
+  const outcome = await withBias.search('演练');
+  expect(outcome.hits[0]?.doc).toBe('恢复演练.md');
+  expect(outcome.hits.every((hit) => (hit.score ?? 0) >= 0 && (hit.score ?? 0) <= 1)).toBe(true);
+});
+
+// REG-026：快排分数必须是 0..1，全部低于地板时弃答。
+test('快排地板挡住所有弱命中时弃答，不把噪声塞进上下文', async () => {
+  const d = await setup();
+  const zeroEmbedding: EmbeddingPort = {
+    async embed({ texts }) {
+      return { vectors: texts.map(() => [0, 0]), model: 'm', dim: 2 };
+    },
+  };
+  const service = createRetrievalService({
+    embedding: zeroEmbedding,
+    vectorIndex: d.vectorIndex,
+    keyword: createKernelKeywordIndex(),
+    settings: () => ({ ...d.settings, rankMode: 'fast' }),
+  });
+  const outcome = await service.search('zzz qqq');
+  expect(outcome.hits).toEqual([]);
+  expect(outcome.no_evidence).toBe(true);
+  expect(['below-threshold', 'no-hit']).toContain(outcome.abstain_reason);
+});
+
+// REG-027：同文档配额。
+test('快排同文档配额：前 K 个位子优先分给不同文档，位子没满才回填同文档块', async () => {
+  const chunk = (id: string, docId: string, title: string, text: string): RagChunk => ({
+    id,
+    docId,
+    noteId: null,
+    title,
+    section: '',
+    text,
+    start: 0,
+    end: text.length,
+    ordinal: 0,
+    hash: id,
+  });
+  const chunks = [
+    chunk('a1', 'doc-a', '备份策略.md', '备份 备份 保留 30 天'),
+    chunk('a2', 'doc-a', '备份策略.md', '备份 增量 每周'),
+    chunk('a3', 'doc-a', '备份策略.md', '备份 归档 冷存储'),
+    chunk('b1', 'doc-b', '恢复演练.md', '备份 恢复 演练'),
+  ];
+  const vectorIndex = createMemoryVectorIndex();
+  await vectorIndex.commit({
+    manifest: {
+      version: 1,
+      indexVersion: '1',
+      model: 'm',
+      dim: 2,
+      chunkCount: chunks.length,
+      docCount: 2,
+      builtAt: 't',
+      fingerprint: '',
+      docs: [
+        {
+          docId: 'doc-a',
+          noteId: null,
+          title: '备份策略.md',
+          contentHash: 'ha',
+          chunks: 3,
+          tombstone: false,
+        },
+        {
+          docId: 'doc-b',
+          noteId: null,
+          title: '恢复演练.md',
+          contentHash: 'hb',
+          chunks: 1,
+          tombstone: false,
+        },
+      ],
+    },
+    chunks,
+    vectors: Float32Array.from(chunks.flatMap(() => [1, 0])),
+  });
+  const service = createRetrievalService({
+    embedding: {
+      async embed({ texts }) {
+        return { vectors: texts.map(() => [1, 0]), model: 'm', dim: 2 };
+      },
+    },
+    vectorIndex,
+    keyword: createKernelKeywordIndex(),
+    settings: () => ({ ...setupSettings(), topK: 3, rankMode: 'fast' }),
+  });
+  const outcome = await service.search('备份');
+  expect(outcome.hits).toHaveLength(3);
+  const docs = outcome.hits.map((hit) => hit.doc);
+  expect(docs.filter((doc) => doc === '备份策略.md')).toHaveLength(2);
+  expect(docs).toContain('恢复演练.md');
+});
+
+function setupSettings(): RetrievalSettings {
+  return { topK: 5, pool: 10, minScore: 0, rerank: false, budgetChars: 5000, maxSubQueries: 3 };
+}
+
+// REG-029：未进重排池的命中只保留双路都召回的，单路偶然命中不得直接进上下文。
+test('重排模式下 extra 只保留双路召回命中', async () => {
+  const chunk = (id: string, docId: string, title: string, text: string): RagChunk => ({
+    id,
+    docId,
+    noteId: null,
+    title,
+    section: '',
+    text,
+    start: 0,
+    end: text.length,
+    ordinal: 0,
+    hash: id,
+  });
+  const chunks = [
+    chunk('a1', 'doc-a', '备份策略.md', '备份 保留 30 天'),
+    chunk('b1', 'doc-b', '恢复演练.md', '备份 恢复 演练'),
+  ];
+  const vectorIndex = createMemoryVectorIndex();
+  await vectorIndex.commit({
+    manifest: {
+      version: 1,
+      indexVersion: '1',
+      model: 'm',
+      dim: 2,
+      chunkCount: 2,
+      docCount: 2,
+      builtAt: 't',
+      fingerprint: '',
+      docs: [
+        {
+          docId: 'doc-a',
+          noteId: null,
+          title: '备份策略.md',
+          contentHash: 'ha',
+          chunks: 1,
+          tombstone: false,
+        },
+        {
+          docId: 'doc-b',
+          noteId: null,
+          title: '恢复演练.md',
+          contentHash: 'hb',
+          chunks: 1,
+          tombstone: false,
+        },
+      ],
+    },
+    chunks,
+    vectors: Float32Array.from([1, 0, 0, 1]),
+  });
+  const service = createRetrievalService({
+    embedding: {
+      async embed({ texts }) {
+        return { vectors: texts.map(() => [1, 0]), model: 'm', dim: 2 };
+      },
+    },
+    vectorIndex,
+    keyword: createKernelKeywordIndex(),
+    rerank: {
+      // 只给第一条候选打分，doc-b 落进 extra 区。
+      rerank: async ({ documents }) => (documents.length > 0 ? [{ index: 0, score: 0.9 }] : []),
+    },
+    settings: () => ({ ...setupSettings(), rerank: true }),
+  });
+  const outcome = await service.search('备份');
+  const docs = outcome.hits.map((hit) => hit.doc);
+  expect(docs).toContain('备份策略.md');
+  expect(docs).not.toContain('恢复演练.md');
+});

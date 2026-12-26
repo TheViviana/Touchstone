@@ -1,8 +1,14 @@
 import { TouchstoneError } from '@kernel';
+import type { ChatStreamEvent, ResponseFormat, ToolCall, ToolSpec } from '@ports';
 
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  /** 助手消息携带的工具调用（原样透传给 OpenAI 兼容服务端）。 */
+  tool_calls?: ToolCall[];
+  /** `role: 'tool'` 时对应上一轮助手消息里的工具调用 id。 */
+  tool_call_id?: string;
+  name?: string;
 }
 
 export interface ChatOptions {
@@ -12,16 +18,29 @@ export interface ChatOptions {
   maxTokens?: number;
   /** 外部取消：用户停止生成时必须真正 abort 底层请求。 */
   signal?: AbortSignal;
+  /** 单次请求超时覆盖（毫秒）；缺省使用适配器配置的 timeoutMs。 */
+  timeoutMs?: number;
+  /** OpenAI 兼容结构化输出；服务端 400/422 时自动降级重试一次。 */
+  responseFormat?: ResponseFormat;
+  /** OpenAI 兼容工具声明（4a 受控工具调用）。 */
+  tools?: ToolSpec[];
 }
 
 export interface ChatResult {
   content: string;
   model: string;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
+  /** 思考过程（reasoning_content / reasoning），只用于当前轮折叠展示，不落盘。 */
+  reasoning?: string;
+  /** 模型请求的工具调用。 */
+  toolCalls?: ToolCall[];
 }
 
 export interface OmlxAdapter {
   chat(options: ChatOptions): Promise<ChatResult>;
+  /** 流式事件：正文与思考过程分离；旧消费方用 `stream()` 只拿正文。 */
+  streamEvents(options: ChatOptions): AsyncGenerator<ChatStreamEvent>;
+  /** 兼容包装：只产出正文增量。 */
   stream(options: ChatOptions): AsyncGenerator<string>;
   /** 发布预检用的探活：发一次最小请求，只判可用与鉴权，不读生成内容。 */
   probe(): Promise<void>;
@@ -43,14 +62,38 @@ export interface OmlxOptions {
   getModel?: () => string;
 }
 
-interface ModelsResponse {
-  data?: Array<{ id?: unknown }>;
+interface DeltaPayload {
+  content?: unknown;
+  reasoning_content?: unknown;
+  reasoning?: unknown;
+  tool_calls?: unknown;
 }
 
 interface ChatCompletionResponse {
   model?: string;
-  choices?: Array<{ message?: { content?: string }; delta?: { content?: string } }>;
+  choices?: Array<{ message?: DeltaPayload; delta?: DeltaPayload }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+function textField(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function parseToolCalls(value: unknown): ToolCall[] {
+  if (!Array.isArray(value)) return [];
+  const calls: ToolCall[] = [];
+  value.forEach((raw, index) => {
+    if (typeof raw !== 'object' || raw === null) return;
+    const item = raw as { id?: unknown; function?: { name?: unknown; arguments?: unknown } };
+    const name = textField(item.function?.name);
+    if (name === '') return;
+    calls.push({
+      id: textField(item.id) || `call-${index + 1}`,
+      type: 'function',
+      function: { name, arguments: textField(item.function?.arguments) },
+    });
+  });
+  return calls;
 }
 
 export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
@@ -70,10 +113,17 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   const timeoutMs = options.timeoutMs ?? 30000;
 
   let cachedModel = '';
+  // 能力缓存只在适配器实例内存里，键为 baseUrl + model，不落盘（ADR 0050）。
+  const unsupportedFormats = new Set<string>();
 
-  async function request(path: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+  async function request(
+    path: string,
+    init: RequestInit,
+    signal?: AbortSignal,
+    timeoutMsOverride?: number,
+  ): Promise<Response> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMsOverride ?? timeoutMs);
     const forwardAbort = (): void => controller.abort();
     signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
@@ -101,7 +151,11 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     }
   }
 
-  function send(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+  function send(
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+    timeoutMsOverride?: number,
+  ): Promise<Response> {
     return request(
       paths().chat,
       {
@@ -110,6 +164,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
         body: JSON.stringify(body),
       },
       signal,
+      timeoutMsOverride,
     );
   }
 
@@ -135,9 +190,9 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
   async function listModels(): Promise<string[]> {
     const response = await request(paths().models, { method: 'GET' });
     if (!response.ok) mapHttpError(response);
-    let payload: ModelsResponse;
+    let payload: { data?: Array<{ id?: unknown }> };
     try {
-      payload = (await response.json()) as ModelsResponse;
+      payload = (await response.json()) as { data?: Array<{ id?: unknown }> };
     } catch {
       throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 模型列表不是合法 JSON');
     }
@@ -180,6 +235,96 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     }
   }
 
+  type ChatBody = Record<string, unknown>;
+
+  function buildBody(
+    model: string,
+    chatOptions: ChatOptions,
+    stream: boolean,
+    includeResponseFormat: boolean,
+  ): ChatBody {
+    return {
+      model,
+      messages: chatOptions.messages,
+      temperature: chatOptions.temperature,
+      max_tokens: chatOptions.maxTokens,
+      stream,
+      ...(includeResponseFormat && chatOptions.responseFormat
+        ? { response_format: chatOptions.responseFormat }
+        : {}),
+      ...(chatOptions.tools && chatOptions.tools.length > 0 ? { tools: chatOptions.tools } : {}),
+    };
+  }
+
+  /**
+   * 发送请求并在服务端不认 `response_format`（HTTP 400/422）时自动降级重试一次。
+   * 降级标记按 baseUrl + model 缓存在实例内存里，后续请求不再带 `response_format`。
+   */
+  async function sendWithFormatFallback(
+    model: string,
+    chatOptions: ChatOptions,
+    stream: boolean,
+  ): Promise<Response> {
+    const key = `${currentBaseUrl()}::${model}`;
+    const wantsFormat = chatOptions.responseFormat !== undefined && !unsupportedFormats.has(key);
+    let response = await send(
+      buildBody(model, chatOptions, stream, wantsFormat),
+      chatOptions.signal,
+      chatOptions.timeoutMs,
+    );
+    if (!response.ok && wantsFormat && (response.status === 400 || response.status === 422)) {
+      await response.body?.cancel?.().catch(() => undefined);
+      unsupportedFormats.add(key);
+      response = await send(
+        buildBody(model, chatOptions, stream, false),
+        chatOptions.signal,
+        chatOptions.timeoutMs,
+      );
+    }
+    return response;
+  }
+
+  function streamEventsImpl(chatOptions: ChatOptions): AsyncGenerator<ChatStreamEvent> {
+    return (async function* () {
+      const model = await resolveModel(chatOptions.model);
+      const response = await sendWithFormatFallback(model, chatOptions, true);
+      if (!response.ok) mapHttpError(response);
+      if (!response.body) {
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式响应没有 body');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const rawLine of lines) {
+          const line = rawLine.replace(/\r$/, '');
+          if (!line.startsWith('data: ')) continue;
+          const data = line.slice(6).trim();
+          if (data === '[DONE]') return;
+          let payload: ChatCompletionResponse;
+          try {
+            payload = JSON.parse(data) as ChatCompletionResponse;
+          } catch {
+            throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式分片不是合法 JSON');
+          }
+          const delta = payload.choices?.[0]?.delta;
+          if (!delta || typeof delta !== 'object') continue;
+          // 思考字段：只认两个主流字段，未知字段忽略不抛错（ADR 0050）。
+          const reasoning = textField(delta.reasoning_content) || textField(delta.reasoning);
+          if (reasoning !== '') yield { type: 'reasoning', text: reasoning };
+          const content = textField(delta.content);
+          if (content !== '') yield { type: 'content', text: content };
+        }
+      }
+    })();
+  }
+
   return {
     listModels,
 
@@ -204,67 +349,30 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
 
     async chat(chatOptions) {
       const model = await resolveModel(chatOptions.model);
-      const response = await send(
-        {
-          model,
-          messages: chatOptions.messages,
-          temperature: chatOptions.temperature,
-          max_tokens: chatOptions.maxTokens,
-          stream: false,
-        },
-        chatOptions.signal,
-      );
+      const response = await sendWithFormatFallback(model, chatOptions, false);
       if (!response.ok) mapHttpError(response);
       const payload = await readJson(response);
-      const content = payload.choices?.[0]?.message?.content;
-      if (typeof content !== 'string') {
+      const message = payload.choices?.[0]?.message;
+      const content = textField(message?.content);
+      const reasoning = textField(message?.reasoning_content) || textField(message?.reasoning);
+      const toolCalls = parseToolCalls(message?.tool_calls);
+      if (message?.content === undefined && toolCalls.length === 0) {
         throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 响应缺少 choices[0].message.content');
       }
       return {
         content,
         model: payload.model ?? model,
         usage: payload.usage,
+        ...(reasoning !== '' ? { reasoning } : {}),
+        ...(toolCalls.length > 0 ? { toolCalls } : {}),
       };
     },
 
-    async *stream(chatOptions) {
-      const model = await resolveModel(chatOptions.model);
-      const response = await send(
-        {
-          model,
-          messages: chatOptions.messages,
-          temperature: chatOptions.temperature,
-          max_tokens: chatOptions.maxTokens,
-          stream: true,
-        },
-        chatOptions.signal,
-      );
-      if (!response.ok) mapHttpError(response);
-      if (!response.body) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式响应没有 body');
-      }
+    streamEvents: streamEventsImpl,
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          if (!line.startsWith('data: ')) continue;
-          const data = line.slice(6).trim();
-          if (data === '[DONE]') return;
-          try {
-            const payload = JSON.parse(data) as ChatCompletionResponse;
-            const delta = payload.choices?.[0]?.delta?.content;
-            if (delta) yield delta;
-          } catch {
-            throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式分片不是合法 JSON');
-          }
-        }
+    async *stream(chatOptions) {
+      for await (const event of streamEventsImpl(chatOptions)) {
+        if (event.type === 'content') yield event.text;
       }
     },
   };

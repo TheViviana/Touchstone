@@ -119,6 +119,21 @@ test('连接超时映射为 LLM_UNAVAILABLE', async () => {
   await expect(llm.chat({ messages: [] })).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE' });
 });
 
+test('单次请求 timeoutMs 可覆盖适配器默认超时', async () => {
+  const llm = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    timeoutMs: 10,
+    fetch: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return completion('长任务完成');
+    },
+  });
+  await expect(llm.chat({ messages: [], timeoutMs: 1000 })).resolves.toMatchObject({
+    content: '长任务完成',
+  });
+});
+
 test('外部取消会中止底层请求并映射为 LLM_STREAM_ABORTED', async () => {
   const controller = new AbortController();
   const llm = createOmlxAdapter({
@@ -319,5 +334,182 @@ test('stream 收到非法 JSON 分片时报不可用错误', async () => {
   ).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
     message: 'oMLX 流式分片不是合法 JSON',
+  });
+});
+
+test('streamEvents 分离正文与两种思考字段，未知 delta 字段忽略；stream 只返回正文', async () => {
+  const body = [
+    'data: {"choices":[{"delta":{"reasoning_content":"先想"}}]}',
+    '',
+    'data: {"choices":[{"delta":{"reasoning":"再想"}}]}',
+    '',
+    'data: {"choices":[{"delta":{"content":"答","unknown":1}}]}',
+    '',
+    'data: {"choices":[{"delta":null}]}',
+    '',
+    'data: {"choices":[]}',
+    '',
+    'data: [DONE]',
+    '',
+  ].join('\r\n');
+  const llm = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: async () => new Response(body, { status: 200 }),
+  });
+  const events = [];
+  for await (const event of llm.streamEvents({ messages: [] })) events.push(event);
+  expect(events).toEqual([
+    { type: 'reasoning', text: '先想' },
+    { type: 'reasoning', text: '再想' },
+    { type: 'content', text: '答' },
+  ]);
+  const chunks: string[] = [];
+  const second = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: async () => new Response(body, { status: 200 }),
+  });
+  for await (const chunk of second.stream({ messages: [] })) chunks.push(chunk);
+  expect(chunks).toEqual(['答']);
+});
+
+test('chat 解析思考字段与工具调用；仅返回工具调用时允许缺少 content', async () => {
+  const llm = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          model: 'm1',
+          choices: [
+            {
+              message: {
+                content: null,
+                reasoning_content: '思考中',
+                tool_calls: [
+                  { id: 'call_1', function: { name: 'search_notes', arguments: '{"q":"x"}' } },
+                  { function: { name: 'list_published', arguments: '' } },
+                  { function: { name: '' } },
+                  'bad',
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+  });
+  await expect(llm.chat({ messages: [] })).resolves.toMatchObject({
+    content: '',
+    reasoning: '思考中',
+    toolCalls: [
+      {
+        id: 'call_1',
+        type: 'function',
+        function: { name: 'search_notes', arguments: '{"q":"x"}' },
+      },
+      { id: 'call-2', type: 'function', function: { name: 'list_published', arguments: '' } },
+    ],
+  });
+
+  const reasoningOnly = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: async () =>
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: '正文', reasoning: '另一种思考' } }] }),
+        { status: 200 },
+      ),
+  });
+  await expect(reasoningOnly.chat({ messages: [] })).resolves.toMatchObject({
+    content: '正文',
+    reasoning: '另一种思考',
+  });
+});
+
+test('response_format 在 400/422 时只降级重试一次，后续请求不再携带', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const fetch = vi.fn(async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+    bodies.push(body);
+    if (body.response_format !== undefined) return new Response('bad', { status: 400 });
+    return completion('结构化结果');
+  });
+  const llm = createOmlxAdapter({ baseUrl: 'http://127.0.0.1:1', model: 'm1', fetch });
+  await expect(
+    llm.chat({
+      messages: [{ role: 'user', content: 'hi' }],
+      responseFormat: { type: 'json_object' },
+      tools: [{ type: 'function', function: { name: 'x' } }],
+    }),
+  ).resolves.toMatchObject({ content: '结构化结果' });
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0]?.response_format).toEqual({ type: 'json_object' });
+  expect(bodies[0]?.tools).toEqual([{ type: 'function', function: { name: 'x' } }]);
+  expect(bodies[1]?.response_format).toBeUndefined();
+
+  await llm.chat({ messages: [], responseFormat: { type: 'json_object' } });
+  expect(bodies).toHaveLength(3);
+  expect(bodies[2]?.response_format).toBeUndefined();
+
+  // 422 的流式请求也会降级；降级后成功，不再重试。
+  const streamBodies: Array<Record<string, unknown>> = [];
+  const streamFetch = vi.fn(async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+    streamBodies.push(body);
+    if (body.response_format !== undefined) return new Response('unprocessable', { status: 422 });
+    return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n', { status: 200 });
+  });
+  const streaming = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: streamFetch,
+  });
+  const chunks: string[] = [];
+  for await (const chunk of streaming.stream({
+    messages: [],
+    responseFormat: { type: 'json_object' },
+  })) {
+    chunks.push(chunk);
+  }
+  expect(chunks).toEqual(['ok']);
+  expect(streamBodies).toHaveLength(2);
+  expect(streamBodies[1]?.response_format).toBeUndefined();
+});
+
+test('没有 response_format 时的 400 不重试；有它也只在 400/422 时降级', async () => {
+  const noFormatFetch = vi.fn(async () => new Response('bad', { status: 400 }));
+  const noFormat = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: noFormatFetch,
+  });
+  await expect(noFormat.chat({ messages: [] })).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE' });
+  expect(noFormatFetch).toHaveBeenCalledTimes(1);
+
+  const serverError = vi.fn(async () => new Response('oops', { status: 500 }));
+  const failing = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: serverError,
+  });
+  await expect(
+    failing.chat({ messages: [], responseFormat: { type: 'json_object' } }),
+  ).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE' });
+  expect(serverError).toHaveBeenCalledTimes(1);
+
+  const okFetch = vi.fn(async (_input: string, init?: RequestInit) => {
+    void init;
+    return completion('ok');
+  });
+  const supported = createOmlxAdapter({
+    baseUrl: 'http://127.0.0.1:1',
+    model: 'm1',
+    fetch: okFetch,
+  });
+  await supported.chat({ messages: [], responseFormat: { type: 'json_object' } });
+  expect(JSON.parse(okFetch.mock.calls[0]?.[1]?.body as string).response_format).toEqual({
+    type: 'json_object',
   });
 });

@@ -460,3 +460,30 @@ test('阈值常量与 config/quality-gates.json 保持同一数字源', () => {
   expect(STRUCTURE_CONFIRM_MIN_RATIO).toBe(config.cleaning.structureConfirmMinRatio);
   expect(METRIC_LABEL.tableCells).toBe('表格单元格');
 });
+
+test('normalizeCoverage 读取 blockTypes：只保留已知类型与非负整数，损坏字段忽略', () => {
+  const normalized = normalizeCoverage({
+    noteId: 'note-1',
+    mode: 'fidelity',
+    source: {},
+    output: {},
+    blockTypes: { text: 3.9, heading: 1, unknown: -1, bogus: 2, table: 'x' },
+  })!;
+  expect(normalized.blockTypes).toEqual({ text: 3, heading: 1 });
+  const withoutTypes = normalizeCoverage({
+    noteId: 'note-1',
+    mode: 'fidelity',
+    source: {},
+    output: {},
+    blockTypes: { bogus: 2 },
+  })!;
+  expect(withoutTypes.blockTypes).toBeUndefined();
+  const notObject = normalizeCoverage({
+    noteId: 'note-1',
+    mode: 'fidelity',
+    source: {},
+    output: {},
+    blockTypes: [1, 2],
+  })!;
+  expect(notObject.blockTypes).toBeUndefined();
+});

@@ -1,3 +1,5 @@
+import type { AgentToolEvent } from './agent-tools';
+
 /** `/ask` 的一条引用：字段与 RAG2 桥一致，缺失一律 `undefined`，不补默认值、不伪造数字。 */
 export interface CitationDocument {
   doc: string;
@@ -23,6 +25,8 @@ export interface CitationHistoryTurn {
 /** 流式回答的增量回调：桥每吐出一段文本就调用一次，界面据此逐字渲染。 */
 export interface CitationStreamHandlers {
   onDelta?(text: string): void;
+  /** 思考过程增量（ADR 0050）：只用于当前轮折叠展示，不进入答案与历史落盘。 */
+  onReasoning?(text: string): void;
   /** 用户主动停止时中止底层请求；适配器必须真正 abort，不能只停渲染。 */
   signal?: AbortSignal;
   /** 同一会话的历史消息（仅 user/assistant 文本），用于多轮追问改写。 */
@@ -33,6 +37,8 @@ export interface CitationStreamHandlers {
   extraPrompt?: string;
   /** 自动生成与收集的长期回忆，拼进系统提示词供生成参考。 */
   memoryContext?: string;
+  /** 受控工具调用事件（ADR 0055）：只用于当前轮界面卡片，不进入答案与落盘。 */
+  onToolEvent?(event: AgentToolEvent): void;
 }
 
 /** 一次性问答的可选参数：多轮历史与桥的多轮改写一致。 */

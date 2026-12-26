@@ -21,6 +21,11 @@ export interface AppConfigPayload {
   rag_min_score?: unknown;
   rag_rerank?: unknown;
   rag_rerank_model?: unknown;
+  rag_contextual?: unknown;
+  privacy_redact?: unknown;
+  assistant_memory?: unknown;
+  rag_self_check?: unknown;
+  agent_tools?: unknown;
   pdf_engine?: unknown;
   mineru_bin?: unknown;
   mineru_tier?: unknown;
@@ -62,6 +67,11 @@ export interface ServiceEndpoints {
   ragMinScore: number;
   ragRerank: boolean;
   ragRerankModel: string;
+  ragContextual: 'off' | 'deterministic' | 'model';
+  privacyRedact: boolean;
+  assistantMemory: 'off' | 'keyword' | 'vector';
+  ragSelfCheck: 'off' | 'advisory' | 'blocking';
+  agentTools: boolean;
   /** 模型路由：空串表示跟随默认模型 llmModel。 */
   routeChatModel: string;
   routeWritingModel: string;
@@ -87,6 +97,11 @@ export const LEGACY_ENDPOINTS: Readonly<ServiceEndpoints> = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragContextual: 'off',
+  privacyRedact: false,
+  assistantMemory: 'keyword',
+  ragSelfCheck: 'off',
+  agentTools: false,
   routeChatModel: '',
   routeWritingModel: '',
   routeTranslateModel: '',
@@ -114,6 +129,12 @@ function pickEngine(value: unknown): ServiceEndpoints['ragEngine'] {
   return value === 'external' || value === 'off' ? value : 'builtin';
 }
 
+function pickThree<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
+}
+
 export function resolveServiceEndpoints(
   config: AppConfigPayload | null | undefined,
   env: ViteEndpointsEnv = {},
@@ -139,6 +160,11 @@ export function resolveServiceEndpoints(
     ragMinScore: pickNonNegative(config?.rag_min_score, LEGACY_ENDPOINTS.ragMinScore),
     ragRerank: config?.rag_rerank === true,
     ragRerankModel: pick(config?.rag_rerank_model) ?? LEGACY_ENDPOINTS.ragRerankModel,
+    ragContextual: pickThree(config?.rag_contextual, ['off', 'deterministic', 'model'], 'off'),
+    privacyRedact: config?.privacy_redact === true,
+    assistantMemory: pickThree(config?.assistant_memory, ['off', 'keyword', 'vector'], 'keyword'),
+    ragSelfCheck: pickThree(config?.rag_self_check, ['off', 'advisory', 'blocking'], 'off'),
+    agentTools: config?.agent_tools === true,
     routeChatModel: pick(config?.route_chat_model) ?? LEGACY_ENDPOINTS.routeChatModel,
     routeWritingModel: pick(config?.route_writing_model) ?? LEGACY_ENDPOINTS.routeWritingModel,
     routeTranslateModel:

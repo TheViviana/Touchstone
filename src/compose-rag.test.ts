@@ -1,5 +1,7 @@
 import { createMemoryNoteRepository } from '@adapters';
-import type { FsPort, InvokeFn, ServiceEndpoints } from '@adapters';
+import type { FetchLike, FsPort, InvokeFn, ServiceEndpoints } from '@adapters';
+import type { Note } from '@kernel';
+import type { ImportStore } from '@ports';
 import { buildManifest, chunkConfigFingerprint } from '@kernel';
 import type { RagIndexStatus } from '@kernel';
 import type { ChatPreferencesStore, WorkspaceStore } from '@services';
@@ -25,6 +27,11 @@ const endpoints: ServiceEndpoints = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'test-rerank',
+  ragContextual: 'off',
+  privacyRedact: false,
+  assistantMemory: 'keyword',
+  ragSelfCheck: 'off',
+  agentTools: false,
   routeChatModel: '',
   routeWritingModel: '',
   routeTranslateModel: '',
@@ -125,7 +132,7 @@ function setup(initial: Record<string, string | Uint8Array>) {
   return { ...fake, calls, invoke };
 }
 
-function stackInput(invoke: InvokeFn, fs: FsPort) {
+function stackInput(invoke: InvokeFn, fs: FsPort | null) {
   return {
     invoke,
     fs,
@@ -211,4 +218,140 @@ test('索引与发布文档一致时启动不触发重建；显式 syncIndex 可
   expect(calls).toContain('rag_index_commit');
   expect(readJson('.touchstone/index/manifest.json').docs).toEqual([]);
   expect(await stack.knowledge.documents()).toEqual([]);
+});
+
+const invokeNoop: InvokeFn = async () => null;
+
+test('agent_tools 打开时对话走工具循环：检索/读取/清单/引用与草稿写入 staging', async () => {
+  const note: Note = {
+    id: 'note-a',
+    title: '世界人权宣言.md',
+    status: 'published',
+    verdict: 'supported',
+    tags: [],
+    source: { kind: 'markdown', path: '', sha256: '', importedAt: clock.now() },
+    cleaning: { mode: 'fidelity', report: null, coverage: null },
+    rag: {
+      docId: 'kb-a',
+      publishedTitle: '世界人权宣言.md',
+      publishedAt: clock.now(),
+      contentHash: null,
+      workspace: 'rag2',
+    },
+    createdAt: clock.now(),
+    updatedAt: clock.now(),
+    body: '人人生而自由，在尊严和权利上一律平等。',
+  };
+  const repository = createMemoryNoteRepository([note], clock);
+  const urls: string[] = [];
+  const json = (body: unknown): Response =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  const fetch: FetchLike = async (input, init) => {
+    const url = String(input);
+    urls.push(url);
+    if (url.endsWith('/search')) {
+      return json({
+        hits: [
+          {
+            doc: '世界人权宣言.md',
+            chunk_id: 'c1',
+            text: '人人生而自由',
+            section: '序言',
+            rr_score: 0.9,
+          },
+        ],
+      });
+    }
+    if (url.endsWith('/v1/models')) {
+      return json({ data: [{ id: 'm' }] });
+    }
+    if (url.endsWith('/v1/chat/completions')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        messages?: Array<{ role?: string }>;
+      };
+      if (body.messages?.some((message) => message.role === 'tool')) {
+        return json({ model: 'm', choices: [{ message: { content: '根据检索结果回答 [1]' } }] });
+      }
+      return json({
+        model: 'm',
+        choices: [
+          {
+            message: {
+              content: '',
+              tool_calls: [
+                {
+                  id: 'c1',
+                  type: 'function',
+                  function: { name: 'search_notes', arguments: '{"query":"自由","topK":2}' },
+                },
+                {
+                  id: 'c2',
+                  type: 'function',
+                  function: {
+                    name: 'read_passage',
+                    arguments: '{"noteId":"note-a","offset":0,"length":4}',
+                  },
+                },
+                {
+                  id: 'c3',
+                  type: 'function',
+                  function: { name: 'read_passage', arguments: '{"noteId":"missing"}' },
+                },
+                {
+                  id: 'c4',
+                  type: 'function',
+                  function: { name: 'list_published', arguments: '{}' },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    return new Response('unexpected', { status: 500 });
+  };
+  const staged: Note[] = [];
+  const importStore = {
+    writeStaging: async (draft: Note) => {
+      staged.push(draft);
+      return { hash: 'h' };
+    },
+  } as unknown as ImportStore;
+  const stack = await buildRagStack({
+    ...stackInput(invokeNoop, null),
+    endpoints: { ...endpoints, ragEngine: 'external' },
+    repository,
+    fetchOptions: { fetch },
+    runtimeConfig: { llmUrl: endpoints.llmUrl, llmModel: '', agentTools: true },
+    importStore,
+  });
+  const events: Array<{ id: string; status: string; result?: string; error?: string }> = [];
+  const deltas: string[] = [];
+  const answer = await stack.ask.stream('自由是什么？', {
+    onToolEvent: (event) => events.push({ ...event }),
+    onDelta: (text) => deltas.push(text),
+  });
+  expect(answer.answer).toBe('根据检索结果回答 [1]');
+  expect(deltas).toEqual(['根据检索结果回答 [1]']);
+  expect(answer.citations).toHaveLength(1);
+  expect(answer.citations[0]).toMatchObject({ doc: '世界人权宣言.md', noteId: 'note-a' });
+  const last = (id: string) => events.filter((event) => event.id === id).at(-1);
+  expect(last('c1')).toMatchObject({ status: 'done', result: '检索命中 1 条：世界人权宣言.md' });
+  expect(last('c2')).toMatchObject({ status: 'done' });
+  expect(last('c2')?.result).toContain('读取《世界人权宣言.md》4 字');
+  expect(last('c3')).toMatchObject({ status: 'error', error: '未找到笔记：missing' });
+  expect(last('c4')).toMatchObject({ status: 'done', result: '已发布文档 0 篇' });
+  expect(urls.some((url) => url.endsWith('/search'))).toBe(true);
+
+  const draft = await stack.ask.confirmDraft?.({
+    callId: 'p1',
+    title: '草稿标题',
+    markdown: '# 草稿正文',
+  });
+  expect(draft).toMatchObject({ ok: true, title: '草稿标题' });
+  expect(staged).toHaveLength(1);
+  expect(staged[0]).toMatchObject({ status: 'draft', title: '草稿标题', body: '# 草稿正文' });
 });

@@ -2,13 +2,14 @@
  * 助手域的服务容器：把提示词、技能、回忆、个人资料与结论记录一次性装配好。
  * 组合根创建一次，界面经 `AppServices` 上下文取用；不再有模块级单例。
  */
+import type { MemoryRecordStore } from '@ports';
 import type { KeyValueStore } from '@ports';
 import { createProfileStore } from './assistant-profile';
 import type { ProfileStore } from './assistant-profile';
 import { createPromptLibrary, createSkillLibrary } from './assistant-library';
 import type { PromptLibrary, SkillLibrary } from './assistant-library';
 import { createMemoryStore } from './assistant-memory';
-import type { MemoryStore } from './assistant-memory';
+import type { MemoryStore, MemoryStoreOptions } from './assistant-memory';
 import { createVerdictRecords } from './verdict-records';
 import type { VerdictRecords } from './verdict-records';
 
@@ -20,12 +21,26 @@ export interface AssistantStores {
   verdictRecords: VerdictRecords;
 }
 
-export function createAssistantStores(backend: KeyValueStore): AssistantStores {
+export interface AssistantStoresOptions {
+  /** 工作区文件存储（compose 注入）；缺省时回忆走旧 KV（测试与预览兼容）。 */
+  recordStore?: MemoryRecordStore;
+  /** 向量缓存后端；缺省复用 backend。 */
+  cache?: KeyValueStore;
+}
+
+export function createAssistantStores(
+  backend: KeyValueStore,
+  options: AssistantStoresOptions = {},
+): AssistantStores {
+  const memoryOptions: MemoryStoreOptions = {
+    ...(options.recordStore ? { recordStore: options.recordStore } : {}),
+    ...(options.cache ? { cache: options.cache } : {}),
+  };
   return {
     profileStore: createProfileStore(backend),
     promptLibrary: createPromptLibrary(backend),
     skillLibrary: createSkillLibrary(backend),
-    memoryStore: createMemoryStore(backend),
+    memoryStore: createMemoryStore(backend, memoryOptions),
     verdictRecords: createVerdictRecords(backend),
   };
 }

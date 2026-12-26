@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
-import { createMemoryChatHistoryStore, createMemoryConceptRecordStore } from './assistant-records';
+import {
+  createMemoryChatHistoryStore,
+  createMemoryConceptRecordStore,
+  createMemoryMemoryRecordStore,
+} from './assistant-records';
 
 test('内存概念存储按笔记隔离，删除后读不到', async () => {
   const store = createMemoryConceptRecordStore();
@@ -17,4 +21,11 @@ test('内存对话历史保存后能读回整份快照', async () => {
   await expect(store.load()).resolves.toBeNull();
   await store.save('{"sessions":[]}');
   await expect(store.load()).resolves.toBe('{"sessions":[]}');
+});
+
+test('内存长期回忆保存后能读回整份快照', async () => {
+  const store = createMemoryMemoryRecordStore();
+  await expect(store.load()).resolves.toBeNull();
+  await store.save('{"editor":[],"chat":[]}');
+  await expect(store.load()).resolves.toBe('{"editor":[],"chat":[]}');
 });

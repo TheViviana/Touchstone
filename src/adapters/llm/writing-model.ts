@@ -14,7 +14,11 @@ export function createOmlxWritingModel(chat: Pick<OmlxAdapter, 'chat'>): Writing
         ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
         ...(request.signal !== undefined ? { signal: request.signal } : {}),
       });
-      return { content: result.content, model: result.model };
+      return {
+        content: result.content,
+        model: result.model,
+        ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+      };
     },
   };
 }

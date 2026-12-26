@@ -1,10 +1,11 @@
 use crate::config::{self, AppConfig};
 use crate::config_save;
-use crate::error::AppError;
-use crate::workspace;
+use crate::error::{AppError, ErrorCode};
+use crate::state::AppState;
 use reqwest::Url;
 use serde::Serialize;
 use std::process::Command;
+use tauri::State;
 
 #[derive(Debug, Serialize)]
 pub struct AppInfo {
@@ -14,45 +15,39 @@ pub struct AppInfo {
 }
 
 #[tauri::command(async)]
-pub async fn app_info() -> Result<AppInfo, AppError> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let (config, path) = config::load_or_create()?;
-        Ok(AppInfo {
-            version: env!("CARGO_PKG_VERSION").to_string(),
-            workspace: config.workspace,
-            config_path: path.to_string_lossy().to_string(),
-        })
+pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo, AppError> {
+    let config = state.config();
+    Ok(AppInfo {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        workspace: config.workspace.clone(),
+        config_path: config::config_path()?.to_string_lossy().to_string(),
     })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
 }
 
 #[tauri::command(async)]
-pub async fn config_load() -> Result<AppConfig, AppError> {
-    tauri::async_runtime::spawn_blocking(|| config::load_or_create().map(|(config, _)| config))
-        .await
-        .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+pub async fn config_load(state: State<'_, AppState>) -> Result<AppConfig, AppError> {
+    let config = state.reload_config()?;
+    Ok((*config).clone())
 }
 
 #[tauri::command(async)]
-pub async fn workspace_resolve() -> Result<String, AppError> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let root = workspace::workspace_root()?;
-        workspace::ensure_layout(&root)?;
-        Ok(root.to_string_lossy().to_string())
-    })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+pub async fn workspace_resolve(state: State<'_, AppState>) -> Result<String, AppError> {
+    Ok(state.workspace().root().to_string_lossy().to_string())
 }
 
 /// 写入 config.toml（校验、环境变量覆盖字段保持文件旧值、原子替换）；密钥不经过本命令。
 #[tauri::command(async)]
-pub async fn config_save(config: AppConfig) -> Result<AppConfig, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn config_save(
+    state: State<'_, AppState>,
+    config: AppConfig,
+) -> Result<AppConfig, AppError> {
+    let saved = tauri::async_runtime::spawn_blocking(move || {
         config_save::save_config(config).map(|(saved, _)| saved)
     })
     .await
-    .map_err(|error| AppError::new("CONFIG_INVALID", error.to_string()))?
+    .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()).retryable())??;
+    state.set_config(saved.clone());
+    Ok(saved)
 }
 
 const MAX_EXTERNAL_URL_BYTES: usize = 4096;
@@ -61,30 +56,33 @@ const MAX_EXTERNAL_URL_BYTES: usize = 4096;
 /// 返回规范化后的 URL，供系统默认浏览器打开。
 pub fn validate_external_url(raw: &str) -> Result<String, AppError> {
     if raw.chars().any(char::is_control) {
-        return Err(AppError::new("STATE_INVALID", "链接包含非法控制字符"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "链接包含非法控制字符",
+        ));
     }
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_EXTERNAL_URL_BYTES {
-        return Err(AppError::new("STATE_INVALID", "链接为空或过长"));
+        return Err(AppError::new(ErrorCode::InvalidInput, "链接为空或过长"));
     }
     let lower = trimmed.to_ascii_lowercase();
     if lower.starts_with("mailto:") {
         let address = trimmed[7..].trim();
         if address.is_empty() || !address.contains('@') {
-            return Err(AppError::new("STATE_INVALID", "邮件链接格式不合法"));
+            return Err(AppError::new(ErrorCode::InvalidInput, "邮件链接格式不合法"));
         }
         return Ok(trimmed.to_string());
     }
-    let parsed =
-        Url::parse(trimmed).map_err(|_| AppError::new("STATE_INVALID", "链接格式不合法"))?;
+    let parsed = Url::parse(trimmed)
+        .map_err(|_| AppError::new(ErrorCode::InvalidInput, "链接格式不合法"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
         return Err(AppError::new(
-            "STATE_INVALID",
+            ErrorCode::InvalidInput,
             "只允许打开 http/https/mailto 链接",
         ));
     }
     if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(AppError::new("STATE_INVALID", "链接不允许内嵌凭据"));
+        return Err(AppError::new(ErrorCode::InvalidInput, "链接不允许内嵌凭据"));
     }
     Ok(trimmed.to_string())
 }
@@ -107,7 +105,7 @@ fn spawn_browser(command: &mut Command) -> Result<(), AppError> {
     command
         .spawn()
         .map(|_| ())
-        .map_err(|error| AppError::new("STATE_INVALID", format!("无法打开系统浏览器：{error}")))
+        .map_err(|error| AppError::new(ErrorCode::Internal, format!("无法打开系统浏览器：{error}")))
 }
 
 fn open_in_system_browser(url: &str) -> Result<(), AppError> {
@@ -121,7 +119,7 @@ pub async fn open_external_url(url: String) -> Result<(), AppError> {
     let safe = validate_external_url(&url)?;
     tauri::async_runtime::spawn_blocking(move || open_in_system_browser(&safe))
         .await
-        .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+        .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()).retryable())?
 }
 
 #[cfg(test)]
@@ -164,7 +162,7 @@ mod tests {
         #[cfg(target_os = "windows")]
         let mut missing = Command::new("C:/nonexistent-touchstone-browser.exe");
         let error = spawn_browser(&mut missing).unwrap_err();
-        assert_eq!(error.code, "STATE_INVALID");
+        assert_eq!(error.code, "INTERNAL");
     }
 
     #[test]
@@ -172,6 +170,6 @@ mod tests {
         let error =
             tauri::async_runtime::block_on(open_external_url("javascript:alert(1)".to_string()))
                 .unwrap_err();
-        assert_eq!(error.code, "STATE_INVALID");
+        assert_eq!(error.code, "INVALID_INPUT");
     }
 }

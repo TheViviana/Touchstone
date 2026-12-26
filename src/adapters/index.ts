@@ -2,6 +2,7 @@ export { createBrowserKeyValueStore, createMemoryKeyValueStore } from './browser
 export {
   createKeyValueChatHistoryStore,
   createKeyValueConceptRecordStore,
+  createKeyValueMemoryRecordStore,
 } from './browser/assistant-records';
 export { createTauriFs } from './tauri/fs';
 export type { FsEntry, FsPort, FsStat, FsWriteResult, InvokeFn } from './tauri/fs';
@@ -29,6 +30,7 @@ export type { AppConfigPayload, ServiceEndpoints, ViteEndpointsEnv } from './tau
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
 export { createTauriDatabaseMaintenance } from './tauri/database';
+export { createTauriDiagnosticsExport, createTauriIntegrityCheck } from './tauri/diagnostics';
 export { createMemoryDatabaseMaintenance } from './memory/database';
 export { createTauriHttpFetch } from './tauri/http-bridge';
 export type { TauriHttpBridgeOptions } from './tauri/http-bridge';
@@ -72,6 +74,10 @@ export type {
 export { createRagMaintenance } from './rag/maintenance';
 export type { MaintenanceBridge, MaintenanceBuild, RagMaintenanceOptions } from './rag/maintenance';
 export { createOmlxAdapter } from './llm/omlx';
+export { createOmlxToolChat } from './llm/tool-chat';
+export { createOmlxContextGenerator } from './llm/context-model';
+export { createOmlxClaimJudge } from './llm/claim-judge';
+export { createEgressGuard } from './llm/egress-guard';
 export { createOpenAiImageAdapter } from './llm/image-generation';
 export { createOpenAiSpeechAdapter } from './llm/speech';
 export { createOpenAiSttAdapter } from './llm/stt';
@@ -88,6 +94,7 @@ export {
   createFetchSttTransport,
 } from './http/media';
 export type { ChatMessage, ChatOptions, ChatResult, OmlxAdapter, OmlxOptions } from './llm/omlx';
+export type { OmlxToolChatSource } from './llm/tool-chat';
 export { createTranslateChat } from './llm/translate-chat';
 export { createOmlxWritingModel } from './llm/writing-model';
 export type { TranslateChatOptions } from './llm/translate-chat';
@@ -121,10 +128,12 @@ export { createMemoryPanoramaStore } from './memory/panorama-store';
 export {
   createTauriChatHistoryStore,
   createTauriConceptRecordStore,
+  createTauriMemoryRecordStore,
 } from './tauri/assistant-records';
 export {
   createMemoryChatHistoryStore,
   createMemoryConceptRecordStore,
+  createMemoryMemoryRecordStore,
 } from './memory/assistant-records';
 export { createOmlxPanoramaModel } from './llm/panorama-model';
 export { createTauriExternalOpener } from './tauri/external-link';

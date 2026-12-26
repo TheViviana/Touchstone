@@ -29,6 +29,11 @@ const VALUES: AppConfigValues = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragContextual: 'deterministic',
+  privacyRedact: true,
+  assistantMemory: 'vector',
+  ragSelfCheck: 'advisory',
+  agentTools: true,
   imageUrl: '',
   imageModel: '',
   imageSize: '1024x1024',
@@ -62,6 +67,11 @@ test('配置负载双向映射：snake_case ↔ camelCase，缺失字段回退�
     rag_chunk_min_chars: 160,
     rag_chunk_overlap: 120,
     rag_section_max_chars: 2000,
+    rag_contextual: 'deterministic',
+    privacy_redact: true,
+    assistant_memory: 'vector',
+    rag_self_check: 'advisory',
+    agent_tools: true,
   });
   expect(configFromPayload(payload)).toEqual({
     ...VALUES,

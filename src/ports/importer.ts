@@ -1,4 +1,5 @@
 import type {
+  CoverageBlockType,
   CoverageCounts,
   CoverageLimitation,
   CoverageReport,
@@ -38,6 +39,8 @@ export interface ImportResult {
   warnings: string[];
   /** 转换过程中被删掉的块（带源偏移、文本、理由），供审核时逐块确认或恢复。 */
   removedBlocks?: RemovedBlock[];
+  /** 按块类型计数（含未知类型）；仅外部引擎提供。 */
+  blockTypes?: Partial<Record<CoverageBlockType, number>>;
   /** 该来源测不到的指标；不得用 0 冒充"测得没丢"。 */
   unmeasured?: UnmeasuredMetric[];
   /** 导入器自知的转换能力缺口；确认前必须先展示。 */

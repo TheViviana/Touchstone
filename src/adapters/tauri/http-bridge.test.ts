@@ -455,6 +455,32 @@ test('流式重复 headers、done 后的迟到消息都被忽略，done 后不�
   expect(await readAll(response)).toBe('data: ok\n\n');
 });
 
+test('Rust 结构化错误透传 detail 与 retryable，非法字段忽略', async () => {
+  const makeFetch = (payload: unknown) =>
+    createTauriHttpFetch({
+      invoke: (command: string) =>
+        command === 'rag_http' ? Promise.reject(payload) : Promise.resolve(null),
+    });
+  await expect(
+    makeFetch({
+      code: 'DB_BUSY',
+      message: '数据库忙',
+      detail: 'database is locked',
+      retryable: true,
+    })('http://127.0.0.1:8010/health'),
+  ).rejects.toMatchObject({
+    name: 'DB_BUSY',
+    message: '数据库忙',
+    detail: 'database is locked',
+    retryable: true,
+  });
+  await expect(
+    makeFetch({ code: 'INTERNAL', message: '内部', detail: 1, retryable: 'yes' })(
+      'http://127.0.0.1:8010/health',
+    ),
+  ).rejects.toMatchObject({ name: 'INTERNAL', message: '内部' });
+});
+
 test('流式非法响应头导致构造 Response 失败时拒绝 fetch', async () => {
   const channel = fakeChannelFactory();
   const { invoke } = makeInvoke((command) => {

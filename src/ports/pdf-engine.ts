@@ -1,4 +1,10 @@
-import type { CoverageBlock, CoverageCounts, CoverageLimitation, UnmeasuredMetric } from '@kernel';
+import type {
+  CoverageBlock,
+  CoverageBlockType,
+  CoverageCounts,
+  CoverageLimitation,
+  UnmeasuredMetric,
+} from '@kernel';
 import type { ImportAsset } from './importer';
 
 export type PdfEngineId = 'builtin' | 'mineru';
@@ -14,6 +20,8 @@ export interface PdfEngineResult {
   assets: ImportAsset[];
   /** 源侧计数，必须来自引擎块，不得从 Markdown 反推。 */
   source: CoverageCounts;
+  /** 按块类型计数（含未知类型）；仅外部引擎提供。 */
+  blockTypes?: Partial<Record<CoverageBlockType, number>>;
   warnings: string[];
   limitations: CoverageLimitation[];
   unmeasured: UnmeasuredMetric[];

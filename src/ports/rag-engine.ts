@@ -1,4 +1,5 @@
 import type { AbstainReason, RagChunk, RagIndexStatus, RagManifest, VectorHit } from '@kernel';
+import type { ChatStreamEvent, ResponseFormat } from './assistant-model';
 import type { CitationSearchHit, CitationVerifyRequest, CitationVerifyResult } from './citations';
 import type {
   MaintenanceDoc,
@@ -61,6 +62,11 @@ export interface RetrievalSettings {
   pool: number;
   minScore: number;
   rerank: boolean;
+  /**
+   * 排序模式：`fast`（默认）用确定性特征融合，`rrf` 保留旧的纯名次融合。
+   * 只影响「不用重排模型」的那条路径；开启 `rerank` 时仍走模型重排。
+   */
+  rankMode?: 'rrf' | 'fast';
   budgetChars: number;
   maxSubQueries: number;
 }
@@ -105,22 +111,23 @@ export interface RagChatMessage {
   content: string;
 }
 
+export interface RagChatOptions {
+  messages: RagChatMessage[];
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  signal?: AbortSignal;
+  /** OpenAI 兼容结构化输出（ADR 0050）；不支持时由适配器自动降级一次。 */
+  responseFormat?: ResponseFormat;
+}
+
 /** 生成端口：inner builtin ask 的模型调用（由 oMLX 适配器桥接）。 */
 export interface RagChatPort {
-  chat(input: {
-    messages: RagChatMessage[];
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
-    signal?: AbortSignal;
-  }): Promise<{ content: string }>;
-  stream(input: {
-    messages: RagChatMessage[];
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
-    signal?: AbortSignal;
-  }): AsyncGenerator<string>;
+  chat(input: RagChatOptions): Promise<{ content: string; reasoning?: string }>;
+  /** 兼容包装：只产出正文增量。 */
+  stream(input: RagChatOptions): AsyncGenerator<string>;
+  /** 可选事件流：正文与思考过程分离；提供时问答用它接收思考事件。 */
+  streamEvents?(input: RagChatOptions): AsyncGenerator<ChatStreamEvent>;
 }
 
 export interface IndexRebuildReport {
@@ -139,4 +146,14 @@ export interface IndexMaintenanceService {
   reload(): Promise<RagIndexStatus>;
   docs(): Promise<MaintenanceDoc[]>;
   health(): Promise<MaintenanceHealth>;
+}
+
+/** 上下文生成端口（ADR 0051）：按文档一次生成每块 ≤60 字的上下文；失败由索引服务降级。 */
+export interface ContextGeneratorPort {
+  generate(input: {
+    title: string;
+    lead: string;
+    blocks: readonly string[];
+    signal?: AbortSignal;
+  }): Promise<string[]>;
 }

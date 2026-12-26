@@ -1,4 +1,5 @@
 import {
+  FAST_FLOOR,
   TouchstoneError,
   assembleContext,
   assembleRerankedContext,
@@ -6,10 +7,13 @@ import {
   buildSectionIndex,
   chunkIndexText,
   decideAbstain,
+  fastFuse,
+  normalizeByMax,
   planQueryVariants,
   rankSectionChildren,
   rrfFuse,
   searchSectionIndex,
+  tokenize,
 } from '@kernel';
 import type { FusedHit, QueryVariant, RagChunk, SectionIndex } from '@kernel';
 import type {
@@ -44,6 +48,8 @@ const SUPPLEMENT_LEVEL2_CHILDREN = 4;
 const SUPPLEMENT_MAX_CANDIDATES = 80;
 const SUPPLEMENT_SCORE_WEIGHT = 0.9;
 const SUPPLEMENT_TRIGGER_SCORE = 0.6;
+/** 同一文档最多占的上下文位：防止一份“目录型”文档用 6 个块淹掉跨文档问题的其他答案。 */
+const FAST_MAX_PER_DOC = 2;
 
 interface ChunkCache {
   fp: string;
@@ -52,6 +58,14 @@ interface ChunkCache {
   vectors: Float32Array;
   dim: number;
   sections?: SectionIndex;
+  metaIdf?: Map<string, number>;
+}
+
+type RecallSource = 'bm25' | 'vector';
+
+interface RecallList {
+  source: RecallSource;
+  items: Array<{ id: string; score?: number }>;
 }
 
 interface QueryRun {
@@ -144,6 +158,140 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
       current.sections = buildSectionIndex(current.chunks, current.vectors, current.dim);
     }
     return current.sections;
+  }
+
+  /** 标题/章节的 idf 权重：只按元数据统计，语料不变时稳定，用于覆盖率加权。 */
+  function metaIdfOf(current: ChunkCache): Map<string, number> {
+    if (current.metaIdf) return current.metaIdf;
+    const df = new Map<string, number>();
+    let docs = 0;
+    for (const chunk of current.chunks) {
+      const tokens = new Set(tokenize(`${chunk.title}\n${chunk.section}`));
+      if (tokens.size === 0) continue;
+      docs += 1;
+      for (const token of tokens) df.set(token, (df.get(token) ?? 0) + 1);
+    }
+    current.metaIdf = new Map(
+      [...df].map(([token, count]) => [token, Math.log(1 + docs / (1 + count))]),
+    );
+    return current.metaIdf;
+  }
+
+  function coverage(
+    queryTokens: readonly string[],
+    field: string,
+    idf: ReadonlyMap<string, number>,
+  ): number {
+    if (queryTokens.length === 0) return 0;
+    const fieldTokens = new Set(tokenize(field));
+    let total = 0;
+    let matched = 0;
+    for (const token of queryTokens) {
+      const weight = idf.get(token) ?? 1;
+      total += weight;
+      if (fieldTokens.has(token)) matched += weight;
+    }
+    return total === 0 ? 0 : matched / total;
+  }
+
+  /**
+   * 快排：把向量相似、BM25、标题/章节覆盖、同文档先验融合成 0..1 的分数。
+   * 不调模型，不改排序以外的链路；同分按 id 稳定排序，便于回归逐题对比。
+   */
+  function fastRank(
+    current: ChunkCache,
+    lists: readonly RecallList[],
+    queryTokens: readonly string[],
+    fused: readonly FusedHit[],
+  ): FusedHit[] {
+    const vectorRaw = new Map<string, number>();
+    const bm25Raw = new Map<string, number>();
+    for (const list of lists) {
+      const target = list.source === 'vector' ? vectorRaw : bm25Raw;
+      for (const item of list.items) {
+        if (typeof item.score !== 'number' || !current.byId.has(item.id)) continue;
+        const previous = target.get(item.id);
+        if (previous === undefined || item.score > previous) target.set(item.id, item.score);
+      }
+    }
+    const vectorNorm = normalizeByMax(vectorRaw);
+    const bm25Norm = normalizeByMax(bm25Raw);
+    // 只用真正有信号的候选：0 相似度 / 0 BM25 的块不能靠 RRF 名次混进上下文。
+    const ids = [...new Set([...vectorRaw.keys(), ...bm25Raw.keys()])].filter(
+      (id) => (vectorRaw.get(id) ?? 0) > 0 || (bm25Raw.get(id) ?? 0) > 0,
+    );
+    if (ids.length === 0) return [];
+
+    // 文档先验：同文档候选块里取最强的一块，再按全库最大值归一化。
+    // 不用求和（求和会奖励块多的“目录型”文档，反而把正文挤下去）。
+    const combined = new Map<string, number>();
+    for (const id of ids) {
+      combined.set(id, 0.5 * (vectorNorm.get(id) ?? 0) + 0.5 * (bm25Norm.get(id) ?? 0));
+    }
+    const perDoc = new Map<string, number[]>();
+    for (const id of ids) {
+      const docId = current.byId.get(id)!.docId;
+      const bucket = perDoc.get(docId);
+      if (bucket) bucket.push(combined.get(id) ?? 0);
+      else perDoc.set(docId, [combined.get(id) ?? 0]);
+    }
+    const docScores = new Map<string, number>();
+    for (const [docId, values] of perDoc) {
+      docScores.set(
+        docId,
+        values.reduce((best, value) => (value > best ? value : best), 0),
+      );
+    }
+    const docNorm = normalizeByMax(docScores);
+    const idf = metaIdfOf(current);
+
+    const rrfRaw = new Map(fused.map((hit) => [hit.id, hit.score]));
+    const rrfNorm = normalizeByMax(rrfRaw);
+    return fastFuse(
+      ids.map((id) => {
+        const chunk = current.byId.get(id)!;
+        return {
+          id,
+          rrf: rrfNorm.get(id) ?? 0,
+          vector: vectorNorm.get(id) ?? 0,
+          bm25: bm25Norm.get(id) ?? 0,
+          title: coverage(queryTokens, chunk.title, idf),
+          section: coverage(queryTokens, chunk.section, idf),
+          docPrior: docNorm.get(chunk.docId) ?? 0,
+        };
+      }),
+    );
+  }
+
+  /**
+   * 同文档配额：按分数取前 topK 个块时，每个文档最多占 perDoc 个位；
+   * 位子没填满再从剩下的块里补，避免上下文因此变短。
+   */
+  function quotaTop<T extends { chunk: RagChunk; score: number }>(
+    items: readonly T[],
+    topK: number,
+    perDoc: number,
+  ): T[] {
+    const sorted = [...items].sort(
+      (a, b) => b.score - a.score || a.chunk.ordinal - b.chunk.ordinal,
+    );
+    const counts = new Map<string, number>();
+    const picked: T[] = [];
+    const pickedIds = new Set<string>();
+    for (const item of sorted) {
+      if (picked.length >= topK) break;
+      const used = counts.get(item.chunk.docId) ?? 0;
+      if (used >= perDoc) continue;
+      counts.set(item.chunk.docId, used + 1);
+      picked.push(item);
+      pickedIds.add(item.chunk.id);
+    }
+    for (const item of sorted) {
+      if (picked.length >= topK) break;
+      if (pickedIds.has(item.chunk.id)) continue;
+      picked.push(item);
+    }
+    return picked;
   }
 
   async function scoreDocuments(
@@ -246,10 +394,7 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     }
     const queryVectors = embedded.vectors.map(normalize);
 
-    const lists: Array<{
-      source: 'bm25' | 'vector';
-      items: Array<{ id: string; score?: number }>;
-    }> = [];
+    const lists: RecallList[] = [];
     const runs: QueryRun[] = [];
     for (let index = 0; index < variants.length; index += 1) {
       const variant = variants[index]!;
@@ -289,8 +434,16 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     const warnings: string[] = [];
     let ranked: FusedHit[] = fused;
     let reranked = false;
+    const modelRerank = settings.rerank && deps.rerank !== undefined;
+    const fastMode = !modelRerank && (settings.rankMode ?? 'fast') === 'fast';
 
-    if (settings.rerank && deps.rerank && fused.length > 0) {
+    if (fastMode && fused.length > 0) {
+      const queryTokens = [...new Set(variants.flatMap((variant) => tokenize(variant.query)))];
+      ranked = fastRank(current, lists, queryTokens, fused);
+      if (ranked.length === 0) return outcomeOf(trimmed, started, 'no-hit', warnings);
+    }
+
+    if (modelRerank && fused.length > 0) {
       const rerankScores = new Map<string, number>();
       let degraded: string | null = null;
       for (const run of runs) {
@@ -324,16 +477,18 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
         const rerankedList = [...rerankScores.entries()]
           .map(([id, score]) => withRerankScore(id, fusedById.get(id), score))
           .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-        const extra = fused.filter((hit) => !rerankScores.has(hit.id));
-        ranked = [...rerankedList, ...extra];
+        // 未进重排池的命中没有模型分，直接不拼进上下文：宁可少给一块，也不塞无分噪声。
+        ranked = rerankedList;
       }
     }
 
-    /** 无重排时用 RRF 分数；不得混用 BM25/向量的原始分数量纲，否则排序与阈值都会被污染。 */
+    /** 无重排时用融合分数；不得混用 BM25/向量的原始分数量纲，否则排序与阈值都会被污染。 */
     const scoreOf = (hit: FusedHit): number => hit.sourceScores.rerank ?? hit.score;
+    /** 快排给 0..1 的融合分，配一个地板；旧的 RRF 分数量纲不同，不套用该地板。 */
+    const minScore = fastMode ? Math.max(settings.minScore, FAST_FLOOR) : settings.minScore;
     let candidates = ranked;
-    if (settings.minScore > 0) {
-      const kept = candidates.filter((hit) => scoreOf(hit) >= settings.minScore);
+    if (minScore > 0) {
+      const kept = candidates.filter((hit) => scoreOf(hit) >= minScore);
       if (candidates.length > 0 && kept.length === 0) {
         return outcomeOf(trimmed, started, 'below-threshold', warnings);
       }
@@ -341,13 +496,14 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     }
     if (candidates.length === 0) return outcomeOf(trimmed, started, 'no-hit', warnings);
 
-    const items = candidates.map((hit) => ({
+    const topK = options?.topK ?? settings.topK;
+    const scoredItems = candidates.map((hit) => ({
       chunk: current.byId.get(hit.id)!,
       score: scoreOf(hit),
       rrScore: hit.score,
       sources: hit.sources,
     }));
-    const topK = options?.topK ?? settings.topK;
+    const items = fastMode ? quotaTop(scoredItems, topK, FAST_MAX_PER_DOC) : scoredItems;
     const context = reranked
       ? assembleRerankedContext(
           current.chunks,
@@ -360,7 +516,7 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     const decision = decideAbstain({
       indexEmpty: false,
       hits: context.hits,
-      minScore: settings.minScore,
+      minScore,
     });
     const elapsedMs = now() - started;
     return {

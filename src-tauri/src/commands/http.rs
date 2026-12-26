@@ -1,30 +1,14 @@
-use crate::config;
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::http_egress::{self, EgressState, HttpResponsePayload, StreamPart};
 use crate::secret_store;
+use crate::state::AppState;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::State;
-
-async fn rag_base() -> Result<String, AppError> {
-    tauri::async_runtime::spawn_blocking(|| {
-        config::load_or_create().map(|(config, _)| config.rag_url)
-    })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
-}
-
-async fn llm_base() -> Result<String, AppError> {
-    tauri::async_runtime::spawn_blocking(|| {
-        config::load_or_create().map(|(config, _)| config.llm_url)
-    })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
-}
 
 async fn require_llm_key() -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(secret_store::require_llm_key)
         .await
-        .map_err(|error| AppError::new("LLM_AUTH_FAILED", error.to_string()))?
+        .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()).retryable())?
 }
 
 fn emit_part(channel: &Channel<InvokeResponseBody>, part: StreamPart) -> Result<(), AppError> {
@@ -37,7 +21,7 @@ fn emit_part(channel: &Channel<InvokeResponseBody>, part: StreamPart) -> Result<
     };
     channel
         .send(body)
-        .map_err(|error| AppError::new("HTTP_CHANNEL_FAILED", error.to_string()))
+        .map_err(|error| AppError::new(ErrorCode::HttpChannelFailed, error.to_string()))
 }
 
 fn notify_terminal(channel: &Channel<InvokeResponseBody>, result: &Result<(), AppError>) {
@@ -51,22 +35,24 @@ fn notify_terminal(channel: &Channel<InvokeResponseBody>, result: &Result<(), Ap
 #[tauri::command(async)]
 pub async fn rag_http(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
     path: String,
     body: Option<String>,
 ) -> Result<HttpResponsePayload, AppError> {
-    let base = rag_base().await?;
+    let base = app.config().rag_url.clone();
     http_egress::run_rag_json(&state, &request_id, &base, &path, body.as_deref()).await
 }
 
 #[tauri::command(async)]
 pub async fn rag_ask_stream(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
     body: String,
     on_event: Channel<InvokeResponseBody>,
 ) -> Result<(), AppError> {
-    let base = rag_base().await?;
+    let base = app.config().rag_url.clone();
     let channel = on_event.clone();
     let result = http_egress::run_rag_stream(&state, &request_id, &base, &body, move |part| {
         emit_part(&channel, part)
@@ -79,10 +65,11 @@ pub async fn rag_ask_stream(
 #[tauri::command(async)]
 pub async fn llm_http(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
     body: String,
 ) -> Result<HttpResponsePayload, AppError> {
-    let base = llm_base().await?;
+    let base = app.config().llm_url.clone();
     let api_key = require_llm_key().await?;
     http_egress::run_llm_json(&state, &request_id, &base, &body, &api_key).await
 }
@@ -90,9 +77,10 @@ pub async fn llm_http(
 #[tauri::command(async)]
 pub async fn llm_models(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
 ) -> Result<HttpResponsePayload, AppError> {
-    let base = llm_base().await?;
+    let base = app.config().llm_url.clone();
     let api_key = require_llm_key().await?;
     http_egress::run_llm_models(&state, &request_id, &base, &api_key).await
 }
@@ -100,11 +88,12 @@ pub async fn llm_models(
 #[tauri::command(async)]
 pub async fn llm_chat_stream(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
     body: String,
     on_event: Channel<InvokeResponseBody>,
 ) -> Result<(), AppError> {
-    let base = llm_base().await?;
+    let base = app.config().llm_url.clone();
     let api_key = require_llm_key().await?;
     let channel = on_event.clone();
     let result =
@@ -119,6 +108,7 @@ pub async fn llm_chat_stream(
 #[tauri::command(async)]
 pub async fn translate_http(
     state: State<'_, EgressState>,
+    _app: State<'_, AppState>,
     request_id: String,
     provider: String,
     text: String,
@@ -128,6 +118,10 @@ pub async fn translate_http(
 }
 
 #[tauri::command]
-pub fn http_cancel(state: State<'_, EgressState>, request_id: String) -> Result<bool, AppError> {
+pub fn http_cancel(
+    state: State<'_, EgressState>,
+    _app: State<'_, AppState>,
+    request_id: String,
+) -> Result<bool, AppError> {
     state.cancel(&request_id)
 }

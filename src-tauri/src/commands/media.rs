@@ -1,10 +1,11 @@
 //! 图像生成 / 语音合成 / 语音转写 / 图片下载命令（ADR 0046）。
-//! 服务地址、模型、超时每次请求都从 config.toml 读取，设置里保存后立即生效；
+//! 服务地址、模型、超时从 `AppState` 的运行时配置读取，设置里保存后立即生效；
 //! API Key 只从本地凭据文件取，不经页面。
-use crate::config;
-use crate::error::AppError;
+use crate::config::AppConfig;
+use crate::error::{AppError, ErrorCode};
 use crate::http_egress::{self, EgressState, HttpBinaryPayload, HttpResponsePayload};
 use crate::secret_store;
+use crate::state::AppState;
 use tauri::State;
 
 fn media_base(service_url: &str, llm_url: &str) -> String {
@@ -15,19 +16,13 @@ fn media_base(service_url: &str, llm_url: &str) -> String {
     }
 }
 
-async fn load_media_config() -> Result<(String, String, String, u32), AppError> {
-    tauri::async_runtime::spawn_blocking(|| {
-        config::load_or_create().map(|(cfg, _)| {
-            (
-                media_base(&cfg.image_url, &cfg.llm_url),
-                media_base(&cfg.tts_url, &cfg.llm_url),
-                cfg.image_model,
-                cfg.image_timeout_ms,
-            )
-        })
-    })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+fn media_config(cfg: &AppConfig) -> (String, String, String, u32) {
+    (
+        media_base(&cfg.image_url, &cfg.llm_url),
+        media_base(&cfg.tts_url, &cfg.llm_url),
+        cfg.image_model.clone(),
+        cfg.image_timeout_ms,
+    )
 }
 
 /// 转写地址回落：stt_url → tts_url → llm_url。
@@ -40,44 +35,39 @@ fn stt_base(stt_url: &str, tts_url: &str, llm_url: &str) -> String {
         .to_string()
 }
 
-async fn load_stt_config() -> Result<(String, String), AppError> {
-    tauri::async_runtime::spawn_blocking(|| {
-        config::load_or_create().map(|(cfg, _)| {
-            (
-                stt_base(&cfg.stt_url, &cfg.tts_url, &cfg.llm_url),
-                cfg.stt_model,
-            )
-        })
-    })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+fn stt_config(cfg: &AppConfig) -> (String, String) {
+    (
+        stt_base(&cfg.stt_url, &cfg.tts_url, &cfg.llm_url),
+        cfg.stt_model.clone(),
+    )
 }
 
 async fn require_image_key() -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(secret_store::require_image_key)
         .await
-        .map_err(|error| AppError::new("LLM_AUTH_FAILED", error.to_string()))?
+        .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()).retryable())?
 }
 
 async fn require_tts_key() -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(secret_store::require_tts_key)
         .await
-        .map_err(|error| AppError::new("LLM_AUTH_FAILED", error.to_string()))?
+        .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()).retryable())?
 }
 
 async fn require_stt_key() -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(secret_store::require_stt_key)
         .await
-        .map_err(|error| AppError::new("LLM_AUTH_FAILED", error.to_string()))?
+        .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()).retryable())?
 }
 
 /// 模型发现的轻量探活入口：只查 `/v1/models`，不触发生成、不消耗额度。
 #[tauri::command(async)]
 pub async fn image_models(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
 ) -> Result<HttpResponsePayload, AppError> {
-    let (image_base, _, _, _) = load_media_config().await?;
+    let (image_base, _, _, _) = media_config(&app.config());
     let api_key = require_image_key().await?;
     http_egress::run_image_models(&state, &request_id, &image_base, &api_key).await
 }
@@ -85,10 +75,11 @@ pub async fn image_models(
 #[tauri::command(async)]
 pub async fn image_generate(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
     body: String,
 ) -> Result<HttpResponsePayload, AppError> {
-    let (image_base, _, _, timeout_ms) = load_media_config().await?;
+    let (image_base, _, _, timeout_ms) = media_config(&app.config());
     let api_key = require_image_key().await?;
     http_egress::run_image_generate(
         &state,
@@ -105,6 +96,7 @@ pub async fn image_generate(
 #[tauri::command(async)]
 pub async fn image_fetch(
     state: State<'_, EgressState>,
+    _app: State<'_, AppState>,
     request_id: String,
     url: String,
 ) -> Result<HttpBinaryPayload, AppError> {
@@ -114,9 +106,10 @@ pub async fn image_fetch(
 #[tauri::command(async)]
 pub async fn tts_models(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
 ) -> Result<HttpResponsePayload, AppError> {
-    let (_, tts_base, _, _) = load_media_config().await?;
+    let (_, tts_base, _, _) = media_config(&app.config());
     let api_key = require_tts_key().await?;
     http_egress::run_tts_models(&state, &request_id, &tts_base, &api_key).await
 }
@@ -124,10 +117,11 @@ pub async fn tts_models(
 #[tauri::command(async)]
 pub async fn tts_speech(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
     body: String,
 ) -> Result<HttpBinaryPayload, AppError> {
-    let (_, tts_base, _, _) = load_media_config().await?;
+    let (_, tts_base, _, _) = media_config(&app.config());
     let api_key = require_tts_key().await?;
     http_egress::run_tts_speech(&state, &request_id, &tts_base, &body, &api_key).await
 }
@@ -135,9 +129,10 @@ pub async fn tts_speech(
 #[tauri::command(async)]
 pub async fn stt_models(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
 ) -> Result<HttpResponsePayload, AppError> {
-    let (stt_base, _) = load_stt_config().await?;
+    let (stt_base, _) = stt_config(&app.config());
     let api_key = require_stt_key().await?;
     http_egress::run_tts_models(&state, &request_id, &stt_base, &api_key).await
 }
@@ -147,13 +142,14 @@ pub async fn stt_models(
 #[tauri::command(async)]
 pub async fn stt_transcribe(
     state: State<'_, EgressState>,
+    app: State<'_, AppState>,
     request_id: String,
     model: String,
     filename: String,
     media_type: String,
     audio_base64: String,
 ) -> Result<HttpResponsePayload, AppError> {
-    let (stt_base, saved_model) = load_stt_config().await?;
+    let (stt_base, saved_model) = stt_config(&app.config());
     let audio = http_egress::base64_decode(&audio_base64)?;
     let chosen = if model.trim().is_empty() {
         saved_model

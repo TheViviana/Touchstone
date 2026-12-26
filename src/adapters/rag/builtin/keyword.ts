@@ -7,7 +7,8 @@ export function createKernelKeywordIndex(): KeywordIndexPort {
   let index: Bm25Index | null = null;
   return {
     build(chunks) {
-      index = createBm25Index(chunks);
+      // 标题/章节路径也进倒排：正文只写“取标签”而标题是“Git 标签”时，纯正文索引召不回。
+      index = createBm25Index(chunks, { includeMeta: true });
     },
     search(query, limit) {
       return index ? searchBm25(index, query, limit) : [];

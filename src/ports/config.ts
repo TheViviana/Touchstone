@@ -26,6 +26,16 @@ export type AppConfigValues = {
   ragMinScore: number;
   ragRerank: boolean;
   ragRerankModel: string;
+  /** 上下文检索：off（默认）/ deterministic（确定性上下文行）/ model（模型生成，失败降级）。 */
+  ragContextual: 'off' | 'deterministic' | 'model';
+  /** 本地隐私网关：对外发送前遮蔽邮箱/手机号/IPv4/密钥形态串等（默认关闭）。 */
+  privacyRedact: boolean;
+  /** 长期回忆召回：off / keyword（默认，现有关键词）/ vector（向量优先，失败回退关键词）。 */
+  assistantMemory: 'off' | 'keyword' | 'vector';
+  /** 引用核验：off（默认）/ advisory（只提示与打标）/ blocking（核验失败禁止写入待验证）。 */
+  ragSelfCheck: 'off' | 'advisory' | 'blocking';
+  /** 受控工具调用：只开放内置只读工具，默认关闭（4a）。 */
+  agentTools: boolean;
   /** 图像生成服务地址；空串表示跟随 llmUrl。 */
   imageUrl: string;
   /** 图像生成模型；空串表示自动发现。 */

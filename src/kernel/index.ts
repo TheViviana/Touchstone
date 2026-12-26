@@ -1,3 +1,4 @@
+export * from './agent/tools';
 export * from './article-insights';
 export * from './assistant-records';
 export * from './assistant-text';
@@ -22,3 +23,7 @@ export * from './panorama';
 export * from './prompt-variables';
 export * from './media-models';
 export * from './speech';
+export * from './structured';
+export * from './privacy';
+export * from './assistant-memory';
+export * from './pdf-engine';

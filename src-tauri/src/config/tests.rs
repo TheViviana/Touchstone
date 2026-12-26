@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::HashMap;
+use std::fs;
 
 fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
     let map: HashMap<String, String> = vars
@@ -349,4 +350,31 @@ fn load_or_create_writes_defaults_reads_back_and_resolves_default_dir() {
     outcome.unwrap();
     let fallback = config_dir().unwrap();
     assert!(fallback.ends_with("com.touchstone.app"));
+}
+
+#[cfg(unix)]
+#[test]
+fn load_or_create_leaves_no_partial_config_in_unwritable_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let _guard = crate::TEST_CONFIG_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("read-only");
+    fs::create_dir_all(&parent).unwrap();
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o500)).unwrap();
+    std::env::set_var("TOUCHSTONE_CONFIG_DIR", &parent);
+    let outcome = load_or_create();
+    std::env::remove_var("TOUCHSTONE_CONFIG_DIR");
+    let error = outcome.unwrap_err();
+    assert_eq!(error.code, "FILE_READ_ONLY");
+    assert!(!parent.join("config.toml").exists());
+    let leftovers: Vec<_> = fs::read_dir(&parent)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.contains("config"))
+        .collect();
+    assert!(leftovers.is_empty(), "不应残留半截配置：{leftovers:?}");
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
 }

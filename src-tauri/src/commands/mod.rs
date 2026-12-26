@@ -1,9 +1,11 @@
 pub mod app;
 pub mod db;
+pub mod diagnostics;
 pub mod fs;
 pub mod http;
 pub mod imports;
 pub mod jobs;
+pub mod maintenance;
 pub mod media;
 pub mod mineru;
 pub mod rag;

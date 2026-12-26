@@ -143,7 +143,11 @@ export function WritingPanel({
     setProposal(null);
     try {
       const extraPrompt = buildExtraPrompt(assistant, 'editor', promptId, skillId);
-      const memoryContext = selectedMemoryContext(assistant, 'editor');
+      const memoryContext = await selectedMemoryContext(
+        assistant,
+        'editor',
+        instruction.trim() !== '' ? instruction : body.slice(0, 200),
+      );
       const result = await service.generate({
         noteId,
         body,
@@ -288,6 +292,12 @@ export function WritingPanel({
             <span>耗时：{proposal.record.durationMs} ms</span>
             <span>token 估算：{proposal.record.tokenEstimate}</span>
           </div>
+          {proposal.reasoning && proposal.reasoning.trim() !== '' && (
+            <details className="reasoning-fold" data-testid="writing-reasoning">
+              <summary>思考过程</summary>
+              <div className="reasoning-fold__text">{proposal.reasoning}</div>
+            </details>
+          )}
           <div className="staging-diff">
             <div className="staging-diff__head">
               <span>差异预览</span>

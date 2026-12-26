@@ -19,6 +19,11 @@ export function buildExtraPrompt(
   return parts.join('\n\n');
 }
 
-export function selectedMemoryContext(assistant: AssistantStores, scope: AssistantScope): string {
-  return assistant.memoryStore.context(scope);
+/** 按当前问题召回长期回忆：向量模式失败自动回退关键词/全量拼接（ADR 0054）。 */
+export function selectedMemoryContext(
+  assistant: AssistantStores,
+  scope: AssistantScope,
+  query?: string,
+): Promise<string> {
+  return assistant.memoryStore.contextFor(scope, query);
 }

@@ -5,6 +5,9 @@ export type CoverageMode = 'fidelity' | 'clean';
 export type CoverageVerdict = 'pass' | 'fail' | 'needs-confirmation';
 export type CoverageMetric =
   'chars' | 'headings' | 'links' | 'images' | 'tables' | 'tableRows' | 'tableCells' | 'footnotes';
+/** 外部引擎版面块类型；`unknown` 承接上游新增但尚未映射的类型，不静默丢弃。 */
+export type CoverageBlockType =
+  'text' | 'heading' | 'table' | 'image' | 'formula' | 'header' | 'footer' | 'unknown';
 /** 来源决定字符阈值分档：PDF 文本层有连字符与字距的固有误差。 */
 export type CoverageSourceKind = 'pdf' | 'html' | 'epub' | 'markdown' | 'manual';
 
@@ -81,6 +84,8 @@ export interface CoverageReport {
   /** 导入器自知的转换能力缺口；确认时必须先看到它，避免"盲点确认"。 */
   limitations: CoverageLimitation[];
   removedBlocks: RemovedBlock[];
+  /** 外部引擎的按块类型计数（含未知类型）；旧报告或内置解析器没有这一项。 */
+  blockTypes?: Partial<Record<CoverageBlockType, number>>;
   warnings: string[];
   verdict: CoverageVerdict;
 }
@@ -487,6 +492,29 @@ function normalizeBlock(block: RemovedBlock): RemovedBlock | null {
  * 与表格两项，直接渲染会让界面在白屏上崩掉。这里按字段补齐并从 source/output 重算比例与判定，
  * 旧数据因此仍可打开、仍按当前口径判定（不静默抬成 pass）。
  */
+const BLOCK_TYPE_KEYS: readonly CoverageBlockType[] = [
+  'text',
+  'heading',
+  'table',
+  'image',
+  'formula',
+  'header',
+  'footer',
+  'unknown',
+];
+
+function normalizeBlockTypes(value: unknown): Partial<Record<CoverageBlockType, number>> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const output: Partial<Record<CoverageBlockType, number>> = {};
+  for (const key of BLOCK_TYPE_KEYS) {
+    const raw = (value as Record<string, unknown>)[key];
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+      output[key] = Math.floor(raw);
+    }
+  }
+  return Object.keys(output).length > 0 ? output : null;
+}
+
 export function normalizeCoverage(
   raw: unknown,
   sourceKind: CoverageSourceKind = 'markdown',
@@ -528,12 +556,14 @@ export function normalizeCoverage(
     ? value.warnings.filter((warning): warning is string => typeof warning === 'string')
     : [];
   const engine = normalizeEngine(value.engine);
+  const blockTypes = normalizeBlockTypes(value.blockTypes);
 
   const report: CoverageReport = {
     noteId: value.noteId,
     mode: value.mode,
     origin: value.origin === 'manual' ? 'manual' : 'import',
     ...(engine ? { engine } : {}),
+    ...(blockTypes ? { blockTypes } : {}),
     source,
     output,
     ratios: buildRatios(source, output),

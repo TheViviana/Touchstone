@@ -40,3 +40,17 @@ test('未指定可选参数时不向适配器传 model/temperature/signal', asyn
     ],
   });
 });
+
+test('思考过程随结果返回但不进入 content', async () => {
+  const chat = vi.fn<OmlxAdapter['chat']>(async () => ({
+    content: '改写结果',
+    model: 'reasoner',
+    reasoning: '先分析原文',
+  }));
+  const model = createOmlxWritingModel({ chat });
+  await expect(model.generate({ system: 's', user: 'u' })).resolves.toEqual({
+    content: '改写结果',
+    model: 'reasoner',
+    reasoning: '先分析原文',
+  });
+});

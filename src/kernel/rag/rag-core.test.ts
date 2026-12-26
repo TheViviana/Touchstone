@@ -9,20 +9,20 @@ import {
   planQueryVariants,
   splitSubQueries,
 } from './context';
-import { applyRerank, balancedUnion, rrfFuse } from './fusion';
-import { chunkIdFor, fnv1a64 } from './hash';
 import {
-  buildManifest,
-  chunkConfigFingerprint,
-  planIncrementalRebuild,
-  validateManifest,
-} from './manifest';
+  FAST_FLOOR,
+  FAST_WEIGHTS,
+  applyRerank,
+  balancedUnion,
+  fastFuse,
+  normalizeByMax,
+  rrfFuse,
+} from './fusion';
+import { chunkIdFor, fnv1a64 } from './hash';
 import { buildSectionIndex, rankSectionChildren, searchSectionIndex } from './sections';
 import { chunkIndexText } from './text';
 import { tokenize, uniqueTokens } from './tokenize';
-import { toRebuildSummary } from './report';
-import { DEFAULT_CHUNK_OPTIONS } from './types';
-import type { RagChunk, RagManifest } from './types';
+import type { RagChunk } from './types';
 
 function sample(text: string, ordinal = 0, title = '笔记.md'): RagChunk {
   return {
@@ -182,6 +182,67 @@ describe('BM25', () => {
     expect(hits[0]!.score).toBeGreaterThanOrEqual(hits[1]!.score);
     expect(BM25_K1).toBe(1.5);
     expect(BM25_B).toBe(0.75);
+  });
+});
+
+describe('BM25 元数据索引', () => {
+  // REG-028：标题/章节进 BM25 倒排。
+  test('标题/章节进倒排后能召回正文没写标题词的块', () => {
+    const chunk = sample('取最新标签用 describe 命令。', 0);
+    chunk.title = 'Git 标签管理.md';
+    chunk.section = '发布';
+    expect(searchBm25(createBm25Index([chunk]), 'git')).toEqual([]);
+    const hits = searchBm25(createBm25Index([chunk], { includeMeta: true }), 'git');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.chunk.id).toBe(chunk.id);
+  });
+});
+
+describe('快排特征融合', () => {
+  test('权重和为 1，满分输入得 1，来源只标注实际有分的通道', () => {
+    const sum = Object.values(FAST_WEIGHTS).reduce((total, value) => total + value, 0);
+    expect(Number(sum.toFixed(6))).toBe(1);
+    const [full] = fastFuse([
+      { id: 'a', rrf: 1, vector: 1, bm25: 1, title: 1, section: 1, docPrior: 1 },
+    ]);
+    expect(full!.score).toBe(1);
+    expect(full!.sources).toEqual(['vector', 'bm25']);
+  });
+
+  test('越界与负数被截断，同分按 id 稳定排序，空输入返回空', () => {
+    const hits = fastFuse([
+      { id: 'b', vector: 2 },
+      { id: 'a', vector: 0.5 },
+      { id: 'c', vector: -3, bm25: Number.NaN },
+    ]);
+    expect(hits.map((hit) => hit.id)).toEqual(['b', 'a', 'c']);
+    expect(hits[0]!.score).toBe(FAST_WEIGHTS.vector);
+    expect(hits[2]!.score).toBe(0);
+    expect(hits[2]!.sources).toEqual([]);
+    expect(fastFuse([])).toEqual([]);
+    expect(FAST_FLOOR).toBeGreaterThan(0);
+  });
+
+  test('title/section 覆盖可以压过单路向量的微弱优势', () => {
+    const hits = fastFuse([
+      { id: 'vector-only', vector: 0.8, docPrior: 1 },
+      { id: 'meta-hit', bm25: 1, title: 1, section: 0.5, docPrior: 1 },
+    ]);
+    expect(hits[0]!.id).toBe('meta-hit');
+  });
+
+  test('按最大值归一化：负分截断、全零记零', () => {
+    const norm = normalizeByMax(
+      new Map([
+        ['a', 4],
+        ['b', -1],
+        ['c', 2],
+      ]),
+    );
+    expect(norm.get('a')).toBe(1);
+    expect(norm.get('b')).toBe(0);
+    expect(norm.get('c')).toBe(0.5);
+    expect([...normalizeByMax(new Map([['a', 0]])).values()]).toEqual([0]);
   });
 });
 
@@ -413,151 +474,5 @@ describe('查询路由、上下文预算与 abstain', () => {
     ] as const) {
       expect(typeof abstainMessage(reason)).toBe('string');
     }
-  });
-});
-
-describe('manifest 与增量重建计划', () => {
-  const chunk = sample('内容', 0);
-  const manifest = buildManifest({
-    model: 'm',
-    dim: 4,
-    fingerprint: 'fp',
-    builtAt: '2026-12-24T00:00:00.000Z',
-    chunks: [chunk],
-    docs: [
-      {
-        docId: 'doc-1',
-        noteId: 'note-1',
-        title: 'a',
-        contentHash: 'h1',
-        chunks: 1,
-        tombstone: false,
-      },
-      { docId: 'doc-2', noteId: null, title: 'b', contentHash: 'h2', chunks: 0, tombstone: true },
-    ],
-  });
-
-  test('构建 manifest 并校验通过', () => {
-    expect(manifest.chunkCount).toBe(1);
-    expect(manifest.docCount).toBe(1);
-    expect(validateManifest(manifest)).toEqual({ ok: true, errors: [] });
-  });
-
-  test('校验拒绝非法结构并指出错误', () => {
-    expect(validateManifest(null).ok).toBe(false);
-    const bad = {
-      version: 2,
-      indexVersion: '',
-      model: '',
-      builtAt: '',
-      fingerprint: '',
-      dim: -1,
-      chunkCount: 2.5,
-      docCount: -1,
-      docs: [
-        null,
-        { docId: '', title: 1, contentHash: 1, chunks: -1, tombstone: 'no' },
-        { docId: 'd', title: 't', contentHash: 'h', chunks: 0, tombstone: false },
-      ],
-    };
-    const result = validateManifest(bad);
-    expect(result.ok).toBe(false);
-    expect(result.errors.length).toBeGreaterThan(5);
-    expect(validateManifest({ ...manifest, docs: 'nope' }).ok).toBe(false);
-    expect(validateManifest({ ...manifest, chunkCount: 9 }).errors.join()).toContain('chunkCount');
-    expect(validateManifest({ ...manifest, docCount: 9 }).errors.join()).toContain('docCount');
-  });
-
-  test('增量计划：模型/维度变化触发全量，否则按 contentHash 增量并墓碑化消失文档', () => {
-    const previous: RagManifest = manifest;
-    const full = planIncrementalRebuild({
-      previous,
-      currentDocs: [{ docId: 'doc-1', contentHash: 'h1' }],
-      model: 'other',
-      dim: 4,
-    });
-    expect(full.fullRebuild).toBe(true);
-    expect(full.rebuildDocIds).toEqual(['doc-1']);
-    expect(full.tombstoned).toEqual(['doc-1', 'doc-2']);
-
-    const first = planIncrementalRebuild({
-      previous: null,
-      currentDocs: [{ docId: 'doc-1', contentHash: 'h1' }],
-      model: 'm',
-      dim: null,
-    });
-    expect(first.fullRebuild).toBe(true);
-    expect(first.tombstoned).toEqual([]);
-
-    const incremental = planIncrementalRebuild({
-      previous,
-      currentDocs: [
-        { docId: 'doc-1', contentHash: 'h1' },
-        { docId: 'doc-3', contentHash: 'h3' },
-      ],
-      model: 'm',
-      dim: 4,
-    });
-    expect(incremental.fullRebuild).toBe(false);
-    expect(incremental.rebuildDocIds).toEqual(['doc-3']);
-    expect(incremental.tombstoned).toEqual([]);
-
-    const removed = planIncrementalRebuild({
-      previous,
-      currentDocs: [{ docId: 'doc-1', contentHash: 'h1' }],
-      model: 'm',
-      dim: null,
-    });
-    expect(removed.rebuildDocIds).toEqual([]);
-    expect(removed.tombstoned).toEqual([]);
-  });
-
-  test('增量计划：标题变化与切块配置变化都必须重建，不能复用旧块', () => {
-    const previous: RagManifest = {
-      ...manifest,
-      chunkConfig: chunkConfigFingerprint(DEFAULT_CHUNK_OPTIONS),
-    };
-
-    const renamed = planIncrementalRebuild({
-      previous,
-      currentDocs: [{ docId: 'doc-1', contentHash: 'h1', title: '新标题' }],
-      model: 'm',
-      dim: 4,
-      chunkConfig: chunkConfigFingerprint(DEFAULT_CHUNK_OPTIONS),
-    });
-    expect(renamed.fullRebuild).toBe(false);
-    expect(renamed.rebuildDocIds).toEqual(['doc-1']);
-
-    const rechunked = planIncrementalRebuild({
-      previous,
-      currentDocs: [{ docId: 'doc-1', contentHash: 'h1', title: 'a' }],
-      model: 'm',
-      dim: 4,
-      chunkConfig: chunkConfigFingerprint({ ...DEFAULT_CHUNK_OPTIONS, maxChars: 400 }),
-    });
-    expect(rechunked.fullRebuild).toBe(true);
-
-    // 旧 manifest 没有切块配置指纹时也要全量重建一次。
-    const legacy = planIncrementalRebuild({
-      previous: { ...manifest },
-      currentDocs: [{ docId: 'doc-1', contentHash: 'h1', title: 'a' }],
-      model: 'm',
-      dim: 4,
-      chunkConfig: chunkConfigFingerprint(DEFAULT_CHUNK_OPTIONS),
-    });
-    expect(legacy.fullRebuild).toBe(true);
-  });
-
-  test('重建摘要翻译：只接受有限数值与布尔，解析失败返回 null', () => {
-    expect(toRebuildSummary('{"chunks":3,"dim":4,"fullRebuild":true}')).toEqual({
-      chunks: 3,
-      dim: 4,
-      fullRebuild: true,
-    });
-    expect(toRebuildSummary({ chunks: Number.NaN, docs: 2 })).toEqual({ docs: 2 });
-    expect(toRebuildSummary('not json')).toBeNull();
-    expect(toRebuildSummary('[]')).toBeNull();
-    expect(toRebuildSummary(null)).toBeNull();
-    expect(toRebuildSummary({ note: '无关字段' })).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { TouchstoneError, renderPromptVariables } from '@kernel';
 import type { PromptVariableValues } from '@kernel';
 import type {
+  ChatStreamEvent,
   CitationAnswer,
   CitationAskOptions,
   CitationDocument,
@@ -30,6 +31,14 @@ export interface DirectModelPort {
     maxTokens?: number;
     signal?: AbortSignal;
   }): AsyncGenerator<string>;
+  /** 可选事件流（ADR 0050）：有思考过程时与正文分离回调。 */
+  streamEvents?(options: {
+    messages: DirectModelMessage[];
+    model?: string;
+    temperature?: number;
+    maxTokens?: number;
+    signal?: AbortSignal;
+  }): AsyncGenerator<ChatStreamEvent>;
 }
 
 export interface ModelAwareCitationDeps {
@@ -200,6 +209,7 @@ export function createModelAwareCitationSource(
     signal?: AbortSignal,
     onDelta?: (text: string) => void,
     extra?: { extraPrompt?: string; memoryContext?: string },
+    onReasoning?: (text: string) => void,
   ): Promise<CitationAnswer> {
     const hits = await retrieve(question);
     const prefs = deps.prefs();
@@ -219,10 +229,22 @@ export function createModelAwareCitationSource(
       ...(signal ? { signal } : {}),
     };
     if (onDelta) {
-      for await (const delta of deps.model.stream(options)) {
-        if (delta) {
-          answer += delta;
-          onDelta(delta);
+      if (onReasoning && deps.model.streamEvents) {
+        // 思考帧只送给当前轮折叠展示，不拼进答案与引用（ADR 0050）。
+        for await (const event of deps.model.streamEvents(options)) {
+          if (event.type === 'reasoning') {
+            if (event.text) onReasoning(event.text);
+          } else if (event.text) {
+            answer += event.text;
+            onDelta(event.text);
+          }
+        }
+      } else {
+        for await (const delta of deps.model.stream(options)) {
+          if (delta) {
+            answer += delta;
+            onDelta(delta);
+          }
         }
       }
     } else {
@@ -250,10 +272,18 @@ export function createModelAwareCitationSource(
           async streamAsk(question: string, handlers: CitationStreamHandlers) {
             const model = handlers.model?.trim() ?? '';
             if (!model) return deps.rag.streamAsk!(question, handlers);
-            return directAsk(question, model, handlers.history, handlers.signal, handlers.onDelta, {
-              ...(handlers.extraPrompt ? { extraPrompt: handlers.extraPrompt } : {}),
-              ...(handlers.memoryContext ? { memoryContext: handlers.memoryContext } : {}),
-            });
+            return directAsk(
+              question,
+              model,
+              handlers.history,
+              handlers.signal,
+              handlers.onDelta,
+              {
+                ...(handlers.extraPrompt ? { extraPrompt: handlers.extraPrompt } : {}),
+                ...(handlers.memoryContext ? { memoryContext: handlers.memoryContext } : {}),
+              },
+              handlers.onReasoning,
+            );
           },
         }
       : {}),

@@ -354,6 +354,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
           blocks: output.blocks,
           assets: output.assets,
           source: audit.source,
+          blockTypes: audit.blockTypes,
           warnings: [...output.warnings, ...audit.warnings],
           limitations: [...audit.limitations, ...gaps.limitations],
           unmeasured: gaps.unmeasured,

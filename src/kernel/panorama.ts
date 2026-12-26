@@ -1,5 +1,6 @@
 import { TouchstoneError } from './errors';
 import { extractWikiLinks, normalizeTitle, stripCode } from './markdown';
+import { extractJsonObject } from './structured';
 
 /** 全景快照契约（一·纯逻辑，ADR 0035）：事实节点只来自已发布笔记，节点必带 note_id。 */
 export const PANORAMA_VERSION = 1 as const;
@@ -232,20 +233,24 @@ export function parsePanoramaInference(raw: string): {
   input: PanoramaInferenceInput;
   warnings: string[];
 } {
-  const trimmed = raw.trim();
-  const body = trimmed.startsWith('```')
-    ? trimmed.replace(/^```[a-zA-Z]*\s*/, '').replace(/```\s*$/, '')
-    : trimmed;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    throw new TouchstoneError('STATE_INVALID', '模型输出不是合法 JSON');
+  const record = extractJsonObject(raw);
+  if (!record) {
+    // 区分「整体不是合法 JSON」与「是合法 JSON 但不是对象」，保持既有错误文案语义。
+    const body = raw
+      .trim()
+      .replace(/^```[a-zA-Z]*\s*/, '')
+      .replace(/```\s*$/, '');
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      throw new TouchstoneError('STATE_INVALID', '模型输出不是合法 JSON');
+    }
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      Array.isArray(parsed) ? '模型输出不是 JSON 对象' : '模型输出不是合法 JSON',
+    );
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new TouchstoneError('STATE_INVALID', '模型输出不是 JSON 对象');
-  }
-  const record = parsed as { statements?: unknown; relations?: unknown };
   const warnings: string[] = [];
   const statements: { text: string; noteIds: string[] }[] = [];
   if (record.statements !== undefined && !Array.isArray(record.statements)) {

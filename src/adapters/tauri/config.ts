@@ -35,6 +35,11 @@ const DEFAULT_CONFIG: AppConfigValues = {
   ragMinScore: LEGACY_ENDPOINTS.ragMinScore,
   ragRerank: LEGACY_ENDPOINTS.ragRerank,
   ragRerankModel: LEGACY_ENDPOINTS.ragRerankModel,
+  ragContextual: LEGACY_ENDPOINTS.ragContextual,
+  privacyRedact: LEGACY_ENDPOINTS.privacyRedact,
+  assistantMemory: LEGACY_ENDPOINTS.assistantMemory,
+  ragSelfCheck: LEGACY_ENDPOINTS.ragSelfCheck,
+  agentTools: LEGACY_ENDPOINTS.agentTools,
   routeChatModel: LEGACY_ENDPOINTS.routeChatModel,
   routeWritingModel: LEGACY_ENDPOINTS.routeWritingModel,
   routeTranslateModel: LEGACY_ENDPOINTS.routeTranslateModel,
@@ -62,6 +67,18 @@ function mineruMode(value: unknown): AppConfigValues['mineruMode'] {
 
 function ragEngine(value: unknown): AppConfigValues['ragEngine'] {
   return value === 'external' || value === 'off' ? value : 'builtin';
+}
+
+function ragContextual(value: unknown): AppConfigValues['ragContextual'] {
+  return value === 'deterministic' || value === 'model' ? value : 'off';
+}
+
+function assistantMemory(value: unknown): AppConfigValues['assistantMemory'] {
+  return value === 'off' || value === 'vector' ? value : 'keyword';
+}
+
+function ragSelfCheck(value: unknown): AppConfigValues['ragSelfCheck'] {
+  return value === 'advisory' || value === 'blocking' ? value : 'off';
 }
 
 function nonNegativeNumber(value: unknown, fallback: number): number {
@@ -103,6 +120,11 @@ export function configFromPayload(payload: unknown): AppConfigValues {
     ragMinScore: nonNegativeNumber(raw.rag_min_score, DEFAULT_CONFIG.ragMinScore),
     ragRerank: raw.rag_rerank === true,
     ragRerankModel: text(raw.rag_rerank_model, DEFAULT_CONFIG.ragRerankModel),
+    ragContextual: ragContextual(raw.rag_contextual),
+    privacyRedact: raw.privacy_redact === true,
+    assistantMemory: assistantMemory(raw.assistant_memory),
+    ragSelfCheck: ragSelfCheck(raw.rag_self_check),
+    agentTools: raw.agent_tools === true,
     imageUrl: text(raw.image_url, DEFAULT_CONFIG.imageUrl),
     imageModel: text(raw.image_model, DEFAULT_CONFIG.imageModel),
     imageSize: text(raw.image_size, DEFAULT_CONFIG.imageSize),
@@ -151,6 +173,11 @@ export function configToPayload(values: AppConfigValues): Record<string, unknown
     rag_min_score: values.ragMinScore,
     rag_rerank: values.ragRerank,
     rag_rerank_model: values.ragRerankModel.trim(),
+    rag_contextual: values.ragContextual,
+    privacy_redact: values.privacyRedact,
+    assistant_memory: values.assistantMemory,
+    rag_self_check: values.ragSelfCheck,
+    agent_tools: values.agentTools,
     image_url: values.imageUrl.trim(),
     image_model: values.imageModel.trim(),
     image_size: values.imageSize,

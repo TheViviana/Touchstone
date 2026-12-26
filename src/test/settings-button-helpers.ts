@@ -27,6 +27,11 @@ export const CONFIG: AppConfigValues = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragContextual: 'off',
+  privacyRedact: false,
+  assistantMemory: 'keyword',
+  ragSelfCheck: 'off',
+  agentTools: false,
   imageUrl: '',
   imageModel: '',
   imageSize: '1024x1024',
@@ -140,5 +145,15 @@ export function fakeDiagnostics(): DiagnosticsService {
   return {
     snapshot: vi.fn(async () => diagnosticSnapshot()),
     rebuildDatabase: vi.fn(async () => ({ notes: 1, versions: 1, skipped: [] })),
+    exportBundle: vi.fn(async () => '/tmp/logs/diagnostics-demo.md'),
+    checkIntegrity: vi.fn(async () => ({
+      notesInDb: 1,
+      filesOnDisk: 1,
+      chunksInIndex: 1,
+      missingFiles: [],
+      unindexedFiles: [],
+      staleChunks: [],
+      truncated: false,
+    })),
   };
 }

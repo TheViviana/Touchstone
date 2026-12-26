@@ -5,6 +5,9 @@ import {
   createMemoryPublishStorage,
   createMemoryVectorIndex,
   createOmlxAdapter,
+  createOmlxContextGenerator,
+  createOmlxClaimJudge,
+  createOmlxToolChat,
   createOpenAiEmbedding,
   createOpenAiRerank,
   createRag2Adapter,
@@ -16,17 +19,20 @@ import {
 } from '@adapters';
 import type { FetchLike, FsPort, InvokeFn, ServiceEndpoints } from '@adapters';
 import type { PromptVariableValues } from '@kernel';
-import type { Clock, IdGenerator, NoteRepository } from '@ports';
+import type { Clock, IdGenerator, ImportStore, NoteRepository } from '@ports';
 import {
+  createAnswerCheckService,
   createAskService,
   createBuiltinRagBundle,
   createIndexMaintenance,
   createIndexService,
   createKnowledgeService,
+  createDraftWriter,
   createModelAwareCitationSource,
   createNoteCitationLocator,
   createPublishPipeline,
   createRagAdminService,
+  createToolLoop,
   createRetrievalService,
   rebuildIndex,
   reloadIndex,
@@ -49,7 +55,9 @@ export interface RagStackInput {
   /** 出网统一走 Rust 桥；浏览器预览不注入，退回原生 fetch。 */
   fetchOptions: { fetch?: FetchLike };
   /** 运行态模型地址：设置页保存后立即生效，不重启。 */
-  runtimeConfig: { llmUrl: string; llmModel: string };
+  runtimeConfig: { llmUrl: string; llmModel: string; agentTools?: boolean };
+  /** 草稿写入只走导入存储的 staging/；未注入时 propose_note 不可确认写入。 */
+  importStore?: ImportStore;
   /** 对话生成偏好由组合根注入，问答与引用共用同一份实例。 */
   chatPreferences: ChatPreferencesStore;
   promptContext: () => PromptVariableValues;
@@ -74,6 +82,7 @@ export async function buildRagStack(input: RagStackInput) {
     runtimeConfig,
     chatPreferences,
     promptContext,
+    importStore,
   } = input;
 
   const publishStorage = fs ? createTauriPublishStorage({ fs }) : createMemoryPublishStorage();
@@ -114,6 +123,8 @@ export async function buildRagStack(input: RagStackInput) {
     pool: endpoints.ragPool,
     minScore: endpoints.ragMinScore,
     rerank: endpoints.ragRerank,
+    // 出厂默认快排：确定性特征融合，不依赖 6s 级的重排模型。
+    rankMode: 'fast' as const,
     budgetChars: 6000,
     maxSubQueries: 3,
   });
@@ -129,6 +140,7 @@ export async function buildRagStack(input: RagStackInput) {
     model: endpoints.ragRerankModel,
     ...fetchOptions,
   });
+  const contextGenerator = createOmlxContextGenerator(omlx);
   const indexService = createIndexService({
     storage: publishStorage,
     embedding,
@@ -136,6 +148,10 @@ export async function buildRagStack(input: RagStackInput) {
     clock,
     model: endpoints.ragEmbedModel,
     chunkOptions,
+    contextual: {
+      mode: () => endpoints.ragContextual,
+      generator: contextGenerator,
+    },
   });
   const retrieval = createRetrievalService({
     embedding,
@@ -149,6 +165,8 @@ export async function buildRagStack(input: RagStackInput) {
   const chatPort = {
     chat: (chatInput: Parameters<typeof omlx.chat>[0]) => omlx.chat(chatInput),
     stream: (streamInput: Parameters<typeof omlx.stream>[0]) => omlx.stream(streamInput),
+    streamEvents: (streamInput: Parameters<typeof omlx.streamEvents>[0]) =>
+      omlx.streamEvents(streamInput),
   };
   const builtinRag = createBuiltinRagBundle({
     retrieval,
@@ -276,12 +294,75 @@ export async function buildRagStack(input: RagStackInput) {
         prefs: () => chatPreferences.load(),
         promptContext,
       });
+  const answerCheck = createAnswerCheckService({
+    judge: createOmlxClaimJudge(omlx),
+    clock,
+    mode: () => endpoints.ragSelfCheck,
+  });
+  const locator = createNoteCitationLocator({ notes: repository, log: publisher });
+  const knowledgeSource = externalRag ?? builtinRag.knowledgeSource;
+  // 受控工具调用（ADR 0055）：默认关闭；仅在设置 agent_tools 打开时由 AskService 启用。
+  const toolLoop = createToolLoop({
+    chat: createOmlxToolChat(omlx),
+    executors: {
+      async search(query, topK) {
+        const hits = await knowledgeSource.search(query, { topK });
+        const docs = [...new Set(hits.map((hit) => hit.doc))];
+        const targets = locator.locateMany
+          ? await locator.locateMany(docs)
+          : await Promise.all(docs.map((doc) => locator.locate(doc)));
+        const noteIdByDoc = new Map(
+          docs.map((doc, index) => [doc, targets[index]?.noteId ?? null]),
+        );
+        return hits.map((hit) => ({
+          doc: hit.doc,
+          chunkId: hit.chunk_id,
+          text: hit.text,
+          ...(hit.section ? { section: hit.section } : {}),
+          ...(typeof hit.rr_score === 'number' ? { rrScore: hit.rr_score } : {}),
+          noteId: noteIdByDoc.get(hit.doc) ?? null,
+        }));
+      },
+      async readPassage(noteId, offset, length) {
+        try {
+          const note = await repository.read(noteId);
+          return {
+            title: note.title,
+            text: note.body.slice(offset, offset + length),
+            offset,
+            total: note.body.length,
+          };
+        } catch {
+          return null;
+        }
+      },
+      async listPublished() {
+        return (await publisher.list()).map((record) => ({
+          title: record.publishedTitle,
+          noteId: record.noteId,
+          publishedAt: record.publishedAt,
+        }));
+      },
+    },
+  });
+  const confirmDraft = importStore
+    ? createDraftWriter({ store: importStore, clock, ids })
+    : undefined;
   const ask = createAskService({
     rag: citationSource,
     notes: repository,
-    locator: createNoteCitationLocator({ notes: repository, log: publisher }),
+    locator,
     clock,
     promptContext,
+    agentTools: () => runtimeConfig.agentTools === true,
+    toolLoop,
+    ...(confirmDraft ? { confirmDraft } : {}),
+    ...(endpoints.ragSelfCheck !== 'off'
+      ? {
+          verify: (input: Parameters<typeof answerCheck.check>[0]) => answerCheck.check(input),
+          verifyMode: () => endpoints.ragSelfCheck,
+        }
+      : {}),
   });
   const ragAdmin = createRagAdminService({
     maintenance,
@@ -301,13 +382,14 @@ export async function buildRagStack(input: RagStackInput) {
 
   const rag = externalRag ?? builtinRag.rag;
   const knowledge = createKnowledgeService({
-    source: externalRag ?? builtinRag.knowledgeSource,
+    source: knowledgeSource,
   });
 
   return {
     publishStorage,
     publisher,
     omlx,
+    embedding,
     ragEngine,
     rag,
     knowledge,

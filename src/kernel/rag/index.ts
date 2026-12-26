@@ -10,3 +10,5 @@ export * from './sections';
 export * from './manifest';
 export * from './report';
 export * from './verify';
+export * from './contextual';
+export * from './claim-check';

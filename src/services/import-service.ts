@@ -124,6 +124,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     removedBlocks?: CoverageReport['removedBlocks'];
     unmeasured?: UnmeasuredMetric[];
     limitations?: CoverageLimitation[];
+    blockTypes?: CoverageReport['blockTypes'];
     engine?: CoverageEngine;
   }): Promise<{ report: CoverageReport; path: string }> {
     const output = countMarkdown(input.markdown);
@@ -134,6 +135,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       mode: 'fidelity',
       origin: 'import',
       ...(input.engine ? { engine: input.engine } : {}),
+      ...(input.blockTypes ? { blockTypes: input.blockTypes } : {}),
       source: input.source,
       output,
       ratios,
@@ -217,6 +219,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       removedBlocks: result.removedBlocks,
       unmeasured: result.unmeasured,
       limitations: result.limitations,
+      ...(result.blockTypes ? { blockTypes: result.blockTypes } : {}),
       engine: importer.kind === 'pdf' && deps.pdfEngines ? engineOf(result.parser) : undefined,
     });
     const note = stagedNote({

@@ -20,7 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('buildExtraPrompt 汇总提示词与技能，空选择返回空串', () => {
+test('buildExtraPrompt 汇总提示词与技能，空选择返回空串', async () => {
   expect(buildExtraPrompt(services.assistant, 'editor', null, null)).toBe('');
   const prompt = promptLibrary.get('editor')[0]!;
   const skill = skillLibrary.save({ name: '引用规范', content: '保留编号引用' });
@@ -29,9 +29,9 @@ test('buildExtraPrompt 汇总提示词与技能，空选择返回空串', () => 
   expect(text).toContain('技能「引用规范」');
   expect(text).toContain('保留编号引用');
   expect(buildExtraPrompt(services.assistant, 'editor', 'missing', 'missing')).toBe('');
-  expect(selectedMemoryContext(services.assistant, 'editor')).toBe('');
+  await expect(selectedMemoryContext(services.assistant, 'editor')).resolves.toBe('');
   memoryStore.collect('editor', '长期偏好');
-  expect(selectedMemoryContext(services.assistant, 'editor')).toContain('长期偏好');
+  await expect(selectedMemoryContext(services.assistant, 'editor')).resolves.toContain('长期偏好');
 });
 
 test('AssistantContextBar 选择提示词与技能、展开回忆并请求打开设置', async () => {

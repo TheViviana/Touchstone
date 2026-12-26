@@ -1,7 +1,12 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 use crate::mineru;
-use crate::workspace;
+use crate::state::AppState;
 use serde::{Deserialize, Serialize};
+use tauri::State;
+
+fn join_error(error: tauri::Error) -> AppError {
+    AppError::new(ErrorCode::Internal, error.to_string()).retryable()
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,9 +24,12 @@ pub struct MineruRunResponse {
 
 /// 外部解析进程的唯一入口：参数、路径、超时与并发都在 `mineru` 模块里校验。
 #[tauri::command(async)]
-pub async fn mineru_run(request: MineruRunRequest) -> Result<MineruRunResponse, AppError> {
+pub async fn mineru_run(
+    state: State<'_, AppState>,
+    request: MineruRunRequest,
+) -> Result<MineruRunResponse, AppError> {
+    let root = state.workspace().root().to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = workspace::workspace_root()?;
         let spec = mineru::CommandSpec {
             bin: request.bin,
             args: request.args,
@@ -31,7 +39,7 @@ pub async fn mineru_run(request: MineruRunRequest) -> Result<MineruRunResponse, 
         mineru::run_spec(&root, &spec).map(|code| MineruRunResponse { code })
     })
     .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+    .map_err(join_error)?
 }
 
 #[derive(Debug, Deserialize)]
@@ -45,12 +53,16 @@ pub struct MineruProbeRequest {
 pub struct MineruProbeResponse {
     pub found: bool,
     pub bin: Option<String>,
+    pub version: Option<String>,
     pub version_output: Option<String>,
     pub reason: Option<String>,
 }
 
 #[tauri::command(async)]
-pub async fn mineru_probe(request: MineruProbeRequest) -> Result<MineruProbeResponse, AppError> {
+pub async fn mineru_probe(
+    _state: State<'_, AppState>,
+    request: MineruProbeRequest,
+) -> Result<MineruProbeResponse, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let bins = mineru::candidate_bins(
             request.configured_bin.as_deref(),
@@ -61,31 +73,32 @@ pub async fn mineru_probe(request: MineruProbeRequest) -> Result<MineruProbeResp
         MineruProbeResponse {
             found: outcome.found,
             bin: outcome.bin,
+            version: outcome.version,
             version_output: outcome.version_output,
             reason: outcome.reason,
         }
     })
     .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))
+    .map_err(join_error)
 }
 
 #[tauri::command(async)]
-pub async fn mineru_cleanup(dir: String) -> Result<bool, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = workspace::workspace_root()?;
-        mineru::cleanup(&root, &dir)
-    })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+pub async fn mineru_cleanup(state: State<'_, AppState>, dir: String) -> Result<bool, AppError> {
+    let root = state.workspace().root().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || mineru::cleanup(&root, &dir))
+        .await
+        .map_err(join_error)?
 }
 
 /// 解开 `--format zip` 产物；只允许临时目录内的 zip 解到临时目录内。
 #[tauri::command(async)]
-pub async fn mineru_extract(archive: String, dest: String) -> Result<bool, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = workspace::workspace_root()?;
-        mineru::extract_archive(&root, &archive, &dest)
-    })
-    .await
-    .map_err(|error| AppError::new("STATE_INVALID", error.to_string()))?
+pub async fn mineru_extract(
+    state: State<'_, AppState>,
+    archive: String,
+    dest: String,
+) -> Result<bool, AppError> {
+    let root = state.workspace().root().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || mineru::extract_archive(&root, &archive, &dest))
+        .await
+        .map_err(join_error)?
 }

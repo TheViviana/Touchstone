@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest';
 import type { CoverageBlock } from './coverage-blocks';
-import { auditBlocks, countBlocks, removedBlocksFrom } from './coverage-blocks';
+import {
+  auditBlocks,
+  countBlockTypes,
+  countBlocks,
+  removedBlocksFrom,
+  unknownBlockTypes,
+} from './coverage-blocks';
 
 function block(over: Partial<CoverageBlock> = {}): CoverageBlock {
   return { page: 1, bbox: [0, 0, 100, 20], type: 'text', ...over };
@@ -75,4 +81,23 @@ test('页眉页脚进删除块：带页号与坐标，空文本也要能定位',
   });
   expect(removed[1]).toMatchObject({ kind: 'footer', text: '（页脚区域）' });
   expect(removed.some((item) => 'sourceOffset' in item)).toBe(false);
+});
+
+test('按块类型计数与未知类型告警：未知块不静默丢', () => {
+  const blocks: CoverageBlock[] = [
+    { type: 'heading', page: 1, bbox: [0, 0, 1, 1], text: '#', level: 1 },
+    { type: 'text', page: 1, bbox: [0, 0, 1, 1], text: '正文' },
+    { type: 'unknown', unknownType: 'mystery', page: 1, bbox: [0, 0, 1, 1], text: '未知但保留' },
+    { type: 'unknown', unknownType: 'mystery', page: 2, bbox: [0, 0, 1, 1], text: '第二块' },
+    { type: 'unknown', page: 2, bbox: [0, 0, 1, 1] },
+  ];
+  expect(countBlockTypes(blocks)).toEqual({ heading: 1, text: 1, unknown: 3 });
+  expect(unknownBlockTypes(blocks)).toEqual([
+    { type: 'mystery', count: 2 },
+    { type: '未标注', count: 1 },
+  ]);
+  const audit = auditBlocks('正文未知但保留第二块', blocks);
+  expect(audit.blockTypes).toEqual({ heading: 1, text: 1, unknown: 3 });
+  expect(audit.warnings.some((w) => w.includes('未知类型') && w.includes('mystery×2'))).toBe(true);
+  expect(audit.source.chars).toBeGreaterThan(0);
 });

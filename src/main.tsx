@@ -31,8 +31,10 @@ document.documentElement.dataset.os = navigator.userAgent.includes('Mac') ? 'mac
 // 浏览器预览用内存源文件驱动导入（E2E 假宿主通过窗口全局注入），不读真实文件系统。
 interface SourceWindow {
   __TOUCHSTONE_SOURCES__?: Record<string, string>;
+  __TOUCHSTONE_AGENT_TOOLS__?: boolean;
 }
 const memorySources = (window as unknown as SourceWindow).__TOUCHSTONE_SOURCES__;
+const memoryAgentTools = (window as unknown as SourceWindow).__TOUCHSTONE_AGENT_TOOLS__ === true;
 
 // 组合根只负责宿主探测与挂载；装配细节全部在 compose.ts，由测试直接调用工厂覆盖两条分支。
 const composed = await composeApp({
@@ -40,6 +42,7 @@ const composed = await composeApp({
   invoke,
   env: import.meta.env,
   memorySources,
+  memoryAgentTools,
 });
 
 createRoot(root).render(

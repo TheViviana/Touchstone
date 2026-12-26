@@ -46,6 +46,16 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
          rag_min_score = {}\n\
          rag_rerank = {}\n\
          rag_rerank_model = {}\n\
+         # 上下文检索：off（默认）/ deterministic / model（失败自动降级）；改变会触发全量重建。\n\
+         rag_contextual = {}\n\
+         # 本地隐私网关：对外发送前遮蔽邮箱/手机号/IPv4/密钥形态串；默认关闭。\n\
+         privacy_redact = {}\n\
+         # 长期回忆召回：off / keyword（默认）/ vector（失败回退关键词）。\n\
+         assistant_memory = {}\n\
+         # 引用核验：off（默认）/ advisory / blocking。\n\
+         rag_self_check = {}\n\
+         # 受控工具调用（只开放内置只读工具）；默认关闭。\n\
+         agent_tools = {}\n\
          # 图像生成：OpenAI 兼容服务；image_url 留空表示跟随 llm_url，API Key 存 secrets.json。\n\
          image_url = {}\n\
          image_model = {}\n\
@@ -90,6 +100,11 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
         config.rag_min_score,
         config.rag_rerank,
         text(&config.rag_rerank_model),
+        text(&config.rag_contextual),
+        config.privacy_redact,
+        text(&config.assistant_memory),
+        text(&config.rag_self_check),
+        config.agent_tools,
         text(&config.image_url),
         text(&config.image_model),
         text(&config.image_size),
@@ -146,6 +161,21 @@ pub fn apply_env_overrides(config: &mut AppConfig, lookup: impl Fn(&str) -> Opti
     override_value(
         &mut config.rag_rerank_model,
         "TOUCHSTONE_RAG_RERANK_MODEL",
+        &lookup,
+    );
+    override_value(
+        &mut config.rag_contextual,
+        "TOUCHSTONE_RAG_CONTEXTUAL",
+        &lookup,
+    );
+    override_value(
+        &mut config.assistant_memory,
+        "TOUCHSTONE_ASSISTANT_MEMORY",
+        &lookup,
+    );
+    override_value(
+        &mut config.rag_self_check,
+        "TOUCHSTONE_RAG_SELF_CHECK",
         &lookup,
     );
     override_value(&mut config.image_url, "TOUCHSTONE_IMAGE_URL", &lookup);

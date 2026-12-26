@@ -278,3 +278,19 @@ test('阻断原因覆盖不同分支：无失败项细节、指标未确认与�
 
   expect(enterReviewBlocked(report(), { blockedHint: '有未保存修改' })).toContain('有未保存修改');
 });
+
+test('覆盖报告展示按块类型计数小节（含未知类型）', () => {
+  render(
+    <CoverageReportView
+      report={report({
+        blockTypes: { text: 3, heading: 1, unknown: 2 },
+      })}
+    />,
+  );
+  const section = screen.getByTestId('coverage-block-types');
+  expect(section).toHaveTextContent('按块类型计数');
+  expect(screen.getByTestId('coverage-block-type-text')).toHaveTextContent('正文：3 块');
+  expect(screen.getByTestId('coverage-block-type-heading')).toHaveTextContent('标题：1 块');
+  expect(screen.getByTestId('coverage-block-type-unknown')).toHaveTextContent('未知类型：2 块');
+  expect(screen.queryByTestId('coverage-block-type-table')).toBeNull();
+});

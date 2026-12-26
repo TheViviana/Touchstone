@@ -1,3 +1,5 @@
+import { mineruVersionHint, parseMineruVersion } from '@kernel';
+
 /**
  * MinerU 探测：只在用户自装的本地引擎里找，不下载、不内置。
  * 探测顺序为"显式配置 → `TOUCHSTONE_MINERU_BIN` → PATH 上的 `mineru-kit`/`mineru`"，
@@ -39,26 +41,19 @@ export interface MineruProbeResult {
 export const MINERU_BIN_ENV = 'TOUCHSTONE_MINERU_BIN';
 /** 只认 `mineru-kit`：`mineru parse` 依赖本地常驻服务，不满足"可选、可回退"的接入方式。 */
 const MINERU_CANDIDATE_NAMES = ['mineru-kit'] as const;
-export const MINERU_VERSION_MIN_MAJOR = 1;
-/** 实测 4.4.6 的 `parse --format zip` 产物与我们的解析口径一致。 */
-export const MINERU_VERSION_MAX_MAJOR = 4;
 export const MINERU_PROBE_TIMEOUT_MS = 10_000;
 const MINERU_VERSION_ARGS = ['--version'] as const;
 
-export function parseMineruVersion(text: string): string | null {
-  const match = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(text);
-  if (!match) return null;
-  return `${match[1]}.${match[2]}.${match[3] ?? '0'}`;
-}
-
-export function mineruVersionSupported(version: string): boolean {
-  const major = Number(version.split('.')[0]);
-  return (
-    Number.isInteger(major) &&
-    major >= MINERU_VERSION_MIN_MAJOR &&
-    major <= MINERU_VERSION_MAX_MAJOR
-  );
-}
+export {
+  MINERU_VERSION_MAX_MAJOR,
+  MINERU_VERSION_MIN_MAJOR,
+  MINERU_VERSION_RANGE_LABEL,
+  compareSemver,
+  mineruVersionHint,
+  mineruVersionState,
+  mineruVersionSupported,
+  parseMineruVersion,
+} from '@kernel';
 
 function pathCandidates(env: Record<string, string | undefined>): string[] {
   const dirs = (env.PATH ?? '').split(':').filter((dir) => dir.trim() !== '');
@@ -89,13 +84,9 @@ async function inspect(bin: string, run: MineruRunner): Promise<MineruProbeResul
   if (!version) {
     return { available: false, bin, reason: '无法从 MinerU 输出识别版本号' };
   }
-  if (!mineruVersionSupported(version)) {
-    return {
-      available: false,
-      bin,
-      version,
-      reason: `MinerU ${version} 超出支持区间 ${MINERU_VERSION_MIN_MAJOR}–${MINERU_VERSION_MAX_MAJOR}，请安装受支持的主版本`,
-    };
+  const hint = mineruVersionHint(version);
+  if (hint !== '') {
+    return { available: false, bin, version, reason: hint };
   }
   return { available: true, bin, version };
 }

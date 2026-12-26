@@ -1,17 +1,36 @@
 import {
+  CONTEXT_BLOCKS_PER_CALL,
+  CONTEXT_MAX_ATTEMPTS_PER_BATCH,
+  CONTEXT_MAX_TOTAL_CALLS,
+  CONTEXT_MAX_TOTAL_CHARS,
+  CONTEXTUAL_TEMPLATE_VERSION,
   TouchstoneError,
+  buildContextCacheKey,
+  buildDocContextLine,
   buildManifest,
   chunkConfigFingerprint,
   chunkDocument,
   chunkIndexText,
+  extractDocLead,
   fnv1a64,
+  normalizeGeneratedContext,
   planIncrementalRebuild,
   toRebuildSummary,
   toTouchstoneError,
+  withContext,
+  withinContextBudget,
 } from '@kernel';
-import type { ChunkOptions, RagChunk, RagManifest, RagManifestDoc } from '@kernel';
+import type {
+  ChunkOptions,
+  ContextBudgetState,
+  ContextualMode,
+  RagChunk,
+  RagManifest,
+  RagManifestDoc,
+} from '@kernel';
 import type {
   Clock,
+  ContextGeneratorPort,
   EmbeddingPort,
   IndexMaintenancePort,
   IndexMaintenanceService,
@@ -32,6 +51,11 @@ export interface IndexServiceDeps {
   chunkOptions: () => ChunkOptions;
   docsDir?: string;
   rebuildTimeoutMs?: number;
+  /** 上下文检索（ADR 0051）：默认关闭；model 档缺少生成器时按 deterministic 降级。 */
+  contextual?: {
+    mode: () => ContextualMode;
+    generator?: ContextGeneratorPort | null;
+  };
 }
 
 interface PublishedDoc {
@@ -44,6 +68,24 @@ interface PublishedDoc {
 
 const DEFAULT_DOCS_DIR = 'custom-documents';
 const PUBLISH_TIMEOUT_MS = 180_000;
+const CONTEXT_CACHE_PATH = '.touchstone/index/contextual-cache.json';
+
+async function loadContextCache(storage: PublishStorage): Promise<Map<string, string>> {
+  try {
+    const raw = await storage.read(CONTEXT_CACHE_PATH);
+    if (!raw) return new Map();
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return new Map();
+    const entries: Array<[string, string]> = [];
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'string' && value !== '') entries.push([key, value]);
+    }
+    return new Map(entries);
+  } catch {
+    // 缓存损坏只等于未命中，不影响重建。
+    return new Map();
+  }
+}
 
 function normalizeVector(vector: number[]): number[] {
   let norm = 0;
@@ -125,7 +167,85 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
     const docs = await readPublishedDocs(deps.storage, docsDir);
     // 一次重建内固定同一份切块配置：计划、切块与 manifest 指纹必须来自同一快照。
     const chunkOptions = deps.chunkOptions();
-    const chunkConfig = chunkConfigFingerprint(chunkOptions);
+    const contextualMode: ContextualMode = deps.contextual?.mode() ?? 'off';
+    const chunkConfig = chunkConfigFingerprint(chunkOptions, contextualMode);
+    const contextCache =
+      contextualMode === 'model' ? await loadContextCache(deps.storage) : new Map<string, string>();
+    let contextCacheDirty = false;
+    const contextBudget: ContextBudgetState = {
+      calls: 0,
+      maxCalls: CONTEXT_MAX_TOTAL_CALLS,
+      chars: 0,
+      maxChars: CONTEXT_MAX_TOTAL_CHARS,
+    };
+    const generator = contextualMode === 'model' ? (deps.contextual?.generator ?? null) : null;
+
+    async function resolveContexts(
+      doc: PublishedDoc,
+      docChunks: readonly RagChunk[],
+    ): Promise<string[]> {
+      const docLine = buildDocContextLine(doc.title, extractDocLead(doc.text));
+      const fallback = (): string[] => docChunks.map(() => docLine);
+      if (contextualMode === 'off') return docChunks.map(() => '');
+      if (contextualMode === 'deterministic' || !generator) return fallback();
+      const docContextHash = fnv1a64(docLine);
+      const keys = docChunks.map((chunk) =>
+        buildContextCacheKey(chunk.hash, docContextHash, CONTEXTUAL_TEMPLATE_VERSION),
+      );
+      const resolved: Array<string | undefined> = keys.map((key) => contextCache.get(key));
+      const missing = keys
+        .map((_, index) => index)
+        .filter((index) => resolved[index] === undefined);
+      // 按固定块数分批：单次请求不再携带整篇文档，避免长文输出过长/条数漂移/30s 超时。
+      for (let start = 0; start < missing.length; start += CONTEXT_BLOCKS_PER_CALL) {
+        if (!withinContextBudget(contextBudget)) break;
+        const batch = missing.slice(start, start + CONTEXT_BLOCKS_PER_CALL);
+        let batchResolved = false;
+        for (
+          let attempt = 0;
+          attempt < CONTEXT_MAX_ATTEMPTS_PER_BATCH && !batchResolved;
+          attempt += 1
+        ) {
+          if (!withinContextBudget(contextBudget)) break;
+          contextBudget.calls += 1;
+          try {
+            const contexts = await raceAbort(
+              generator.generate({
+                title: doc.title,
+                lead: extractDocLead(doc.text),
+                blocks: batch.map((index) => docChunks[index]!.text),
+                ...(signal ? { signal } : {}),
+              }),
+              signal,
+            );
+            if (contexts.length !== batch.length) {
+              throw new TouchstoneError(
+                'LLM_UNAVAILABLE',
+                `上下文条数不一致：期望 ${batch.length}，实际 ${contexts.length}`,
+              );
+            }
+            const normalized = contexts.map(normalizeGeneratedContext);
+            if (normalized.some((context) => context === '')) {
+              throw new TouchstoneError('LLM_UNAVAILABLE', '上下文生成返回了空上下文');
+            }
+            normalized.forEach((context, position) => {
+              const index = batch[position]!;
+              resolved[index] = context;
+              contextCache.set(keys[index]!, context);
+              contextCacheDirty = true;
+              contextBudget.chars += Array.from(context).length;
+            });
+            batchResolved = true;
+          } catch (error) {
+            if (signal?.aborted) throw new TouchstoneError('CANCELLED', '索引重建已取消');
+            // 单批失败在上限内重试一次；仍失败或预算用尽则本篇余下块回退确定性上下文。
+            void error;
+          }
+        }
+        if (!batchResolved) break;
+      }
+      return resolved.map((context) => context ?? docLine);
+    }
     const previous = await deps.vectorIndex.load().catch(() => null);
     const plan = planIncrementalRebuild({
       previous: previous?.manifest ?? null,
@@ -179,11 +299,14 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
         text: doc.text,
       });
       if (docChunks.length === 0) continue;
+      const contexts = await resolveContexts(doc, docChunks);
       let embedded: { vectors: number[][]; model: string; dim: number };
       try {
         embedded = await raceAbort(
           deps.embedding.embed({
-            texts: docChunks.map((chunk) => chunkIndexText(chunk)),
+            texts: docChunks.map((chunk, index) =>
+              withContext(chunkIndexText(chunk), contexts[index] ?? ''),
+            ),
             signal,
           }),
           signal,
@@ -238,6 +361,15 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
       chunks,
       vectors: Float32Array.from(vectors),
     });
+    if (contextCacheDirty) {
+      try {
+        const contents = JSON.stringify(Object.fromEntries(contextCache));
+        const temp = await deps.storage.writeTemp(CONTEXT_CACHE_PATH, contents);
+        await deps.storage.rename(temp, CONTEXT_CACHE_PATH);
+      } catch {
+        // 缓存写失败不阻断已提交的索引；下次重建重新请求模型上下文。
+      }
+    }
     return {
       chunks: chunks.length,
       docs: docs.length,

@@ -1,4 +1,5 @@
 import type {
+  CoverageBlockType,
   CoverageCounts,
   CoverageLimitation,
   CoverageMetric,
@@ -8,8 +9,29 @@ import type {
 import { METRIC_LABEL, zeroCounts } from './coverage';
 import { countMarkdown, countText } from './markdown-count';
 
-export type CoverageBlockType =
-  'text' | 'heading' | 'table' | 'image' | 'formula' | 'header' | 'footer';
+export type { CoverageBlockType } from './coverage';
+
+export const BLOCK_TYPE_ORDER: readonly CoverageBlockType[] = [
+  'text',
+  'heading',
+  'table',
+  'image',
+  'formula',
+  'header',
+  'footer',
+  'unknown',
+];
+
+export const BLOCK_TYPE_LABEL: Record<CoverageBlockType, string> = {
+  text: '正文',
+  heading: '标题',
+  table: '表格',
+  image: '图片',
+  formula: '公式',
+  header: '页眉',
+  footer: '页脚',
+  unknown: '未知类型',
+};
 
 /**
  * 外部引擎给的版面块：页号、坐标与结构真值都在这里。
@@ -17,6 +39,8 @@ export type CoverageBlockType =
  */
 export interface CoverageBlock extends RemovedBlockAnchor {
   type: CoverageBlockType;
+  /** type 为 unknown 时的原始块类型名（上游新增类型留档，便于排查与后续映射）。 */
+  unknownType?: string;
   /** 标题层级；非标题块不填。 */
   level?: number;
   text?: string;
@@ -27,6 +51,8 @@ export interface CoverageBlock extends RemovedBlockAnchor {
 export interface BlockAudit {
   /** 由块统计得出的源侧计数；不是从 Markdown 反推的。 */
   source: CoverageCounts;
+  /** 按块类型计数（含未知类型）；覆盖报告原样展示。 */
+  blockTypes: Partial<Record<CoverageBlockType, number>>;
   warnings: string[];
   limitations: CoverageLimitation[];
 }
@@ -57,6 +83,30 @@ export function countBlocks(blocks: readonly CoverageBlock[]): CoverageCounts {
   return counts;
 }
 
+/** 按块类型计数：所有出现过的类型都计入（未知类型也占一项，不静默丢）。 */
+export function countBlockTypes(
+  blocks: readonly CoverageBlock[],
+): Partial<Record<CoverageBlockType, number>> {
+  const counts: Partial<Record<CoverageBlockType, number>> = {};
+  for (const block of blocks) {
+    counts[block.type] = (counts[block.type] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** 未知块按原始类型聚合，供 warning 写清"哪类块、各几块"。 */
+export function unknownBlockTypes(
+  blocks: readonly CoverageBlock[],
+): Array<{ type: string; count: number }> {
+  const grouped = new Map<string, number>();
+  for (const block of blocks) {
+    if (block.type !== 'unknown') continue;
+    const type = block.unknownType?.trim() || '未标注';
+    grouped.set(type, (grouped.get(type) ?? 0) + 1);
+  }
+  return [...grouped.entries()].map(([type, count]) => ({ type, count }));
+}
+
 /** 页眉页脚与页码不进入正文；坐标与页号留给审核时逐块确认或恢复。 */
 export function removedBlocksFrom(
   blocks: readonly CoverageBlock[],
@@ -81,8 +131,15 @@ export function removedBlocksFrom(
 export function auditBlocks(markdown: string, blocks: readonly CoverageBlock[]): BlockAudit {
   const source = countBlocks(blocks);
   const output = countMarkdown(markdown);
+  const blockTypes = countBlockTypes(blocks);
   const warnings: string[] = [];
   const limitations: CoverageLimitation[] = [];
+
+  const unknown = unknownBlockTypes(blocks);
+  if (unknown.length > 0) {
+    const detail = unknown.map((item) => `${item.type}×${item.count}`).join('、');
+    warnings.push(`引擎块包含未知类型：${detail}，已按普通文本保留，未静默丢弃`);
+  }
 
   for (const metric of AUDIT_METRICS) {
     if (source[metric] === output[metric]) continue;
@@ -107,5 +164,5 @@ export function auditBlocks(markdown: string, blocks: readonly CoverageBlock[]):
     }
   }
 
-  return { source, warnings, limitations };
+  return { source, blockTypes, warnings, limitations };
 }

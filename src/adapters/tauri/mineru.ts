@@ -2,12 +2,7 @@ import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { toTouchstoneError } from '@kernel';
 import type { MineruIo } from '../importers/mineru/client';
 import type { MineruProbeResult, MineruRunner } from '../importers/mineru/probe';
-import {
-  MINERU_VERSION_MAX_MAJOR,
-  MINERU_VERSION_MIN_MAJOR,
-  mineruVersionSupported,
-  parseMineruVersion,
-} from '../importers/mineru/probe';
+import { mineruVersionHint, parseMineruVersion } from '@kernel';
 import type { FsPort, InvokeFn } from './fs';
 
 export const MINERU_TMP_ROOT = '.touchstone/tmp/mineru';
@@ -58,6 +53,7 @@ export function createTauriMineruProbe(
     const response = await call<{
       found: boolean;
       bin?: string;
+      version?: string | null;
       versionOutput?: string;
       reason?: string;
     }>(invoke, 'mineru_probe', { request: { configuredBin: bin === '' ? null : bin } });
@@ -65,17 +61,16 @@ export function createTauriMineruProbe(
     if (!response.found || !response.bin) {
       return { available: false, reason: response.reason ?? '未找到 mineru-kit' };
     }
-    const version = parseMineruVersion(response.versionOutput ?? '');
+    // 原生侧已解析版本时直接采信；兼容旧宿主只回 versionOutput 的情况再本地解析。
+    const version =
+      (response.version ? parseMineruVersion(response.version) : null) ??
+      parseMineruVersion(response.versionOutput ?? '');
     if (!version) {
       return { available: false, bin: response.bin, reason: '无法从 MinerU 输出识别版本号' };
     }
-    if (!mineruVersionSupported(version)) {
-      return {
-        available: false,
-        bin: response.bin,
-        version,
-        reason: `MinerU ${version} 超出支持区间 ${MINERU_VERSION_MIN_MAJOR}–${MINERU_VERSION_MAX_MAJOR}，请安装受支持的主版本`,
-      };
+    const hint = mineruVersionHint(version);
+    if (hint !== '') {
+      return { available: false, bin: response.bin, version, reason: hint };
     }
     return { available: true, bin: response.bin, version };
   };

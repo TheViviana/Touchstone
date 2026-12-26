@@ -1,5 +1,5 @@
-import { CHAT_HISTORY_PATH, conceptFilePath } from '@kernel';
-import type { ChatHistoryStore, ConceptRecordStore } from '@ports';
+import { CHAT_HISTORY_PATH, MEMORY_FILE_PATH, conceptFilePath } from '@kernel';
+import type { ChatHistoryStore, ConceptRecordStore, MemoryRecordStore } from '@ports';
 import type { FsPort } from './fs';
 
 /** 桌面端概念解释：读 `concepts/<note-id>.json`，写原子文件，删除走回收站（ADR 0048）。 */
@@ -41,6 +41,24 @@ export function createTauriChatHistoryStore(
     },
     async save(text) {
       await fs.writeAtomic(CHAT_HISTORY_PATH, text);
+    },
+  };
+}
+
+/** 桌面端长期回忆：读 `assistant/memories.json`，原子写整份快照；读不到返回 null。 */
+export function createTauriMemoryRecordStore(
+  fs: Pick<FsPort, 'readText' | 'writeAtomic'>,
+): MemoryRecordStore {
+  return {
+    async load() {
+      try {
+        return await fs.readText(MEMORY_FILE_PATH);
+      } catch {
+        return null;
+      }
+    },
+    async save(text) {
+      await fs.writeAtomic(MEMORY_FILE_PATH, text);
     },
   };
 }

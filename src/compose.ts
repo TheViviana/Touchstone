@@ -6,12 +6,15 @@ import {
   createTauriChatHistoryStore,
   createTauriConceptRecordStore,
   createTauriConfigStore,
+  createEgressGuard,
   createTauriExternalOpener,
   createTauriFileDrop,
   createTauriFilePicker,
   createTauriFileWatcher,
   createTauriFs,
   createTauriHttpFetch,
+  createTauriMemoryRecordStore,
+  createKeyValueMemoryRecordStore,
   createTauriNoteRepository,
   resolveServiceEndpoints,
   startWindowDrag,
@@ -42,6 +45,8 @@ export interface ComposeDeps {
   invoke: InvokeFn;
   env: ViteEndpointsEnv;
   memorySources?: Record<string, string>;
+  /** 浏览器预览/E2E 可控开启内置工具循环（无 Tauri 配置存储时的测试入口）。 */
+  memoryAgentTools?: boolean;
 }
 
 export interface ComposedApp {
@@ -57,18 +62,22 @@ export interface ComposedApp {
  * 抽成工厂后 `tests/wiring/compose.test.ts` 可直接覆盖两条装配分支，而不必只断言字符串。
  */
 export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
-  const { isTauri, invoke, env, memorySources } = deps;
+  const { isTauri, invoke, env, memorySources, memoryAgentTools } = deps;
   // 本机存储实例只在这里创建一次：资料库、对话偏好与模型路由共用同一后端，
   // 但各自是独立实例，测试与预览壳可以另建一套而互不覆盖（ADR 0049）。
   const keyValue = createBrowserKeyValueStore();
-  const assistant = createAssistantStores(keyValue);
+  const fs = isTauri ? createTauriFs(invoke) : null;
+  // 长期回忆以工作区 `assistant/memories.json` 为真相（ADR 0054）：首次载入会迁移旧 KV 数据。
+  const memoryRecords = fs
+    ? createTauriMemoryRecordStore(fs)
+    : createKeyValueMemoryRecordStore(keyValue);
+  const assistant = createAssistantStores(keyValue, { recordStore: memoryRecords });
   const chatPreferences = createChatPreferences(keyValue);
   const modelRouting = createModelRouting(keyValue);
   const services = { assistant, chatPreferences, modelRouting };
   const clock = { now: () => new Date().toISOString() };
   const ids = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 
-  const fs = isTauri ? createTauriFs(invoke) : null;
   // 概念解释与对话历史都是用户内容（ADR 0048）：桌面端写工作区文件，
   // 浏览器预览退回 localStorage 键，保证刷新后仍在、旧版概念数据能就地迁移。
   const concepts = createConceptNotesService({
@@ -93,23 +102,40 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       appConfig = null;
     }
   }
-  const endpoints = resolveServiceEndpoints(appConfig, env);
+  const resolvedEndpoints = resolveServiceEndpoints(appConfig, env);
+  const endpoints = memoryAgentTools
+    ? { ...resolvedEndpoints, agentTools: true }
+    : resolvedEndpoints;
   // 只有真正读到配置（或浏览器预览无宿主）时才用配置刷新路由镜像；
   // Tauri 下 config_load 失败时不能拿默认空路由覆盖本机已保存的路由。
   if (!isTauri || appConfig !== null) modelRouting.applyFromConfig(endpoints);
   const configStore = isTauri ? createTauriConfigStore(invoke) : undefined;
   // 设置里保存后立即同步到运行态：模型地址、默认模型、模型路由都不需要重启。
-  const runtimeConfig = { llmUrl: endpoints.llmUrl, llmModel: endpoints.llmModel };
+  const runtimeConfig = {
+    llmUrl: endpoints.llmUrl,
+    llmModel: endpoints.llmModel,
+    privacyRedact: endpoints.privacyRedact,
+    assistantMemory: endpoints.assistantMemory,
+    agentTools: endpoints.agentTools,
+  };
   // SettingsService 回调拿到的是适配器换算后的 camelCase 值，不是 Rust 蛇形负载。
   const onConfigSaved = (saved: AppConfigValues): void => {
     if (saved.llmUrl.trim() !== '') runtimeConfig.llmUrl = saved.llmUrl.trim();
     runtimeConfig.llmModel = saved.llmModel.trim();
+    runtimeConfig.privacyRedact = saved.privacyRedact;
+    runtimeConfig.assistantMemory = saved.assistantMemory;
+    runtimeConfig.agentTools = saved.agentTools;
     modelRouting.applyFromConfig(saved);
   };
   // 桌面端出网只走 Rust 受约束命令（ADR 0028）：WebView 不再直接 fetch，改 rag_url / llm_url 无需重建 CSP；
   // 浏览器预览没有宿主，保持 globalThis.fetch 回落。
   const bridgeFetch = isTauri ? createTauriHttpFetch({ invoke }) : undefined;
-  const fetchOptions = bridgeFetch ? { fetch: bridgeFetch } : {};
+  // 本地隐私网关包在所有出网适配器最外层（ADR 0053）：不论 RAG/模型/AI 服务地址，统一受开关控制。
+  const egressGuard = createEgressGuard({
+    ...(bridgeFetch ? { fetch: bridgeFetch } : {}),
+    enabled: () => runtimeConfig.privacyRedact,
+  });
+  const fetchOptions = { fetch: egressGuard.fetch };
 
   // 导入链路：staging 只读回读结果并守闸门；删除守卫与发布面板共读同一份 publish-log。
   const imports = buildImportStack({
@@ -183,8 +209,15 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     runtimeConfig,
     chatPreferences,
     promptContext,
+    importStore: imports.importStore,
   });
   publisher = ragStack.publisher;
+  // 向量召回复用检索链路的 oMLX 嵌入端口；开关实时读设置，嵌入失败自动回退关键词。
+  assistant.memoryStore.configureRecall({
+    mode: () => runtimeConfig.assistantMemory,
+    embedding: ragStack.embedding,
+  });
+  await assistant.memoryStore.ready();
   withdrawPublished = async (noteId) => {
     await ragStack.publish.withdraw(noteId);
   };
@@ -215,6 +248,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     rag: ragStack,
     cleaning: imports.cleaning,
     modelRouting,
+    privacyStats: () => egressGuard.stats(),
   });
 
   // Tauri 的窗口拖放由运行时接管，HTML5 drop 收不到文件，只能在原生侧订阅。

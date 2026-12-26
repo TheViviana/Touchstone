@@ -168,6 +168,8 @@ test('混合检索按 RRF 排序：纯 BM25 命中不得用原始分数量纲压
       pool: 2,
       minScore: 0,
       rerank: false,
+      // 这条用例锁的是 RRF 的名次语义，显式选旧模式，不受默认快排影响。
+      rankMode: 'rrf',
       budgetChars: 5000,
       maxSubQueries: 3,
     }),
@@ -207,7 +209,7 @@ test('abstain：off、空查询、空索引、无命中、低于阈值', async (
   });
   expect((await ghost.search('备份')).abstain_reason).toBe('empty-index');
 
-  d.settings.value = { ...d.settings.value, minScore: 0.99 };
+  d.settings.value = { ...d.settings.value, minScore: 1.01 };
   const below = await makeService(d).search('备份');
   expect(below.abstain_reason).toBe('below-threshold');
 
@@ -320,6 +322,8 @@ function chatFake(answer = '每周备份 [1]，详见 [2]。') {
 
 test('内置引用源：有证据时拼提示词生成并只回传被引用来源；无证据 abstain 不调模型', async () => {
   const d = await setup();
+  // 这条用例要两篇候选都留在上下文里，显式用 RRF；快排会按地板裁掉无关文档。
+  d.settings.value = { ...d.settings.value, rankMode: 'rrf' };
   const retrieval = makeService(d);
   const chat = chatFake();
   const defaults = { chat: vi.fn(async () => ({ content: 'x' })), stream: chat.stream };
@@ -522,4 +526,35 @@ test('内置引用源：本次提示词与长期回忆拼进系统消息', async
   expect(second[0].messages[0]!.content).toContain('流式提示');
   expect(second[0].messages[0]!.content).toContain('流式回忆');
   expect(deltas.join('')).toContain('流式回答');
+});
+
+test('内置引用源：streamEvents 的思考帧只回调 onReasoning，不进入答案', async () => {
+  const d = await setup();
+  const retrieval = makeService(d);
+  const streamChat = {
+    chat: vi.fn(async () => ({ content: 'x' })),
+    stream: vi.fn(async function* () {
+      yield '不应使用';
+    }),
+    streamEvents: vi.fn(async function* () {
+      yield { type: 'reasoning' as const, text: '先检索' };
+      yield { type: 'reasoning' as const, text: '' };
+      yield { type: 'content' as const, text: '流式回答 [1]' };
+      yield { type: 'content' as const, text: '' };
+    }),
+  };
+  const source = createBuiltinCitationSource({
+    retrieval,
+    chat: streamChat,
+    clock: { now: () => 't' },
+  });
+  const deltas: string[] = [];
+  const reasoning: string[] = [];
+  const answer = await source.streamAsk!('备份策略', {
+    onDelta: (text) => deltas.push(text),
+    onReasoning: (text) => reasoning.push(text),
+  });
+  expect(reasoning).toEqual(['先检索']);
+  expect(deltas).toEqual(['流式回答 [1]']);
+  expect(answer.answer).toBe('流式回答 [1]');
 });

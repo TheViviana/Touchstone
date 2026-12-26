@@ -8,6 +8,8 @@ import {
   createOmlxWritingModel,
   createOnlineTranslate,
   createTauriDatabaseMaintenance,
+  createTauriDiagnosticsExport,
+  createTauriIntegrityCheck,
   createTauriGenerationStore,
   createTauriPanoramaStore,
   createTauriPromptPackStore,
@@ -17,7 +19,7 @@ import {
 } from '@adapters';
 import type { FetchLike, FsPort, InvokeFn } from '@adapters';
 import type { AppConfigStore, AppConfigValues, Clock, IdGenerator, NoteRepository } from '@ports';
-import type { PromptVariableValues } from '@kernel';
+import type { PrivacyStats, PromptVariableValues } from '@kernel';
 import {
   BUILTIN_MODULE_MANIFESTS,
   createDiagnosticsService,
@@ -54,6 +56,8 @@ export interface AssistStackInput {
   cleaning: CleanService;
   /** 模型路由由组合根注入：翻译与写作各自取自己的路由模型。 */
   modelRouting: ModelRoutingStore;
+  /** 本地隐私网关统计（ADR 0053）；未注入时诊断不显示该行。 */
+  privacyStats?: () => PrivacyStats;
 }
 
 /**
@@ -166,7 +170,10 @@ export function buildAssistStack(input: AssistStackInput) {
                 return { status: 'off' as const, detail: '未启用（使用内置解析器）' };
               }
               return status.mineruAvailable
-                ? { status: 'ok' as const, detail: `MinerU 可用（${status.mode}）` }
+                ? {
+                    status: 'ok' as const,
+                    detail: `MinerU 可用（${status.mode}${status.mineruVersion ? ` · v${status.mineruVersion}` : ''}）`,
+                  }
                 : {
                     status: 'warn' as const,
                     detail: `MinerU 不可用：${status.reason ?? '未探测到'}`,
@@ -178,8 +185,15 @@ export function buildAssistStack(input: AssistStackInput) {
     database: fs
       ? createTauriDatabaseMaintenance(invoke)
       : createMemoryDatabaseMaintenance(repository),
+    ...(fs
+      ? {
+          exporter: createTauriDiagnosticsExport(invoke),
+          integrity: createTauriIntegrityCheck(invoke),
+        }
+      : {}),
     modules: moduleRegistry,
     clock,
+    ...(input.privacyStats ? { privacyStats: input.privacyStats } : {}),
   });
 
   // 项目全景（ADR 0035）：只读已发布知识 + 可选 oMLX 推断（带 note_id 引用、失败降级），

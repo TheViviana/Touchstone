@@ -148,6 +148,7 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
       model?: string;
       signal?: AbortSignal;
       onDelta?: (text: string) => void;
+      onReasoning?: (text: string) => void;
       extraPrompt?: string;
       memoryContext?: string;
     },
@@ -178,10 +179,22 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
         throw new TouchstoneError('STATE_INVALID', '生成已停止', { cause: 'ABORTED' });
       }
       try {
-        for await (const delta of deps.chat.stream(chatOptions)) {
-          if (delta) {
-            answer += delta;
-            options.onDelta(delta);
+        if (options.onReasoning && deps.chat.streamEvents) {
+          // 思考帧只回调给界面当前轮展示，不拼进答案与引用（ADR 0050）。
+          for await (const event of deps.chat.streamEvents(chatOptions)) {
+            if (event.type === 'reasoning') {
+              if (event.text) options.onReasoning(event.text);
+            } else if (event.text) {
+              answer += event.text;
+              options.onDelta(event.text);
+            }
+          }
+        } else {
+          for await (const delta of deps.chat.stream(chatOptions)) {
+            if (delta) {
+              answer += delta;
+              options.onDelta(delta);
+            }
           }
         }
       } catch (error) {
@@ -216,6 +229,7 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
         ...(handlers.model ? { model: handlers.model } : {}),
         ...(handlers.signal ? { signal: handlers.signal } : {}),
         ...(handlers.onDelta ? { onDelta: handlers.onDelta } : {}),
+        ...(handlers.onReasoning ? { onReasoning: handlers.onReasoning } : {}),
         ...(handlers.extraPrompt ? { extraPrompt: handlers.extraPrompt } : {}),
         ...(handlers.memoryContext ? { memoryContext: handlers.memoryContext } : {}),
       });

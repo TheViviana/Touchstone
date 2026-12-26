@@ -119,6 +119,10 @@ export function ImportPanel({ settings, diagnostics, config }: ImportPanelProps)
           文本层 PDF 选 auto 明显更快；扫描件或需要找回漏句时选强制 OCR。当前默认 ocr
           保持既有质量口径。
         </p>
+        <p className="settings-hint" data-testid="mineru-version-hint">
+          支持 MinerU 1.x–4.x；版本过低、超出区间或无法识别时请手动升级
+          mineru-kit（应用不会自动下载或联网检查版本）。
+        </p>
       </section>
 
       <section className="settings-card">

@@ -1,5 +1,10 @@
 import { conceptFilePath } from '@kernel';
-import type { ChatHistoryStore, ConceptRecordStore, KeyValueStore } from '@ports';
+import type {
+  ChatHistoryStore,
+  ConceptRecordStore,
+  KeyValueStore,
+  MemoryRecordStore,
+} from '@ports';
 
 /**
  * 浏览器预览用的概念存储：把 `concepts/<note-id>.json` 映射到 localStorage 键。
@@ -23,6 +28,19 @@ export function createKeyValueConceptRecordStore(keyValue: KeyValueStore): Conce
 /** 浏览器预览用的对话历史：同样落在 localStorage，单键保存整份快照。 */
 export function createKeyValueChatHistoryStore(keyValue: KeyValueStore): ChatHistoryStore {
   const key = 'touchstone.records.chat';
+  return {
+    async load() {
+      return keyValue.get(key);
+    },
+    async save(text) {
+      keyValue.set(key, text);
+    },
+  };
+}
+
+/** 浏览器预览用的长期回忆：映射到 localStorage 单键（对应工作区 `assistant/memories.json`）。 */
+export function createKeyValueMemoryRecordStore(keyValue: KeyValueStore): MemoryRecordStore {
+  const key = 'touchstone.records.assistant.memories';
   return {
     async load() {
       return keyValue.get(key);
