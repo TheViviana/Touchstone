@@ -37,6 +37,7 @@ type Contract =
   | 'HTTP_CHANNEL_FAILED'
   | 'FILE_NOT_FOUND'
   | 'FILE_READ_ONLY'
+  | 'FILE_PLACEHOLDER'
   | 'DISK_FULL'
   | 'DB_BUSY'
   | 'DB_CORRUPT'

@@ -10,6 +10,7 @@ import {
   createTauriDatabaseMaintenance,
   createTauriDiagnosticsExport,
   createTauriIntegrityCheck,
+  createTauriTrash,
   createTauriGenerationStore,
   createTauriPanoramaStore,
   createTauriPromptPackStore,
@@ -189,6 +190,7 @@ export function buildAssistStack(input: AssistStackInput) {
       ? {
           exporter: createTauriDiagnosticsExport(invoke),
           integrity: createTauriIntegrityCheck(invoke),
+          trash: createTauriTrash(invoke),
         }
       : {}),
     modules: moduleRegistry,

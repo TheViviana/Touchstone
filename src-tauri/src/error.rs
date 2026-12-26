@@ -58,6 +58,7 @@ error_codes! {
     // S2 新增（精确分流）
     FileNotFound => "FILE_NOT_FOUND",
     FileReadOnly => "FILE_READ_ONLY",
+    FilePlaceholder => "FILE_PLACEHOLDER",
     DiskFull => "DISK_FULL",
     DbBusy => "DB_BUSY",
     DbCorrupt => "DB_CORRUPT",
@@ -126,6 +127,36 @@ impl fmt::Display for AppError {
 
 impl std::error::Error for AppError {}
 
+#[cfg(unix)]
+pub(crate) fn is_eloop_error(error: &std::io::Error) -> bool {
+    error.raw_os_error() == Some(if cfg!(target_os = "macos") { 62 } else { 40 })
+}
+
+#[cfg(not(unix))]
+pub(crate) fn is_eloop_error(_error: &std::io::Error) -> bool {
+    false
+}
+
+#[cfg(unix)]
+pub(crate) fn is_enametoolong_error(error: &std::io::Error) -> bool {
+    error.raw_os_error() == Some(if cfg!(target_os = "macos") { 63 } else { 36 })
+}
+
+#[cfg(not(unix))]
+pub(crate) fn is_enametoolong_error(_error: &std::io::Error) -> bool {
+    false
+}
+
+#[cfg(unix)]
+pub(crate) fn is_enospc_error(error: &std::io::Error) -> bool {
+    error.raw_os_error() == Some(28)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn is_enospc_error(_error: &std::io::Error) -> bool {
+    false
+}
+
 fn map_io_error(error: &std::io::Error) -> (ErrorCode, bool) {
     use std::io::ErrorKind::*;
     match error.kind() {
@@ -133,19 +164,33 @@ fn map_io_error(error: &std::io::Error) -> (ErrorCode, bool) {
         PermissionDenied => (ErrorCode::FileReadOnly, false),
         AlreadyExists => (ErrorCode::StateInvalid, false),
         InvalidInput | InvalidData => (ErrorCode::InvalidInput, false),
-        // ENOSPC：磁盘写满（Unix 上为 28）。
-        _ if error.raw_os_error() == Some(28) => (ErrorCode::DiskFull, false),
+        _ if is_eloop_error(error) => (ErrorCode::FileEscape, false),
+        _ if is_enametoolong_error(error) => (ErrorCode::InvalidInput, false),
+        _ if is_enospc_error(error) => (ErrorCode::DiskFull, false),
         Other => (ErrorCode::Internal, true),
         _ => (ErrorCode::Internal, false),
+    }
+}
+
+fn io_error_message(error: &std::io::Error) -> String {
+    if is_eloop_error(error) {
+        "符号链接循环，无法解析路径".to_string()
+    } else if is_enametoolong_error(error) {
+        "路径过长".to_string()
+    } else if is_enospc_error(error) {
+        "磁盘空间不足".to_string()
+    } else {
+        error.to_string()
     }
 }
 
 impl From<std::io::Error> for AppError {
     fn from(error: std::io::Error) -> Self {
         let (code, retryable) = map_io_error(&error);
+        let message = io_error_message(&error);
         Self {
             code,
-            message: error.to_string(),
+            message,
             detail: None,
             retryable,
         }
@@ -217,6 +262,16 @@ mod tests {
         {
             let full: AppError = std::io::Error::from_raw_os_error(28).into();
             assert_eq!(full.code, "DISK_FULL");
+            let loop_err: AppError =
+                std::io::Error::from_raw_os_error(if cfg!(target_os = "macos") { 62 } else { 40 })
+                    .into();
+            assert_eq!(loop_err.code, "FILE_ESCAPE");
+            assert!(loop_err.message.contains("符号链接循环"));
+            let long_err: AppError =
+                std::io::Error::from_raw_os_error(if cfg!(target_os = "macos") { 63 } else { 36 })
+                    .into();
+            assert_eq!(long_err.code, "INVALID_INPUT");
+            assert!(long_err.message.contains("路径过长"));
         }
     }
 
@@ -299,7 +354,7 @@ mod tests {
 
     #[test]
     fn error_code_all_is_unique_and_round_trips() {
-        assert_eq!(ErrorCode::ALL.len(), 39);
+        assert_eq!(ErrorCode::ALL.len(), 40);
         let mut names: Vec<&str> = ErrorCode::ALL.iter().map(|code| code.as_str()).collect();
         names.sort_unstable();
         names.dedup();

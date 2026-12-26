@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CI_JOBS,
+  DESKTOP_E2E_JOB,
   commandsFor,
+  desktopE2eRequired,
+  formatDesktopDispatch,
   formatDispatch,
   formatReport,
   requiredJobs,
@@ -67,4 +70,16 @@ test('CI 强制分派：按规则映射 job，未知文件回退全量', () => {
   assert.equal(requiredJobs(['package.json']).fallback, 'unmatched');
   assert.deepEqual(requiredJobs([]).jobs, []);
   assert.equal(formatDispatch(['quality', 'e2e']), 'quality=true\nrust=false\ne2e=true\n');
+});
+
+test('桌面端 E2E 脚本与独立 workflow 命中专属分派', () => {
+  const byScript = commandsFor(['scripts/e2e-desktop/run.mjs']);
+  assert.deepEqual(byScript.rules, ['桌面端 E2E']);
+  assert.deepEqual(byScript.commands, ['pnpm test:e2e:desktop']);
+  assert.deepEqual(requiredJobs(['scripts/e2e-desktop/run.mjs']).jobs, [DESKTOP_E2E_JOB]);
+  assert.deepEqual(requiredJobs(['.github/workflows/e2e-desktop.yml']).jobs, [DESKTOP_E2E_JOB]);
+  assert.equal(desktopE2eRequired(['scripts/e2e-desktop/webdriver.mjs']), true);
+  assert.equal(desktopE2eRequired(['src/ui/App.tsx']), false);
+  assert.equal(formatDesktopDispatch(['e2e-desktop']), 'e2e-desktop=true\n');
+  assert.equal(formatDispatch([DESKTOP_E2E_JOB]), 'quality=false\nrust=false\ne2e=false\n');
 });

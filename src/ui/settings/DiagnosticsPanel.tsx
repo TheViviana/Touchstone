@@ -1,3 +1,4 @@
+import { toTouchstoneError } from '@kernel';
 import type {
   DbRebuildResult,
   DiagnosticsService,
@@ -5,8 +6,10 @@ import type {
   HealthState,
   IntegrityReport,
   ModuleStatus,
+  TrashEntry,
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { ErrorBanner } from '../shell/ErrorBanner';
 
 const HEALTH_LABEL: Record<HealthState, string> = {
   ok: '正常',
@@ -21,8 +24,14 @@ const MODULE_KIND_LABEL: Record<string, string> = {
   'rag-provider': 'RAG 提供者',
 };
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+interface BannerError {
+  message: string;
+  code: string;
+}
+
+function toBannerError(error: unknown): BannerError {
+  const mapped = toTouchstoneError(error);
+  return { message: error instanceof Error ? error.message : String(error), code: mapped.code };
 }
 
 function moduleSummary(module: ModuleStatus): string {
@@ -43,42 +52,70 @@ export interface DiagnosticsPanelProps {
 export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<BannerError | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
   const [rebuildResult, setRebuildResult] = useState<DbRebuildResult | null>(null);
-  const [rebuildError, setRebuildError] = useState('');
+  const [rebuildError, setRebuildError] = useState<BannerError | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportPath, setExportPath] = useState('');
-  const [exportError, setExportError] = useState('');
+  const [exportError, setExportError] = useState<BannerError | null>(null);
   const [checkingIntegrity, setCheckingIntegrity] = useState(false);
   const [integrity, setIntegrity] = useState<IntegrityReport | null>(null);
-  const [integrityError, setIntegrityError] = useState('');
+  const [integrityError, setIntegrityError] = useState<BannerError | null>(null);
+  const [trashEntries, setTrashEntries] = useState<TrashEntry[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [restoringId, setRestoringId] = useState('');
+  const [trashMessage, setTrashMessage] = useState('');
+  const [trashError, setTrashError] = useState<BannerError | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    setLoadError('');
+    setLoadError(null);
     try {
       setSnapshot(await diagnostics.snapshot());
     } catch (error) {
-      setLoadError(errorMessage(error));
+      setLoadError(toBannerError(error));
     } finally {
       setLoading(false);
     }
   }, [diagnostics]);
 
+  const refreshTrash = useCallback(async () => {
+    if (!diagnostics.listTrash) {
+      setTrashEntries([]);
+      setTrashLoading(false);
+      return;
+    }
+    setTrashLoading(true);
+    setTrashError(null);
+    try {
+      setTrashEntries(await diagnostics.listTrash());
+    } catch (error) {
+      const failure = toBannerError(error);
+      if (failure.code === 'STATE_INVALID') {
+        setTrashEntries([]);
+      } else {
+        setTrashError(failure);
+      }
+    } finally {
+      setTrashLoading(false);
+    }
+  }, [diagnostics]);
+
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+    void refreshTrash();
+  }, [refresh, refreshTrash]);
 
   async function rebuild(): Promise<void> {
     if (rebuilding) return;
     setRebuilding(true);
-    setRebuildError('');
+    setRebuildError(null);
     setRebuildResult(null);
     try {
       setRebuildResult(await diagnostics.rebuildDatabase());
     } catch (error) {
-      setRebuildError(errorMessage(error));
+      setRebuildError(toBannerError(error));
     } finally {
       setRebuilding(false);
     }
@@ -87,12 +124,12 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
   async function checkIntegrity(): Promise<void> {
     if (checkingIntegrity) return;
     setCheckingIntegrity(true);
-    setIntegrityError('');
+    setIntegrityError(null);
     setIntegrity(null);
     try {
       setIntegrity(await diagnostics.checkIntegrity());
     } catch (error) {
-      setIntegrityError(errorMessage(error));
+      setIntegrityError(toBannerError(error));
     } finally {
       setCheckingIntegrity(false);
     }
@@ -101,14 +138,30 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
   async function exportBundle(): Promise<void> {
     if (exporting) return;
     setExporting(true);
-    setExportError('');
+    setExportError(null);
     setExportPath('');
     try {
       setExportPath(await diagnostics.exportBundle());
     } catch (error) {
-      setExportError(errorMessage(error));
+      setExportError(toBannerError(error));
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function restoreTrash(id: string): Promise<void> {
+    if (restoringId !== '' || !diagnostics.restoreTrash) return;
+    setRestoringId(id);
+    setTrashError(null);
+    setTrashMessage('');
+    try {
+      const result = await diagnostics.restoreTrash(id);
+      setTrashMessage(`已恢复到 ${result.path}`);
+      await refreshTrash();
+    } catch (error) {
+      setTrashError(toBannerError(error));
+    } finally {
+      setRestoringId('');
     }
   }
 
@@ -127,9 +180,11 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
         </button>
       </div>
       {loadError ? (
-        <p className="error-banner" role="alert" data-testid="diagnostics-error">
-          状态检测失败：{loadError}
-        </p>
+        <ErrorBanner
+          testId="diagnostics-error"
+          code={loadError.code}
+          message={`状态检测失败：${loadError.message}`}
+        />
       ) : null}
       {snapshot ? (
         <>
@@ -200,9 +255,11 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
         {rebuilding ? '重建中…' : '从 Markdown 重建数据库'}
       </button>
       {rebuildError ? (
-        <p className="error-banner" role="alert" data-testid="rebuild-error">
-          重建失败：{rebuildError}
-        </p>
+        <ErrorBanner
+          testId="rebuild-error"
+          code={rebuildError.code}
+          message={`重建失败：${rebuildError.message}`}
+        />
       ) : null}
       {rebuildResult ? (
         <div className="settings-diagnostics__result" data-testid="rebuild-result" role="status">
@@ -231,9 +288,11 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
         {checkingIntegrity ? '检查中…' : '检查完整性'}
       </button>
       {integrityError ? (
-        <p className="error-banner" role="alert" data-testid="integrity-error">
-          检查失败：{integrityError}
-        </p>
+        <ErrorBanner
+          testId="integrity-error"
+          code={integrityError.code}
+          message={`检查失败：${integrityError.message}`}
+        />
       ) : null}
       {integrity ? (
         <div className="settings-diagnostics__result" data-testid="integrity-report" role="status">
@@ -291,14 +350,64 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
         {exporting ? '导出中…' : '导出诊断包'}
       </button>
       {exportError ? (
-        <p className="error-banner" role="alert" data-testid="export-error">
-          导出失败：{exportError}
-        </p>
+        <ErrorBanner
+          testId="export-error"
+          code={exportError.code}
+          message={`导出失败：${exportError.message}`}
+        />
       ) : null}
       {exportPath ? (
         <p className="settings-diagnostics__line" data-testid="export-path" role="status">
           诊断包：<code>{exportPath}</code>
         </p>
+      ) : null}
+
+      <p className="settings-card__title">回收站与上一版本</p>
+      <button
+        type="button"
+        className="button button--ghost settings-diagnostics__rebuild"
+        data-testid="trash-refresh"
+        disabled={trashLoading}
+        onClick={() => void refreshTrash()}
+      >
+        {trashLoading ? '读取中…' : '刷新回收站'}
+      </button>
+      {trashError ? (
+        <ErrorBanner
+          testId="trash-error"
+          code={trashError.code}
+          message={`回收站操作失败：${trashError.message}`}
+        />
+      ) : null}
+      {trashMessage ? (
+        <p className="settings-diagnostics__line" data-testid="trash-message" role="status">
+          {trashMessage}
+        </p>
+      ) : null}
+      {trashEntries.length === 0 && !trashLoading ? (
+        <p className="settings-diagnostics__line" data-testid="trash-empty">
+          回收站暂无备份。
+        </p>
+      ) : null}
+      {trashEntries.length > 0 ? (
+        <ul className="settings-diagnostics__list" data-testid="trash-list">
+          {trashEntries.slice(0, 10).map((entry) => (
+            <li key={entry.id} className="settings-diagnostics__item" data-testid="trash-item">
+              <span>
+                {entry.originalPath} · {entry.savedAt}
+              </span>
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid={`trash-restore-${entry.id}`}
+                disabled={restoringId === entry.id}
+                onClick={() => void restoreTrash(entry.id)}
+              >
+                {restoringId === entry.id ? '恢复中…' : '恢复'}
+              </button>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </section>
   );

@@ -27,6 +27,7 @@ pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo, AppError> {
 #[tauri::command(async)]
 pub async fn config_load(state: State<'_, AppState>) -> Result<AppConfig, AppError> {
     let config = state.reload_config()?;
+    log::info!("IPC 就绪：config_load");
     Ok((*config).clone())
 }
 

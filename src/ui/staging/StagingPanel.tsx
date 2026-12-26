@@ -9,6 +9,7 @@ import type {
   StagingOriginal,
   StagingService,
 } from '@services';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { Icon } from '../shell/Icon';
 import { CoverageReportView, enterReviewBlocked } from './CoverageReport';
 import { ImportDropZone } from './ImportDropZone';
@@ -58,7 +59,7 @@ export function StagingPanel({
   const [items, setItems] = useState<StagedReview[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; code: string } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [editorOpen, setEditorOpen] = useState(false);
   const [baselineConfirmed, setBaselineConfirmed] = useState(false);
@@ -198,7 +199,7 @@ export function StagingPanel({
 
   async function handleImport(paths: string[]) {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const imported = await staging.import(paths);
       clearDraft(...imported.map((next) => next.note.id));
@@ -208,7 +209,8 @@ export function StagingPanel({
       ]);
       setSelectedId(imported[0]?.note.id ?? null);
     } catch (failure) {
-      setError(toTouchstoneError(failure).message);
+      const mapped = toTouchstoneError(failure);
+      setError({ message: mapped.message, code: mapped.code });
       throw failure;
     } finally {
       setBusy(false);
@@ -218,7 +220,7 @@ export function StagingPanel({
 
   async function handleEnterReview(noteId: string) {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const promoted = await staging.enterReview(noteId);
       clearDraft(noteId);
@@ -226,7 +228,8 @@ export function StagingPanel({
       setSelectedId(null);
       onPromoted?.(promoted);
     } catch (failure) {
-      setError(toTouchstoneError(failure).message);
+      const mapped = toTouchstoneError(failure);
+      setError({ message: mapped.message, code: mapped.code });
     } finally {
       setBusy(false);
     }
@@ -243,13 +246,14 @@ export function StagingPanel({
     options: { resetDraft?: boolean } = {},
   ) {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const updated = await action();
       replaceItem(updated);
       if (options.resetDraft) clearDraft(updated.note.id);
     } catch (failure) {
-      setError(toTouchstoneError(failure).message);
+      const mapped = toTouchstoneError(failure);
+      setError({ message: mapped.message, code: mapped.code });
     } finally {
       setBusy(false);
     }
@@ -257,14 +261,15 @@ export function StagingPanel({
 
   async function handleDiscard(noteId: string) {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await staging.discard(noteId);
       clearDraft(noteId);
       setItems((current) => current.filter((item) => item.note.id !== noteId));
       setSelectedId(null);
     } catch (failure) {
-      setError(toTouchstoneError(failure).message);
+      const mapped = toTouchstoneError(failure);
+      setError({ message: mapped.message, code: mapped.code });
     } finally {
       setBusy(false);
     }
@@ -278,11 +283,7 @@ export function StagingPanel({
         subscribe={subscribe}
         picker={picker}
       />
-      {error !== '' && (
-        <p className="error-banner staging-error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorBanner className="staging-error" message={error.message} code={error.code} />}
       {items.length === 0 ? (
         <p className="empty-hint">选择或拖入文件后，转换结果与覆盖报告会出现在这里。</p>
       ) : (

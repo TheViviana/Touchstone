@@ -102,10 +102,19 @@ const RULES = [
     patterns: [/^scripts\/gates\//, /^scripts\/check\.mjs$/],
     commands: ['pnpm test:gates', 'pnpm check'],
   },
+  {
+    name: '桌面端 E2E',
+    patterns: [/^scripts\/e2e-desktop\//, /^\.github\/workflows\/e2e-desktop\.yml$/],
+    commands: ['pnpm test:e2e:desktop'],
+  },
 ];
 
 /** 触发矩阵命令 → CI job 的映射：与 `.github/workflows/ci.yml` 的 job 名保持一致。 */
 export const CI_JOBS = ['quality', 'rust', 'e2e'];
+
+/** 独立手动 workflow（ADR 0064 方案 A）的 job，不参与 ci.yml 的必需检查分派。 */
+export const DESKTOP_E2E_JOB = 'e2e-desktop';
+const ALL_JOBS = [...CI_JOBS, DESKTOP_E2E_JOB];
 
 const COMMAND_JOBS = {
   'pnpm test:unit': ['quality'],
@@ -120,6 +129,7 @@ const COMMAND_JOBS = {
   'pnpm gate:rust-coverage': ['rust'],
   'pnpm test:e2e': ['e2e'],
   'pnpm exec playwright test e2e/publish.spec.ts': ['e2e'],
+  'pnpm test:e2e:desktop': [DESKTOP_E2E_JOB],
 };
 
 /** 按改动文件返回去重后的命令列表（保持规则与命令出现的顺序）。 */
@@ -164,7 +174,7 @@ export function requiredJobs(files) {
   }
   return {
     ...result,
-    jobs: CI_JOBS.filter((job) => jobs.has(job)),
+    jobs: ALL_JOBS.filter((job) => jobs.has(job)),
     fallback: null,
     unmapped: [],
   };
@@ -173,6 +183,15 @@ export function requiredJobs(files) {
 /** GitHub Actions `$GITHUB_OUTPUT` 格式：每个 job 一行 `<job>=true|false`。 */
 export function formatDispatch(jobs) {
   return `${CI_JOBS.map((job) => `${job}=${jobs.includes(job)}`).join('\n')}\n`;
+}
+
+/** 独立 workflow_dispatch 的桌面 E2E 分派判定（不改变 ci.yml 的 quality/rust/e2e 输出）。 */
+export function desktopE2eRequired(files) {
+  return requiredJobs(files).jobs.includes(DESKTOP_E2E_JOB);
+}
+
+export function formatDesktopDispatch(jobs) {
+  return `${DESKTOP_E2E_JOB}=${jobs.includes(DESKTOP_E2E_JOB)}\n`;
 }
 
 export function formatReport(files, result) {

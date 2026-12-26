@@ -272,6 +272,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       translate: assist.translate,
       writing: assist.writing,
       diagnostics: assist.diagnostics,
+      desktop: isTauri,
       panorama: assist.panorama,
       ragAdmin: ragStack.ragAdmin,
       image: assist.image,

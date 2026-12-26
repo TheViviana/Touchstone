@@ -1,0 +1,56 @@
+# ADR 0064：Linux WebDriver 桌面 E2E（方案 A 已实现，待 CI 实跑）
+
+- 状态：提议中
+- 日期：2026-12-26
+- 关联：ADR 0047（Tauri/IPC E2E 豁免与补偿控制）、ADR 0062（启动探针）、CL-238
+
+## 背景
+
+P0-4 收口要求补齐真实二进制 E2E 的另一条腿：在 GitHub Actions `ubuntu-latest` 上通过
+`webkit2gtk-driver` + `tauri-driver` 跑 `pnpm test:e2e:desktop`，覆盖三条链路（导入→审核保存、
+发布→检索命中→撤回、重启后数据仍在），并与 ADR 0047 的关系写清（Linux WebDriver 覆盖命令层，
+macOS 真机继续用启动探针）。
+
+## 用户决策（2026-12-26）
+
+用户在 A/B 二选一中确认**方案 A**：先不并入 `ci.yml` 必过门禁，新增仅 `workflow_dispatch`
+触发的 `.github/workflows/e2e-desktop.yml` 与 `scripts/e2e-desktop/`，由用户提交并推送分支后
+手动触发，把真实 run 链接/失败日志贴回；实跑通过后再另开一轮把 job 并回 `ci.yml` 必需检查并
+把本 ADR 改为「已实施」。若 Actions 实跑失败且一轮内收敛不了，保留真实失败日志，改为方案 B
+（延后到 P1）。
+
+## 本轮实现（待 CI 实跑验证，未声称通过）
+
+- `.github/workflows/e2e-desktop.yml`：仅 `workflow_dispatch`，`ubuntu-latest`；安装
+  `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf xvfb webkit2gtk-driver`，
+  `cargo install tauri-driver --locked --version 0.1.5`，`pnpm tauri build --debug --no-bundle`，
+  `xvfb-run -a pnpm test:e2e:desktop`，始终上传 `reports/e2e-desktop` artifact。
+- `scripts/e2e-desktop/`：零新增 npm 依赖，`webdriver.mjs` 用 Node 内置 `fetch` 走 W3C WebDriver
+  HTTP；`mock-server.mjs` 在 `127.0.0.1:18765` 提供固定 16 维确定性嵌入与 JSON/SSE 对话；
+  `run.mjs` 用临时目录和环境变量隔离工作区/配置/日志，覆盖三条链路（导入→审核保存、
+  发布→检索命中→撤回、重启后数据仍在），失败保存截图与日志。
+- `package.json` 新增 `test:e2e:desktop`；`scripts/trigger-matrix.mjs` 新增桌面端 E2E 路径规则与
+  独立分派辅助（不改变 `ci.yml` 的 `quality/rust/e2e` 输出）；`docs/06-TESTING.md` 新增
+  「Linux 桌面 WebDriver E2E」一节。
+- 与 ADR 0047 的关系：Linux WebDriver 覆盖命令层真实二进制链路；macOS 真机继续由
+  `scripts/probe-launch.mjs` S1–S5 探针承担；两者互不替代，未跑通前不宣称覆盖。
+
+## 本轮已完成的补偿项
+
+- macOS 启动探针补强并实测通过：S1 新增无 `[ERROR]` 级行断言（`hasErrorLevelLine` 判定，
+  WARN 与正文含 ERROR 的 INFO 不误报）、真实 IPC 往返日志 `IPC 就绪：config_load` 断言、
+  `启动对账 一致` 断言；新增 S5「工作区被移走」场景；`pnpm probe:launch` 实测 **5/5 PASS**。
+- 命令层与界面层回归：`cargo test --locked`（286+）覆盖导入写入、回收站恢复、崩溃半写清理与
+  20 次 SIGKILL 自愈、启动对账日志等；`pnpm test:e2e` 继续覆盖浏览器预览界面链路。
+
+## 后续动作
+
+- 用户确认后提交并推送分支，在 GitHub Actions 手动触发 `e2e-desktop`；把真实 run 链接/失败日志贴回。
+- 跑通后：把 job 并回 `ci.yml` 必需检查、同步 `scripts/trigger-matrix.mjs` 的 CI job 映射、
+  本 ADR 状态改「已实施」。
+- 失败且一轮内收敛不了：保留真实失败日志，本 ADR 改为方案 B（延后 P1）并如实汇报。
+
+## 约束与后果
+
+- 本 ADR 登记期间不得把未经验证的 `e2e-desktop` 并入 `ci.yml` 必过门禁，也不得在文档宣称该腿已通过。
+- 后续合并进 `ci.yml` 时需同步 `scripts/trigger-matrix.mjs`、`docs/06-TESTING.md`、`docs/07-RELEASE.md`，并把本 ADR 状态更新为已实施。

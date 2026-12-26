@@ -268,7 +268,7 @@ fn latest_rotated_log(dir: &Path) -> Option<PathBuf> {
     rotated.pop()
 }
 
-fn render_logs(dir: &Path) -> String {
+fn collect_log_lines(dir: &Path) -> Vec<String> {
     let mut sources: Vec<PathBuf> = Vec::new();
     if let Some(rotated) = latest_rotated_log(dir) {
         sources.push(rotated);
@@ -287,9 +287,25 @@ fn render_logs(dir: &Path) -> String {
             lines.push(format!("[{name}] {}", line.trim_end_matches('\r')));
         }
     }
-    let lines = tail_lines(&lines.join("\n"), 200);
+    lines
+}
+
+fn render_logs(dir: &Path) -> String {
+    let lines = tail_lines(&collect_log_lines(dir).join("\n"), 200);
     if lines.is_empty() {
         return "（日志文件不存在或为空）\n".to_string();
+    }
+    format!("```\n{}\n```\n", lines.join("\n"))
+}
+
+fn render_recent_errors(dir: &Path) -> String {
+    let lines: Vec<String> = collect_log_lines(dir)
+        .into_iter()
+        .filter(|line| line.contains("ERROR") || line.contains("WARN"))
+        .collect();
+    let lines = tail_lines(&lines.join("\n"), 20);
+    if lines.is_empty() {
+        return "（暂无 ERROR/WARN 日志）\n".to_string();
     }
     format!("```\n{}\n```\n", lines.join("\n"))
 }
@@ -324,6 +340,9 @@ pub fn export_bundle(root: &Path, config: &AppConfig) -> Result<PathBuf, AppErro
 
     out.push_str("\n## 最近任务（最多 20 条）\n\n");
     out.push_str(&render_jobs(root));
+
+    out.push_str("\n## 最近错误（最多 20 条）\n\n");
+    out.push_str(&render_recent_errors(&dir));
 
     out.push_str("\n## 最近日志（最多 200 行）\n\n");
     out.push_str(&render_logs(&dir));

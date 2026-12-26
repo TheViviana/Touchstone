@@ -1,0 +1,41 @@
+name: e2e-desktop
+
+# ADR 0064 方案 A：仅手动触发，先不并入 ci.yml 必过门禁；实跑通过后再另开一轮合并。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-desktop:
+    name: e2e-desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf xvfb webkit2gtk-driver
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked --version 0.1.5
+      - run: pnpm install --frozen-lockfile
+      - name: Build debug binary
+        run: pnpm tauri build --debug --no-bundle
+      - name: Run desktop WebDriver E2E
+        run: xvfb-run -a pnpm test:e2e:desktop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-desktop-artifacts
+          path: reports/e2e-desktop
+          if-no-files-found: warn

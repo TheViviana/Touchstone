@@ -1,0 +1,70 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
+import { IntegrityBanner } from './IntegrityBanner';
+
+const base = {
+  notesInDb: 1,
+  filesOnDisk: 2,
+  chunksInIndex: 1,
+  missingFiles: [],
+  unindexedFiles: [],
+  staleChunks: [],
+  truncated: false,
+};
+
+test('缺少动作回调与忙碌时只读展示且按钮禁用', async () => {
+  const onRebuildDatabase = vi.fn();
+  const { rerender } = render(
+    <IntegrityBanner
+      report={{ ...base, unindexedFiles: ['library/a.md'] }}
+      onRebuildDatabase={onRebuildDatabase}
+      busy
+    />,
+  );
+  const button = screen.getByTestId('integrity-rebuild-db');
+  expect(button).toBeDisabled();
+  await userEvent.click(button);
+  expect(onRebuildDatabase).not.toHaveBeenCalled();
+  rerender(<IntegrityBanner report={{ ...base, missingFiles: ['library/missing.md'] }} />);
+  expect(screen.getByTestId('integrity-missing-hint')).toBeInTheDocument();
+  expect(screen.queryByTestId('integrity-open-maintenance')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('integrity-rebuild-db')).not.toBeInTheDocument();
+});
+
+test('点击缺失文件提示的打开诊断与维护按钮触发回调', async () => {
+  const onOpenMaintenance = vi.fn();
+  render(
+    <IntegrityBanner
+      report={{ ...base, missingFiles: ['library/missing.md'] }}
+      onOpenMaintenance={onOpenMaintenance}
+    />,
+  );
+  await userEvent.click(screen.getByTestId('integrity-open-maintenance'));
+  expect(onOpenMaintenance).toHaveBeenCalledTimes(1);
+});
+
+test('bannerError 以统一错误横幅展示错误码、人话与重试动作', async () => {
+  const onRetry = vi.fn();
+  const { rerender } = render(
+    <IntegrityBanner
+      report={{ ...base, unindexedFiles: ['library/a.md'] }}
+      onRebuildDatabase={vi.fn()}
+      bannerError={{ code: 'FILE_READ_ONLY', message: '磁盘只读', onRetry }}
+    />,
+  );
+  const alert = screen.getByTestId('integrity-error');
+  expect(alert).toHaveTextContent('FILE_READ_ONLY');
+  expect(alert).toHaveTextContent('文件或目录只读');
+  expect(alert).toHaveTextContent('磁盘只读');
+  await userEvent.click(screen.getByTestId('error-retry'));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+  rerender(
+    <IntegrityBanner
+      report={{ ...base, unindexedFiles: ['library/a.md'] }}
+      bannerError={{ code: 'STATE_INVALID', message: '网络错误' }}
+    />,
+  );
+  expect(screen.getByTestId('integrity-error')).toHaveTextContent('STATE_INVALID');
+  expect(screen.queryByTestId('error-retry')).not.toBeInTheDocument();
+});

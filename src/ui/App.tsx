@@ -1,10 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { toTouchstoneError } from '@kernel';
 import type {
   AskService,
   DiagnosticsService,
   ImageService,
   JobQueue,
   KnowledgeService,
+  IntegrityReport,
   PanoramaService,
   RagAdminService,
   SettingsService,
@@ -17,7 +19,9 @@ import { ChatView } from './chat/ChatView';
 import { KnowledgeView } from './knowledge/KnowledgeView';
 import { findNoteForDocument, tagsForIndexedDocument } from './knowledge/doc-tags';
 import { navigate, useAppRoute } from './router';
+import { IntegrityBanner } from './shell/IntegrityBanner';
 import { LeftNav } from './shell/LeftNav';
+import { requestOpenSettings } from './settings/settings-events';
 import { AppServicesProvider } from './shell/services-context';
 import type { AppServices } from './shell/services-context';
 import { TitleBar } from './shell/TitleBar';
@@ -45,6 +49,8 @@ export interface AppProps extends Omit<
   settings?: SettingsService;
   /** 组合根注入的设置页诊断服务；未注入时不显示系统状态与重建分区。 */
   diagnostics?: DiagnosticsService;
+  /** 桌面端标记：仅在桌面宿主执行启动自检（浏览器预览不触发）。 */
+  desktop?: boolean;
   /** 组合根注入的 RAG 维护服务；设置窗口里用于重载/重建索引。 */
   ragAdmin?: RagAdminService;
   /** 组合根注入的项目全景服务；注入后在知识库视图提供全景入口。 */
@@ -84,6 +90,7 @@ export function App({
   jobs,
   settings,
   diagnostics,
+  desktop,
   ragAdmin,
   panorama,
   speech,
@@ -110,6 +117,71 @@ export function App({
     configureSpeech(speech);
     return () => configureSpeech(undefined);
   }, [speech]);
+  const [integrityReport, setIntegrityReport] = useState<IntegrityReport | null>(null);
+  const [integrityBusy, setIntegrityBusy] = useState(false);
+  const [integrityError, setIntegrityError] = useState<{
+    code: string;
+    message: string;
+    action: 'db' | 'index';
+  } | null>(null);
+
+  function reportIfInconsistent(report: IntegrityReport): IntegrityReport | null {
+    const inconsistent =
+      report.missingFiles.length > 0 ||
+      report.unindexedFiles.length > 0 ||
+      report.staleChunks.length > 0;
+    return inconsistent ? report : null;
+  }
+
+  function rememberIntegrityFailure(error: unknown, action: 'db' | 'index'): void {
+    const mapped = toTouchstoneError(error);
+    setIntegrityError({ code: mapped.code, message: mapped.message, action });
+  }
+  useEffect(() => {
+    if (!desktop || !diagnostics) return;
+    let cancelled = false;
+    void diagnostics
+      .checkIntegrity()
+      .then((report) => {
+        if (cancelled) return;
+        setIntegrityReport(reportIfInconsistent(report));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [desktop, diagnostics]);
+  async function rebuildDatabaseFromBanner(): Promise<void> {
+    if (!diagnostics || integrityBusy) return;
+    setIntegrityBusy(true);
+    setIntegrityError(null);
+    try {
+      await diagnostics.rebuildDatabase();
+      const report = await diagnostics.checkIntegrity();
+      setIntegrityReport(reportIfInconsistent(report));
+    } catch (error) {
+      rememberIntegrityFailure(error, 'db');
+    } finally {
+      setIntegrityBusy(false);
+    }
+  }
+  async function rebuildIndexFromBanner(): Promise<void> {
+    if (!ragAdmin || integrityBusy) return;
+    setIntegrityBusy(true);
+    setIntegrityError(null);
+    try {
+      await ragAdmin.rebuild();
+      await ragAdmin.reload();
+      if (diagnostics) {
+        const report = await diagnostics.checkIntegrity();
+        setIntegrityReport(reportIfInconsistent(report));
+      }
+    } catch (error) {
+      rememberIntegrityFailure(error, 'index');
+    } finally {
+      setIntegrityBusy(false);
+    }
+  }
   useEffect(() => {
     configureDictation(stt);
     return () => configureDictation(undefined);
@@ -177,6 +249,27 @@ export function App({
           rail={route === 'workspace' || route === 'chat' ? rail : undefined}
           onOpenPalette={route === 'workspace' ? palette.openPalette : undefined}
         />
+        {integrityReport ? (
+          <IntegrityBanner
+            report={integrityReport}
+            busy={integrityBusy}
+            onRebuildDatabase={() => void rebuildDatabaseFromBanner()}
+            onRebuildIndex={ragAdmin ? () => void rebuildIndexFromBanner() : undefined}
+            onOpenMaintenance={() => requestOpenSettings('diagnostics')}
+            bannerError={
+              integrityError
+                ? {
+                    code: integrityError.code,
+                    message: integrityError.message,
+                    onRetry:
+                      integrityError.action === 'db'
+                        ? () => void rebuildDatabaseFromBanner()
+                        : () => void rebuildIndexFromBanner(),
+                  }
+                : null
+            }
+          />
+        ) : null}
         <div className="app-body">
           <LeftNav
             route={route}

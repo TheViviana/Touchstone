@@ -16,6 +16,8 @@ export interface ChatMessage {
   error?: string;
   /** 错误是否明确可重试（来自结构化错误的 retryable 字段）。 */
   retryable?: boolean;
+  /** 结构化错误码，用于统一错误横幅展示。 */
+  code?: string;
   at: string;
 }
 
@@ -85,6 +87,7 @@ function parseMessage(value: unknown): ChatMessage | null {
   if (isRecord(value.answer)) message.answer = value.answer as unknown as AskMessage;
   if (typeof value.error === 'string') message.error = value.error;
   if (typeof value.retryable === 'boolean') message.retryable = value.retryable;
+  if (typeof value.code === 'string') message.code = value.code;
   return message;
 }
 

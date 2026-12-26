@@ -1,3 +1,4 @@
+import { toTouchstoneError } from '@kernel';
 import type { AppConfigValues, SettingsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -7,16 +8,19 @@ export function useConfigForm(settings?: SettingsService) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
   const [message, setMessage] = useState('');
 
   const reload = useCallback(async () => {
     if (!settings) return;
     setLoading(true);
     setError('');
+    setErrorCode('');
     try {
       setValues(await settings.loadConfig());
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : '读取配置失败');
+      setErrorCode(toTouchstoneError(loadError).code);
     } finally {
       setLoading(false);
     }
@@ -35,6 +39,7 @@ export function useConfigForm(settings?: SettingsService) {
     if (!settings || !values || saving) return null;
     setSaving(true);
     setError('');
+    setErrorCode('');
     setMessage('');
     try {
       const saved = await settings.saveConfig(values);
@@ -45,13 +50,14 @@ export function useConfigForm(settings?: SettingsService) {
       return saved;
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : '保存配置失败');
+      setErrorCode(toTouchstoneError(saveError).code);
       return null;
     } finally {
       setSaving(false);
     }
   }, [settings, values, saving]);
 
-  return { values, loading, saving, error, message, reload, update, save };
+  return { values, loading, saving, error, errorCode, message, reload, update, save };
 }
 
 export type ConfigFormState = ReturnType<typeof useConfigForm>;

@@ -31,6 +31,27 @@ function deps(overrides: Partial<DiagnosticsServiceDeps> = {}): DiagnosticsServi
   };
 }
 
+test('回收站未注入时 list/restore 明确报 STATE_INVALID，注入后委托端口', async () => {
+  const preview = createDiagnosticsService(deps());
+  await expect(preview.listTrash?.()).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  await expect(preview.restoreTrash?.('id-1')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+
+  const trash = {
+    list: vi.fn(async () => [
+      {
+        id: '20261226T000000000-aaaaaaaa',
+        originalPath: 'library/a.md',
+        savedAt: '2026-12-26 00:00:00',
+      },
+    ]),
+    restore: vi.fn(async (id: string) => ({ path: `library/${id}.md` })),
+  };
+  const service = createDiagnosticsService(deps({ trash }));
+  await expect(service.listTrash?.()).resolves.toHaveLength(1);
+  await expect(service.restoreTrash?.('a')).resolves.toEqual({ path: 'library/a.md' });
+  await expect(service.restoreTrash?.('../x')).rejects.toMatchObject({ code: 'FILE_ESCAPE' });
+});
+
 test('快照聚合三个服务健康、索引漂移、路径、日志与模块清单', async () => {
   const service = createDiagnosticsService(deps());
   const snapshot = await service.snapshot();

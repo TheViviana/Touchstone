@@ -143,6 +143,7 @@ export function MessageList({
               <ErrorBanner
                 message={message.error ?? '提问失败，请稍后重试'}
                 retryable={message.retryable}
+                code={message.code}
                 onRetry={() => onRegenerate(message)}
               />
             ) : (

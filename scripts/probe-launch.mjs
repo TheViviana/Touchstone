@@ -20,6 +20,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hasErrorLevelLine } from './probe-log-check.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BINARIES = [
@@ -67,15 +68,19 @@ function makeIsolation(label) {
   return paths;
 }
 
-function startApp(binary, paths) {
+function startApp(binary, paths, options = {}) {
+  const env = {
+    ...process.env,
+    TOUCHSTONE_CONFIG_DIR: paths.config,
+    TOUCHSTONE_LOG_DIR: paths.logs,
+  };
+  delete env.TOUCHSTONE_WORKSPACE;
+  if (options.workspaceEnv !== false) {
+    env.TOUCHSTONE_WORKSPACE = paths.workspace;
+  }
   const child = spawn(binary, [], {
     cwd: repoRoot,
-    env: {
-      ...process.env,
-      TOUCHSTONE_WORKSPACE: paths.workspace,
-      TOUCHSTONE_CONFIG_DIR: paths.config,
-      TOUCHSTONE_LOG_DIR: paths.logs,
-    },
+    env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stdout = '';
@@ -165,12 +170,24 @@ async function scenarioS1(binary) {
         throw new Error(`启动后缺少布局目录 .touchstone/${dir}`);
       }
     }
+    if (!(await waitForLog(paths, 'IPC 就绪：config_load', 10_000))) {
+      throw new Error(
+        `日志缺少真实 IPC 往返记录「IPC 就绪：config_load」：${readLog(paths).slice(-300)}`,
+      );
+    }
+    if (!(await waitForLog(paths, '启动对账 一致', 10_000))) {
+      throw new Error(`日志缺少「启动对账 一致」：${readLog(paths).slice(-300)}`);
+    }
     await stopProcess(proc, 5000);
+    const log = readLog(paths);
+    if (log.split('\n').some(hasErrorLevelLine)) {
+      throw new Error('正常冷启动日志中不得出现 [ERROR] 级行');
+    }
     const crashes = crashLogs(paths);
     if (crashes.length > 0) {
       throw new Error(`正常退出不应产生崩溃日志：${crashes.join(', ')}`);
     }
-    return '正常冷启动、布局齐全、SIGTERM 退出且无崩溃日志';
+    return '正常冷启动、布局齐全、IPC 往返与启动对账一致、无 ERROR 行、SIGTERM 退出且无崩溃日志';
   } finally {
     if (proc.child.exitCode === null) proc.child.kill('SIGKILL');
     cleanup(paths);
@@ -276,6 +293,62 @@ async function scenarioS4(binary) {
   }
 }
 
+async function scenarioS5(binary) {
+  const paths = makeIsolation('s5');
+  const first = startApp(binary, paths);
+  try {
+    const started = await waitForLog(paths, LOG_NEEDLE, 15_000);
+    if (!started) {
+      throw new Error(`首次启动 15 秒内未就绪（${first.output()}）`);
+    }
+    await waitForLog(paths, '启动对账 一致', 10_000);
+    await stopProcess(first, 5000);
+  } finally {
+    if (first.child.exitCode === null) first.child.kill('SIGKILL');
+  }
+  const configFile = join(paths.config, 'config.toml');
+  if (!existsSync(configFile)) {
+    cleanup(paths);
+    throw new Error('首次启动未生成 config.toml');
+  }
+  const configText = readFileSync(configFile, 'utf8');
+  if (!configText.includes(paths.workspace)) {
+    cleanup(paths);
+    throw new Error(`config.toml 未记录临时工作区路径：${configText.slice(0, 200)}`);
+  }
+  try {
+    const moved = `${paths.workspace}-moved`;
+    const logBefore = readLog(paths).length;
+    const { renameSync } = await import('node:fs');
+    renameSync(paths.workspace, moved);
+    const second = startApp(binary, paths, { workspaceEnv: false });
+    try {
+      const exit = await waitForExit(second.child, 10_000);
+      if (exit.timedOut) {
+        throw new Error(`工作区被移走后 10 秒内未退出（${second.output()}）`);
+      }
+      if (exit.code === 0 || exit.code === null) {
+        throw new Error(`工作区被移走应非 0 退出，实际 code=${exit.code} signal=${exit.signal}`);
+      }
+      const newLog = readLog(paths).slice(logBefore);
+      if (!newLog.includes('WORKSPACE_INVALID')) {
+        throw new Error(`日志缺少 WORKSPACE_INVALID：${newLog.slice(0, 300)}`);
+      }
+      if (existsSync(paths.workspace)) {
+        throw new Error('工作区被移走后不得自动重建原路径目录');
+      }
+      if (!existsSync(moved)) {
+        throw new Error('被移走的工作区目录不应消失');
+      }
+      return '配置指向的工作区被移走后报 WORKSPACE_INVALID、非 0 退出且不重建原路径';
+    } finally {
+      if (second.child.exitCode === null) second.child.kill('SIGKILL');
+    }
+  } finally {
+    cleanup(paths);
+  }
+}
+
 function activeInstancePid() {
   if (process.platform !== 'darwin' || !existsSync('/tmp/com_touchstone_app_si.sock')) {
     return null;
@@ -301,6 +374,7 @@ const scenarios = [
   ['S2 配置损坏', scenarioS2],
   ['S3 工作区只读', scenarioS3],
   ['S4 双实例', scenarioS4],
+  ['S5 工作区被移走', scenarioS5],
 ];
 const results = [];
 for (const [name, scenario] of scenarios) {

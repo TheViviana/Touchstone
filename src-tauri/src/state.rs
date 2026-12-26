@@ -61,6 +61,25 @@ impl AppState {
             root.to_string_lossy().to_string(),
             migrations.last().cloned().unwrap_or_default(),
         );
+        match crate::integrity::check(&root) {
+            Ok(report) => {
+                if report.missing_files.is_empty()
+                    && report.unindexed_files.is_empty()
+                    && report.stale_chunks.is_empty()
+                    && !report.truncated
+                {
+                    log::info!("启动对账 一致");
+                } else {
+                    log::warn!(
+                        "启动对账 不一致 missing={} unindexed={} stale={}",
+                        report.missing_files.len(),
+                        report.unindexed_files.len(),
+                        report.stale_chunks.len()
+                    );
+                }
+            }
+            Err(error) => log::warn!("启动对账失败：{error}"),
+        }
         // 回收站只保留 30 天（ADR 0027）。清理失败只影响磁盘占用，不拦启动。
         if let Err(error) = crate::trash::prune(&root) {
             log::warn!("回收站清理跳过：{error}");
@@ -77,6 +96,9 @@ impl AppState {
         ) {
             log::warn!("任务记录清理跳过：{error}");
         }
+        // 崩溃遗留的半写临时文件与配置目录临时文件在启动时清掉（C4）。
+        let removed = crate::tmp_cleanup::cleanup_stale_temps(&root);
+        log::info!("启动清理半写残留：removed={removed}");
         // 上次进程崩溃遗留的临时转换目录在启动时清掉；随后立即重建空 tmp，保证布局齐全。
         if let Err(error) = crate::workspace::prune_tmp(&root) {
             log::warn!("临时目录清理跳过：{error}");
@@ -333,6 +355,88 @@ mod tests {
         .unwrap();
         assert_eq!(state.config().llm_model, "fixed-model");
         assert!(!state.config_warned.load(Ordering::Relaxed));
+    }
+
+    static LOG_LINES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    static LOG_INIT: std::sync::Once = std::sync::Once::new();
+
+    struct CaptureLogger;
+
+    impl log::Log for CaptureLogger {
+        fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record<'_>) {
+            if let Ok(mut lines) = LOG_LINES.lock() {
+                lines.push(record.args().to_string());
+            }
+        }
+        fn flush(&self) {}
+    }
+
+    fn install_log_capture() {
+        LOG_INIT.call_once(|| {
+            let _ = log::set_boxed_logger(Box::new(CaptureLogger));
+            log::set_max_level(log::LevelFilter::Trace);
+        });
+    }
+
+    fn captured_logs() -> Vec<String> {
+        LOG_LINES
+            .lock()
+            .map(|lines| lines.clone())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn startup_integrity_logs_consistent() {
+        let mut env = EnvGuard::new();
+        install_log_capture();
+        let root = tempdir().unwrap();
+        let config_dir = tempdir().unwrap();
+        init_with_config(root.path(), config_dir.path(), "log-consistent");
+        env.set("TOUCHSTONE_WORKSPACE", Some(root.path()));
+        env.set("TOUCHSTONE_CONFIG_DIR", Some(config_dir.path()));
+        if let Ok(mut lines) = LOG_LINES.lock() {
+            lines.clear();
+        }
+
+        let _state = AppState::init().unwrap();
+        assert!(captured_logs()
+            .iter()
+            .any(|line| line.contains("启动对账 一致")));
+    }
+
+    #[test]
+    fn startup_integrity_logs_inconsistent_counts() {
+        let mut env = EnvGuard::new();
+        install_log_capture();
+        let root = tempdir().unwrap();
+        let config_dir = tempdir().unwrap();
+        init_with_config(root.path(), config_dir.path(), "log-inconsistent");
+        env.set("TOUCHSTONE_WORKSPACE", Some(root.path()));
+        env.set("TOUCHSTONE_CONFIG_DIR", Some(config_dir.path()));
+        std::fs::create_dir_all(root.path().join("library")).unwrap();
+        crate::db::migrate(root.path()).unwrap();
+        {
+            let connection =
+                crate::db::open_connection(root.path().join(".touchstone/state.db")).unwrap();
+            connection
+                .execute(
+                    "INSERT INTO notes (id, path, title, status, verdict, body_hash, updated_at) \
+                     VALUES ('gone', 'library/gone.md', 'Gone', 'draft', 'open', 'h', 'now')",
+                    [],
+                )
+                .unwrap();
+        }
+        if let Ok(mut lines) = LOG_LINES.lock() {
+            lines.clear();
+        }
+
+        let _state = AppState::init().unwrap();
+        assert!(captured_logs()
+            .iter()
+            .any(|line| line.contains("启动对账 不一致 missing=1 unindexed=0 stale=0")));
     }
 
     #[test]

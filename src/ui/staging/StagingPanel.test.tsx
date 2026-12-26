@@ -211,6 +211,7 @@ test('导入失败时在面板内显示原因，不留下空条目', async () =>
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.docx']));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('不支持的文件类型');
+  expect(await screen.findByTestId('error-code')).toHaveTextContent('IMPORT_UNSUPPORTED');
   expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument();
 });
 

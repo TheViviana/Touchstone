@@ -7,6 +7,9 @@ import type {
   DiagnosticsExport,
   IntegrityCheck,
   IntegrityReport,
+  TrashEntry,
+  TrashPort,
+  TrashRestoreResult,
 } from '@ports';
 import type { ModuleRegistry, ModuleStatus } from './module-registry';
 
@@ -47,6 +50,10 @@ export interface DiagnosticsService {
   exportBundle(): Promise<string>;
   /** 只读核对数据库、磁盘笔记与向量索引（ADR 0061），不做自动修复。 */
   checkIntegrity(): Promise<IntegrityReport>;
+  /** 列出回收站备份（最新在前）。 */
+  listTrash?(): Promise<TrashEntry[]>;
+  /** 把指定备份恢复到原路径。 */
+  restoreTrash?(id: string): Promise<TrashRestoreResult>;
 }
 
 export interface DiagnosticsServiceDeps {
@@ -68,6 +75,8 @@ export interface DiagnosticsServiceDeps {
   readonly exporter?: DiagnosticsExport;
   /** 完整性对账出口；浏览器预览未注入时给出明确错误。 */
   readonly integrity?: IntegrityCheck;
+  /** 回收站出口；浏览器预览未注入时给出明确错误。 */
+  readonly trash?: TrashPort;
   readonly modules: ModuleRegistry;
   readonly clock: Pick<Clock, 'now'>;
   readonly privacyStats?: () => PrivacyStats;
@@ -187,6 +196,23 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
         return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持完整性检查'));
       }
       return deps.integrity.check();
+    },
+
+    listTrash() {
+      if (!deps.trash) {
+        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持回收站'));
+      }
+      return deps.trash.list();
+    },
+
+    restoreTrash(id: string) {
+      if (!deps.trash) {
+        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持回收站'));
+      }
+      if (typeof id !== 'string' || id.trim() === '' || id.includes('/') || id.includes('..')) {
+        return Promise.reject(new TouchstoneError('FILE_ESCAPE', '非法回收站标识'));
+      }
+      return deps.trash.restore(id);
     },
   };
 }

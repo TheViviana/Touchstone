@@ -20,6 +20,9 @@ export type {
   DiagnosticsExport,
   IntegrityCheck,
   IntegrityReport,
+  TrashEntry,
+  TrashPort,
+  TrashRestoreResult,
 } from './diagnostics';
 export type { JobKind, JobQueue, JobRecord, JobStatus } from './jobs';
 export type { FileWatcher } from './file-watcher';

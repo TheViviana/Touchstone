@@ -480,6 +480,19 @@ mod tests {
     }
 
     #[test]
+    fn icloud_placeholder_is_not_counted_as_unindexed() {
+        let root = tempdir().unwrap();
+        workspace::ensure_layout(root.path()).unwrap();
+        write_note(root.path(), "library/known.md", "k");
+        write_note(root.path(), "library/.pending.md.icloud", "");
+        setup_db(root.path(), &[("note-a", "library/known.md")]);
+        let report = check(root.path()).unwrap();
+        assert_eq!(report.files_on_disk, 1);
+        assert!(report.unindexed_files.is_empty());
+        assert!(report.missing_files.is_empty());
+    }
+
+    #[test]
     fn library_path_that_is_a_file_returns_io_error() {
         let root = tempdir().unwrap();
         fs::write(root.path().join("library"), "not-a-directory").unwrap();

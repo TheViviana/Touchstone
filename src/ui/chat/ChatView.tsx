@@ -186,6 +186,7 @@ export function ChatView({
         status: 'error',
         error: error instanceof Error ? error.message : '提问失败，请稍后重试',
         retryable: toTouchstoneError(error).retryable === true,
+        code: toTouchstoneError(error).code,
       });
     } finally {
       aborter.current = null;
@@ -230,6 +231,7 @@ export function ChatView({
       text: '',
       error: undefined,
       retryable: undefined,
+      code: undefined,
       answer: undefined,
     });
     resetInspector();

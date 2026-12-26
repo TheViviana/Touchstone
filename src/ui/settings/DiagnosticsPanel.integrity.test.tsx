@@ -35,6 +35,60 @@ function integrityDiagnostics(overrides: Partial<DiagnosticsService> = {}): Diag
   };
 }
 
+test('回收站小节列出备份并在恢复成功后刷新列表并提示路径', async () => {
+  const listTrash = vi
+    .fn()
+    .mockResolvedValueOnce([
+      {
+        id: '20261226T010203004-aaaaaaaa',
+        originalPath: 'library/old.md',
+        savedAt: '2026-12-26 01:02:03',
+      },
+    ])
+    .mockResolvedValueOnce([]);
+  const restoreTrash = vi.fn(async () => ({ path: 'library/old.md' }));
+  render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash })} />);
+  expect(await screen.findByTestId('trash-list')).toHaveTextContent('library/old.md');
+  expect(screen.getByTestId('trash-list')).toHaveTextContent('2026-12-26 01:02:03');
+  await userEvent.click(screen.getByTestId('trash-restore-20261226T010203004-aaaaaaaa'));
+  expect(await screen.findByTestId('trash-message')).toHaveTextContent('已恢复到 library/old.md');
+  expect(restoreTrash).toHaveBeenCalledWith('20261226T010203004-aaaaaaaa');
+  expect(listTrash).toHaveBeenCalledTimes(2);
+});
+
+test('回收站恢复失败展示统一错误横幅与错误码', async () => {
+  const listTrash = vi.fn(async () => [
+    { id: 'bad-id', originalPath: 'library/x.md', savedAt: '2026-12-26 01:02:03' },
+  ]);
+  const restoreTrash = vi.fn(async () => {
+    throw Object.assign(new Error('只读'), { code: 'FILE_READ_ONLY', retryable: false });
+  });
+  render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash })} />);
+  await userEvent.click(await screen.findByTestId('trash-restore-bad-id'));
+  const alert = await screen.findByTestId('trash-error');
+  expect(alert).toHaveTextContent('FILE_READ_ONLY');
+  expect(alert).toHaveTextContent('回收站操作失败：只读');
+});
+
+test('回收站列表失败展示错误横幅，缺少恢复端口时点击恢复无副作用', async () => {
+  const listTrash = vi.fn(async () => {
+    throw Object.assign(new Error('读取失败'), { code: 'INTERNAL', retryable: true });
+  });
+  render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash })} />);
+  const alert = await screen.findByTestId('trash-error');
+  expect(alert).toHaveTextContent('INTERNAL');
+  expect(alert).toHaveTextContent('回收站操作失败：读取失败');
+
+  const listOk = vi.fn(async () => [
+    { id: 'id-1', originalPath: 'library/a.md', savedAt: '2026-12-26 00:00:00' },
+  ]);
+  render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash: listOk })} />);
+  const restoreButtons = await screen.findAllByText('恢复');
+  expect(restoreButtons.length).toBeGreaterThan(0);
+  await userEvent.click(restoreButtons[0]!);
+  expect(screen.queryByTestId('trash-message')).not.toBeInTheDocument();
+});
+
 test('检查完整性展示三类计数与一致状态', async () => {
   const checkIntegrity = vi.fn(async () => ({
     notesInDb: 2,
@@ -134,4 +188,77 @@ test('检查完整性失败后再次成功会清掉上一次错误', async () =>
   expect(await screen.findByTestId('integrity-clean')).toBeInTheDocument();
   expect(screen.queryByTestId('integrity-error')).not.toBeInTheDocument();
   expect(checkIntegrity).toHaveBeenCalledTimes(2);
+});
+
+test('回收站 STATE_INVALID 静默为空，刷新按钮可重新读取列表', async () => {
+  const listTrash = vi
+    .fn()
+    .mockRejectedValueOnce(Object.assign(new Error('不支持'), { code: 'STATE_INVALID' }))
+    .mockResolvedValueOnce([
+      { id: 'id-2', originalPath: 'library/b.md', savedAt: '2026-12-26 02:03:04' },
+    ]);
+  render(
+    <DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash: vi.fn() })} />,
+  );
+  expect(await screen.findByTestId('trash-empty')).toBeInTheDocument();
+  expect(screen.queryByTestId('trash-error')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('trash-refresh'));
+  expect(await screen.findByTestId('trash-list')).toHaveTextContent('library/b.md');
+});
+
+test('恢复进行中按钮禁用并显示恢复中', async () => {
+  const pending: { resolve?: (value: { path: string }) => void } = {};
+  const restoreTrash = vi.fn(
+    () =>
+      new Promise<{ path: string }>((resolve) => {
+        pending.resolve = resolve;
+      }),
+  );
+  const listTrash = vi.fn(async () => [
+    { id: 'id-3', originalPath: 'library/c.md', savedAt: '2026-12-26 03:04:05' },
+  ]);
+  render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash })} />);
+  const button = await screen.findByTestId('trash-restore-id-3');
+  await userEvent.click(button);
+  expect(screen.getByTestId('trash-restore-id-3')).toBeDisabled();
+  expect(screen.getByTestId('trash-restore-id-3')).toHaveTextContent('恢复中…');
+  pending.resolve?.({ path: 'library/c.md' });
+  expect(await screen.findByTestId('trash-message')).toHaveTextContent('已恢复到 library/c.md');
+});
+
+test('重建结果列出跳过文件', async () => {
+  const diagnostics = integrityDiagnostics({
+    rebuildDatabase: vi.fn(async () => ({
+      notes: 1,
+      versions: 0,
+      skipped: [{ path: 'library/bad.md', reason: '坏 frontmatter' }],
+    })),
+  });
+  render(<DiagnosticsPanel diagnostics={diagnostics} />);
+  await userEvent.click(screen.getByTestId('rebuild-db'));
+  expect(await screen.findByTestId('rebuild-skipped')).toHaveTextContent('library/bad.md');
+});
+
+test('未知模块类型与索引漂移未知时回退显示，重建成功无跳过项', async () => {
+  const snapshot = vi.fn(async () => ({
+    services: [],
+    index: { chunks: 0, drift: null, detail: '尚未检查' },
+    workspacePath: '/tmp/ws',
+    logsPath: '/tmp/ws/.touchstone/jobs',
+    modules: [{ id: 'm1', kind: 'unknown-kind', name: '外部模块', entry: 'x', enabled: false }],
+    checkedAt: '2026-12-26T12:00:00+08:00',
+  }));
+  const rebuildDatabase = vi.fn(async () => ({ notes: 2, versions: 1, skipped: [] }));
+  render(
+    <DiagnosticsPanel
+      diagnostics={integrityDiagnostics({
+        snapshot: snapshot as unknown as DiagnosticsService['snapshot'],
+        rebuildDatabase,
+      })}
+    />,
+  );
+  expect(await screen.findByTestId('diagnostics-index')).toHaveTextContent('未知');
+  await userEvent.click(screen.getByTestId('rebuild-db'));
+  expect(await screen.findByTestId('rebuild-result')).toHaveTextContent('已重建 2 篇笔记');
+  expect(screen.queryByTestId('rebuild-skipped')).not.toBeInTheDocument();
 });

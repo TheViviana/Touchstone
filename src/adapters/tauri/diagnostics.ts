@@ -1,5 +1,12 @@
 import { TouchstoneError, toTouchstoneError } from '@kernel';
-import type { DiagnosticsExport, IntegrityCheck, IntegrityReport } from '@ports';
+import type {
+  DiagnosticsExport,
+  IntegrityCheck,
+  IntegrityReport,
+  TrashEntry,
+  TrashPort,
+  TrashRestoreResult,
+} from '@ports';
 import type { InvokeFn } from './fs';
 
 /** 桌面端：调用 Rust `diagnostics_export`，校验返回路径后再交给界面。 */
@@ -47,6 +54,51 @@ export function createTauriIntegrityCheck(invoke: InvokeFn): IntegrityCheck {
           throw new TouchstoneError('STATE_INVALID', '完整性对账结果格式非法');
         }
         return report;
+      } catch (error) {
+        throw toTouchstoneError(error, 'STATE_INVALID');
+      }
+    },
+  };
+}
+
+function isTrashEntry(value: unknown): value is TrashEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.id === 'string' &&
+    entry.id.trim() !== '' &&
+    typeof entry.originalPath === 'string' &&
+    typeof entry.savedAt === 'string'
+  );
+}
+
+function isTrashRestoreResult(value: unknown): value is TrashRestoreResult {
+  if (typeof value !== 'object' || value === null) return false;
+  const result = value as Record<string, unknown>;
+  return typeof result.path === 'string' && result.path.trim() !== '';
+}
+
+/** 桌面端：调用 Rust `trash_list` / `trash_restore`，校验返回结构后再交给界面。 */
+export function createTauriTrash(invoke: InvokeFn): TrashPort {
+  return {
+    async list() {
+      try {
+        const entries = await invoke('trash_list');
+        if (!Array.isArray(entries) || !entries.every(isTrashEntry)) {
+          throw new TouchstoneError('STATE_INVALID', '回收站列表格式非法');
+        }
+        return entries;
+      } catch (error) {
+        throw toTouchstoneError(error, 'STATE_INVALID');
+      }
+    },
+    async restore(id: string) {
+      try {
+        const result = await invoke('trash_restore', { id });
+        if (!isTrashRestoreResult(result)) {
+          throw new TouchstoneError('STATE_INVALID', '回收站恢复结果格式非法');
+        }
+        return result;
       } catch (error) {
         throw toTouchstoneError(error, 'STATE_INVALID');
       }

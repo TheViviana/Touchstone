@@ -132,6 +132,7 @@ test('索引重建失败可重试：显示重试按钮并重新发起重建', as
 
   await userEvent.click(screen.getByTestId('rag-rebuild'));
   expect(await screen.findByRole('alert')).toHaveTextContent('重建失败：嵌入服务繁忙');
+  expect(screen.getByTestId('error-code')).toHaveTextContent('LLM_UNAVAILABLE');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
   await screen.findByText(/索引重建完成/);
   expect(rebuild).toHaveBeenCalledTimes(2);

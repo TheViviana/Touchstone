@@ -24,6 +24,7 @@
     "test:contract": "node --test tests/contract/*.test.mjs",
     "test:import": "node --test tests/import/*.test.mjs",
     "test:e2e": "playwright test",
+    "test:e2e:desktop": "node scripts/e2e-desktop/run.mjs",
     "test:rag-regression": "node scripts/rag-regression.mjs",
     "test:smoke:isolated": "node scripts/test-smoke-isolated.mjs",
     "probe:launch": "node scripts/probe-launch.mjs",

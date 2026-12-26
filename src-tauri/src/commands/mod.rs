@@ -10,3 +10,4 @@ pub mod media;
 pub mod mineru;
 pub mod rag;
 pub mod secrets;
+pub mod trash;

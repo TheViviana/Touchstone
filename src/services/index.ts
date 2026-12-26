@@ -161,6 +161,8 @@ export type {
   DbRebuildResult,
   DbRebuildSkipped,
   IntegrityReport,
+  TrashEntry,
+  TrashRestoreResult,
 } from '@ports';
 export { createPanoramaService } from './panorama-service';
 export type { PanoramaRunResult, PanoramaService, PanoramaServiceDeps } from './panorama-service';

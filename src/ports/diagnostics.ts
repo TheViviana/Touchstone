@@ -39,3 +39,20 @@ export interface IntegrityCheck {
   /** 只读核对数据库、磁盘笔记与向量索引，不自动修复。 */
   check(): Promise<IntegrityReport>;
 }
+
+/** 回收站备份条目（最新在前，最多 100 条）。 */
+export interface TrashEntry {
+  id: string;
+  originalPath: string;
+  savedAt: string;
+}
+
+export interface TrashRestoreResult {
+  path: string;
+}
+
+/** 回收站「看见 + 恢复」闭环（C2）。 */
+export interface TrashPort {
+  list(): Promise<TrashEntry[]>;
+  restore(id: string): Promise<TrashRestoreResult>;
+}

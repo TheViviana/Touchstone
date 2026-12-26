@@ -17,6 +17,7 @@ mod publish_lock;
 mod rag_index;
 mod secret_store;
 mod state;
+mod tmp_cleanup;
 mod trash;
 mod workspace;
 
@@ -134,6 +135,8 @@ pub fn run() {
             commands::db::db_stats,
             commands::db::db_rebuild_from_markdown,
             commands::diagnostics::diagnostics_export,
+            commands::trash::trash_list,
+            commands::trash::trash_restore,
             commands::maintenance::integrity_check,
             commands::mineru::mineru_probe,
             commands::mineru::mineru_run,

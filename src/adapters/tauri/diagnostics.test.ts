@@ -1,5 +1,9 @@
 import { expect, test, vi } from 'vitest';
-import { createTauriDiagnosticsExport, createTauriIntegrityCheck } from './diagnostics';
+import {
+  createTauriDiagnosticsExport,
+  createTauriIntegrityCheck,
+  createTauriTrash,
+} from './diagnostics';
 
 test('调用 diagnostics_export 并返回路径', async () => {
   const invoke = vi.fn(async () => '/tmp/logs/diagnostics-demo.md');
@@ -59,6 +63,33 @@ test('完整性报告格式非法或 IPC 拒绝时映射为错误', async () => 
       }),
     ).check(),
   ).rejects.toMatchObject({ code: 'INTERNAL', message: '数据库被占用' });
+});
+
+test('回收站列表校验结构并调用 trash_list，非法条目拒绝', async () => {
+  const valid = [{ id: 'id-1', originalPath: 'library/a.md', savedAt: '2026-12-26 00:00:00' }];
+  const invoke = vi.fn(async () => valid);
+  const port = createTauriTrash(invoke);
+  await expect(port.list()).resolves.toEqual(valid);
+  expect(invoke).toHaveBeenCalledWith('trash_list');
+
+  await expect(createTauriTrash(vi.fn(async () => 'bad')).list()).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: '回收站列表格式非法',
+  });
+  await expect(
+    createTauriTrash(vi.fn(async () => [{ id: 1, originalPath: 'x', savedAt: 'y' }])).list(),
+  ).rejects.toMatchObject({ code: 'STATE_INVALID' });
+});
+
+test('回收站恢复校验返回结构并传递 id', async () => {
+  const invoke = vi.fn(async () => ({ path: 'library/a.md' }));
+  const port = createTauriTrash(invoke);
+  await expect(port.restore('id-1')).resolves.toEqual({ path: 'library/a.md' });
+  expect(invoke).toHaveBeenCalledWith('trash_restore', { id: 'id-1' });
+  await expect(createTauriTrash(vi.fn(async () => ({}))).restore('id-1')).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: '回收站恢复结果格式非法',
+  });
 });
 
 test('完整性报告为空值或缺字段时拒绝', async () => {

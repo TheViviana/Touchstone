@@ -22,12 +22,21 @@ const LAYOUT: &[&str] = &[
 ];
 
 /// 启动时解析一次工作区根（`AppState::init` 调用）；命令层不得直接调用。
+/// 配置文件已存在但其中 workspace 目录不存在时拒绝启动，绝不自动造出空工作区掩盖"笔记被移走"。
 pub(crate) fn resolve_root() -> Result<PathBuf, AppError> {
     let (source, path) = match std::env::var("TOUCHSTONE_WORKSPACE") {
         Ok(value) if !value.trim().is_empty() => ("TOUCHSTONE_WORKSPACE", PathBuf::from(value)),
         _ => {
+            let config_existed = config::config_path()?.exists();
             let (app_config, _) = config::load_or_create()?;
-            ("config.toml", PathBuf::from(app_config.workspace))
+            let path = PathBuf::from(app_config.workspace);
+            if config_existed && !path.is_dir() {
+                return Err(AppError::new(
+                    ErrorCode::WorkspaceInvalid,
+                    format!("工作区目录不存在，可能被移动或改名：{}", path.display()),
+                ));
+            }
+            ("config.toml", path)
         }
     };
     log::info!("工作区根解析：来源={source} 路径={}", path.display());
@@ -59,6 +68,21 @@ pub fn prune_tmp(root: &Path) -> Result<bool, AppError> {
     Ok(removed)
 }
 
+fn path_error(relative: &str, error: std::io::Error) -> AppError {
+    if crate::error::is_eloop_error(&error) {
+        AppError::new(
+            ErrorCode::FileEscape,
+            format!("符号链接循环，无法解析路径：{relative}"),
+        )
+        .with_detail(error.to_string())
+    } else if crate::error::is_enametoolong_error(&error) {
+        AppError::new(ErrorCode::InvalidInput, format!("路径过长：{relative}"))
+            .with_detail(error.to_string())
+    } else {
+        error.into()
+    }
+}
+
 pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
     if relative.trim().is_empty() {
         return Err(AppError::new(ErrorCode::FileEscape, "路径为空"));
@@ -79,22 +103,34 @@ pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> 
     let root_canonical = root.canonicalize()?;
     let candidate = root_canonical.join(requested);
 
-    if candidate.exists() {
-        let resolved = candidate.canonicalize()?;
-        if !resolved.starts_with(&root_canonical) {
-            return Err(AppError::new(ErrorCode::FileEscape, "符号链接逃逸工作区"));
+    match candidate.canonicalize() {
+        Ok(resolved) => {
+            if !resolved.starts_with(&root_canonical) {
+                return Err(AppError::new(ErrorCode::FileEscape, "符号链接逃逸工作区"));
+            }
         }
-    }
-
-    let mut ancestor = candidate.as_path();
-    while !ancestor.exists() {
-        ancestor = ancestor
-            .parent()
-            .ok_or_else(|| AppError::new(ErrorCode::FileEscape, "无法解析父目录"))?;
-    }
-    let ancestor_canonical = ancestor.canonicalize()?;
-    if !ancestor_canonical.starts_with(&root_canonical) {
-        return Err(AppError::new(ErrorCode::FileEscape, "父目录逃逸工作区"));
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let mut ancestor = candidate.as_path();
+            loop {
+                match ancestor.canonicalize() {
+                    Ok(ancestor_canonical) => {
+                        if !ancestor_canonical.starts_with(&root_canonical) {
+                            return Err(AppError::new(ErrorCode::FileEscape, "父目录逃逸工作区"));
+                        }
+                        break;
+                    }
+                    Err(ancestor_error)
+                        if ancestor_error.kind() == std::io::ErrorKind::NotFound =>
+                    {
+                        ancestor = ancestor.parent().ok_or_else(|| {
+                            AppError::new(ErrorCode::FileEscape, "无法解析父目录")
+                        })?;
+                    }
+                    Err(ancestor_error) => return Err(path_error(relative, ancestor_error)),
+                }
+            }
+        }
+        Err(error) => return Err(path_error(relative, error)),
     }
 
     Ok(candidate)
@@ -103,6 +139,7 @@ pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::Workspace;
     use std::os::unix::fs::symlink;
     use tempfile::tempdir;
 
@@ -201,6 +238,59 @@ mod tests {
                 .code,
             "FILE_ESCAPE"
         );
+    }
+
+    #[test]
+    fn config_workspace_moved_away_reports_workspace_invalid_without_recreating() {
+        let _guard = crate::TEST_CONFIG_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let cfg_dir = tempdir().unwrap();
+        let moved = tempdir().unwrap();
+        let workspace_path = moved.path().join("vault");
+        std::fs::create_dir_all(&workspace_path).unwrap();
+        let cfg = crate::config::AppConfig {
+            workspace: workspace_path.to_string_lossy().to_string(),
+            ..Default::default()
+        };
+        std::fs::write(
+            cfg_dir.path().join("config.toml"),
+            crate::config::default_config_text(&cfg).unwrap(),
+        )
+        .unwrap();
+        std::fs::remove_dir_all(&workspace_path).unwrap();
+        std::env::remove_var("TOUCHSTONE_WORKSPACE");
+        std::env::set_var("TOUCHSTONE_CONFIG_DIR", cfg_dir.path());
+
+        let error = match Workspace::open() {
+            Err(error) => error,
+            Ok(_) => panic!("被移走的工作区必须拒绝启动"),
+        };
+        assert_eq!(error.code, "WORKSPACE_INVALID");
+        assert!(error.message.contains("工作区目录不存在，可能被移动或改名"));
+        assert!(error.message.contains("vault"));
+        assert!(!workspace_path.exists(), "不得自动重建被移走的工作区");
+
+        std::env::remove_var("TOUCHSTONE_CONFIG_DIR");
+    }
+
+    #[test]
+    fn env_workspace_override_still_creates_missing_directory() {
+        let _guard = crate::TEST_CONFIG_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let parent = tempdir().unwrap();
+        let workspace_path = parent.path().join("fresh-vault");
+        std::env::set_var("TOUCHSTONE_WORKSPACE", &workspace_path);
+
+        let workspace = Workspace::open().unwrap();
+        assert_eq!(
+            workspace.root(),
+            workspace_path.canonicalize().unwrap().as_path()
+        );
+        assert!(workspace_path.is_dir());
+
+        std::env::remove_var("TOUCHSTONE_WORKSPACE");
     }
 
     #[test]

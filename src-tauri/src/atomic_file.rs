@@ -18,6 +18,39 @@ fn temp_path(path: &Path) -> std::io::Result<PathBuf> {
     Ok(parent.join(format!(".{name}.tmp-{}-{seq}", std::process::id())))
 }
 
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailStage {
+    Write,
+    Rename,
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_STAGE: std::cell::Cell<Option<FailStage>> = const { std::cell::Cell::new(None) };
+}
+
+/// 测试用故障注入：在指定阶段返回 ENOSPC（28），其余路径与真实写入一致。
+#[cfg(test)]
+pub fn with_failure<T>(stage: Option<FailStage>, run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<FailStage>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            FAIL_STAGE.with(|cell| cell.set(self.0));
+        }
+    }
+    let previous = FAIL_STAGE.with(|cell| cell.replace(stage));
+    let _restore = Restore(previous);
+    run()
+}
+
+#[cfg(test)]
+fn injected_failure(stage: FailStage) -> Option<std::io::Error> {
+    FAIL_STAGE
+        .with(|cell| cell.get() == Some(stage))
+        .then(|| std::io::Error::from_raw_os_error(28))
+}
+
 fn write_with(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
     let temp = temp_path(path)?;
     let write_result = (|| {
@@ -30,10 +63,19 @@ fn write_with(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
         }
         let _ = private;
         let mut file = options.open(&temp)?;
+        #[cfg(test)]
+        if let Some(error) = injected_failure(FailStage::Write) {
+            return Err(error);
+        }
         file.write_all(bytes)?;
         file.sync_all()
     })();
     if let Err(error) = write_result {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    #[cfg(test)]
+    if let Some(error) = injected_failure(FailStage::Rename) {
         let _ = fs::remove_file(&temp);
         return Err(error);
     }
@@ -132,6 +174,34 @@ mod tests {
         }
         let final_bytes = fs::read(&target).unwrap();
         assert!(final_bytes == content_a || final_bytes == content_b);
+        assert!(temp_files(root.path()).is_empty());
+    }
+
+    #[test]
+    fn injected_write_failure_reports_disk_full_and_keeps_old_content() {
+        let root = tempdir().unwrap();
+        let target = root.path().join("state.json");
+        write(&target, b"old-content").unwrap();
+        let error =
+            with_failure(Some(FailStage::Write), || write(&target, b"new-content")).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(28));
+        let app: crate::error::AppError = error.into();
+        assert_eq!(app.code.as_str(), "DISK_FULL");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old-content");
+        assert!(temp_files(root.path()).is_empty());
+    }
+
+    #[test]
+    fn injected_rename_failure_reports_disk_full_and_keeps_old_content() {
+        let root = tempdir().unwrap();
+        let target = root.path().join("state.json");
+        write(&target, b"old-content").unwrap();
+        let error =
+            with_failure(Some(FailStage::Rename), || write(&target, b"new-content")).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(28));
+        let app: crate::error::AppError = error.into();
+        assert_eq!(app.code.as_str(), "DISK_FULL");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old-content");
         assert!(temp_files(root.path()).is_empty());
     }
 

@@ -187,6 +187,7 @@ test('可重试的对话失败显示重试按钮并重新发起请求', async ()
 
   await ask();
   expect(await screen.findByRole('alert')).toHaveTextContent('模型服务繁忙');
+  expect(screen.getByTestId('error-code')).toHaveTextContent('LLM_UNAVAILABLE');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('恢复了')).toBeInTheDocument();
   expect(stream).toHaveBeenCalledTimes(2);

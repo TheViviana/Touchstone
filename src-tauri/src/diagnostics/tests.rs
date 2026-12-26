@@ -317,6 +317,39 @@ fn export_bundle_never_contains_secret_values() {
 }
 
 #[test]
+fn export_bundle_recent_errors_include_error_codes_paths_and_section() {
+    let mut env = EnvGuard::new();
+    let root = tempdir().unwrap();
+    let log_dir = tempdir().unwrap();
+    let config_dir = tempdir().unwrap();
+    env.set("TOUCHSTONE_LOG_DIR", Some(log_dir.path()));
+    env.set("TOUCHSTONE_CONFIG_DIR", Some(config_dir.path()));
+    let cases = [
+        ("FILE_NOT_FOUND", "library/missing.md"),
+        ("FILE_READ_ONLY", "library/readonly.md"),
+        ("FILE_ESCAPE", "library/../escape.md"),
+        ("DISK_FULL", "library/full.md"),
+        ("CONFIG_INVALID", "config/config.toml"),
+    ];
+    let log_content: String = cases
+        .iter()
+        .enumerate()
+        .map(|(index, (code, path))| {
+            format!("2026-12-26 10:0{index}:00.000 [ERROR] 读取失败 code={code} path={path}\n")
+        })
+        .collect();
+    fs::write(log_dir.path().join("touchstone.log"), log_content).unwrap();
+
+    let path = export_bundle(root.path(), &AppConfig::default()).unwrap();
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.contains("## 最近错误（最多 20 条）"));
+    for (code, target) in cases {
+        assert!(text.contains(code), "诊断包缺少错误码 {code}");
+        assert!(text.contains(target), "诊断包缺少路径 {target}");
+    }
+}
+
+#[test]
 fn prune_dir_keeps_newest_entries_and_ignores_other_files() {
     let dir = tempdir().unwrap();
     for index in 0..25 {

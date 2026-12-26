@@ -1,5 +1,5 @@
 import type { Note } from '@kernel';
-import { toTouchstoneError } from '@kernel';
+import { describeError, isErrorCode, toTouchstoneError } from '@kernel';
 import type { PublishOutcome, PublishPipeline, PublishRecordView } from '@services';
 import { canPublish, publishStatusLabel } from '@services';
 import { useEffect, useState } from 'react';
@@ -39,7 +39,9 @@ function guidanceOf(code: string, cause: unknown): string {
     case 'STATE_INVALID':
       return '操作被拒绝：发布锁被占用、笔记状态不允许或知识库处于不一致状态，请检查后重试。';
     default:
-      return '请查看任务日志与 RAG 桥状态后重试。';
+      return isErrorCode(code)
+        ? `${describeError(code).message}；请查看任务日志与 RAG 桥状态后重试。`
+        : '请查看任务日志与 RAG 桥状态后重试。';
   }
 }
 

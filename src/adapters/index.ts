@@ -30,7 +30,11 @@ export type { AppConfigPayload, ServiceEndpoints, ViteEndpointsEnv } from './tau
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
 export { createTauriDatabaseMaintenance } from './tauri/database';
-export { createTauriDiagnosticsExport, createTauriIntegrityCheck } from './tauri/diagnostics';
+export {
+  createTauriDiagnosticsExport,
+  createTauriIntegrityCheck,
+  createTauriTrash,
+} from './tauri/diagnostics';
 export { createMemoryDatabaseMaintenance } from './memory/database';
 export { createTauriHttpFetch } from './tauri/http-bridge';
 export type { TauriHttpBridgeOptions } from './tauri/http-bridge';

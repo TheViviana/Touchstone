@@ -48,6 +48,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
   const [failure, setFailure] = useState<{
     message: string;
     retryable: boolean;
+    code: string;
     action: RagAction;
   } | null>(null);
   const [topK, setTopK] = useState(() => String(loadRagTopK()));
@@ -60,7 +61,8 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
   }
 
   function recordFailure(error: unknown, message: string, action: RagAction): void {
-    setFailure({ message, retryable: toTouchstoneError(error).retryable === true, action });
+    const mapped = toTouchstoneError(error);
+    setFailure({ message, retryable: mapped.retryable === true, code: mapped.code, action });
   }
 
   async function testConnection(): Promise<void> {
@@ -512,6 +514,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
         {failure ? (
           <ErrorBanner
             message={failure.message}
+            code={failure.code}
             retryable={failure.retryable}
             className="settings-message"
             onRetry={

@@ -19,6 +19,7 @@
 
 ## 修订
 
+- CL-239（P0-5 收口 C7，2026-12-26）：诊断包保持单文件 `.md` 形态，不引入 zip 依赖：便于直接粘贴/附给维护者、零新依赖；日志目录实际为 `~/Library/Logs/com.touchstone.app/`（Tauri `LogDir`，`TOUCHSTONE_LOG_DIR` 仅测试/探针隔离用）。新增「## 最近错误（最多 20 条）」小节，从轮转+当前日志合并后过滤含 `ERROR` / `WARN` 的行取最后 20 条（保留 `[文件名]` 来源前缀）。同节登记非原子写白名单审计结论：仅 `mineru.rs` pid 文件、`jobs/run.rs` 临时 stdout/stderr、`mineru/probe.rs` 临时文件三处允许直写（都在 `.touchstone/tmp` 或进程状态，不属于用户数据）；其余用户数据写盘全部走 `atomic_file` / `fs_ops::write_atomic`。
 - CL-221（P0-4 C1，2026-12-26）：`run()` 移除唯一 `expect("砚启动失败")`；`AppState::init()` 失败改为 setup 内 `log::error!("启动初始化失败：{error}")` 后 `std::process::exit(1)`，避免 Tauri setup 返回 Err 触发内部 panic 与 `crash-*.log`；`run()` 仅对非 setup 错误兜底记录后退出。`tauri-plugin-log` 在 `TOUCHSTONE_LOG_DIR` 非空时改用 `TargetKind::Folder` 写临时目录，供真实二进制探针隔离；正常使用仍写系统日志目录。crate 根 `deny(clippy::unwrap_used, clippy::expect_used)` 保持不变。
 
 ## 约束与后果

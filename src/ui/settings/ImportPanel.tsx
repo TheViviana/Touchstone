@@ -1,4 +1,5 @@
 import type { DiagnosticsService, SettingsService } from '@services';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { useState } from 'react';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
 import type { ConfigFormState } from './useConfigForm';
@@ -249,7 +250,7 @@ export function ImportPanel({ settings, diagnostics, config }: ImportPanelProps)
             >
               {config.saving ? '保存中…' : '保存解析配置'}
             </button>
-            {config.error ? <span className="error-banner">{config.error}</span> : null}
+            {config.error ? <ErrorBanner message={config.error} code={config.errorCode} /> : null}
             {config.message ? (
               <span className="settings-hint" role="status">
                 {config.message}

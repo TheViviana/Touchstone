@@ -7,6 +7,7 @@ export * from './citation';
 export * from './coverage';
 export * from './coverage-blocks';
 export * from './errors';
+export * from './error-guidance';
 export * from './generation';
 export * from './job';
 export * from './knowledge';

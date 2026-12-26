@@ -30,7 +30,12 @@ pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
         let text = fs::read_to_string(&path)?;
         toml::from_str(&text)?
     } else {
-        let defaults = AppConfig::default();
+        let mut defaults = AppConfig::default();
+        if let Ok(value) = std::env::var("TOUCHSTONE_WORKSPACE") {
+            if !value.trim().is_empty() {
+                defaults.workspace = value.trim().to_string();
+            }
+        }
         crate::atomic_file::write(&path, default_config_text(&defaults)?.as_bytes())?;
         defaults
     };

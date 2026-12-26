@@ -81,6 +81,138 @@ fn reads_empty_file_as_empty_string() {
         .is_empty());
 }
 
+#[test]
+fn utf8_bom_is_stripped_and_gbk_is_rejected_with_human_message() {
+    let root = tempdir().unwrap();
+    ensure_layout(root.path()).unwrap();
+    let bom_content = "\u{feff}---\ntitle: BOM\n---\n正文";
+    write_bytes(root.path(), "library/bom.md", bom_content.as_bytes()).unwrap();
+    let text = read_text(root.path(), "library/bom.md").unwrap();
+    assert!(!text.starts_with('\u{feff}'));
+    assert!(text.starts_with("---\ntitle: BOM\n---"));
+
+    write_bytes(root.path(), "library/gbk.md", &[0xc4, 0xe3, 0xba, 0xc3]).unwrap();
+    let error = read_text(root.path(), "library/gbk.md").unwrap_err();
+    assert_eq!(error.code, "INVALID_INPUT");
+    assert!(error
+        .message
+        .contains("文件不是 UTF-8 文本，请转换编码后重试"));
+    assert!(!error.message.contains("stream did not contain"));
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_loop_maps_to_file_escape_without_hanging() {
+    let root = tempdir().unwrap();
+    ensure_layout(root.path()).unwrap();
+    let loop_path = root.path().join("library/loop");
+    std::os::unix::fs::symlink("loop", &loop_path).unwrap();
+
+    assert_eq!(
+        read_text(root.path(), "library/loop").unwrap_err().code,
+        "FILE_ESCAPE"
+    );
+    assert_eq!(
+        stat(root.path(), "library/loop").unwrap_err().code,
+        "FILE_ESCAPE"
+    );
+    assert_eq!(
+        crate::workspace::resolve_inside(root.path(), "library/loop")
+            .unwrap_err()
+            .code,
+        "FILE_ESCAPE"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn overlong_path_segment_reports_path_too_long() {
+    let root = tempdir().unwrap();
+    ensure_layout(root.path()).unwrap();
+    let long_name = format!("{}.md", "a".repeat(300));
+    let relative = format!("library/{long_name}");
+    let write_error = write_atomic(root.path(), &relative, "x").unwrap_err();
+    assert_eq!(write_error.code, "INVALID_INPUT");
+    assert!(write_error.message.contains("路径过长"));
+    let read_error = read_text(root.path(), &relative).unwrap_err();
+    assert_eq!(read_error.code, "INVALID_INPUT");
+    assert!(read_error.message.contains("路径过长"));
+}
+
+#[test]
+fn write_atomic_maps_injected_enospc_to_disk_full_and_keeps_old_content() {
+    let root = tempdir().unwrap();
+    ensure_layout(root.path()).unwrap();
+    write_atomic(root.path(), "library/disk.md", "old").unwrap();
+    let error =
+        crate::atomic_file::with_failure(Some(crate::atomic_file::FailStage::Write), || {
+            write_atomic(root.path(), "library/disk.md", "new")
+        })
+        .unwrap_err();
+    assert_eq!(error.code, "DISK_FULL");
+    assert!(error.message.contains("磁盘空间不足"));
+    assert_eq!(read_text(root.path(), "library/disk.md").unwrap(), "old");
+    assert!(!has_tmp_residue(root.path()));
+}
+
+#[test]
+fn icloud_placeholder_reports_file_placeholder_for_read_and_stat() {
+    let root = tempdir().unwrap();
+    ensure_layout(root.path()).unwrap();
+    let placeholder = root.path().join("library/.note.md.icloud");
+    fs::write(&placeholder, b"").unwrap();
+
+    let text_error = read_text(root.path(), "library/note.md").unwrap_err();
+    assert_eq!(text_error.code, "FILE_PLACEHOLDER");
+    assert!(text_error.message.contains("iCloud 下载"));
+    let bytes_error = read_bytes(root.path(), "library/note.md").unwrap_err();
+    assert_eq!(bytes_error.code, "FILE_PLACEHOLDER");
+    let stat_error = stat(root.path(), "library/note.md").unwrap_err();
+    assert_eq!(stat_error.code, "FILE_PLACEHOLDER");
+}
+
+#[test]
+fn leftover_tmp_file_does_not_affect_reading_formal_file() {
+    let root = tempdir().unwrap();
+    ensure_layout(root.path()).unwrap();
+    write_atomic(root.path(), "library/note.md", "formal-content").unwrap();
+    fs::write(
+        root.path().join("library/.note.md.tmp-42-7"),
+        "half-written",
+    )
+    .unwrap();
+    fs::write(
+        root.path().join("library/.other.md.tmp-9-1"),
+        "half-written",
+    )
+    .unwrap();
+    assert_eq!(
+        read_text(root.path(), "library/note.md").unwrap(),
+        "formal-content"
+    );
+    assert_eq!(
+        read_bytes(root.path(), "library/note.md").unwrap(),
+        b"formal-content"
+    );
+}
+
+fn has_tmp_residue(dir: &std::path::Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if has_tmp_residue(&path) {
+                return true;
+            }
+        } else if entry.file_name().to_string_lossy().contains(".tmp-") {
+            return true;
+        }
+    }
+    false
+}
+
 #[cfg(unix)]
 #[test]
 fn read_only_directory_write_maps_to_file_read_only() {

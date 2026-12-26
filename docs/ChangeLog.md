@@ -32,6 +32,86 @@
 
 ## 四、记录（倒序）
 
+### CL-242 · 2026-12-26 · P0 收口补丁 · Linux WebDriver 桌面 E2E 方案 A 草案与触发矩阵（C3）
+
+- 依据：用户《砚-P0 收口补丁提示词——探针断言、横幅动作与 Linux E2E 拍板》C3；用户选择方案 A；ADR 0064。
+- 改动文件：`.github/workflows/e2e-desktop.yml`（新增：仅 `workflow_dispatch`，ubuntu-latest 安装 Tauri 依赖与 `webkit2gtk-driver`/xvfb、`cargo install tauri-driver --locked --version 0.1.5`、`pnpm tauri build --debug --no-bundle`、`xvfb-run -a pnpm test:e2e:desktop`，始终上传 `reports/e2e-desktop` artifact）、`scripts/e2e-desktop/run.mjs`（新增：临时工作区/配置/日志隔离，写 `config.toml` 与假 `secrets.json`，三条链路导入审核保存 / 发布检索命中撤回 / 重启持久化，失败截图与日志归档）、`scripts/e2e-desktop/webdriver.mjs`（新增：零新依赖 Node 内置 fetch 的 W3C WebDriver HTTP 客户端，tauri-driver 4444 与 `tauri:options` capability）、`scripts/e2e-desktop/mock-server.mjs`（新增：127.0.0.1:18765 固定端口，确定性 16 维嵌入、`/v1/models`、`/v1/chat/completions` JSON/SSE、`/health`）、`package.json`（新增 `test:e2e:desktop`）、`scripts/trigger-matrix.mjs`（新增「桌面端 E2E」路径规则与独立分派辅助，不改变 ci.yml 的 quality/rust/e2e 输出）与 `scripts/gates/trigger-matrix.test.mjs`（新增分派测试）、`docs/06-TESTING.md`（新增「Linux 桌面 WebDriver E2E」一节并同步探针 S1~S5）、`docs/adr/0064-linux-desktop-e2e-blocker.md` 与 `docs/adr/README.md`（记录用户方案 A 决策、实现内容、ADR 0047 关系与待 CI 实跑状态；状态保持「提议中」）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm format:check`、`pnpm lint`、`pnpm typecheck` 通过；`pnpm test:gates` → **132 pass / 0 fail**（含新增 trigger-matrix 桌面分派测试）；`pnpm gate:license` → ok（零新增 npm 依赖）；`pnpm gate:adr` → ok (64 docs)；`pnpm gate:file-size` → ok；`pnpm gate:ipc` → 70 commands / 40 codes synced。
+- 结论：方案 A 的 workflow 与脚本已落盘；**不声称 CI 已通过**（本机 macOS 无法运行 Linux WebKitGTK WebDriver，未 commit/push 无法触发 Actions）。待用户确认后提交并推送分支手动触发 `workflow_dispatch` 并贴回真实 run 链接/失败日志；跑通后另开一轮并回 ci.yml 并把 ADR 0064 改为已实施。
+- 遗留项：Linux `e2e-desktop` 真实 CI 实跑与收敛（待用户推送触发）。
+
+### CL-241 · 2026-12-26 · P0 收口补丁 · 完整性横幅动作失败可见与索引重建后 reload（C2）
+
+- 依据：用户《砚-P0 收口补丁提示词——探针断言、横幅动作与 Linux E2E 拍板》C2。
+- 改动文件：`src/ui/App.tsx`（新增 `integrityError` 状态与 `reportIfInconsistent`/`rememberIntegrityFailure`；两个横幅动作 catch 时用 `toTouchstoneError` 取 code/message 存入错误状态；`rebuildIndexFromBanner` 在 `ragAdmin.rebuild()` 后 `await ragAdmin.reload()` 再 `checkIntegrity`；成功清空错误并刷新计数，失败保留计数；把 `bannerError` 传入 IntegrityBanner 并绑定重试同一动作）、`src/ui/shell/IntegrityBanner.tsx`（新增可选 `bannerError` props，复用 ErrorBanner 渲染错误码/人话与「重试」，零新增 CSS）、`src/ui/shell/AppIntegrity.test.tsx`（新增重建数据库失败错误码与计数保留、重建索引成功 rebuild→reload→checkIntegrity 顺序与隐藏横幅、reload 失败错误码与重试、数据库失败后重试成功清空错误等用例；同步既有 mock 增加 reload）、`src/ui/shell/IntegrityBanner.test.tsx`（新增 bannerError 错误码/人话/重试与无重试按钮用例）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm typecheck`、`pnpm lint` 通过；`pnpm test:coverage` → **251 文件 / 1746 用例全绿**，98.41% 行 / 96.58% 语句 / 96.89% 函数 / 89.72% 分支；`pnpm gate:coverage-delta` → ok（lines 98.41%，baseline 98.4%）；`pnpm probe:launch` → 5/5 PASS。
+- 结论：通过。横幅动作失败不再静默吞错，索引重建后执行 reload 让内置引擎与运行中检索一致，成功后自动刷新/隐藏横幅。
+- 遗留项：无。
+
+### CL-240 · 2026-12-26 · P0 收口补丁 · 探针 [ERROR] 级行判定修复假阴性（C1）
+
+- 依据：用户《砚-P0 收口补丁提示词——探针断言、横幅动作与 Linux E2E 拍板》C1。
+- 改动文件：`scripts/probe-log-check.mjs`（新增 `hasErrorLevelLine(line)`：命中 `[ERROR]` 段，兼容不带级别标签的旧 `ERROR` 写法；带 `[INFO]/[WARN]/[DEBUG]/[TRACE]` 标签的行即使正文含 ERROR 也不误报）、`scripts/gates/probe-log-check.test.mjs`（新增：真实 `[...][ERROR] 启动初始化失败：xxx` 命中、`[WARN]` 与 `[INFO] ...ERROR...` 不误报、旧格式命中）、`scripts/probe-launch.mjs`（S1 改用 `hasErrorLevelLine` 并更新断言错误文案）、`scripts/probe/README.md`（S1 描述同步为 `[ERROR]` 级行判定）、`docs/ChangeLog.md`。
+- 验证命令与结果：`node --test scripts/gates/probe-log-check.test.mjs` → 2 pass / 0 fail；样例输出：`true`（`[2026-12-26][14:06:16][touchstone_lib::state][ERROR] 启动初始化失败：xxx`）、`false`（`[WARN] 配置损坏`）、`false`（`[INFO] 消息正文包含 ERROR 字样`）、`true`（`2026-12-26 ERROR 旧格式`）；`pnpm test:gates` → **132 pass / 0 fail**；`pnpm probe:launch` → **5/5 PASS**（S1 正常冷启动含无 ERROR 行断言）。
+- 结论：通过。原 `line.includes(' ERROR ')` 对 tauri-plugin-log 的 `[ERROR]` 格式恒假的问题修复，INFO 正文含 ERROR 不会误报。
+- 遗留项：无。
+
+### CL-239 · 2026-12-26 · P0 收口 · 纪律冻结、诊断包最近错误与排障口径（C7）
+
+- 依据：用户《砚-P0 收口提示词——验收缺口清零（最后一轮）》C7；ADR 0060。
+- 改动文件：`Plan.md`（顶部新增 P0/P1 冻结新功能纪律）、`src-tauri/src/diagnostics.rs`（`collect_log_lines` 合并轮转+当前日志，`render_recent_errors` 过滤 ERROR/WARN 尾 20 条并保留 `[文件名]` 前缀，诊断包新增「## 最近错误（最多 20 条）」小节）、`src-tauri/src/diagnostics/tests.rs`（新增 5 类错误码/路径/最近错误区断言测试）、`docs/adr/0060-diagnostics-logging-and-crash-fallback.md`（修订节记录单文件 `.md` 与 zip 取舍、真实日志目录、非原子写三处白名单审计）、`docs/10-TROUBLESHOOTING.md`（新增 回收站恢复 / 启动对账 / 半写残留排障表）、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo test --locked --quiet` → **286 passed**（含诊断最近错误与脱敏哨兵）；`pnpm gate:docs`、`pnpm gate:adr`（64 docs）、`pnpm gate:baseline` 通过。最终验收实测：`cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked` → 通过 / 0 warning / 286 passed；`pnpm gen:error-codes` → 40 codes；`pnpm gate:ipc` → 70 commands / 0 unmatched / 40 codes synced；`pnpm test:gates` → 129 pass / 0 fail；`pnpm test:unit` → 251 文件 / 1742 passed；`pnpm test:coverage` → 98.40% 行 / 96.58% 语句 / 96.89% 函数 / 89.67% 分支（251 文件 / 1742 用例）；`pnpm gate:coverage-delta` → ok（lines 98.4%，baseline 98.4%）；`pnpm gate:rust-coverage` → ok（lines 84.7994%，baseline 84.7994%）；`pnpm gate:file-size` → ok；`pnpm gate:test-count` → ok（runtime 1742 / source 1732 / files 251 / each 5）；`pnpm test:e2e` → 20 passed；`pnpm probe:launch:build` → S1–S5 全 PASS（5/5）；`pnpm release:check:final` → ok (0.5.0)；`pnpm check:full` → `[check] all steps passed`。
+- 结论：通过。诊断包保持单文件可粘贴并零新依赖，最近错误可定位且保留来源。
+- 遗留项：无。
+
+### CL-238 · 2026-12-26 · P0 收口 · Linux WebDriver 桌面 E2E 腿阻塞登记与探针 S1/S5 补强（C6）
+
+- 依据：用户《砚-P0 收口提示词——验收缺口清零（最后一轮）》C6；ADR 0047；ADR 0064。
+- 改动文件：`scripts/probe-launch.mjs`（S1 追加无 `ERROR` 级行、真实 IPC 往返 `IPC 就绪：config_load` 与 `启动对账 一致` 断言；新增 S5 工作区被移走场景；临时目录隔离环境变量处理）、`src-tauri/src/commands/app.rs`（`config_load` 记录 `IPC 就绪：config_load`，不记参数）、`docs/adr/0064-linux-desktop-e2e-blocker.md`（新增：如实记录 macOS 本地无 Linux WebKitGTK WebDriver 且未 push 无法实跑 GitHub Actions，未伪造证据，待用户决策 A/B）、`docs/adr/README.md`（登记 0064，下一位 0065）、`scripts/probe/README.md`（同步 S1–S5 场景表）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm probe:launch:build` → 构建 debug 二进制成功；`pnpm probe:launch` → S1–S5 全 PASS，`探针结果：5/5 PASS`。
+- 结论：部分通过。macOS 真实二进制探针 S1–S5 已完成并实测通过；Linux `e2e-desktop` job 与 `scripts/e2e-desktop/` 三条链路本轮未实现（阻塞点见 ADR 0064：本机非 Linux 且禁止 commit/push 无法获取 Actions 真实日志，按提示词要求不伪造通过证据）。
+- 遗留项：Linux WebDriver 桌面 E2E 腿（job、`test:e2e:desktop`、触发矩阵、mock 嵌入服务、三条链路）交用户选择是否允许 push 实跑或列为 P1。
+
+### CL-237 · 2026-12-26 · P0 收口 · 统一错误码人话与可执行错误横幅接线（C5）
+
+- 依据：用户《砚-P0 收口提示词——验收缺口清零（最后一轮）》C5；ADR 0059。
+- 改动文件：`src/kernel/error-guidance.ts`（新增 `describeError(code)` 覆盖全部 40 个错误码并给文件/配置/网络等动作文案）、`src/kernel/error-guidance.test.ts`（新增全量 ERROR_CODES 断言防漏配）、`src/kernel/index.ts`（导出）、`src/ui/shell/ErrorBanner.tsx`（扩展 `code` / `actionLabel` / `onAction`，有 code 展示「错误码 ｜ 人话」，动作按钮复用 `button button--ghost` 零新增 CSS，旧 message/retryable 兼容）、`src/ui/shell/ErrorBanner.test.tsx`（新增 code/动作/未知码/默认动作文案测试）、`src/services/chat-sessions.ts`（ChatMessage 保留 `code`）、`src/ui/chat/ChatView.tsx` 与 `MessageList.tsx`（对话失败传 code）、`src/ui/settings/RagPanel.tsx`（失败状态记录并展示 code）、`src/ui/settings/DiagnosticsPanel.tsx`（刷新/重建/导出/完整性/回收站失败横幅统一带 code）、`src/ui/settings/useConfigForm.ts`（保存/读取失败保留 errorCode）与 `ImportPanel.tsx`、`src/ui/staging/StagingPanel.tsx`（导入/清洗失败改用 ErrorBanner 带 code）、`src/ui/publish/PublishPanel.tsx`（复用 describeError 并保留发布特例文案）、相关既有测试补充错误码断言。
+- 验证命令与结果：`pnpm typecheck` → 通过；`pnpm lint` → 0 error / 0 warning；`pnpm test:coverage` → 251 文件 / 1742 用例全绿，98.40% 行 / 96.58% 语句 / 96.89% 函数 / 89.66% 分支；`pnpm gate:coverage-delta` → ok（lines 98.4%，baseline 98.4%）。
+- 结论：通过。错误码不再被吞掉，统一横幅给出人话与动作，旧用法兼容。
+- 遗留项：无。
+
+### CL-236 · 2026-12-26 · P0 收口 · 启动清理半写残留与 20 次 SIGKILL 自愈验收（C4）
+
+- 依据：用户《砚-P0 收口提示词——验收缺口清零（最后一轮）》C4。
+- 改动文件：`src-tauri/src/tmp_cleanup.rs`（新增：按 `^\..+\.tmp-\d+-\d+$` 严格匹配清理受管目录与配置目录残留，跳过符号链接与 `.touchstone/trash`，返回 removed 计数；20 次杀进程测试用 `current_exe()` 子进程写循环、固定种子延迟 5–40ms、每次断言内容仅旧或新、清理残留后继续写、最终 `rebuild_from_markdown` 与 `integrity::check` 一致）、`src-tauri/src/lib.rs`（注册模块）、`src-tauri/src/state.rs`（启动时先清理并 `log::info!("启动清理半写残留：removed={}")`）。
+- 验证命令与结果：`cargo test --locked --quiet` → 286 passed（含 `removes_only_residual_temps_and_skips_symlink_and_trash`、`removes_config_dir_residual_temp`、`crash_kill_20_times_rebuilds_consistent_workspace`，全量约 5.3 s）；`pnpm gate:rust-coverage` → ok（lines 84.7994%，基线 84.7994%）。
+- 结论：通过。崩溃遗留临时文件启动自动清理，20 次强杀后无半截内容且索引可自愈。
+- 遗留项：无。
+
+### CL-235 · 2026-12-26 · P0 收口 · 启动对账接入后端与前端的持久横幅（C3）
+
+- 依据：用户《砚-P0 收口提示词——验收缺口清零（最后一轮）》C3。
+- 改动文件：`src-tauri/src/state.rs`（`AppState::init` migrate 后只读 `integrity::check`，一致记 `启动对账 一致`，不一致记 `启动对账 不一致 missing={} unindexed={} stale={}`，不阻断启动；新增日志捕获测试断言两种日志）、`src/ui/shell/IntegrityBanner.tsx`（新增：顶部持久横幅展示三类计数与对应动作，复用 `error-banner` / `button button--ghost` 零新增 CSS）、`src/ui/shell/IntegrityBanner.test.tsx`（新增）、`src/ui/App.tsx`（仅桌面端启动调用一次 `diagnostics.checkIntegrity`，一致/预览无 UI 变化；不一致展示横幅；按钮分别复用 `rebuildDatabase`、`ragAdmin.rebuild`、打开诊断与维护设置）、`src/compose.ts`（传 `desktop: isTauri`）、`src/ui/shell/AppIntegrity.test.tsx`（新增桌面一致/预览不检查/不一致计数与按钮/失败不阻断等 6 用例）、`docs/ChangeLog.md`。
+- 验证命令与结果：`cargo test --locked --quiet` → 286 passed；`pnpm test:coverage` → 全绿 251 文件 / 1742 用例；`pnpm probe:launch` → S1 断言 `启动对账 一致` 通过，5/5 PASS。
+- 结论：通过。启动对账只读且不阻断，界面仅在桌面端不一致时出现可操作横幅。
+- 遗留项：无。
+
+### CL-234 · 2026-12-26 · P0 收口 · 回收站列出与恢复上一版本闭环（C2）
+
+- 依据：用户《砚-P0 收口提示词——验收缺口清零（最后一轮）》C2；ADR 0027。
+- 改动文件：`src-tauri/src/trash.rs`（新增 `TrashEntry`/`TrashRestoreResult`、`list` 最新在前跳过符号链接/非目录/越界/多文件、最多 100 条、`restore` 校验单段 id 与工作区内目标，目标存在先原子移入回收站再恢复并记录日志；新增往返/覆盖目标进回收站/越界与符号链接拒绝/无时间戳回落 mtime 测试）、`src-tauri/src/commands/trash.rs`（新增 `trash_list`/`trash_restore` 走 `State<AppState>` + `spawn_blocking`，并补辅助函数测试）、`src-tauri/src/commands/mod.rs` 与 `src-tauri/src/lib.rs`（注册命令）、`src/ports/diagnostics.ts` 与 `src/ports/index.ts`（新增 `TrashPort` 类型）、`src/adapters/tauri/diagnostics.ts` 与 `src/adapters/index.ts`（新增 `createTauriTrash` 返回结构校验与 STATE_INVALID 映射）、`src/services/diagnostics-service.ts`（新增 `listTrash`/`restoreTrash` 端口接线与未注入/非法 id 拒绝）、`src/compose-assist.ts`（注入 `trash: createTauriTrash(invoke)`）、`src/ui/settings/DiagnosticsPanel.tsx`（新增「回收站与上一版本」小节：最多 10 条、恢复按钮、成功提示「已恢复到 <路径>」并刷新、失败统一错误横幅带错误码）、`src/adapters/tauri/diagnostics.test.ts` / `src/services/diagnostics-service.test.ts` / `src/ui/settings/DiagnosticsPanel.integrity.test.tsx`（补 adapter/service/UI 测试）。
+- 验证命令与结果：`pnpm gen:error-codes` → 40 codes（回收站复用既有错误码无新增）；`pnpm gate:ipc` → `ipc: ok (70 commands, 0 unmatched, 40 error codes synced)`；`pnpm test:gates` → 129 pass；`pnpm test:coverage` → 全绿。
+- 结论：通过。回收站从只进不出变为可看可恢复，覆盖前先把当前目标移入回收站不丢新版本。
+- 遗留项：无。
+
+### CL-233 · 2026-12-26 · P0 收口 · 十类坏输入真实文件系统回归与工作区移走/占位语义（C1）
+
+- 依据：用户《砚-P0 收口提示词——验收缺口清零（最后一轮）》C1；ADR 0059。
+- 改动文件：`src-tauri/src/error.rs`（`error_codes!` 新增 `FilePlaceholder => "FILE_PLACEHOLDER"` 共 40 码；ELOOP/ENAMETOOLONG/ENOSPC 映射与人话消息；新增 errno 断言）、`src-tauri/src/fs_ops.rs`（UTF-8 BOM 剥离、GBK 等非 UTF-8 返回 INVALID_INPUT「文件不是 UTF-8 文本，请转换编码后重试」、`.icloud` 占位检测 FILE_PLACEHOLDER「文件尚未从 iCloud 下载，请在访达中点击下载后重试」、`io_error` 映射路径过长/符号链接循环/磁盘满；内联测试拆分至 `fs_ops/tests.rs` 保持单文件 ≤600）、`src-tauri/src/fs_ops/tests.rs`（原测试迁入）、`src-tauri/src/fs_ops/edge_tests.rs`（新增 BOM/GBK、符号链接环、超长段、注入 ENOSPC、iCloud 占位、残留 tmp 与正式文件并存测试，保留 0 字节与只读目录测试）、`src-tauri/src/atomic_file.rs`（`#[cfg(test)]` `FailStage` 线程局部故障注入点 write/rename ENOSPC，断言 DISK_FULL、旧内容保持、无 `.tmp-` 残留）、`src-tauri/src/workspace.rs`（`resolve_root` 区分首次启动与配置工作区被移走：已存在配置且目录缺失返回 WORKSPACE_INVALID「工作区目录不存在，可能被移动或改名：<路径>」且不自动建空目录；`TOUCHSTONE_WORKSPACE` 覆盖仍自动创建；补两条 Rust 测试）、`src-tauri/src/config/files.rs`（首次生成配置时把环境变量工作区写入默认配置供探针 S5）、`src-tauri/src/integrity.rs`（扫描跳过 `.icloud` 占位不计未入库）、`src/kernel/errors.test.ts` 等同步 40 码断言、`docs/ChangeLog.md`。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check` → 通过；`cargo clippy --locked --all-targets -- -D warnings` → 0 warning；`cargo test --locked --quiet` → **286 passed**；`pnpm gen:error-codes` → `gen:error-codes ok (40 codes)`，`pnpm gate:ipc` → `ipc: ok (70 commands, 0 unmatched, 40 error codes synced)`，`pnpm gate:rust-coverage` → ok（84.7994%）；`pnpm probe:launch` → S1–S5 5/5 PASS。
+- 结论：通过。十类坏输入均有可读错误码与人话，不崩溃不挂起；配置工作区被移走拒绝启动避免重建空目录误导用户。
+- 遗留项：无。
+
 ### CL-232 · 2026-12-26 · 平台后置 · Windows 两项未来坑登记为 backlog（P0-5 C9）
 
 - 依据：用户《砚-P0-5 提示词-遗留问题一次修完》C9（R9）；AGENTS.md 文档登记要求。
