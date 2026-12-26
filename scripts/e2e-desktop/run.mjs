@@ -206,7 +206,7 @@ async function flowRestartPersistence(baseUrl, envPaths) {
   const persisted = readFileSync(join(libraryDir, noteFiles[0]), 'utf8');
   assert(persisted.includes('全量备份'), '磁盘上的笔记文件缺少导入正文');
 
-  const driver = await createSession(baseUrl, binary, 45_000);
+  const driver = await createSession(baseUrl, binary, 120_000);
   try {
     await waitForAppReady(driver);
     const rowText = await driver.waitForText('note-row', NOTE_TITLE, 20_000);
@@ -271,7 +271,7 @@ async function runFlows() {
   let failure;
   try {
     await waitForDriver(driverBaseUrl, 20_000);
-    firstSession = await createSession(driverBaseUrl, binary, 45_000);
+    firstSession = await createSession(driverBaseUrl, binary, 120_000);
     await flowImportAndReview(firstSession, envPaths);
     await flowPublishSearchWithdraw(firstSession);
     await firstSession.close();

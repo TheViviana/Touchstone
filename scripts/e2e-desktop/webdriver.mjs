@@ -194,7 +194,7 @@ export async function waitForDriver(baseUrl, timeoutMs = 15_000) {
   throw new Error(`tauri-driver 未在 ${timeoutMs}ms 内就绪：${baseUrl}`);
 }
 
-export async function createSession(baseUrl, binary, timeoutMs = 30_000) {
+export async function createSession(baseUrl, binary, timeoutMs = 120_000) {
   const deadline = Date.now() + timeoutMs;
   let lastError;
   while (Date.now() < deadline) {
@@ -209,8 +209,9 @@ export async function createSession(baseUrl, binary, timeoutMs = 30_000) {
             },
           },
         }),
-        // 创建会话要拉起整个应用；给足 30 秒但绝不能无限等。
-        signal: AbortSignal.timeout(30_000),
+        // 创建会话要拉起整个应用：CI 实测冷启动到会话就绪约 30～33 秒，单次给 90 秒留足余量，
+        // 但绝不能无限等（超时后按 deadline 重试或失败）。
+        signal: AbortSignal.timeout(90_000),
       });
       const text = await response.text();
       let parsed;

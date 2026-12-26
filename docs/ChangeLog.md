@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-248 · 2026-12-26 · P0 收口 · 建会话超时放宽到单次 90s / 整体 120s（覆盖 CI 实测 30～33s 冷启动）
+
+- 依据：加固后复验 `ci` run 51968338821（commit `67c5f9c`）：`dispatch`/`quality`/`rust`/`e2e`/`rag-regression-schema` 全绿，`e2e-desktop` job 不再挂起而是在 63s 内快速失败：`e2e-desktop 失败：TimeoutError: The operation was aborted due to timeout`，此时尚未打印「链路 ①」（说明卡在 `createSession` 的 `POST /session`）。对照前两次成功 run（51963416203 从脚本启动到链路①日志 33s；51965950040 为 32s），冷启动拉起应用本身约 30～33 秒，CL-247 设置的 30s 单次请求超时刚好把它截断。
+- 改动文件：`scripts/e2e-desktop/webdriver.mjs`（`createSession` 默认 `timeoutMs` 30s→120s；`POST /session` 单次 `AbortSignal.timeout` 30s→90s）、`scripts/e2e-desktop/run.mjs`（首启与重启两处 `createSession(..., 45_000)` → `120_000`）、`docs/adr/0064-linux-desktop-e2e-blocker.md`（补 run 51968338821 记录与超时调整依据）、`docs/06-TESTING.md`（超时说明同步）、`docs/ChangeLog.md`。
+- 验证命令与结果：`node --check scripts/e2e-desktop/{webdriver,run}.mjs` 通过；`node --test scripts/gates/e2e-desktop-harness.test.mjs` → 2 pass / 0 fail；`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test:gates`、`pnpm gate:docs`、`pnpm gate:adr`、`pnpm gate:changelog` 通过；Linux CI 复验留待推送后核验。
+- 结论：通过（本机门禁）；单次命令仍保留有界超时，建会话窗口按 CI 实测冷启动耗时留足余量。
+- 遗留项：推送后核验 `ci` run 的 quality / rust / e2e / e2e-desktop 全绿，补记真实 run 号，清理临时令牌与临时分支。
+
 ### CL-247 · 2026-12-26 · P0 收口 · e2e-desktop 收尾挂起加固：关连接、命令超时、看门狗与 job 超时
 
 - 依据：并回 `ci.yml` 后首跑 run 51965950040（`785b4be`）：`dispatch`/`quality`/`rust`/`e2e`/`rag-regression-schema` 全绿，`e2e-desktop` job 三条链路 15:13:16 全部通过并打印「桌面 E2E 三条链路全部通过」，但 node 进程不退出直到 15:27 人工取消（job log 无后续输出）；根因：`mock-server.mjs` 的 `close()` 只调 `server.close()`，一直等应用（reqwest）保留的 keep-alive 连接断开；同链路其它 `fetch` 也无超时，任一驱动命令卡死都会把 CI 步拖满默认 6 小时。

@@ -79,7 +79,11 @@ macOS 真机继续用启动探针）。
   `server.close()` 等待应用保留的 keep-alive 连接），人工取消。加固（CL-247）：`mock-server.mjs` 的 `close()`
   调 `server.closeAllConnections()`；`webdriver.mjs` 的单条 WebDriver 命令 30s、`/status` 2s、建会话 30s 超时；
   `run.mjs` 8 分钟整体看门狗与失败后 2s 强制退出；`ci.yml` 的 `e2e-desktop` job 设 `timeout-minutes: 25`；
-  新增 `scripts/gates/e2e-desktop-harness.test.mjs` 回归两条无界等待。复验 run 见下条记录。
+  新增 `scripts/gates/e2e-desktop-harness.test.mjs` 回归两条无界等待。
+- 2026-12-26 加固后复验 `ci` run 51968338821（`67c5f9c`）：`dispatch`/`quality`/`rust`/`e2e`/`rag-regression-schema`
+  全绿；`e2e-desktop` 不再挂起，但在 `createSession` 处快速失败（`TimeoutError`）：单次 `POST /session` 超时设成 30s，
+  而前两次成功 run 从启动脚本到链路①日志的实测冷启动耗时约 32～33 秒，刚好被截断。已把单次建会话超时调到 90s、
+  整体建会话等待调到 120s（CL-248）。再次复验 run 见下条记录。
 
 ## 并回 ci.yml（已实施，CL-246）
 
