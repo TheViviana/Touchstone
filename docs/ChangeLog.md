@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-246 · 2026-12-26 · P0 收口 · 把 e2e-desktop 并回 ci.yml 必需检查并同步触发矩阵
+
+- 依据：ADR 0064「实跑通过后另开一轮把 job 并回 `ci.yml` 必需检查并把本 ADR 改为已实施」；`e2e-desktop` run 51963416203 已实跑通过；用户指示 P0 无问题后提交推送并进入下一步。
+- 改动文件：`.github/workflows/ci.yml`（`dispatch` 增加 `e2e-desktop` 输出、新增 `e2e-desktop` 必需 job，`if` 用 `needs.dispatch.outputs['e2e-desktop']`；步骤与方案 A 一致并始终上传 `reports/e2e-desktop` artifact）、`.github/workflows/e2e-desktop.yml`（删除，避免两处 workflow 漂移）、`scripts/trigger-matrix.mjs`（`CI_JOBS` 扩为 `quality/rust/e2e/e2e-desktop`；移除独立分派辅助 `DESKTOP_E2E_JOB`/`desktopE2eRequired`/`formatDesktopDispatch`；`requiredJobs` 支持规则级 `ciJobs`，Rust 侧与 Tauri 适配器规则带 `e2e-desktop`，桌面端 E2E 规则改为映射 `scripts/e2e-desktop/**`）、`scripts/gates/trigger-matrix.test.mjs`（同步断言四 job 分派与四行 `formatDispatch`）、`docs/adr/0064-linux-desktop-e2e-blocker.md` 与 `docs/adr/README.md`（状态改「已实施」，补「并回 ci.yml」实现记录与约束）、`docs/06-TESTING.md`（六之三触发/当前状态与触发矩阵说明同步）、`docs/08-RAG-REGRESSION.md`（§八 触发表、§九、§十 同步）、`docs/ChangeLog.md`。
+- 验证命令与结果：`node --test scripts/gates/trigger-matrix.test.mjs` → 7 pass / 0 fail；`pnpm test:gates`、`pnpm gate:docs`、`pnpm gate:adr`、`pnpm gate:changelog`、`pnpm format:check`、`pnpm lint`、`pnpm typecheck` 通过；Linux CI 首次全量 run（含新 `e2e-desktop` job）留待推送后核验。
+- 结论：通过（本机门禁）；`e2e-desktop` 已作为 `ci.yml` 必需 job 纳入 PR 分派与全量运行。
+- 遗留项：推送后核验 `ci` run 的 quality / rust / e2e / e2e-desktop 全绿，并清理临时令牌与临时分支。
+
 ### CL-245 · 2026-12-26 · P0 收口补丁 · 修复 Rust 测试竞态（cleanup_stale_temps 误删并行测试的 config 临时文件）
 
 - 依据：GitHub Actions 真实 run 51963399782（`ci`，commit `0363dbc`）rust job 失败：`workspace::tests::resolve_root_env_and_config_fallback_plus_prune_variants` 的 `config::load_or_create()` 报 `FileNotFound`；同提交 `e2e-desktop` run 51963416203 已实跑通过（三链路全绿、`summary.json` 为 `{"ok": true, "failure": null}`）。

@@ -1,6 +1,6 @@
-# ADR 0064：Linux WebDriver 桌面 E2E（方案 A 已在 CI 实跑通过，待并回 ci.yml）
+# ADR 0064：Linux WebDriver 桌面 E2E（已实施）
 
-- 状态：提议中
+- 状态：已实施（2026-12-26 并入 `ci.yml` 的 `e2e-desktop` 必需 job，CL-246）
 - 日期：2026-12-26
 - 关联：ADR 0047（Tauri/IPC E2E 豁免与补偿控制）、ADR 0062（启动探针）、CL-238
 
@@ -74,14 +74,33 @@ macOS 真机继续用启动探针）。
   调用 `cleanup_stale_temps` 的测试加 `IsolatedConfigDir`（持 `TEST_CONFIG_ENV_LOCK` 并指向自有临时目录，
   Drop 恢复原值），CL-245。
 
+## 并回 ci.yml（已实施，CL-246）
+
+- `.github/workflows/ci.yml`：`dispatch` 增加 `e2e-desktop` 输出（`needs.dispatch.outputs['e2e-desktop']`；
+  输出名含连字符，GitHub 表达式按下标访问）；新增与 `quality` / `rust` / `e2e` 并列的 `e2e-desktop` 必需 job，
+  步骤与方案 A 独立 workflow 相同（驱动包 `webkitgtk-webdriver` 优先、回退 `webkit2gtk-driver`；
+  `cargo install tauri-driver --locked --version 0.1.5`；`pnpm tauri build --debug --no-bundle`；
+  `xvfb-run -a pnpm test:e2e:desktop`；始终上传 `reports/e2e-desktop` artifact）。删除独立
+  `.github/workflows/e2e-desktop.yml`，避免两处 workflow 漂移。
+- `scripts/trigger-matrix.mjs`：`CI_JOBS` 扩为 `quality` / `rust` / `e2e` / `e2e-desktop`，`formatDispatch`
+  输出四行；「Rust 侧」「Tauri 适配器与文件监听」规则新增 `ciJobs: ['e2e-desktop']`（只驱动 CI 分派、不进入本地
+  「必须重跑」清单，因为 `tauri-driver` 不支持 macOS）；「桌面端 E2E」规则把 `scripts/e2e-desktop/**` 映射到
+  `e2e-desktop`。未命中规则（含 `.github/workflows/ci.yml`、`package.json` 等）与 `unmapped-command` 仍回退全量
+  四 job；push / 定时 / 手动触发全量。
+- `scripts/gates/trigger-matrix.test.mjs` 同步断言：Rust 与 Tauri 适配器改动命中 `e2e-desktop`、脚本改动只命中
+  `e2e-desktop`、UI 改动不命中 `e2e-desktop`、`formatDispatch` 四行输出与全量输出。
+- `docs/06-TESTING.md`、`docs/08-RAG-REGRESSION.md` 同步触发与门禁描述。
+
 ## 后续动作
 
-- 用户确认后提交并推送分支，在 GitHub Actions 手动触发 `e2e-desktop`；把真实 run 链接/失败日志贴回。
-- 跑通后：把 job 并回 `ci.yml` 必需检查、同步 `scripts/trigger-matrix.mjs` 的 CI job 映射、
-  本 ADR 状态改「已实施」。
-- 失败且一轮内收敛不了：保留真实失败日志，本 ADR 改为方案 B（延后 P1）并如实汇报。
+- 已完成：方案 A 独立 workflow 实跑通过（run 51963416203）→ 并回 `ci.yml` 必需检查并删除独立 workflow（CL-246）。
+- 持续约束：Linux WebDriver 只覆盖 Linux 真实二进制链路；macOS WKWebView 交互仍由启动探针 `probe:launch` 承担，
+  不宣称已被 WebDriver 覆盖。
 
 ## 约束与后果
 
-- 本 ADR 登记期间不得把未经验证的 `e2e-desktop` 并入 `ci.yml` 必过门禁，也不得在文档宣称该腿已通过。
-- 后续合并进 `ci.yml` 时需同步 `scripts/trigger-matrix.mjs`、`docs/06-TESTING.md`、`docs/07-RELEASE.md`，并把本 ADR 状态更新为已实施。
+- `e2e-desktop` 是 `ci.yml` 必需 job：PR 在改动命中 `src-tauri/**`、`src/adapters/tauri/**`、
+  `scripts/e2e-desktop/**` 或未命中规则回退全量时运行；push / 定时 / 手动触发全量。改 `ci.yml` 的 job 名或
+  分派输出须同步 `scripts/trigger-matrix.mjs`、`scripts/gates/trigger-matrix.test.mjs`、
+  `docs/06-TESTING.md`、`docs/08-RAG-REGRESSION.md`。
+- 不得把 Linux WebDriver 结果外推为 macOS WKWebView 交互已验证；两条腿互不替代。

@@ -72,15 +72,15 @@
 
 超过阈值先定位来源，再决定优化或立 ADR 调整；不得只改阈值。
 
-## 六之三、Linux 桌面 WebDriver E2E（ADR 0064 方案 A，已在 CI 实跑通过、待并回 ci.yml）
+## 六之三、Linux 桌面 WebDriver E2E（ADR 0064，已实施）
 
 - 定位：补齐 ADR 0047 的 Linux 真实二进制桌面链路，覆盖命令层（导入原件与审核保存、发布/检索/撤回、重启持久化）；macOS 真机仍用启动探针 `scripts/probe-launch.mjs`（S1–S5）。
-- 触发：`.github/workflows/e2e-desktop.yml` 仅 `workflow_dispatch` 手动触发，**尚未并入 `ci.yml` 必过门禁**；在真实 CI 跑通前不得宣称该腿已通过。
+- 触发：已并入 `.github/workflows/ci.yml` 的 `e2e-desktop` 必需 job（与 `quality` / `rust` / `e2e` 并列）。PR 由触发矩阵在改动命中 `src-tauri/**`、`src/adapters/tauri/**`、`scripts/e2e-desktop/**` 或未命中规则回退全量时分派；push、定时与手动触发跑全量。原独立 `e2e-desktop.yml` 已删除。
 - 运行：`pnpm test:e2e:desktop`（`node scripts/e2e-desktop/run.mjs`，零新增 npm 依赖，Node 22 内置 `fetch` 走 W3C WebDriver HTTP，`tauri-driver --port 4444` 驱动 `src-tauri/target/debug/touchstone`）。CI 步骤：`webkitgtk-webdriver`（26.04 镜像；旧镜像回退 `webkit2gtk-driver`）/`xvfb`/Tauri 依赖 → `cargo install tauri-driver --locked --version 0.1.5` → `pnpm tauri build --debug --no-bundle` → `xvfb-run -a pnpm test:e2e:desktop`，失败时上传 `reports/e2e-desktop/`（截图、`tauri-driver.log`、`run.log`、Touchstone 日志）。
 - 隔离：临时目录通过 `TOUCHSTONE_WORKSPACE` / `TOUCHSTONE_CONFIG_DIR` / `TOUCHSTONE_LOG_DIR` 注入，写入独立 `config.toml`（`rag_engine = "builtin"`）与 `secrets.json`（假 key），不碰真实用户目录与生产库。
 - Mock 服务：`scripts/e2e-desktop/mock-server.mjs` 在 `127.0.0.1:18765` 固定端口提供 `/v1/models`、`/v1/embeddings`（固定 16 维确定性向量）、`/v1/chat/completions`（JSON/SSE）与 `/health`，不依赖真实模型与外网。
 - 三条链路：① 合成拖入临时 Markdown → 待审核 → 进入审核保存 → 工作台出现笔记；② 发布（断言成功含「文档命中 /docs」）→ 知识库检索「备份」命中 → 撤回（断言「已确认移出 /docs」与状态「已撤回」）；③ 结束会话后重启同一工作区，断言笔记与「已撤回」发布记录仍在。
-- 当前状态：`e2e-desktop` run 51963416203（`0363dbc`）实跑通过——三条链路全绿、artifact `summary.json` 为 `{"ok": true, "failure": null}`；本机 `pnpm test:e2e:desktop` 在 macOS 不可跑（`tauri-driver` 不支持 macOS）。ADR 0064 状态保持「提议中」，下一轮把 job 并回 `ci.yml` 必需检查并同步触发矩阵后再改「已实施」。
+- 当前状态：方案 A 独立 workflow 实跑 run 51963416203（`0363dbc`）三条链路全绿、artifact `summary.json` 为 `{"ok": true, "failure": null}`；CL-246 已把 job 并回 `ci.yml` 必需检查并同步触发矩阵、删除独立 workflow。本机 `pnpm test:e2e:desktop` 在 macOS 不可跑（`tauri-driver` 不支持 macOS），以 Linux CI 结果为准；真实 run 记录见 ADR 0064。
 
 ## 六之二、`pnpm check` 的边界
 
@@ -89,7 +89,7 @@
 - `release:check` 的覆盖率与基线断言不再静默：缺少 `coverage/coverage-summary.json` 时日常口径打印 `release-check: WARN`，`--release` 口径直接阻断；`docs/baselines/*.json` 缺失或损坏一律按失败处理（`gate:baseline`、`gate:coverage-delta` 同口径）。
 - **`pnpm check` 不包含**：`test:e2e`、`gate:rust-coverage`、`test:rag-regression --live`、`test:answer-eval --live`。这些属发布级或需真实桥的检查，发布前按 `docs/07-RELEASE.md §二` 单独跑；CI quality job 通过 `--ci` 已覆盖 JS 覆盖率三项，E2E 由独立 job 跑（视觉快照在 CI 跳过）。
 - 答案级评测：`pnpm test:answer-eval` 离线校验金标 schema 与判分逻辑；`--live` 需要 RAG 桥 8010，指标 `rag.answerMin=0.8`（答案组满足率）、`citationHitMin=0.85`（引用命中率），阈值在 `config/quality-gates.json`，报告写 `reports/rag-answer-eval.json` 并追加 `docs/baselines/rag-answer-history.jsonl`（每行带 `status` 与阈值）；`release:check` 与检索历史对称判定：最近一次 passed 必须达标，最新一条失败需五字段豁免。
-- 触发矩阵：`pnpm trigger:matrix`（`scripts/trigger-matrix.mjs`）按 `docs/08-RAG-REGRESSION.md §七` 把 `git diff --name-only HEAD` 与未跟踪文件映射为必须重跑的命令；支持 `--base <ref>`、`--files a,b` 与 `--dispatch`。本地仅提示；PR 的 CI `dispatch` job 用 `--dispatch` 强制分派 `quality` / `rust` / `e2e`，未命中规则回退全量；`scripts/e2e-desktop/` 与 `.github/workflows/e2e-desktop.yml` 单独映射 `e2e-desktop` 手动分派，不改变 ci.yml 的 `quality/rust/e2e` 输出。
+- 触发矩阵：`pnpm trigger:matrix`（`scripts/trigger-matrix.mjs`）按 `docs/08-RAG-REGRESSION.md §七` 把 `git diff --name-only HEAD` 与未跟踪文件映射为必须重跑的命令；支持 `--base <ref>`、`--files a,b` 与 `--dispatch`。本地仅提示；PR 的 CI `dispatch` job 用 `--dispatch` 强制分派 `quality` / `rust` / `e2e` / `e2e-desktop`，未命中规则回退全量；`src-tauri/**`、`src/adapters/tauri/**` 与 `scripts/e2e-desktop/**` 额外分派 `e2e-desktop`（`ciJobs` 仅用于 CI 分派，不进入本地必须重跑清单）。
 - 不得用"`pnpm check` 全绿"宣称"可发布"：`release:check:final`（含 ChangeLog 版本串、发布说明占位符/提交号/SHA-256/桌面产物存在性、`builtin` 引擎 live 证据）仍需单独跑。
 
 ## 七、测试隔离
