@@ -3,7 +3,7 @@ name = "touchstone"
 version = "0.5.0"
 description = "砚 Touchstone 本地知识工作台"
 edition = "2021"
-rust-version = "1.77.0"
+rust-version = "1.95.0"
 
 [lib]
 name = "touchstone_lib"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["specta"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
@@ -31,9 +31,12 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 log = "0.4"
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 
 [dev-dependencies]
 tempfile = "3"
+tauri-specta = { version = "=2.0.0-rc.30", features = ["typescript"] }
+specta-typescript = "=0.0.16"
 
 # 发布构建保留行号级调试信息（ADR 0063）；体积测量见 docs/ChangeLog.md CL-229。
 [profile.release]

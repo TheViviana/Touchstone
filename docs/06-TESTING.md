@@ -24,6 +24,8 @@
 
 样式源码断言（`tests/config/material-css.test.ts`、`tests/config/tauri-config.test.ts`）经 `tests/config/styles-source.ts` 按 `src/styles/app.css` 的 `@import` 清单读取全部切片，不直接读旧单文件；切片与清单见 ADR 0065。
 
+IPC 绑定生成物（ADR 0068）：`src/adapters/tauri/ipc-bindings.generated.ts` 由 `pnpm gen:ipc-bindings` 调 Rust 测试 `ipc_bindings_snapshot` 导出并写入；`cargo test --locked` 复跑该快照测试比对仓库生成物正文（忽略头部的生成说明与 `source-digest`），`pnpm gate:ipc` 在无 cargo 的静态检查中重算 `// source-digest` 并核对试点命令（`IPC_BINDINGS_MISSING` / `IPC_BINDINGS_STALE` / `IPC_BINDINGS_COMMAND_MISSING`）。生成物按精确路径加入 `.prettierignore`、ESLint ignores 与覆盖率 exclude，不手改、不放宽其它文件规则。
+
 ## 二、缺陷必须回填为回归用例
 
 - 修缺陷前先写一个能复现的失败测试；测试名包含缺陷编号或一句话场景。

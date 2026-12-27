@@ -21,7 +21,7 @@ pub fn base64_decode(input: &str) -> Result<Vec<u8>, AppError> {
     if compact.is_empty() {
         return Ok(Vec::new());
     }
-    if compact.len() % 4 != 0 {
+    if !compact.len().is_multiple_of(4) {
         return Err(invalid());
     }
     let mut out = Vec::with_capacity(compact.len() / 4 * 3);

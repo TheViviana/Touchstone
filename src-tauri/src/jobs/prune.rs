@@ -42,7 +42,7 @@ pub fn prune(root: &Path, retention_days: i64, max_records: usize) -> Result<usi
         let timestamp = chrono::DateTime::parse_from_rfc3339(reference)
             .map(|value| value.with_timezone(&chrono::Utc))
             .ok();
-        let expired = timestamp.map_or(true, |value| value < cutoff);
+        let expired = timestamp.is_none_or(|value| value < cutoff);
         if expired || kept >= max_records {
             doomed.push(id);
         } else {

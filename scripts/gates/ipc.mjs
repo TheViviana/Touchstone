@@ -1,4 +1,5 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -7,6 +8,65 @@ import { pathToFileURL } from 'node:url';
  * 真实 WebView ↔ IPC 序列化仍需手工烟雾；这里锁定"名字对不上就白屏"这类静态断裂。
  */
 const BACKEND_ONLY = new Set(['app_info', 'db_migrate', 'db_stats']);
+
+export const BINDINGS_FILE = 'src/adapters/tauri/ipc-bindings.generated.ts';
+export const BINDINGS_SOURCES = [
+  'src-tauri/src/commands/trash.rs',
+  'src-tauri/src/trash.rs',
+  'src-tauri/src/error.rs',
+];
+export const BINDINGS_COMMANDS = ['trash_list', 'trash_restore'];
+
+/** 生成物 source-digest：与 `scripts/gen-ipc-bindings.mjs` 同一算法（固定顺序、换行分隔）。 */
+export function bindingsSourceDigest(sourceTexts) {
+  const hash = createHash('sha256');
+  sourceTexts.forEach((text, index) => {
+    if (index > 0) hash.update('\n');
+    hash.update(text, 'utf8');
+  });
+  return hash.digest('hex');
+}
+
+/** 生成物缺失、头部 digest 缺失/过期、试点命令缺失都报稳定规则（ADR 0068）。 */
+export function checkBindingsSync({ generatedTs, sourceTexts }) {
+  const violations = [];
+  if (generatedTs === null || generatedTs === undefined) {
+    violations.push({
+      rule: 'IPC_BINDINGS_MISSING',
+      detail: `${BINDINGS_FILE} 不存在，请运行 pnpm gen:ipc-bindings`,
+    });
+    return violations;
+  }
+  const digestMatch = /^\/\/ source-digest: sha256:([0-9a-f]{64})$/m.exec(generatedTs);
+  if (!digestMatch) {
+    violations.push({
+      rule: 'IPC_BINDINGS_STALE',
+      detail: `${BINDINGS_FILE} 缺少 source-digest 头部，请运行 pnpm gen:ipc-bindings`,
+    });
+  } else {
+    const expected = bindingsSourceDigest(sourceTexts);
+    if (digestMatch[1] !== expected) {
+      violations.push({
+        rule: 'IPC_BINDINGS_STALE',
+        detail: `${BINDINGS_FILE} digest ${digestMatch[1]} ≠ 当前源码 ${expected}，请运行 pnpm gen:ipc-bindings`,
+      });
+    }
+  }
+  for (const command of BINDINGS_COMMANDS) {
+    if (!generatedTs.includes(`"${command}"`)) {
+      violations.push({
+        rule: 'IPC_BINDINGS_COMMAND_MISSING',
+        detail: `${command} 未出现在 ${BINDINGS_FILE}`,
+      });
+    }
+  }
+  return violations;
+}
+
+export function countBindingsCommands(generatedTs) {
+  if (typeof generatedTs !== 'string') return 0;
+  return BINDINGS_COMMANDS.filter((command) => generatedTs.includes(`"${command}"`)).length;
+}
 
 export function parseRegistered(libRs) {
   const block = /generate_handler!\[([\s\S]*?)\]/.exec(libRs);
@@ -156,12 +216,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const generatedTs = readFileSync(join(root, 'src/kernel/error-codes.generated.ts'), 'utf8');
   const codeViolations = checkErrorCodeSync({ errorRs, generatedTs });
   violations.push(...codeViolations);
+  const bindingsPath = join(root, BINDINGS_FILE);
+  const bindingsTs = existsSync(bindingsPath) ? readFileSync(bindingsPath, 'utf8') : null;
+  const bindingSources = BINDINGS_SOURCES.map((relative) =>
+    readFileSync(join(root, relative), 'utf8'),
+  );
+  violations.push(...checkBindingsSync({ generatedTs: bindingsTs, sourceTexts: bindingSources }));
   if (violations.length > 0) {
     for (const item of violations) process.stderr.write(`${item.rule} ${item.detail}\n`);
     process.exit(1);
   }
   const codeCount = parseRustErrorCodes(errorRs)?.length ?? 0;
+  const bindingsCount = countBindingsCommands(bindingsTs);
   process.stdout.write(
-    `ipc: ok (${registered.length} commands, 0 unmatched, ${codeCount} error codes synced)\n`,
+    `ipc: ok (${registered.length} commands, 0 unmatched, ${codeCount} error codes synced, bindings: ok (${bindingsCount} commands))\n`,
   );
 }

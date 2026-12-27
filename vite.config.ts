@@ -66,7 +66,13 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary'],
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/test/**',
+        'src/main.tsx',
+        // 生成物：Tauri Specta 运行时桩不被产品代码执行，前端只 import type（ADR 0068）
+        'src/adapters/tauri/ipc-bindings.generated.ts',
+      ],
       thresholds: {
         lines: coverageGates.overallMinPct,
         functions: 80,

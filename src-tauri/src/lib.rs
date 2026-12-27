@@ -10,6 +10,8 @@ mod error;
 mod fs_ops;
 mod http_egress;
 mod integrity;
+#[cfg(test)]
+mod ipc_bindings;
 mod job_guard;
 mod jobs;
 mod mineru;

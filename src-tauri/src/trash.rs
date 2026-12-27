@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 const MAX_LIST: usize = 100;
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashEntry {
     pub id: String,
@@ -21,7 +21,7 @@ pub struct TrashEntry {
     pub saved_at: String,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashRestoreResult {
     pub path: String,

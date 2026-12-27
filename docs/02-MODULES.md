@@ -84,6 +84,7 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块/BM25/RRF/预算 → a
 - `eslint.config.js` 用 `no-restricted-imports` 按层拦截，界面层另用 `no-restricted-syntax` 禁止直连 `localStorage`/`sessionStorage`（仅 `src/ui/settings/prefs.ts` 豁免，`tests/config/eslint-storage-rule.test.ts` 锁定）；`scripts/gates/deps.mjs` 另有一份同名 `ALLOWED` 表，扫描 `src/**` 的 import 做静态校验。
 - 例外仅限：`src/main.tsx`、`**/*.test.{ts,tsx}`、`src/test/**/*.ts`；偏好存储的界面入口 `src/ui/settings/prefs.ts` 例外于直连存储规则。
 - 三处必须一致：本文的依赖矩阵、`eslint.config.js` 的分层规则、`deps.mjs` 的 `ALLOWED`。`gate:deps` 会解析本文矩阵与 ESLint 规则，与本表逐层比对，不一致输出 `MATRIX_DRIFT <source> <layer>` 并退出 1；因此新增层或例外只需改一处而漏改其余两处，门禁会直接失败。
+- IPC 生成物（ADR 0068）：`src/adapters/tauri/ipc-bindings.generated.ts` 由 `pnpm gen:ipc-bindings` 从 Rust 命令签名导出（当前试点仅 `trash_list` / `trash_restore`），前端只以 `import type` 消费类型；运行时调用仍保留 `InvokeFn` 注入与结构校验，不得用生成调用桩替换适配器封装。生成物不手改，`gate:ipc` 静态校验 `// source-digest` 与试点命令，prettier/eslint/覆盖率按该精确路径忽略（仅生成物）。
 - `pnpm lint` 或 `pnpm gate:deps` 失败即视为违反契约。
 
 ## 五、新增功能放哪一层

@@ -273,8 +273,8 @@ fn read_vectors(path: &Path, dim: usize, count: usize) -> Result<Vec<f32>, AppEr
         ));
     }
     let mut vectors = Vec::with_capacity(count * dim);
-    for chunk in bytes.chunks_exact(4) {
-        vectors.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+    for chunk in bytes.as_chunks::<4>().0 {
+        vectors.push(f32::from_le_bytes(*chunk));
     }
     Ok(vectors)
 }

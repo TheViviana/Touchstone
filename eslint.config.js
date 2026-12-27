@@ -74,7 +74,16 @@ const layerRules = [
 ];
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'src-tauri/target/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'coverage/**',
+      'node_modules/**',
+      'src-tauri/target/**',
+      // 生成物：Tauri Specta 原始输出（含运行时辅助与 as any 等生成代码，ADR 0068）
+      'src/adapters/tauri/ipc-bindings.generated.ts',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

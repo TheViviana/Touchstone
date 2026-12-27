@@ -40,6 +40,7 @@
     "gate:flaky": "node scripts/gates/flaky.mjs",
     "gate:ipc": "node scripts/gates/ipc.mjs",
     "gen:error-codes": "node scripts/gen-error-codes.mjs",
+    "gen:ipc-bindings": "node scripts/gen-ipc-bindings.mjs",
     "gate:reg": "node scripts/gates/reg.mjs",
     "gate:bundle-size": "node scripts/gates/bundle-size.mjs",
     "gate:baseline": "node scripts/gates/baseline.mjs",

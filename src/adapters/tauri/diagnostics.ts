@@ -8,6 +8,30 @@ import type {
   TrashRestoreResult,
 } from '@ports';
 import type { InvokeFn } from './fs';
+import type {
+  TrashEntry as TrashEntryBinding,
+  TrashRestoreResult as TrashRestoreResultBinding,
+} from './ipc-bindings.generated';
+
+// 编译期双向可赋值断言（ADR 0068）：Rust 字段变化后重新生成绑定若与 ports 漂移，
+// 这里的 AssertTrue 立即让 `pnpm typecheck` 失败。
+type AssertTrue<T extends true> = T;
+export type TrashBindingsPortContract = [
+  AssertTrue<
+    TrashEntryBinding extends TrashEntry
+      ? TrashEntry extends TrashEntryBinding
+        ? true
+        : false
+      : false
+  >,
+  AssertTrue<
+    TrashRestoreResultBinding extends TrashRestoreResult
+      ? TrashRestoreResult extends TrashRestoreResultBinding
+        ? true
+        : false
+      : false
+  >,
+];
 
 /** 桌面端：调用 Rust `diagnostics_export`，校验返回路径后再交给界面。 */
 export function createTauriDiagnosticsExport(invoke: InvokeFn): DiagnosticsExport {
@@ -61,7 +85,7 @@ export function createTauriIntegrityCheck(invoke: InvokeFn): IntegrityCheck {
   };
 }
 
-function isTrashEntry(value: unknown): value is TrashEntry {
+function isTrashEntry(value: unknown): value is TrashEntryBinding {
   if (typeof value !== 'object' || value === null) return false;
   const entry = value as Record<string, unknown>;
   return (
@@ -72,7 +96,17 @@ function isTrashEntry(value: unknown): value is TrashEntry {
   );
 }
 
-function isTrashRestoreResult(value: unknown): value is TrashRestoreResult {
+function parseTrashEntries(value: unknown): TrashEntryBinding[] | null {
+  if (!Array.isArray(value)) return null;
+  const entries: TrashEntryBinding[] = [];
+  for (const item of value) {
+    if (!isTrashEntry(item)) return null;
+    entries.push(item);
+  }
+  return entries;
+}
+
+function isTrashRestoreResult(value: unknown): value is TrashRestoreResultBinding {
   if (typeof value !== 'object' || value === null) return false;
   const result = value as Record<string, unknown>;
   return typeof result.path === 'string' && result.path.trim() !== '';
@@ -83,8 +117,8 @@ export function createTauriTrash(invoke: InvokeFn): TrashPort {
   return {
     async list() {
       try {
-        const entries = await invoke('trash_list');
-        if (!Array.isArray(entries) || !entries.every(isTrashEntry)) {
+        const entries: TrashEntryBinding[] | null = parseTrashEntries(await invoke('trash_list'));
+        if (!entries) {
           throw new TouchstoneError('STATE_INVALID', '回收站列表格式非法');
         }
         return entries;
@@ -98,7 +132,8 @@ export function createTauriTrash(invoke: InvokeFn): TrashPort {
         if (!isTrashRestoreResult(result)) {
           throw new TouchstoneError('STATE_INVALID', '回收站恢复结果格式非法');
         }
-        return result;
+        const checked: TrashRestoreResultBinding = result;
+        return checked;
       } catch (error) {
         throw toTouchstoneError(error, 'STATE_INVALID');
       }

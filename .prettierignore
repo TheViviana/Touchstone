@@ -6,3 +6,5 @@ src-tauri/target
 src-tauri/gen
 fixtures
 tests/fixtures
+# 生成物：由 pnpm gen:ipc-bindings 输出 Tauri Specta 原始格式（ADR 0068），不手改
+src/adapters/tauri/ipc-bindings.generated.ts

@@ -7,7 +7,7 @@ macro_rules! error_codes {
     ($($variant:ident => $code:literal),+ $(,)?) => {
         /// 全局错误码（ADR 0059）：serde 输出保持与历史线上字符串完全一致（SCREAMING_SNAKE_CASE）。
         /// 新增变体只追加不复用旧名；TS 侧由 `scripts/gen-error-codes.mjs` 从 `ALL` 生成。
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
         #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
         pub enum ErrorCode {
             $($variant),+
@@ -79,7 +79,7 @@ impl PartialEq<&str> for ErrorCode {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct AppError {
     pub code: ErrorCode,
     pub message: String,

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  BINDINGS_FILE,
+  bindingsSourceDigest,
+  checkBindingsSync,
   checkErrorCodeSync,
   checkIpcContract,
+  countBindingsCommands,
   parseGeneratedErrorCodes,
   parseRegistered,
   parseRustErrorCodes,
@@ -123,4 +127,64 @@ test('缺少枚举或生成表时报告结构性缺失', () => {
       (item) => item.rule === 'ERROR_CODE_GENERATED_MISSING',
     ),
   );
+});
+
+const BINDING_SOURCES = ['trash command source', 'trash source', 'error source'];
+const BINDING_DIGEST = bindingsSourceDigest(BINDING_SOURCES);
+const BINDING_BODY = `export const commands = {
+  trashList: () => __TAURI_INVOKE("trash_list"),
+  trashRestore: (id: string) => __TAURI_INVOKE("trash_restore", { id }),
+};
+`;
+const BINDINGS_TS = `/**
+ * 由 pnpm gen:ipc-bindings 生成。
+ */
+// source-digest: sha256:${BINDING_DIGEST}
+
+${BINDING_BODY}`;
+
+test('IPC 绑定生成物 digest 与源码一致且包含试点命令时通过', () => {
+  assert.deepEqual(
+    checkBindingsSync({ generatedTs: BINDINGS_TS, sourceTexts: BINDING_SOURCES }),
+    [],
+  );
+  assert.equal(countBindingsCommands(BINDINGS_TS), 2);
+  assert.equal(BINDINGS_FILE, 'src/adapters/tauri/ipc-bindings.generated.ts');
+});
+
+test('IPC 绑定生成物缺失时报告 IPC_BINDINGS_MISSING', () => {
+  const violations = checkBindingsSync({ generatedTs: null, sourceTexts: BINDING_SOURCES });
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].rule, 'IPC_BINDINGS_MISSING');
+  assert.ok(violations[0].detail.includes(BINDINGS_FILE));
+  assert.equal(countBindingsCommands(null), 0);
+});
+
+test('IPC 绑定缺 digest 头部或源码变更导致 digest 过期时报 IPC_BINDINGS_STALE', () => {
+  const noHeader = BINDING_BODY;
+  const missing = checkBindingsSync({ generatedTs: noHeader, sourceTexts: BINDING_SOURCES });
+  assert.ok(missing.some((item) => item.rule === 'IPC_BINDINGS_STALE'));
+
+  const changedSources = ['trash command source changed', ...BINDING_SOURCES.slice(1)];
+  const stale = checkBindingsSync({ generatedTs: BINDINGS_TS, sourceTexts: changedSources });
+  assert.ok(
+    stale.some(
+      (item) => item.rule === 'IPC_BINDINGS_STALE' && item.detail.includes('gen:ipc-bindings'),
+    ),
+  );
+});
+
+test('IPC 绑定缺少试点命令时报 IPC_BINDINGS_COMMAND_MISSING', () => {
+  const missingCommand = BINDINGS_TS.replace(/"trash_restore"/g, '"other_command"');
+  const violations = checkBindingsSync({
+    generatedTs: missingCommand,
+    sourceTexts: BINDING_SOURCES,
+  });
+  assert.ok(
+    violations.some(
+      (item) =>
+        item.rule === 'IPC_BINDINGS_COMMAND_MISSING' && item.detail.includes('trash_restore'),
+    ),
+  );
+  assert.equal(countBindingsCommands(missingCommand), 1);
 });
