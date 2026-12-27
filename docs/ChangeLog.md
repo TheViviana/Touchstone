@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-271 · 2026-12-28 · 版本收口 · 在 CI 修复提交上重新签名构建并刷新 0.6.0 发布说明产物/哈希
+
+- 依据：CL-270 的提交 `bf7aeaf` 只改桌面 E2E 脚本、`src-tauri/.cargo/audit.toml` 与文档，不改变运行时源码；仍在该提交上重新执行带真实密钥的签名构建，使发布说明记录的构建提交/体积/SHA-256 与当前主分支代码提交一致。
+- 改动文件：`docs/releases/0.6.0.md`（提交号更新为 `bf7aeaf11602cb119068766772b912356bd6e25c`；dmg 字节数 10,693,405 B 与 SHA-256 `8b98a620c967cc8c52cbc07fa864088d9c27a2334cfddc7b28f8c169d17f956b`；`Touchstone.app.tar.gz` 10,600,312 B、`.sig` 428 B）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`git rev-parse HEAD` → `bf7aeaf11602cb119068766772b912356bd6e25c`；`pnpm exec tauri build --target aarch64-apple-darwin`（真实签名环境变量仅当前 shell 注入）→ 退出 0；`stat -f "%z"` → dmg 10,693,405 B、`Touchstone.app.tar.gz` 10,600,312 B、`.sig` 428 B；`shasum -a 256` dmg → `8b98a620c967cc8c52cbc07fa864088d9c27a2334cfddc7b28f8c169d17f956b`；`pnpm release:check:final` → 探针 5/5 PASS，`release-check: ok (0.6.0)`；提交推送后干净工作区复跑同样通过。
+- 结论：发布说明产物/哈希与修复后提交真实一致，门禁与最终发布检查通过。
+- 遗留项：等待本次推送后 `ci.yml` 全绿，打 tag `v0.6.0` 触发 `release.yml`、核对 5 个 Release 资产与 `latest.json` 签名，再做发布后真机验收并补记 CL-272。
+
 ### CL-270 · 2026-12-28 · 版本收口 · 修复桌面 E2E 模型发现竞态与 cargo audit 新公告阻断
 
 - 依据：main 提交 `ef251f2` 的 `ci.yml` run 52140656433 中 `quality`/`e2e`/`rag-regression-schema` 成功，暴露两处与本版功能无关的既有环境/用例问题：① `e2e-desktop` RB-13 用 `model-options-status` 包含「可用模型」作为等待条件，但空态提示文案「也可点『获取可用模型』刷新」本身包含子串「可用模型」，导致列表尚未加载就提前断言失败（Linux 慢机触发）；改为等待状态文案「已发现」并直接读取 `model-select` 的 option 值校验 `mock-chat`。② `cargo audit` 因 2026-12-26 新公告 `RUSTSEC-2026-0724`（`zbus 5.19.0`，仅 Linux 目标的 `tauri-plugin-single-instance 2.5.5` 传递依赖）阻断；上游 2.5.5/3.0 alpha 仍约束 `zbus ^5.9`，crates.io 无已修复 5.x，修复需 `>= 6.9.0`；当前仅发布 macOS 单平台且 macOS 产物不编译 `zbus`，在 `src-tauri/.cargo/audit.toml` 精确登记该一条忽略（不改 CI 命令、不忽略其它公告），待上游升级后移除。
