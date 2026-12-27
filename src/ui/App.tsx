@@ -237,7 +237,15 @@ export function App({
 
   return (
     <AppServicesProvider services={services}>
-      <div className="app-shell">
+      <div
+        className="app-shell"
+        // 启动自检横幅独占 auto 行：避免占用 1fr 行把 app-body 挤进状态栏高度（RB-10 回归）。
+        style={
+          integrityReport
+            ? { gridTemplateRows: 'var(--titlebar-h) auto minmax(0, 1fr) var(--statusbar-h)' }
+            : undefined
+        }
+      >
         <LiquidBackdrop enabled={appearance.material} theme={theme} />
         <TitleBar
           theme={theme}

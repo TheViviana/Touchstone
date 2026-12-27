@@ -126,6 +126,12 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov@0.9.4
+      # cargo-llvm-cov 使用独立 target 目录重建全部依赖；先释放 debug 产物与 runner 预装大目录，避免磁盘满。
+      - name: Free disk space before rust coverage
+        run: |
+          rm -rf src-tauri/target/debug
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/chromium
+          df -h /
       - run: node scripts/gates/rust-coverage.mjs
 
   e2e:

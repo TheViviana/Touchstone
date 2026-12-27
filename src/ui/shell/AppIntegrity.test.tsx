@@ -81,6 +81,7 @@ test('桌面端启动自检一致时不渲染横幅，浏览器预览不调用�
   );
   await waitFor(() => expect(checkIntegrity).toHaveBeenCalledTimes(1));
   expect(screen.queryByTestId('integrity-banner')).not.toBeInTheDocument();
+  expect(document.querySelector<HTMLElement>('.app-shell')?.style.gridTemplateRows).toBe('');
   unmount();
 
   checkIntegrity.mockClear();
@@ -136,6 +137,7 @@ test('桌面端启动自检不一致时展示计数并触发重建与打开设�
       />,
     );
     const banner = await screen.findByTestId('integrity-banner');
+    expect(banner.closest<HTMLElement>('.app-shell')?.style.gridTemplateRows).toContain('auto');
     expect(banner).toHaveTextContent('未入库 2 个');
     expect(banner).toHaveTextContent('文件缺失 1 个');
     expect(banner).toHaveTextContent('过期索引块 1 个');
@@ -342,4 +344,5 @@ test('重建数据库失败后重试成功会清空错误并刷新计数隐藏�
   await waitFor(() => expect(rebuildDatabase).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByTestId('integrity-banner')).not.toBeInTheDocument());
   expect(screen.queryByTestId('integrity-error')).not.toBeInTheDocument();
+  expect(document.querySelector<HTMLElement>('.app-shell')?.style.gridTemplateRows).toBe('');
 });

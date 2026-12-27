@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-256 · 2026-12-27 · CI 修复 · 修复 rust 覆盖率磁盘不足与桌面 E2E 自检横幅布局挤压
+
+- 依据：P1 六层提交推送后真实 CI（run 52037083644）失败：`rust` job 的 `node scripts/gates/rust-coverage.mjs` 因磁盘不足（`No space left on device`）失败；`e2e-desktop` 在 RB-10 点击 `citation-chip` 报 `element click intercepted`，失败截图显示启动自检横幅占用了 `.app-shell` 的 `1fr` 行，把 `app-body` 挤进状态栏高度导致引用芯片不可点。另按 ADR 0061（完整性只读对账、不自动修复）与前序会话经前端保存 Markdown 未写入 SQLite 派生库的事实，RB-16 需先经诊断面板重建派生库再断言干净报告。
+- 改动文件：`src/ui/App.tsx`（存在启动自检报告时给 `.app-shell` 内联设置 `gridTemplateRows: var(--titlebar-h) auto minmax(0, 1fr) var(--statusbar-h)`，为横幅增加独立 `auto` 行；不改 CSS 行数棘轮）、`src/ui/shell/AppIntegrity.test.tsx`（在既有用例内断言横幅显示时 `gridTemplateRows` 含 `auto`、隐藏/重建后恢复空内联样式，不新增用例）、`.github/workflows/ci.yml`（`rust` job 在安装 cargo-llvm-cov 后、跑 `rust-coverage.mjs` 前清理 `src-tauri/target/debug` 与 runner 预装大目录并输出 `df -h /`）、`scripts/e2e-desktop/flows.mjs`（RB-16 先点击 `rebuild-db` 断言「已重建 1 篇笔记 / 跳过 0 个文件」，再点击 `check-integrity` 断言 `integrity-clean`）、`docs/ChangeLog.md`。未改 `docs/releases/0.5.0.md`、阈值、基线、版本号、RAG 默认配置与测试用例数。
+- 验证命令与结果：`pnpm format:check` → `All matched files use Prettier code style!`（退出 0）；`pnpm lint` → 0 error / 0 warning（退出 0）；`pnpm typecheck` → 0 error（退出 0）；`pnpm exec vitest run src/ui/shell/AppIntegrity.test.tsx` → `9 passed (9)`（退出 0）；`pnpm test:coverage` → `252 passed` 文件 / `1750 passed` 用例，行 98.41% / 分支 89.73%（退出 0）；`pnpm test:gates` → `tests 174 / pass 174 / fail 0`（退出 0）；`pnpm gate:file-size` → `file-size: ok`（退出 0，CSS 棘轮零增长）；`pnpm gate:baseline` → `baseline: ok`（退出 0）；`pnpm gate:test-count` → `test-count: ok (runtime 1750, source 1740, files 252, each 5)`（退出 0）；`pnpm gate:changelog` → `changelog: ok`（退出 0，条目 CL-001..CL-256）。
+- 结论：已定位并修复两处 CI 失败根因（自检横幅网格行布局缺陷、rust 覆盖率构建磁盘不足），并按 ADR 0061 修正 RB-16 前置步骤；采用新增修复提交继续推送，不回退、不强推；Linux `e2e-desktop` 20 项断言与 rust 覆盖率以最新 CI 实跑结果为准（本机 macOS 无法运行 `tauri-driver` 与 Linux 磁盘场景）。
+- 遗留项：最新 CI 结果待实跑核验（重点 `e2e-desktop` 20 项与 `rust` 覆盖率）；`docs/06-TESTING.md` 中 Linux 实跑状态待 CI 通过后同步；保存笔记写入 SQLite 派生库的自动同步仍属 ADR 0061 后续阶段。
+
 ### CL-255 · 2026-12-27 · P1-5 · 发布工程：macOS 一条命令打包、证据包、版本策略与数据前向兼容
 
 - 依据：用户《P1-5 · 发布工程》提示词 4.1–4.5；ADR 0070（发布工程）、ADR 0002（SQLite 派生库）、ADR 0006（最小元数据）、ADR 0069（测试金字塔）；`docs/07-RELEASE.md`、`docs/03-COMMITS.md`。范围锁定 macOS 单平台：不生成 `latest.json`/更新清单、不签名公证、不打 Windows/Linux 包、不新增 GitHub Release workflow/tag，不改版本号四处（保持 0.5.0）、不改 `docs/releases/0.5.0.md`、RAG 阈值/金样/语料、`docs/08-RAG-REGRESSION.md`。

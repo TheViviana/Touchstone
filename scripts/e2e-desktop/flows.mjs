@@ -198,6 +198,12 @@ export async function runSession4(driver, envPaths, ctx) {
     await waitVisible(driver, 'diagnostics-index', 10_000);
   });
   await ctx.check('RB-16', async () => {
+    // 前序会话经前端保存 Markdown 未写入 SQLite 派生库（ADR 0061 只读对账、不自动修复），
+    // 先通过诊断面板重建派生库，再核对只读完整性报告为干净。
+    await driver.waitForEnabled('rebuild-db', 15_000);
+    await driver.click('rebuild-db');
+    const rebuilt = await driver.waitForText('rebuild-result', '已重建 1 篇笔记', 30_000);
+    assert(rebuilt.includes('跳过 0 个文件'), `重建结果未显示跳过 0 个文件：${rebuilt}`);
     await driver.waitForEnabled('check-integrity', 15_000);
     await driver.click('check-integrity');
     await waitVisible(driver, 'integrity-report', 30_000);
