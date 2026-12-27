@@ -32,6 +32,17 @@
 
 ## 四、记录（倒序）
 
+### CL-275 · 2026-12-28 · 版本收口 · 解锁屏幕后补做 0.6.0 GUI 验收（体检总览/版本通过，检查更新受私有仓库阻断）
+
+- 依据：用户解锁屏幕后要求截图验证 GUI 验收项；对 `/Applications/Touchstone.app`（0.6.0，bundle `com.touchstone.app`）在解锁会话中执行设置页只读验收，不点击重建/完整性/导出/恢复/回滚/安装等动作。
+- 改动文件：`docs/ChangeLog.md`（本条目）；`docs/releases/0.6.0.md`（已知问题补充私有仓库导致应用内「检查更新」不可用的事实与解除条件；不改版本号/产物/哈希）。
+- 验证命令与结果：
+  - ①「诊断与维护 → 体检总览」截图验证通过：显示整体「需要留意」与 6 项（数据库与笔记一致性/损坏恢复/数据库备份/索引漂移/服务健康/更新与回滚），其中备份与更新项为注意、其余正常；窗口截图 `reports/gui-acceptance-v0.6.0/01-health-overview.png`。
+  - ②「应用更新」区显示「当前版本：0.6.0」，窗口截图 `reports/gui-acceptance-v0.6.0/02-update-check-error.png`。
+  - ③ 点击「检查更新」两次均先显示「检查中…」，随后报 `HTTP_TRANSPORT ｜ 网络连接失败：更新失败`，未出现「当前已是最新版本」：原因已定位为仓库为私有，未认证访问 Release 下载 URL `https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json` 与 `.../releases/download/v0.6.0/latest.json` 均返回 HTTP 404（`curl` 实测）；而已通过认证 `gh release download` 验证资产、`SHA256SUMS.txt`、`latest.json` 与 `.sig` 密码学签名均正确。
+- 结论：GUI 验收 2/3 通过并有截图证据；「检查更新」失败由私有仓库发布资产不可未认证访问导致，不是签名、版本或更新器代码回归。
+- 遗留项：公开仓库或改造为可认证/公开的更新端点后复测「检查更新」应显示已是最新；发布后 main 的 CI 仍受 GitHub 账户账单/额度注解阻断（非代码失败）。
+
 ### CL-274 · 2026-12-28 · 版本收口 · 0.6.0 GitHub Release 发布、资产/签名校验与发布后验收记录
 
 - 依据：阶段 B5–B6；`ci.yml` 在 main HEAD `1738b89` 全绿（run 52145160878，首次 rust 运行 `mineru::tests::probe_reports_version_or_reason` 偶发失败，同 SHA 重跑失败 job 后全绿）；CL-273 修正 runner 后重打 tag `v0.6.0` → `31fccf7`，`release.yml` run 52148104101 成功。docs-only 提交不触发发布。
