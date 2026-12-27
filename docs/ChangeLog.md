@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-258 · 2026-12-27 · CI 修复 · 记录 Linux 桌面 E2E 20 项与 Rust 覆盖率真实 CI 通过证据
+
+- 依据：提交 `a8462bd` 触发的 GitHub Actions CI（run `52040345755`）全部成功：`e2e-desktop` 6 会话 / 20 断言 `PASS RB-01`～`RB-20`（产物 `summary.json`：`ok=true`、`assertionsTotal=20`、`assertionsPassed=20`）；`rust` job `rust-coverage: ok (lines 84.9294%, baseline 84.7994%)`；`quality`、`e2e`、`rag-regression-schema`、`dispatch` 均 success。关闭 CL-257 遗留项并同步 `docs/06-TESTING.md` 对 RB-13/RB-16 的真实描述与实跑状态。
+- 改动文件：`docs/06-TESTING.md`（RB-13 文案改为「可用模型」+`mock-chat`、RB-16 补重建派生库前置、当前状态记录实跑通过证据）、`docs/ChangeLog.md`。
+- 验证命令与结果：`pnpm exec prettier --check .` → `All matched files use Prettier code style!`（退出 0）；`pnpm gate:docs` → `docs: ok`（退出 0）；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-258, archived 111)`（退出 0）；`pnpm gate:file-size` → `file-size: ok`（退出 0）。
+- 结论：P1 六层提交与两次 CI 修复提交均已推送并核验真实 CI 全绿；Linux 桌面端真实二进制 20 项断言与 Rust 覆盖率均有 CI 产物/日志证据，无回退、无强推。
+- 遗留项：无（P1-4b 拍板与 P2 规划待用户决策）。
+
 ### CL-257 · 2026-12-27 · CI 修复 · 对齐 RB-13 模型发现状态文案断言
 
 - 依据：修复提交 `7b217d1` 推送后 CI（run 52039075248）中 `quality`、`rust`（覆盖率磁盘清理后通过）、`e2e` 均通过；`e2e-desktop` 已跑通 RB-01～RB-12（含真实引用点击与撤回），RB-13 失败：`model-options-status` 实际文案为「可用模型：mock-chat；默认已选 mock-chat」，而断言固定期待「已发现」。
