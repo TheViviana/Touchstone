@@ -1,0 +1,7 @@
+# RUSTSEC-2026-0724（zbus 5.19.0，Linux 单实例插件传递依赖）：
+# - 公告发布于 2026-12-26，修复要求 zbus >= 6.9.0；上游 tauri-plugin-single-instance
+#   2.5.5（含 3.0 alpha）仍约束 zbus ^5.9，crates.io 无已修复的 5.x 版本。
+# - zbus 只在 Linux 目标编译；当前仅发布 macOS 单平台（ADR 0070），macOS 产物不包含 zbus。
+# - 待上游升级到 zbus >= 6.9.0 后立即移除本条忽略并恢复 cargo audit 全量阻断。
+[advisories]
+ignore = ["RUSTSEC-2026-0724"]

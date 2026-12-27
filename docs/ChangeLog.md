@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-270 · 2026-12-28 · 版本收口 · 修复桌面 E2E 模型发现竞态与 cargo audit 新公告阻断
+
+- 依据：main 提交 `ef251f2` 的 `ci.yml` run 52140656433 中 `quality`/`e2e`/`rag-regression-schema` 成功，暴露两处与本版功能无关的既有环境/用例问题：① `e2e-desktop` RB-13 用 `model-options-status` 包含「可用模型」作为等待条件，但空态提示文案「也可点『获取可用模型』刷新」本身包含子串「可用模型」，导致列表尚未加载就提前断言失败（Linux 慢机触发）；改为等待状态文案「已发现」并直接读取 `model-select` 的 option 值校验 `mock-chat`。② `cargo audit` 因 2026-12-26 新公告 `RUSTSEC-2026-0724`（`zbus 5.19.0`，仅 Linux 目标的 `tauri-plugin-single-instance 2.5.5` 传递依赖）阻断；上游 2.5.5/3.0 alpha 仍约束 `zbus ^5.9`，crates.io 无已修复 5.x，修复需 `>= 6.9.0`；当前仅发布 macOS 单平台且 macOS 产物不编译 `zbus`，在 `src-tauri/.cargo/audit.toml` 精确登记该一条忽略（不改 CI 命令、不忽略其它公告），待上游升级后移除。
+- 改动文件：`scripts/e2e-desktop/flows.mjs`（RB-13 等待与断言）；`src-tauri/.cargo/audit.toml`（新增，仅忽略 `RUSTSEC-2026-0724` 并写明原因与移除条件）；`docs/06-TESTING.md`（依赖审计口径同步 4 条 unmaintained 警告与该条临时忽略）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`cd src-tauri && cargo audit` → 退出 0（4 allowed warnings，0 unignored vulnerability）；`pnpm format:check` → 通过；`node --test scripts/gates/release-notes.test.mjs` 与 `pnpm test:gates` 保持通过；推送后 `ci.yml` 复跑待记录（见 CL-271/CL-272）。
+- 结论：桌面 E2E 断言不再与提示文案子串碰撞；cargo audit 恢复绿且保留对其余公告的全量阻断。
+- 遗留项：在本次修复提交上重新签名构建并刷新发布说明后推送；等待 `ci.yml` 全绿再打 tag。
+
 ### CL-269 · 2026-12-28 · 版本收口 · 在 clippy 修复提交上重新签名构建并刷新 0.6.0 发布说明产物/哈希
 
 - 依据：CL-268 为恢复 `ci.yml` 全绿修正了 `src-tauri/src/updater.rs` 非 macOS 分支；按「发布说明记录构建产物对应代码提交」的口径，在修复后的主分支提交上重新执行带真实密钥的签名构建，避免发布说明产物/哈希对应旧提交。

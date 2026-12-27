@@ -178,8 +178,16 @@ export async function runSession4(driver, envPaths, ctx) {
   await ctx.check('RB-13', async () => {
     await openSettingsPage(driver, 'settings-nav-models');
     await waitVisible(driver, 'settings-panel-models', 15_000);
-    const options = await driver.waitForText('model-options-status', '可用模型', 30_000);
-    assert(options.includes('mock-chat'), `模型发现文案未列出 mock-chat：${options}`);
+    const status = await driver.waitForText('model-options-status', '已发现', 30_000);
+    const options = await driver.execute(
+      `const select = document.querySelector('[data-testid="model-select"]');
+       return select ? Array.from(select.options).map((option) => option.value) : [];`,
+      [],
+    );
+    assert(
+      options.includes('mock-chat'),
+      `模型下拉未列出 mock-chat：${JSON.stringify(options)}（状态：${status}）`,
+    );
     await waitVisible(driver, 'llm-key-status', 15_000);
     await driver.waitForText('llm-key-status', '已配置', 15_000);
   });
