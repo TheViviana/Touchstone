@@ -1,6 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { PrefStorage } from './prefs';
-import { readJsonPref, readPref, removePref, writeJsonPref, writePref } from './prefs';
+import {
+  readJsonPref,
+  readPref,
+  readStartupUpdateCheck,
+  removePref,
+  writeJsonPref,
+  writePref,
+  writeStartupUpdateCheck,
+} from './prefs';
 
 function fakeStorage(initial: Record<string, string> = {}): PrefStorage & {
   items: Map<string, string>;
@@ -83,4 +91,22 @@ test('JSON 偏好无法序列化时返回 false', () => {
   const circular: Record<string, unknown> = {};
   circular.self = circular;
   expect(writeJsonPref('j', circular, fakeStorage())).toBe(false);
+});
+
+test('启动时检查更新偏好默认关，读写走界面层 prefs 存储', () => {
+  const storage = fakeStorage();
+  expect(readStartupUpdateCheck(storage)).toBe(false);
+  expect(writeStartupUpdateCheck(true, storage)).toBe(true);
+  expect(storage.items.get('touchstone.update.startupCheck')).toBe('1');
+  expect(readStartupUpdateCheck(storage)).toBe(true);
+  expect(writeStartupUpdateCheck(false, storage)).toBe(true);
+  expect(readStartupUpdateCheck(storage)).toBe(false);
+  const broken: PrefStorage = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('blocked');
+    },
+    removeItem: () => undefined,
+  };
+  expect(writeStartupUpdateCheck(true, broken)).toBe(false);
 });

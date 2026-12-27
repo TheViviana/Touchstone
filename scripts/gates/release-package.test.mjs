@@ -362,6 +362,24 @@ test('发布脚本静态约束：仅 darwin、不改发布说明、不签名/不
   assert.ok(playwright.includes('reports/e2e-results.json'));
   assert.ok(playwright.includes("mkdirSync('reports'"));
   const tauri = JSON.parse(readFileSync(join(repoRoot, 'src-tauri/tauri.conf.json'), 'utf8'));
-  assert.equal(tauri.plugins?.updater, undefined);
-  assert.equal(tauri.bundle?.createUpdaterArtifacts, undefined);
+  assert.deepEqual(tauri.bundle?.targets, ['app', 'dmg']);
+  assert.equal(tauri.bundle?.createUpdaterArtifacts, true);
+  assert.equal(tauri.bundle?.macOS?.signingIdentity, '-');
+  assert.deepEqual(tauri.plugins?.updater?.endpoints, [
+    'https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json',
+  ]);
+  assert.match(tauri.plugins?.updater?.pubkey ?? '', /^[A-Za-z0-9+/=]+$/);
+  const capability = JSON.parse(
+    readFileSync(join(repoRoot, 'src-tauri/capabilities/default.json'), 'utf8'),
+  );
+  assert.ok(capability.permissions.includes('updater:default'));
+  assert.ok(capability.permissions.includes('process:allow-restart'));
+  const cargo = readFileSync(join(repoRoot, 'src-tauri/Cargo.toml'), 'utf8');
+  assert.match(cargo, /tauri-plugin-updater = "2"/);
+  assert.match(cargo, /tauri-plugin-process = "2"/);
+  const libRs = readFileSync(join(repoRoot, 'src-tauri/src/lib.rs'), 'utf8');
+  const logIndex = libRs.indexOf('tauri_plugin_log::Builder');
+  const updaterIndex = libRs.indexOf('tauri_plugin_updater::Builder');
+  assert.ok(logIndex > 0 && updaterIndex > logIndex, '日志插件必须在更新器之前初始化');
+  assert.ok(libRs.includes('tauri_plugin_process::init()'));
 });

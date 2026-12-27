@@ -26,3 +26,6 @@ coverage/
 
 # 本机基准样本（可能含敏感文档，不入库）
 .touchstone-bench/
+
+# 更新签名密钥目录（真实密钥只存 ~/.tauri/，不入库）
+.tauri/

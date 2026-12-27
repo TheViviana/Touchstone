@@ -1,3 +1,5 @@
+import { createMemoryUpdater } from '@adapters';
+import { createUpdaterService } from '@services';
 import type { AppConfigValues, DiagnosticsService, SettingsService } from '@services';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -55,9 +57,15 @@ test('诊断面板展示未知漂移、禁用模块与重建跳过清单', async
       truncated: false,
     })),
   };
-  render(<DiagnosticsPanel diagnostics={diagnostics} />);
+  const updater = createUpdaterService({
+    port: createMemoryUpdater({ currentVersion: '0.5.0' }),
+    startupCheck: { get: () => false },
+  });
+  render(<DiagnosticsPanel diagnostics={diagnostics} updater={updater} />);
 
   expect(await screen.findByText('RAG2 桥：异常 · 索引漂移')).toBeInTheDocument();
+  expect(await screen.findByTestId('update-panel')).toBeInTheDocument();
+  expect(await screen.findByTestId('update-current-version')).toHaveTextContent('0.5.0');
   expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('索引漂移：未知');
   expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('桥不可达，漂移未知');
   expect(screen.getByTestId('module-list')).toHaveTextContent('内置 PDF（导入器）· 启用');

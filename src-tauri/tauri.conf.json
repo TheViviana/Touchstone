@@ -33,7 +33,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["app", "dmg"],
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/64x64.png",
@@ -42,5 +46,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVGQURGMEM1MzJDOEEzRjgKUldUNG84Z3l4ZkN0NzJZeWdIYmdBRWxqZFVyRkcybmI3cnFtNFkzaUlkVllnY1JHSjVISGgvNVcK"
+    }
   }
 }

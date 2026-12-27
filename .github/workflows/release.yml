@@ -1,0 +1,144 @@
+name: release
+
+# 只在 tag v* 推送或手动补发时发布 GitHub Release（ADR 0075）；
+# 普通 push / PR 永不触发发布，日常门禁仍由 ci.yml 承担。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已有的 v* tag（手动补发时填写，如 v0.6.0）'
+        required: true
+        type: string
+      dry_run:
+        description: '仅构建并生成 latest.json/SHA256SUMS，不上传 GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-macos:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Setup Rust (aarch64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve and verify tag/version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          if [ "$TAG" = "$VERSION" ] || [ -z "$VERSION" ]; then
+            echo "::error::tag 必须以 v 开头：$TAG"
+            exit 1
+          fi
+          if [ ! -f "docs/releases/${VERSION}.md" ]; then
+            echo "::error::缺少发布说明 docs/releases/${VERSION}.md"
+            exit 1
+          fi
+          # 四处版本号（package.json / tauri.conf.json / Cargo.toml / docs/releases/<version>.md）必须一致
+          pnpm gate:versions
+          TAG_COMMIT="$(git rev-parse "refs/tags/${TAG}^{commit}" 2>/dev/null || true)"
+          if [ -z "$TAG_COMMIT" ]; then
+            echo "::error::找不到 tag ${TAG}，请先推送对应 tag"
+            exit 1
+          fi
+          if [ "$TAG_COMMIT" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::tag ${TAG} 指向 ${TAG_COMMIT}，与当前 HEAD $(git rev-parse HEAD) 不一致"
+            exit 1
+          fi
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify signing secrets
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
+            echo "::error::缺少更新签名密钥：请在仓库 Settings → Secrets and variables → Actions 配置 TAURI_SIGNING_PRIVATE_KEY 与 TAURI_SIGNING_PRIVATE_KEY_PASSWORD（由维护者本地 pnpm tauri signer generate -w ~/.tauri/touchstone.key 生成；私钥不得入库）"
+            exit 1
+          fi
+
+      - name: Build macOS aarch64 with updater artifacts
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm exec tauri build --target aarch64-apple-darwin
+
+      - name: Generate latest.json and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="src-tauri/target/aarch64-apple-darwin/release/bundle"
+          DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -name "Touchstone_${VERSION}_*.dmg" -print -quit 2>/dev/null || true)"
+          APP_TAR="$BUNDLE/macos/Touchstone.app.tar.gz"
+          SIG="${APP_TAR}.sig"
+          if [ -z "$DMG" ] || [ ! -f "$DMG" ] || [ ! -f "$APP_TAR" ] || [ ! -f "$SIG" ]; then
+            echo "::error::缺少构建产物（dmg / .app.tar.gz / .sig），请确认 createUpdaterArtifacts 与签名密钥配置"
+            ls -la "$BUNDLE/dmg" "$BUNDLE/macos" 2>/dev/null || true
+            exit 1
+          fi
+          mkdir -p release-assets
+          cp "$DMG" release-assets/
+          cp "$APP_TAR" release-assets/
+          cp "$SIG" release-assets/
+          node scripts/release/latest-json.mjs \
+            --version "$VERSION" \
+            --artifact "$APP_TAR" \
+            --sig "$SIG" \
+            --notes-file "docs/releases/${VERSION}.md" \
+            --tag "$TAG" \
+            --out release-assets/latest.json
+          (cd release-assets && shasum -a 256 * > SHA256SUMS.txt)
+
+      - name: Publish GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "砚 ${VERSION}" --notes-file "docs/releases/${VERSION}.md"
+          fi

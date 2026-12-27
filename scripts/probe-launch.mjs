@@ -60,9 +60,10 @@ function makeIsolation(label) {
     workspace: join(root, 'workspace'),
     config: join(root, 'config'),
     logs: join(root, 'logs'),
+    appData: join(root, 'appdata'),
   };
   assertIsolated(paths);
-  for (const key of ['workspace', 'config', 'logs']) {
+  for (const key of ['workspace', 'config', 'logs', 'appData']) {
     mkdirSync(paths[key], { recursive: true });
   }
   return paths;
@@ -73,6 +74,7 @@ function startApp(binary, paths, options = {}) {
     ...process.env,
     TOUCHSTONE_CONFIG_DIR: paths.config,
     TOUCHSTONE_LOG_DIR: paths.logs,
+    TOUCHSTONE_APP_DATA_DIR: paths.appData,
   };
   delete env.TOUCHSTONE_WORKSPACE;
   if (options.workspaceEnv !== false) {

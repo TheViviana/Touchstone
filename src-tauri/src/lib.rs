@@ -17,10 +17,12 @@ mod jobs;
 mod mineru;
 mod publish_lock;
 mod rag_index;
+mod rollback;
 mod secret_store;
 mod state;
 mod tmp_cleanup;
 mod trash;
+mod updater;
 mod workspace;
 
 pub use error::AppError;
@@ -107,6 +109,9 @@ pub fn run() {
                 .rotation_strategy(RotationStrategy::KeepOne)
                 .build(),
         )
+        // 更新器与进程重启插件位于日志之后（ADR 0075）：日志始终最先初始化。
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(http_egress::EgressState::default())
         .setup(|app| {
             let state = match state::AppState::init() {
@@ -130,6 +135,7 @@ pub fn run() {
                 state.workspace().root().display()
             );
             app.manage(state);
+            updater::startup_guard(app.handle());
             commands::rag::maybe_perf_index_load(&app.state::<state::AppState>());
             Ok(())
         })
@@ -207,6 +213,12 @@ pub fn run() {
             commands::media::tts_speech,
             commands::media::stt_models,
             commands::media::stt_transcribe,
+            commands::updater::updater_check,
+            commands::updater::updater_download_install,
+            commands::updater::updater_relaunch,
+            commands::updater::updater_mark_ready,
+            commands::updater::updater_rollback_info,
+            commands::updater::updater_rollback,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = &outcome {

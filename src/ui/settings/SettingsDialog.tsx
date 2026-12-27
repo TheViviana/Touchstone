@@ -6,6 +6,7 @@ import type {
   SettingsService,
   SpeechService,
   SttService,
+  UpdaterService,
 } from '@services';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../shell/Icon';
@@ -130,6 +131,7 @@ export interface SettingsDialogProps {
   image?: ImageService;
   speech?: SpeechService;
   stt?: SttService;
+  updater?: UpdaterService;
   onClearChats?: () => void;
 }
 
@@ -145,6 +147,7 @@ export function SettingsDialog({
   image,
   speech,
   stt,
+  updater,
   onClearChats,
 }: SettingsDialogProps) {
   const [query, setQuery] = useState('');
@@ -261,7 +264,7 @@ export function SettingsDialog({
             {page === 'skills' ? <SkillsPanel /> : null}
             {page === 'diagnostics' ? (
               diagnostics ? (
-                <DiagnosticsPanel diagnostics={diagnostics} />
+                <DiagnosticsPanel diagnostics={diagnostics} updater={updater} />
               ) : (
                 <p className="settings-hint">当前环境未注入诊断服务。</p>
               )

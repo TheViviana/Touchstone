@@ -281,6 +281,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
       concepts,
       chatHistory,
       ...(assist.settings ? { settings: assist.settings } : {}),
+      ...(assist.updater ? { updater: assist.updater } : {}),
       onDragStart: isTauri ? startWindowDrag : undefined,
       onOpenExternal: isTauri
         ? (url: string) => {

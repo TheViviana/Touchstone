@@ -145,3 +145,7 @@ export {
 } from './memory/assistant-records';
 export { createOmlxPanoramaModel } from './llm/panorama-model';
 export { createTauriExternalOpener } from './tauri/external-link';
+export { createTauriUpdater } from './tauri/updater';
+export type { ProgressChannel, ProgressChannelFactory } from './tauri/updater';
+export { createMemoryUpdater, createUnavailableUpdater } from './memory/updater';
+export type { MemoryUpdaterOptions } from './memory/updater';

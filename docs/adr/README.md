@@ -78,6 +78,7 @@
 | [ADR 0072](./0072-rag-context-expansion-and-zero-chunk-fallback.md) | RAG 默认档上下文扩展、零块回退与引用口径收口（S3）                                | 已实施                       |
 | [ADR 0073](./0073-rag-cross-script-normalization.md)                | RAG 默认档跨脚本特征归一与检索门槛收口（S4）                                      | 已实施                       |
 | [ADR 0074](./0074-data-trust-and-recovery.md)                       | 数据库自动对账修复、备份恢复与损坏重建（T2）                                      | 已实施                       |
+| [ADR 0075](./0075-updater-signing-and-release-automation.md)        | 应用内更新、ad-hoc 签名与发布自动化：更新器、回滚、latest.json、取证脱敏（T3）    | 已实施                       |
 
 ## 已被修订取代的条款
 
@@ -92,3 +93,4 @@
 - ADR 0043：正面渐变高光边、`saturate`/`brightness` 提色模糊与各状态独立高光由 ADR 0044 修订为「边缘收口 + 厚度分层 + 单一状态」（CL-160）。
 - ADR 0024：概念解释存 `touchstone.concepts.v1.<noteId>` 由 ADR 0048 修订为工作区 `concepts/<note-id>.json`，旧键一次性迁移（CL-180）。
 - ADR 0061：第 3 条「自动修复留给后续阶段」由 ADR 0074 落地——启动对账与写路径增量在 `integrity_check` 之前收敛派生行，`integrity_check` 本身仍只读不修、口径不变（CL-262）。
+- ADR 0070：第 2 条与遗留项「不生成 `latest.json`、不接 updater、不新增 Release workflow、不做签名」由 ADR 0075 修订为接入更新器与 ad-hoc `-` 签名、生成 `latest.json`、新增 tag/手动触发的 release 工作流（仍不买证书、不做公证、不做 Windows/Linux 包）；下一位 ADR 编号 0076（CL-263）。

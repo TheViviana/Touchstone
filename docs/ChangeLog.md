@@ -32,6 +32,31 @@
 
 ## 四、记录（倒序）
 
+### CL-263 · 2026-12-27 · 可升级与发布自动化 · T3：发布取证自动化、脱敏、应用内更新、上一版回滚与 GitHub Release
+
+- 依据：用户任务《砚-T3提示词-可升级与发布自动化》D1–D5 与 Prompt 第五节验收口径；修订 ADR 0070，新增 ADR 0075；未改版本号（0.5.0 四处保持）、未改 `docs/releases/0.5.0.md`、未执行 git add/commit/push/tag/Release。
+- 改动文件：
+  - 新增：`scripts/release/sanitize.mjs`、`scripts/release/ci-evidence.mjs`、`scripts/release/latest-json.mjs`、`scripts/rollback-app.mjs`、`.github/workflows/release.yml`、`scripts/gates/release-evidence.test.mjs`、`scripts/gates/release-workflow.test.mjs`、`scripts/gates/rollback-app.test.mjs`。
+  - Rust 新增：`src-tauri/src/updater.rs` 与 `src-tauri/src/updater/tests.rs`、`src-tauri/src/rollback.rs` 与 `src-tauri/src/rollback/tests.rs`、`src-tauri/src/commands/updater.rs` 与 `src-tauri/src/commands/updater/tests.rs`。
+  - 前端新增：`src/ports/updater.ts`、`src/adapters/tauri/updater.ts`（+测试）、`src/adapters/memory/updater.ts`（+测试）、`src/services/updater-service.ts`（+测试）、`src/ui/settings/UpdatePanel.tsx`（+测试）、`src/ui/App.updater.test.tsx`。
+  - 修改：`scripts/release-package.mjs`、`scripts/release/package-core.mjs`、`scripts/gates/release-package.test.mjs`、`scripts/probe-launch.mjs`、`.gitignore`、`src-tauri/Cargo.toml`/`Cargo.lock`（仅新增 `tauri-plugin-updater = "2"`、`tauri-plugin-process = "2"`，dev 启用既有 `tauri` 的 `test` 特性）、`src-tauri/tauri.conf.json`、`src-tauri/capabilities/default.json`、`src-tauri/src/lib.rs`、`src-tauri/src/commands/mod.rs`、`src/ports/index.ts`、`src/adapters/index.ts`、`src/services/index.ts`、`src/compose.ts`、`src/compose-assist.ts`、`src/ui/App.tsx`/`App.test.tsx`、`src/ui/settings/DiagnosticsPanel.tsx`（+测试）、`src/ui/settings/SettingsDialog.tsx`、`src/ui/settings/prefs.ts`（+测试）、`src/ui/shell/LeftNav.tsx`、`src/ui/shell/SettingsButton.tsx`。
+  - 文档：新增 `docs/adr/0075-updater-signing-and-release-automation.md`；修订 `docs/adr/0070-release-engineering.md`、`docs/adr/README.md`（登记 0075、下一位 0076）、`docs/07-RELEASE.md`、`docs/04-USER-GUIDE.md`、`docs/02-MODULES.md`、`docs/10-TROUBLESHOOTING.md`、`Prompt.md` 第七节与 `docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`（仅追加说明与实测指标，Rust 基线保持 85.6685% 不降）。
+- 验证命令与结果：
+  - `pnpm test:gates` → 194 passed / 0 failed（脱敏、假 gh 五类失败、`--no-fetch-ci`、发布说明哈希/提交/版本 warning、latest.json、release.yml 触发布局、rollback dry-run/替换失败恢复、ci.yml 不变），退出码 0。
+  - `NO_PROXY=127.0.0.1,localhost pnpm check:rust` → fmt/clippy `-D warnings` 通过，Rust 352 passed / 0 failed，退出码 0（本机系统代理会阻断既有 http_egress 本地测试，故显式绕过）。
+  - `ruby -ryaml` 解析 `.github/workflows/ci.yml` 与 `release.yml` → 两份 `yaml ok`，退出码 0（本机 Python 无 PyYAML）。
+  - `pnpm format:check && pnpm lint && pnpm typecheck` → 全部通过，退出码 0。
+  - `pnpm test:coverage` → 退出码 0；总覆盖率 98.42% 行 / 96.64% 语句 / 96.86% 函数 / 89.87% 分支；Vitest 261 文件 / 1810 用例全过（声明 1800，`each` 展开 5 组）。
+  - `pnpm gate:coverage-delta` → `coverage-delta: ok (lines 98.42%, baseline 98.42%)`；`pnpm gate:test-count` → `test-count: ok (runtime 1810, source 1800, files 261, each 5)`。
+  - `pnpm test:contract` → 16 passed；`pnpm test:import` → 13 passed；`pnpm test:rag-regression` → `offline schema ok (60 items)`；`pnpm test:fault-injection` → `10 categories, 17 anchors, 17 passed`；均退出码 0。
+  - `pnpm test:e2e` → 28 passed（9.6s，含 12 条视觉快照，更新面板仅在桌面注入时不渲染，快照未变），退出码 0。
+  - 门禁：`gate:ipc` 79 commands / 0 unmatched / 41 error codes / 2 bindings；`gate:file-size`、`gate:deps`、`gate:versions`、`gate:reg`、`gate:flaky`、`gate:docs`、`gate:adr`（75 docs）、`gate:baseline`（98.42%/89.87%、Rust 85.6685%、用例 1800）均通过；`NO_PROXY=127.0.0.1,localhost pnpm gate:rust-coverage` → `rust-coverage: ok (lines 85.7474%, baseline 85.6685%)`。
+  - `pnpm tauri build --target aarch64-apple-darwin`（临时目录测试密钥仅经环境变量注入）→ 退出码 0，产出 `Touchstone_0.5.0_aarch64.dmg`、`Touchstone.app.tar.gz` 与 `.sig`（ad-hoc `-` 签名，未公证警告为预期）。
+  - `pnpm release:package`（dirty 工作区）→ 退出码 0；输出目录 `reports/release/0.5.0-20261227-232618/`，末行 `release-package: ok (0.5.0) ... sha256=a9e5963a6682738c70fe87edb5899c0f8ed08eaa88541600bb36953298bb2d31 releaseReady=false`；`manifest.json` 的 `releaseReady=false`、`reasons=["dirty-workspace","e2e-desktop-unavailable"]`，warnings 含 `release-notes-not-updated`、`release-notes-sha-mismatch`、`release-notes-commit-mismatch`；`grep -c "/Users/"` 对 `evidence/coverage-summary.json`、`manifest.json`、`release-notes.draft.md` 均为 0，tar 成员与 8 个证据文件无 `/Users/` 或用户名 `zero` 命中。
+  - `NO_PROXY=127.0.0.1,localhost pnpm check` → 全部步骤通过，Rust 352 passed / 0 failed，末行 `[check] all steps passed`（提示本地未含覆盖率与棘轮，需等价校验用 `check:full`），退出码 0。
+- 结论：通过（D1–D5 代码、测试、文档与真实打包全部落地；`releaseReady=false` 如实反映 dirty 工作区与缺少 Linux 桌面端 E2E 证据）。
+- 遗留项：占位公钥对应临时私钥已销毁，正式发布前维护者须生成真实密钥、替换 `pubkey` 并配置 GitHub Secrets；未真实触发 `.github/workflows/release.yml`（需 tag 与真实 Secrets，按约束未执行）；未做 Apple 开发者签名与公证，首次打开仍需右键/解除隔离；真实 `/Applications` 下无写权限自动回滚未真机验收；beta/stable 通道未实现。
+
 ### CL-262 · 2026-12-27 · 数据可信可恢复 · T2：自动对账修复、备份恢复、损坏隔离重建与迁移注入
 
 - 依据：用户任务《砚-T2提示词-数据可信可恢复》C1–C5；`Prompt.md` 5.4、5.5、第七节；`docs/adr/0061`（本次修订）、`ADR 0070`（前向兼容守卫）；在已提交基线 `cc64064` 上新增，未改动 S2/S3/S4 既有代码与默认档。

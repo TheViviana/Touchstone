@@ -12,6 +12,7 @@ import type {
   SettingsService,
   SpeechService,
   SttService,
+  UpdaterService,
 } from '@services';
 import { createChatSessionStore } from '@services';
 import type { ChatHistoryStore } from '@services';
@@ -61,6 +62,8 @@ export interface AppProps extends Omit<
   stt?: SttService;
   /** 组合根注入的图像生成服务；注入后笔记工具栏与设置页可用。 */
   image?: ImageService;
+  /** 桌面端应用更新服务（ADR 0075）；未注入（浏览器预览/组件测试）时不显示检查更新区。 */
+  updater?: UpdaterService;
   /** 组合根注入的对话历史端口；未注入时会话只存在内存里（组件测试）。 */
   chatHistory?: ChatHistoryStore;
   /** 顶栏拖拽：Tauri 走原生 startDragging，浏览器预览留空。 */
@@ -95,6 +98,7 @@ export function App({
   panorama,
   speech,
   image,
+  updater,
   stt,
   chatHistory,
   onDragStart,
@@ -151,6 +155,23 @@ export function App({
       cancelled = true;
     };
   }, [desktop, diagnostics]);
+  // 启动就绪标记与静默更新检查（ADR 0075）：偏好默认关时 checkOnStartup 不发网络请求；
+  // 有更新只提示，不自动下载、不自动重启。
+  useEffect(() => {
+    if (!updater) return;
+    let cancelled = false;
+    void updater.markReady().catch(() => undefined);
+    void updater
+      .checkOnStartup()
+      .then((info) => {
+        if (cancelled || !info?.available || !info.version) return;
+        setNotice(`发现新版本 ${info.version}，可在设置 → 诊断与维护中更新`);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [updater]);
   async function rebuildDatabaseFromBanner(): Promise<void> {
     if (!diagnostics || integrityBusy) return;
     setIntegrityBusy(true);
@@ -304,6 +325,7 @@ export function App({
             image={image}
             speech={speech}
             stt={stt}
+            updater={updater}
             onClearChats={() => {
               sessions.clear();
               setNotice('已清空对话历史');

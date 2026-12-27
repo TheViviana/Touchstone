@@ -32,8 +32,12 @@ tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 log = "0.4"
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [dev-dependencies]
+# 仅在测试构建启用 tauri mock runtime（不进入发布产物），用于覆盖命令层薄封装。
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 tauri-specta = { version = "=2.0.0-rc.30", features = ["typescript"] }
 specta-typescript = "=0.0.16"

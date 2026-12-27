@@ -152,6 +152,7 @@ export function collectEvidenceState({
   dirty = true,
   policy,
   releaseNotesNotUpdated = false,
+  releaseNotesWarnings = [],
 } = {}) {
   const states = {
     coverage: normalizeEvidence(coverage),
@@ -169,11 +170,20 @@ export function collectEvidenceState({
     reasons.push(`${key}-evidence-${status === 'unavailable' ? 'unavailable' : 'invalid'}`);
   }
   if (states.e2eDesktop.status !== 'passed') {
-    reasons.push(
-      states.e2eDesktop.status === 'unavailable' ? 'e2e-desktop-unavailable' : 'e2e-desktop-failed',
-    );
+    const fallback =
+      states.e2eDesktop.status === 'unavailable' ? 'e2e-desktop-unavailable' : 'e2e-desktop-failed';
+    const code =
+      typeof states.e2eDesktop.reasonCode === 'string' && states.e2eDesktop.reasonCode !== ''
+        ? states.e2eDesktop.reasonCode
+        : fallback;
+    reasons.push(code);
   }
   if (releaseNotesNotUpdated) warnings.push('release-notes-not-updated');
+  for (const warning of Array.isArray(releaseNotesWarnings) ? releaseNotesWarnings : []) {
+    if (typeof warning === 'string' && warning !== '' && !warnings.includes(warning)) {
+      warnings.push(warning);
+    }
+  }
   return {
     releaseReady: reasons.length === 0,
     reasons,
@@ -215,6 +225,58 @@ function compareParts(left, right) {
 export function isReleaseNotesUpdated(notesText, { commit, dmgSha256 }) {
   const text = String(notesText ?? '');
   return Boolean(commit && dmgSha256 && text.includes(commit) && text.includes(dmgSha256));
+}
+
+/**
+ * 发布说明与本次真实产物的一致性校验（T3 · D1）：
+ * 文中出现 SHA-256（64 位 hex）须与 dmg 哈希一致；出现 7–40 位提交号须是 HEAD 前缀；
+ * 标题版本须与本次版本一致。只产出 warning，不修改发布说明文件。
+ */
+export function validateReleaseNotes({ notesText, version, head, dmgSha256 } = {}) {
+  const text = String(notesText ?? '');
+  const warnings = [];
+  const details = [];
+  const hashes = new Set();
+  for (const line of text.split('\n')) {
+    if (!/sha-?256/i.test(line)) continue;
+    for (const match of line.matchAll(/\b([0-9a-fA-F]{64})\b/g)) hashes.add(match[1].toLowerCase());
+  }
+  if (dmgSha256) {
+    const actual = String(dmgSha256).toLowerCase();
+    const mismatched = [...hashes].filter((hash) => hash !== actual);
+    if (mismatched.length > 0) {
+      warnings.push('release-notes-sha-mismatch');
+      details.push(`发布说明 SHA-256（${mismatched.join('、')}）≠ 本次 dmg ${actual}`);
+    }
+  }
+  const commits = new Set();
+  for (const line of text.split('\n')) {
+    for (const match of line.matchAll(/(?<![0-9a-fA-F])([0-9a-f]{7,40})(?![0-9a-fA-F])/g)) {
+      const candidate = match[1].toLowerCase();
+      if ([...hashes].some((hash) => hash.includes(candidate))) continue;
+      // 64 位哈希的内部片段已被 hashes 覆盖；纯年份/日期不会被 7 位 hex 匹配。
+      commits.add(candidate);
+    }
+  }
+  if (head) {
+    const normalizedHead = String(head).toLowerCase();
+    const mismatched = [...commits].filter((commit) => !normalizedHead.startsWith(commit));
+    if (mismatched.length > 0) {
+      warnings.push('release-notes-commit-mismatch');
+      details.push(`发布说明提交号（${mismatched.join('、')}）与 HEAD ${normalizedHead} 不一致`);
+    }
+  }
+  const titleVersion = /^#\s+v?(\d+\.\d+\.\d+)\b/m.exec(text)?.[1];
+  if (version && titleVersion && titleVersion !== version) {
+    warnings.push('release-notes-version-mismatch');
+    details.push(`发布说明标题版本 ${titleVersion} ≠ 当前版本 ${version}`);
+  }
+  return {
+    warnings: [...new Set(warnings)],
+    details,
+    hashes: [...hashes],
+    commits: [...commits],
+  };
 }
 
 export function buildManifest({

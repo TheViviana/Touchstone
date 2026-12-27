@@ -6,6 +6,7 @@ import type {
   SettingsService,
   SpeechService,
   SttService,
+  UpdaterService,
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -51,6 +52,8 @@ export interface SettingsButtonProps {
   image?: ImageService;
   speech?: SpeechService;
   stt?: SttService;
+  /** 应用更新服务（ADR 0075）；未注入时不显示检查更新区。 */
+  updater?: UpdaterService;
   /** 清空全部对话历史（通用设置里的维护入口）。 */
   onClearChats?: () => void;
 }
@@ -67,6 +70,7 @@ export function SettingsButton({
   image,
   speech,
   stt,
+  updater,
   onClearChats,
 }: SettingsButtonProps = {}) {
   const [open, setOpen] = useState(false);
@@ -119,6 +123,7 @@ export function SettingsButton({
               image={image}
               speech={speech}
               stt={stt}
+              updater={updater}
               onClearChats={onClearChats}
             />,
             document.body,

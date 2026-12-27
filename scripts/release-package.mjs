@@ -5,15 +5,8 @@
  * 不生成更新清单、不签名公证、不修改 docs/releases/<version>.md、不提交或打 tag。
  */
 import { spawnSync } from 'node:child_process';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readQualityGates } from './bench/launch-harness.mjs';
@@ -35,10 +28,18 @@ import {
   isReleaseNotesUpdated,
   pickPreviousVersion,
   sha256FileHex,
-  validateE2eDesktopSummary,
   validateE2eResults,
+  validateReleaseNotes,
 } from './release/package-core.mjs';
+import { resolveE2eDesktopEvidence } from './release/ci-evidence.mjs';
 import { evaluateVersionPolicy } from './release/policy.mjs';
+import {
+  auditTarContents,
+  findLeaks,
+  formatLeaks,
+  sanitizeCoverageSummary,
+  sanitizeEvidenceJson,
+} from './release/sanitize.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -76,7 +77,7 @@ function runStep(label, command, args, env = process.env) {
 }
 
 function parseCliArgs(argv) {
-  const options = { e2eDesktopSummary: null };
+  const options = { e2eDesktopSummary: null, noFetchCi: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--e2e-desktop-summary') {
@@ -84,6 +85,8 @@ function parseCliArgs(argv) {
       if (!value) throw new Error('--e2e-desktop-summary 需要文件路径');
       index += 1;
       options.e2eDesktopSummary = resolve(repoRoot, value);
+    } else if (arg === '--no-fetch-ci') {
+      options.noFetchCi = true;
     } else {
       throw new Error(`未知参数：${arg}`);
     }
@@ -141,7 +144,23 @@ function artifactInfo(file) {
   return { path: rel(file), bytes, sha256: sha256FileHex(file) };
 }
 
-function readEvidence({ options }) {
+function currentUsername() {
+  try {
+    return userInfo().username;
+  } catch {
+    return process.env.USER ?? '';
+  }
+}
+
+function leakOptions() {
+  return { repoRoot, home: homedir(), username: currentUsername() };
+}
+
+function sanitizeOptions() {
+  return { repoRoot, home: homedir() };
+}
+
+function readEvidence({ options, head, dirty }) {
   const coverageFile = join(repoRoot, 'coverage/coverage-summary.json');
   if (!existsSync(coverageFile)) {
     throw new Error('缺少 coverage/coverage-summary.json，请先运行 pnpm test:coverage');
@@ -157,6 +176,15 @@ function readEvidence({ options }) {
     final: true,
   });
   if (guard.problems.length > 0) throw new Error(`覆盖率证据无效：${guard.problems.join('；')}`);
+  const coveragePayload = sanitizeCoverageSummary(coverageRaw, sanitizeOptions());
+  const sanitizedGuard = coverageGuard({
+    coverage: coveragePayload,
+    baseline: baseline.metrics ?? {},
+    final: true,
+  });
+  if (sanitizedGuard.problems.length > 0) {
+    throw new Error(`脱敏后的覆盖率证据无效：${sanitizedGuard.problems.join('；')}`);
+  }
   const coverage = {
     status: 'passed',
     file: 'evidence/coverage-summary.json',
@@ -175,6 +203,7 @@ function readEvidence({ options }) {
   const perfRaw = readJson(rel(perfFile), perfFile);
   const perfViolations = validatePerfResult(perfRaw, readQualityGates().perf);
   if (perfViolations.length > 0) throw new Error(`性能证据无效：${perfViolations.join('、')}`);
+  const perfPayload = sanitizeEvidenceJson(perfRaw, sanitizeOptions());
   const perf = {
     status: 'passed',
     file: 'evidence/perf-foundation.json',
@@ -195,33 +224,48 @@ function readEvidence({ options }) {
   }
   const e2eRaw = readJson('reports/e2e-results.json', e2eFile);
   const e2eStats = validateE2eResults(e2eRaw);
+  const e2ePayload = sanitizeEvidenceJson(e2eRaw, sanitizeOptions());
   const e2e = { status: 'passed', file: 'evidence/e2e-results.json', stats: e2eStats };
 
   const defaultDesktop = join(repoRoot, 'reports/e2e-desktop/summary.json');
-  if (options.e2eDesktopSummary && !existsSync(options.e2eDesktopSummary)) {
-    throw new Error(`--e2e-desktop-summary 指定的文件不存在：${options.e2eDesktopSummary}`);
-  }
-  const desktopFile = options.e2eDesktopSummary ?? defaultDesktop;
-  let e2eDesktop;
-  let desktopRaw = null;
-  if (existsSync(desktopFile)) {
-    desktopRaw = readJson('桌面端 E2E summary', desktopFile);
-    const stats = validateE2eDesktopSummary(desktopRaw);
-    e2eDesktop = { status: 'passed', file: 'evidence/e2e-desktop-summary.json', ...stats };
-  } else {
-    e2eDesktop = {
-      status: 'unavailable',
-      file: null,
-      reason:
-        'tauri-driver 仅支持 Linux，本机 macOS 无真实二进制 E2E 证据；需从 Linux CI artifact 提供 --e2e-desktop-summary',
-    };
-  }
+  const desktopDecision = resolveE2eDesktopEvidence({
+    manualSummaryPath: options.e2eDesktopSummary,
+    localSummaryPath: defaultDesktop,
+    head,
+    dirty,
+    noFetchCi: options.noFetchCi,
+  });
+  const desktopPayload = desktopDecision.raw
+    ? sanitizeEvidenceJson(desktopDecision.raw, sanitizeOptions())
+    : null;
+  const e2eDesktop =
+    desktopDecision.status === 'passed'
+      ? {
+          status: 'passed',
+          file: desktopDecision.file,
+          source: desktopDecision.source,
+          ...desktopDecision.stats,
+          ...(desktopDecision.runId ? { runId: desktopDecision.runId } : {}),
+          ...(desktopDecision.runHeadSha ? { runHeadSha: desktopDecision.runHeadSha } : {}),
+        }
+      : {
+          status: desktopDecision.status,
+          file: null,
+          ...(desktopDecision.reasonCode ? { reasonCode: desktopDecision.reasonCode } : {}),
+          reason: desktopDecision.reason ?? '桌面端 E2E 证据不可用',
+          ...(desktopDecision.runId ? { runId: desktopDecision.runId } : {}),
+          ...(desktopDecision.runHeadSha ? { runHeadSha: desktopDecision.runHeadSha } : {}),
+        };
 
   return {
-    files: { coverageFile, perfFile, e2eFile, desktopFile: desktopRaw ? desktopFile : null },
+    payloads: {
+      coverage: coveragePayload,
+      perf: perfPayload,
+      e2e: e2ePayload,
+      desktop: desktopPayload,
+    },
     evidence: { coverage, perf, e2e, e2eDesktop },
     e2eStats,
-    desktopRaw,
   };
 }
 
@@ -275,17 +319,17 @@ function main() {
   runStep('pnpm test:e2e', 'pnpm', ['test:e2e'], e2eEnv);
   runStep('pnpm exec tauri build', 'pnpm', ['exec', 'tauri', 'build']);
 
+  const head = commandOutput('git', ['rev-parse', 'HEAD']);
+  const dirty = commandOutput('git', ['status', '--porcelain']).length > 0;
   const { dmgFile, executableFile } = locateArtifacts(version);
   const artifacts = {
     dmg: artifactInfo(dmgFile),
     appExecutable: artifactInfo(executableFile),
   };
-  const evidenceInput = readEvidence({ options });
+  const evidenceInput = readEvidence({ options, head, dirty });
   const environment = collectEnvironment();
   assertNoLeak(environment, 'evidence/environment.json');
 
-  const head = commandOutput('git', ['rev-parse', 'HEAD']);
-  const dirty = commandOutput('git', ['status', '--porcelain']).length > 0;
   const notesPath = join(repoRoot, 'docs/releases', `${version}.md`);
   const notesText = readFileSync(notesPath, 'utf8');
   const since = extractReleaseCommit(notesText);
@@ -324,6 +368,12 @@ function main() {
     dmgSha256: artifacts.dmg.sha256,
   });
 
+  const notesCheck = validateReleaseNotes({
+    notesText,
+    version,
+    head,
+    dmgSha256: artifacts.dmg.sha256,
+  });
   const state = collectEvidenceState({
     coverage: evidenceInput.evidence.coverage,
     perf: evidenceInput.evidence.perf,
@@ -332,6 +382,7 @@ function main() {
     dirty,
     policy,
     releaseNotesNotUpdated,
+    releaseNotesWarnings: notesCheck.warnings,
   });
   const generatedAt = new Date().toISOString();
   const outRel = `reports/release/${version}-${formatReleaseTimestamp(new Date())}`;
@@ -339,20 +390,16 @@ function main() {
   if (existsSync(outDir)) throw new Error(`输出目录已存在：${outRel}`);
   mkdirSync(join(outDir, 'evidence'), { recursive: true });
 
-  copyFileSync(evidenceInput.files.coverageFile, join(outDir, 'evidence/coverage-summary.json'));
-  copyFileSync(evidenceInput.files.perfFile, join(outDir, 'evidence/perf-foundation.json'));
-  copyFileSync(evidenceInput.files.e2eFile, join(outDir, 'evidence/e2e-results.json'));
-  if (evidenceInput.files.desktopFile) {
-    copyFileSync(
-      evidenceInput.files.desktopFile,
-      join(outDir, 'evidence/e2e-desktop-summary.json'),
-    );
+  const writeEvidenceJson = (name, payload) => {
+    writeFileSync(join(outDir, 'evidence', name), `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  };
+  writeEvidenceJson('coverage-summary.json', evidenceInput.payloads.coverage);
+  writeEvidenceJson('perf-foundation.json', evidenceInput.payloads.perf);
+  writeEvidenceJson('e2e-results.json', evidenceInput.payloads.e2e);
+  if (evidenceInput.payloads.desktop) {
+    writeEvidenceJson('e2e-desktop-summary.json', evidenceInput.payloads.desktop);
   }
-  writeFileSync(
-    join(outDir, 'evidence/environment.json'),
-    `${JSON.stringify(environment, null, 2)}\n`,
-    'utf8',
-  );
+  writeEvidenceJson('environment.json', environment);
 
   const manifest = buildManifest({
     version,
@@ -426,20 +473,48 @@ function main() {
     }
   }
 
+  // 脱敏自检：manifest/草稿/SHA256SUMS/evidence 与 tar 成员内容都不得出现绝对路径或用户名。
+  const leakAuditOptions = leakOptions();
+  const leaks = [];
+  for (const name of ['manifest.json', 'release-notes.draft.md', 'SHA256SUMS.txt']) {
+    const file = join(outDir, name);
+    leaks.push(
+      ...findLeaks(readFileSync(file, 'utf8'), leakAuditOptions).map((leak) => ({
+        ...leak,
+        trail: `${name}${leak.trail.replace(/^\$/, '')}`,
+      })),
+    );
+  }
+  for (const name of readdirSync(join(outDir, 'evidence')).sort()) {
+    const file = join(outDir, 'evidence', name);
+    leaks.push(
+      ...findLeaks(readFileSync(file, 'utf8'), leakAuditOptions).map((leak) => ({
+        ...leak,
+        trail: `evidence/${name}${leak.trail.replace(/^\$/, '')}`,
+      })),
+    );
+  }
+  leaks.push(...auditTarContents(tarFile, leakAuditOptions));
+  if (leaks.length > 0) {
+    throw new Error(`证据脱敏自检失败（发现绝对路径/用户名泄漏）：${formatLeaks(leaks)}`);
+  }
+
   const warn = (text) => process.stderr.write(`release-package: WARN ${text}\n`);
   if (dirty) {
     warn('dirty-workspace：当前包来自未提交工作区，仅用于验证，不得作为正式发布物');
   }
   if (!policy.ok) warn(`version-policy-failed：${policy.problems.join('；')}`);
   if (state.evidence.e2eDesktop.status !== 'passed') {
-    warn(
-      'e2e-desktop-unavailable：缺少 Linux 桌面端 20 项真实 E2E 证据（本机 macOS 无法运行 tauri-driver；正式发布需提供 Linux CI summary）',
-    );
+    const code = state.evidence.e2eDesktop.reasonCode ?? 'e2e-desktop-failed';
+    warn(`${code}：${state.evidence.e2eDesktop.reason ?? '桌面端 E2E 证据不可用'}`);
   }
   if (releaseNotesNotUpdated) {
     warn(
       `release-notes-not-updated：docs/releases/${version}.md 尚未按本次产物更新，需人工确认草稿后写入`,
     );
+  }
+  for (const warning of notesCheck.warnings) {
+    warn(`${warning}：${notesCheck.details.join('；')}`);
   }
   process.stdout.write(
     `release-package: dmg ${artifacts.dmg.path} (${artifacts.dmg.bytes} bytes) sha256=${artifacts.dmg.sha256}\n`,

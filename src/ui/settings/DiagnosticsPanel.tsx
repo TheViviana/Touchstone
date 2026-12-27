@@ -7,10 +7,12 @@ import type {
   IntegrityReport,
   ModuleStatus,
   TrashEntry,
+  UpdaterService,
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { DiagnosticsBackups } from './DiagnosticsBackups';
+import { UpdatePanel } from './UpdatePanel';
 
 const HEALTH_LABEL: Record<HealthState, string> = {
   ok: '正常',
@@ -44,13 +46,15 @@ function moduleSummary(module: ModuleStatus): string {
 
 export interface DiagnosticsPanelProps {
   diagnostics: DiagnosticsService;
+  /** 应用更新服务（ADR 0075）；未注入（浏览器预览/组件测试）时不渲染更新区。 */
+  updater?: UpdaterService;
 }
 
 /**
  * 设置窗口里的「诊断与维护」页（ADR 0035；原设置浮层分区）：
  * 展示三个服务健康、索引漂移、工作区路径、日志位置与模块清单，并可触发从 Markdown 重建数据库。
  */
-export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
+export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps) {
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<BannerError | null>(null);
@@ -364,6 +368,7 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
       ) : null}
 
       <DiagnosticsBackups diagnostics={diagnostics} />
+      {updater ? <UpdatePanel updater={updater} /> : null}
 
       <p className="settings-card__title">回收站与上一版本</p>
       <button

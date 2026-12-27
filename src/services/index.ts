@@ -253,3 +253,6 @@ export type {
 } from './tool-loop';
 
 export type { AgentDraftProposal, AgentDraftResult, AgentToolEvent, AgentToolStatus } from '@ports';
+export { createUpdaterService, mapUpdaterError } from './updater-service';
+export type { StartupCheckPreference, UpdaterService, UpdaterServiceDeps } from './updater-service';
+export type { RollbackInfo, RollbackResult, UpdateInfo, UpdateProgress, UpdaterPort } from '@ports';

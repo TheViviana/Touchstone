@@ -6,6 +6,7 @@ import type {
   SettingsService,
   SpeechService,
   SttService,
+  UpdaterService,
 } from '@services';
 import type { AppRoute } from '../router';
 import { navigate } from '../router';
@@ -24,6 +25,8 @@ export interface LeftNavProps {
   image?: ImageService;
   speech?: SpeechService;
   stt?: SttService;
+  /** 应用更新服务（ADR 0075）；浏览器预览不注入。 */
+  updater?: UpdaterService;
   /** 设置里「清空对话历史」：由应用壳注入会话清理。 */
   onClearChats?: () => void;
   /** 问答 RAG 桥已接入时开放知识库只读视图；未接入保持禁用。 */
@@ -45,6 +48,7 @@ export function LeftNav({
   image,
   speech,
   stt,
+  updater,
   onClearChats,
   knowledgeAvailable = false,
 }: LeftNavProps) {
@@ -90,6 +94,7 @@ export function LeftNav({
         image={image}
         speech={speech}
         stt={stt}
+        updater={updater}
         onClearChats={onClearChats}
       />
     </nav>

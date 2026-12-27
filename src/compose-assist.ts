@@ -18,6 +18,7 @@ import {
   createTauriPromptPackStore,
   createTauriSecretStore,
   createTauriTranslationStore,
+  createTauriUpdater,
   createTranslateChat,
 } from '@adapters';
 import type { FetchLike, FsPort, InvokeFn } from '@adapters';
@@ -30,9 +31,11 @@ import {
   createPanoramaService,
   createSettingsService,
   createTranslateService,
+  createUpdaterService,
   createWritingService,
 } from '@services';
 import type { CleanService, ModelRoutingStore } from '@services';
+import { readStartupUpdateCheck } from './ui/settings/prefs';
 import { createMediaServices } from './compose-media';
 import type { buildImportStack } from './compose-import';
 import type { buildRagStack } from './compose-rag';
@@ -202,6 +205,14 @@ export function buildAssistStack(input: AssistStackInput) {
     ...(input.privacyStats ? { privacyStats: input.privacyStats } : {}),
   });
 
+  // 应用更新（ADR 0075）：桌面端经 Rust updater 命令；启动检查偏好由界面 prefs.ts 唯一持有，默认关。
+  const updater = isTauri
+    ? createUpdaterService({
+        port: createTauriUpdater(invoke),
+        startupCheck: { get: () => readStartupUpdateCheck() },
+      })
+    : undefined;
+
   // 项目全景（ADR 0035）：只读已发布知识 + 可选 oMLX 推断（带 note_id 引用、失败降级），
   // 快照落 projects/<id>/panorama.json 与 panorama.md；另存为笔记写 staging + 保真基线。
   const panorama = createPanoramaService({
@@ -215,5 +226,16 @@ export function buildAssistStack(input: AssistStackInput) {
     clock,
   });
 
-  return { secrets, settings, translate, writing, image, speech, stt, diagnostics, panorama };
+  return {
+    secrets,
+    settings,
+    translate,
+    writing,
+    image,
+    speech,
+    stt,
+    diagnostics,
+    panorama,
+    updater,
+  };
 }

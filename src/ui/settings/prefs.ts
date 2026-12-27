@@ -66,3 +66,14 @@ export function writeJsonPref(key: string, value: unknown, storage?: PrefStorage
     return false;
   }
 }
+
+/** 「启动时检查更新」偏好（ADR 0075）：默认关，只有用户勾选后才在应用就绪时静默检查一次。 */
+export const STARTUP_UPDATE_CHECK_KEY = 'touchstone.update.startupCheck';
+
+export function readStartupUpdateCheck(storage?: PrefStorage | null): boolean {
+  return readPref(STARTUP_UPDATE_CHECK_KEY, storage) === '1';
+}
+
+export function writeStartupUpdateCheck(enabled: boolean, storage?: PrefStorage | null): boolean {
+  return writePref(STARTUP_UPDATE_CHECK_KEY, enabled ? '1' : '0', storage);
+}

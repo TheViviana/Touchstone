@@ -156,3 +156,10 @@ export type {
 } from './media';
 
 export type { ClaimJudgePort, SelfCheckMode } from './answer-check';
+export type {
+  RollbackInfo,
+  RollbackResult,
+  UpdateInfo,
+  UpdateProgress,
+  UpdaterPort,
+} from './updater';
