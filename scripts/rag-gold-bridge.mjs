@@ -71,6 +71,10 @@ function usage() {
     '  --topn <n>           检索 topK，默认 8',
     '  --min-score <n>      最低分，默认 0（与出厂一致）',
     '  --rank-mode <m>      排序模式：fast（默认，特征融合）/ rrf（旧名次融合）',
+    '  --rerank-url <url>   启用重排端点（POST /v1/rerank）；默认关闭（与出厂 rag_rerank=false 一致）',
+    '  --rerank-model <n>   重排模型名（仅 --rerank-url 设置时生效），默认 local-rerank',
+    '  --rerank-cap <n>     实验性：每次重排只送前 n 篇候选；默认 0（不截断）',
+    '  --rerank-timeout-ms <n> 重排请求超时，默认 15000（与适配器默认一致）',
     '  --tier <name>        档位标签：baseline（默认）/ fast / deep，仅写入结果便于对比',
     '  --embed-batch-size <n> 嵌入批量，默认 16',
     '  -h, --help           打印帮助',
@@ -93,6 +97,10 @@ function parseOptions(argv) {
       'min-score': { type: 'string' },
       tier: { type: 'string' },
       'rank-mode': { type: 'string' },
+      'rerank-url': { type: 'string' },
+      'rerank-model': { type: 'string' },
+      'rerank-cap': { type: 'string' },
+      'rerank-timeout-ms': { type: 'string' },
       'embed-batch-size': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -111,6 +119,12 @@ function parseOptions(argv) {
   const rankMode = firstNonEmpty(values['rank-mode'], RETRIEVAL_DEFAULTS.rankMode);
   if (rankMode !== 'fast' && rankMode !== 'rrf')
     throw new BadRequest('--rank-mode 只能是 fast / rrf');
+  const rerankCap = Number(values['rerank-cap'] ?? 0);
+  if (!Number.isInteger(rerankCap) || rerankCap < 0)
+    throw new BadRequest('--rerank-cap 必须是非负整数');
+  const rerankTimeoutMs = Number(values['rerank-timeout-ms'] ?? 15_000);
+  if (!Number.isFinite(rerankTimeoutMs) || rerankTimeoutMs <= 0)
+    throw new BadRequest('--rerank-timeout-ms 必须是正数');
   return {
     corpus: resolve(corpus),
     port,
@@ -127,6 +141,11 @@ function parseOptions(argv) {
     topn,
     minScore,
     rankMode,
+    rerankUrl: firstNonEmpty(values['rerank-url'], process.env.TOUCHSTONE_RERANK_URL),
+    rerankModel:
+      firstNonEmpty(values['rerank-model'], process.env.TOUCHSTONE_RERANK_MODEL) ?? 'local-rerank',
+    rerankCap,
+    rerankTimeoutMs,
     tier: firstNonEmpty(values.tier, 'baseline'),
     embedBatchSize: Number(values['embed-batch-size'] ?? 16),
   };
@@ -173,7 +192,7 @@ export async function loadModules() {
     server: { middlewareMode: true, ws: false },
   });
   const load = (specifier) => vite.ssrLoadModule(specifier);
-  const [chunk, manifest, types, hash, text, memoryIndex, keyword, embedding, service] =
+  const [chunk, manifest, types, hash, text, memoryIndex, keyword, embedding, rerank, service] =
     await Promise.all([
       load('/src/kernel/rag/chunk.ts'),
       load('/src/kernel/rag/manifest.ts'),
@@ -183,9 +202,22 @@ export async function loadModules() {
       load('/src/adapters/memory/rag-index.ts'),
       load('/src/adapters/rag/builtin/keyword.ts'),
       load('/src/adapters/rag/builtin/embedding.ts'),
+      load('/src/adapters/rag/builtin/rerank.ts'),
       load('/src/services/retrieval-service.ts'),
     ]);
-  return { vite, chunk, manifest, types, hash, text, memoryIndex, keyword, embedding, service };
+  return {
+    vite,
+    chunk,
+    manifest,
+    types,
+    hash,
+    text,
+    memoryIndex,
+    keyword,
+    embedding,
+    rerank,
+    service,
+  };
 }
 
 /** 嵌入适配器不带鉴权头，用 fetch 包装注入；不把 key 写进日志或响应。 */
@@ -280,15 +312,40 @@ export async function buildState(options, modules) {
   const vectorIndex = modules.memoryIndex.createMemoryVectorIndex();
   await vectorIndex.commit({ manifest, chunks, vectors: Float32Array.from(vectors) });
 
+  // 重排默认关闭：只有显式传入 --rerank-url（spike/实验）才装配，行为与出厂一致。
+  let rerankPort;
+  if (options.rerankUrl) {
+    const base = modules.rerank.createOpenAiRerank({
+      baseUrl: options.rerankUrl,
+      model: options.rerankModel,
+      ...(options.rerankTimeoutMs ? { timeoutMs: options.rerankTimeoutMs } : {}),
+    });
+    rerankPort =
+      options.rerankCap > 0
+        ? {
+            rerank: (input) => {
+              const documents = input.documents.slice(0, options.rerankCap);
+              return base.rerank({
+                ...input,
+                documents,
+                topN: Math.min(input.topN ?? documents.length, documents.length),
+              });
+            },
+          }
+        : base;
+  }
+
   const retrieval = modules.service.createRetrievalService({
     embedding,
     vectorIndex,
     keyword,
+    ...(rerankPort ? { rerank: rerankPort } : {}),
     settings: () => ({
       ...RETRIEVAL_DEFAULTS,
       topK: options.topn,
       minScore: options.minScore,
       rankMode: options.rankMode,
+      ...(options.rerankUrl ? { rerank: true } : {}),
     }),
     engine: () => 'builtin',
     model: embedded.model,

@@ -8,6 +8,9 @@
  * 用法：
  *   node scripts/rag-gold-retrieval.mjs --corpus <dir> --rank-mode fast --tag s1-fast
  *   node scripts/rag-gold-retrieval.mjs --corpus <dir> --rank-mode rrf  --tag s0-rrf
+ *   # 重排实验（默认关闭；传入 --rerank-url 才启用，默认行为不变）
+ *   node scripts/rag-gold-retrieval.mjs --corpus <dir> --rerank-url http://127.0.0.1:8015 \
+ *     --rerank-model <name> [--rerank-cap <n>] --tag p1-4b-c1-full
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -24,6 +27,16 @@ const goldPath = arg('--gold', 'tests/fixtures/rag2/gold_set_v3.json');
 const rankMode = arg('--rank-mode', 'fast');
 if (rankMode !== 'fast' && rankMode !== 'rrf') throw new Error('--rank-mode 只能是 fast / rrf');
 const topn = Number(arg('--topn', 8));
+const rerankUrl = arg('--rerank-url', process.env.TOUCHSTONE_RERANK_URL);
+const rerankModel = arg('--rerank-model', process.env.TOUCHSTONE_RERANK_MODEL ?? 'local-rerank');
+const rerankCap = Number(arg('--rerank-cap', 0));
+if (!Number.isInteger(rerankCap) || rerankCap < 0) {
+  throw new Error('--rerank-cap 必须是非负整数');
+}
+const rerankTimeoutMs = Number(arg('--rerank-timeout-ms', 15_000));
+if (!Number.isFinite(rerankTimeoutMs) || rerankTimeoutMs <= 0) {
+  throw new Error('--rerank-timeout-ms 必须是正数');
+}
 const tag = arg('--tag', `retrieval-${rankMode}`);
 const outPath = arg('--out', `reports/rag-gold/${tag}-retrieval.json`);
 
@@ -39,6 +52,7 @@ const options = {
   topn,
   minScore: Number(arg('--min-score', 0)),
   rankMode,
+  ...(rerankUrl ? { rerankUrl, rerankModel, rerankCap, rerankTimeoutMs } : {}),
   tier: `retrieval-${rankMode}`,
   embedBatchSize: Number(arg('--embed-batch-size', 16)),
 };
@@ -101,6 +115,11 @@ try {
     tag,
     rankMode,
     topn,
+    ...(rerankUrl
+      ? {
+          rerank: { enabled: true, model: rerankModel, cap: rerankCap, timeoutMs: rerankTimeoutMs },
+        }
+      : {}),
     gold: goldPath,
     items: rows.length,
     summary,

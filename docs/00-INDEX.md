@@ -30,18 +30,19 @@
 
 ## 三、决策与设计
 
-| 文档                                                             | 用途                                              |
-| ---------------------------------------------------------------- | ------------------------------------------------- |
-| [adr/README.md](./adr/README.md)                                 | 架构决策索引与状态                                |
-| [09-UI-STYLE-PROMPT.md](./09-UI-STYLE-PROMPT.md)                 | 界面风格规范                                      |
-| [11-FOLLOWUP-OPTIMIZATION.md](./11-FOLLOWUP-OPTIMIZATION.md)     | 后续优化方案（已确认，里程碑见 `Plan.md` M7）     |
-| [brand/](./brand/)                                               | 图标母版（SVG 与 1024 PNG）                       |
-| [benchmarks/](./benchmarks/)                                     | PDF 引擎 A/B、内置 RAG 等基准                     |
-| [benchmarks/perf-foundation.md](./benchmarks/perf-foundation.md) | 性能实测底盘：四指标口径、合成语料与基线          |
-| [baselines/](./baselines/)                                       | JS/Rust 覆盖率基线、CSS 行数基线、RAG 历史        |
-| [backlog/windows-deferred.md](./backlog/windows-deferred.md)     | Windows 后置问题登记（`\\?\` 前缀、DiskFull 112） |
-| [reviews/](./reviews/)                                           | 当前评审与审计记录                                |
-| [releases/](./releases/)                                         | 当前版本发布说明                                  |
+| 文档                                                                                                   | 用途                                              |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| [adr/README.md](./adr/README.md)                                                                       | 架构决策索引与状态                                |
+| [09-UI-STYLE-PROMPT.md](./09-UI-STYLE-PROMPT.md)                                                       | 界面风格规范                                      |
+| [11-FOLLOWUP-OPTIMIZATION.md](./11-FOLLOWUP-OPTIMIZATION.md)                                           | 后续优化方案（已确认，里程碑见 `Plan.md` M7）     |
+| [brand/](./brand/)                                                                                     | 图标母版（SVG 与 1024 PNG）                       |
+| [benchmarks/](./benchmarks/)                                                                           | PDF 引擎 A/B、内置 RAG 等基准                     |
+| [benchmarks/perf-foundation.md](./benchmarks/perf-foundation.md)                                       | 性能实测底盘：四指标口径、合成语料与基线          |
+| [reviews/2026-12-27-p1-4b-rerank-runtime-spike.md](./reviews/2026-12-27-p1-4b-rerank-runtime-spike.md) | P1-4b 本地重排运行时候选评估与 go/no-go 建议      |
+| [baselines/](./baselines/)                                                                             | JS/Rust 覆盖率基线、CSS 行数基线、RAG 历史        |
+| [backlog/windows-deferred.md](./backlog/windows-deferred.md)                                           | Windows 后置问题登记（`\\?\` 前缀、DiskFull 112） |
+| [reviews/](./reviews/)                                                                                 | 当前评审与审计记录                                |
+| [releases/](./releases/)                                                                               | 当前版本发布说明                                  |
 
 ## 四、使用文档
 
