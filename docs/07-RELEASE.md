@@ -22,6 +22,7 @@ pnpm release:check:final    # 发布前检查：额外要求发布说明与 Chan
 - [ ] JS 覆盖率不低于基线；Rust 行覆盖率不低于 `docs/baselines/rust-coverage.json`（`release:check` 缺覆盖率产物时会告警，`--release` 口径直接阻断）
 - [ ] 31 题回归结构通过；有真实服务时 `pnpm test:rag-regression --live` 达到阈值
 - [ ] `docs/ChangeLog.md` 有本版本条目
+- [ ] 性能实测留证：`pnpm perf:corpus && pnpm perf:foundation && pnpm perf:check`，最新结果写入 `docs/benchmarks/results/<date>-perf-foundation.json` 且四项均在 `config/quality-gates.json` 的 `perf` 预算内；超预算必须如实记录并另立任务处理（ADR 0066）
 - [ ] `docs/releases/<version>.md` 写好发布说明（含提交号、验证命令、产物体积与 SHA-256）
 - [ ] 用户手册与 FAQ 与当前功能一致
 - [ ] 生产知识库零测试写入

@@ -7,14 +7,21 @@
  * 本脚本用 src 下的真实模块在 Node 里把工作区 `custom-documents` 建成内存索引，
  * 对外暴露与旧 RAG2 桥一致的 `/search`，让上面两个脚本指向它跑出真实证据。
  *
+ * ADR 0066 起另支持 `--index-dir <path>` 直接只读加载预建索引三件套
+ * （`manifest.json` / `chunks.jsonl` / `vectors.bin`，与 `--workspace`/`--docs-dir` 互斥），
+ * 以及 `--synthetic-embed` 用确定性哈希单位向量生成查询嵌入（不访问网络，需配 `--index-dir`）；
+ * `/health` 标 `source: "index" | "docs"` 与 `embed: "synthetic" | "endpoint"`（`--no-embed` 为 `none`）。
+ * 不带新参数时默认档位、输出与检索结果保持原样。
+ *
  * 只读：不写索引文件、不改工作区；检索链路（切块 / BM25 / 向量 / 融合）不在这里重写。
  */
-import { readdir, readFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer as createViteServer } from 'vite';
+import { readDocuments, readIndexDir } from './bench/bridge-sources.mjs';
+import { createSyntheticEmbedding } from './bench/synthetic-embed.mjs';
 
 /** 刻意避开生产桥 8010：两个端口同时可用时不能互相顶掉。 */
 const DEFAULT_PORT = 8011;
@@ -69,13 +76,15 @@ function usage() {
       DEFAULT_EMBED_MODEL,
     '  --model <n>         旧脚本沿用写法，只作为 --embed-model 的回落值',
     '  --no-embed          只建 BM25 索引，完全跳过嵌入请求（向量检索为空）',
+    '  --index-dir <path>  直接读取预建索引目录（manifest.json/chunks.jsonl/vectors.bin）；与 --workspace/--docs-dir 互斥',
+    '  --synthetic-embed   查询嵌入用确定性哈希单位向量（不访问网络）；仅能与 --index-dir 同用',
     '  --rerank-model <n>  启用可选重排（调用 {llm-url}/v1/rerank）；默认关闭，与 rag_rerank 一致',
     '  --embed-batch-size <n> 嵌入批量大小，默认 16；仅大语料基准时可调大（向量结果不变）',
     '  -h, --help          打印本帮助',
     '',
     '接口：',
     '  POST /search  {"query":"备份","topn":8} → {"hits":[{doc,chunk_id,text,score}]}',
-    '  GET  /health  → {"ok":true,"engine":"builtin","chunks":N,"dim":D,"mode":"vector+bm25"|"bm25"}',
+    '  GET  /health  → {"ok":true,"engine":"builtin","chunks":N,"dim":D,"mode":"vector+bm25"|"bm25","source":"index"|"docs","embed":"synthetic"|"endpoint"}',
     '',
     '示例（离线 BM25 取证）：',
     '  node scripts/rag-builtin-bridge.mjs --no-embed --workspace /tmp/ws',
@@ -97,6 +106,8 @@ function parseOptions(argv) {
         'embed-model': { type: 'string' },
         model: { type: 'string' },
         'no-embed': { type: 'boolean' },
+        'index-dir': { type: 'string' },
+        'synthetic-embed': { type: 'boolean' },
         'rerank-model': { type: 'string' },
         'embed-batch-size': { type: 'string' },
         help: { type: 'boolean', short: 'h' },
@@ -118,11 +129,24 @@ function parseOptions(argv) {
   if (!Number.isInteger(embedBatchSize) || embedBatchSize < 1) {
     throw new Error(`--embed-batch-size 必须是正整数：${values['embed-batch-size']}`);
   }
+  const indexDirArg = values['index-dir'];
+  if (
+    indexDirArg !== undefined &&
+    (values.workspace !== undefined || values['docs-dir'] !== undefined)
+  ) {
+    throw new Error('--index-dir 与 --workspace/--docs-dir 互斥，请只选一种索引来源');
+  }
+  const syntheticEmbed = Boolean(values['synthetic-embed']);
+  if (syntheticEmbed && indexDirArg === undefined) {
+    throw new Error('--synthetic-embed 需要同时指定 --index-dir（查询向量必须与预建索引同维度）');
+  }
   return {
     help: false,
     port,
     workspace,
     docsDir: isAbsolute(docsDirArg) ? docsDirArg : join(workspace, docsDirArg),
+    indexDir: indexDirArg === undefined ? null : resolve(process.cwd(), indexDirArg),
+    syntheticEmbed,
     llmUrl: firstNonEmpty(values['llm-url'], process.env.TOUCHSTONE_LLM_URL) ?? DEFAULT_LLM_URL,
     embedModel:
       firstNonEmpty(values['embed-model'], process.env.TOUCHSTONE_EMBED_MODEL, values.model) ??
@@ -131,62 +155,6 @@ function parseOptions(argv) {
     rerankModel: firstNonEmpty(values['rerank-model'], process.env.TOUCHSTONE_RERANK_MODEL),
     embedBatchSize,
   };
-}
-
-/** 与 `src/services/index-service.ts` 的 `parseNoteId` 同口径：回跳地址里取笔记 ID。 */
-function parseNoteId(url) {
-  if (typeof url !== 'string') return null;
-  const match = /^touchstone:\/\/note\/(.+)$/.exec(url.trim());
-  return match ? match[1] : null;
-}
-
-/**
- * 读发布文档。字段口径照 AnythingLLM 发布契约：`title` 是文档标题（命中里的 `doc`），
- * `pageContent` 是 Markdown 正文。正文为空的文档真实链路会切成 0 块，这里跳过并显式告警，
- * 不把「文件在但没内容」混进块数统计。
- */
-async function readDocuments(dir) {
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch {
-    throw new Error(
-      `发布目录不可读：${dir}\n  处理办法：用 --workspace 指向工作区根目录，或用 --docs-dir 指定目录名`,
-    );
-  }
-  const files = entries
-    .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
-    .map((entry) => entry.name)
-    .sort();
-
-  const docs = [];
-  const emptyBodies = [];
-  for (const file of files) {
-    const raw = await readFile(join(dir, file), 'utf8');
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      throw new Error(
-        `发布文档不是合法 JSON：${join(dir, file)}\n  真实链路同样会拒绝该文件，这里不做静默跳过`,
-      );
-    }
-    const record = typeof parsed === 'object' && parsed !== null ? parsed : {};
-    const docId = file.replace(/\.json$/i, '');
-    const title = typeof record.title === 'string' ? record.title.trim() : '';
-    const text = typeof record.pageContent === 'string' ? record.pageContent : '';
-    if (text.trim() === '') {
-      emptyBodies.push(file);
-      continue;
-    }
-    docs.push({
-      docId,
-      noteId: parseNoteId(record.url),
-      title: title || docId,
-      text,
-    });
-  }
-  return { docs, emptyBodies };
 }
 
 function normalizeVector(vector) {
@@ -416,30 +384,42 @@ function listen(server, port) {
 }
 
 async function serve(options, modules) {
-  const { docs, emptyBodies } = await readDocuments(options.docsDir);
-  if (emptyBodies.length > 0) {
-    process.stderr.write(
-      `rag-builtin-bridge: 跳过 ${emptyBodies.length} 个正文为空的发布文档：${emptyBodies.join('、')}\n`,
-    );
-  }
-
-  const chunkOptions = modules.types.DEFAULT_CHUNK_OPTIONS;
-  const chunks = [];
-  for (const doc of docs) {
-    chunks.push(
-      ...modules.chunk.chunkDocument({
-        ...chunkOptions,
-        docId: doc.docId,
-        noteId: doc.noteId,
-        title: doc.title,
-        text: doc.text,
-      }),
-    );
-  }
-  if (chunks.length === 0) {
-    throw new Error(
-      `没有可索引的块：${options.docsDir} 下文档 ${docs.length} 篇（检查 pageContent 是否有正文）`,
-    );
+  let docs = [];
+  let chunks = [];
+  let source = 'docs';
+  let docCount;
+  let loaded = null;
+  if (options.indexDir) {
+    loaded = await readIndexDir(options.indexDir, modules);
+    chunks = loaded.chunks;
+    source = 'index';
+    docCount = loaded.manifest.docCount;
+  } else {
+    const loadedDocs = await readDocuments(options.docsDir);
+    docs = loadedDocs.docs;
+    if (loadedDocs.emptyBodies.length > 0) {
+      process.stderr.write(
+        `rag-builtin-bridge: 跳过 ${loadedDocs.emptyBodies.length} 个正文为空的发布文档：${loadedDocs.emptyBodies.join('、')}\n`,
+      );
+    }
+    const chunkOptions = modules.types.DEFAULT_CHUNK_OPTIONS;
+    for (const doc of docs) {
+      chunks.push(
+        ...modules.chunk.chunkDocument({
+          ...chunkOptions,
+          docId: doc.docId,
+          noteId: doc.noteId,
+          title: doc.title,
+          text: doc.text,
+        }),
+      );
+    }
+    docCount = docs.length;
+    if (chunks.length === 0) {
+      throw new Error(
+        `没有可索引的块：${options.docsDir} 下文档 ${docs.length} 篇（检查 pageContent 是否有正文）`,
+      );
+    }
   }
 
   const keyword = modules.keyword.createKernelKeywordIndex();
@@ -450,28 +430,64 @@ async function serve(options, modules) {
     retrieval: null,
     dim: 0,
     mode: 'bm25',
-    model: options.noEmbed ? null : options.embedModel,
+    model: null,
+    source,
+    embed: options.noEmbed ? 'none' : options.syntheticEmbed ? 'synthetic' : 'endpoint',
   };
-  if (!options.noEmbed) {
-    const built = await buildVectorIndex(options, modules, docs, chunks);
-    state.dim = built.dim;
-    state.mode = 'vector+bm25';
-    state.model = built.model;
-    const rerank = options.rerankModel
-      ? modules.rerank.createOpenAiRerank({
-          baseUrl: options.llmUrl,
-          model: options.rerankModel,
-        })
-      : undefined;
-    state.retrieval = modules.retrieval.createRetrievalService({
-      embedding: built.embedding,
-      vectorIndex: built.vectorIndex,
-      keyword,
-      ...(rerank ? { rerank } : {}),
-      settings: () => ({ ...RETRIEVAL_DEFAULTS, rerank: Boolean(options.rerankModel) }),
-      engine: () => 'builtin',
-      model: built.model,
-    });
+  const rerank = options.rerankModel
+    ? modules.rerank.createOpenAiRerank({
+        baseUrl: options.llmUrl,
+        model: options.rerankModel,
+      })
+    : undefined;
+  if (options.indexDir) {
+    const model = loaded.manifest.model;
+    if (!options.noEmbed) {
+      const vectorIndex = modules.memoryIndex.createMemoryVectorIndex();
+      await vectorIndex.commit({
+        manifest: loaded.manifest,
+        chunks,
+        vectors: loaded.vectors,
+      });
+      const embedding = options.syntheticEmbed
+        ? createSyntheticEmbedding(loaded.manifest.dim, model)
+        : modules.embedding.createOpenAiEmbedding({
+            baseUrl: options.llmUrl,
+            model: options.embedModel,
+            batchSize: options.embedBatchSize,
+          });
+      state.dim = loaded.manifest.dim;
+      state.mode = 'vector+bm25';
+      state.model = model;
+      state.retrieval = modules.retrieval.createRetrievalService({
+        embedding,
+        vectorIndex,
+        keyword,
+        ...(rerank ? { rerank } : {}),
+        settings: () => ({ ...RETRIEVAL_DEFAULTS, rerank: Boolean(options.rerankModel) }),
+        engine: () => 'builtin',
+        model,
+      });
+    } else {
+      state.model = model;
+    }
+  } else {
+    state.model = options.noEmbed ? null : options.embedModel;
+    if (!options.noEmbed) {
+      const built = await buildVectorIndex(options, modules, docs, chunks);
+      state.dim = built.dim;
+      state.mode = 'vector+bm25';
+      state.model = built.model;
+      state.retrieval = modules.retrieval.createRetrievalService({
+        embedding: built.embedding,
+        vectorIndex: built.vectorIndex,
+        keyword,
+        ...(rerank ? { rerank } : {}),
+        settings: () => ({ ...RETRIEVAL_DEFAULTS, rerank: Boolean(options.rerankModel) }),
+        engine: () => 'builtin',
+        model: built.model,
+      });
+    }
   }
   state.health = () => ({
     ok: true,
@@ -479,6 +495,9 @@ async function serve(options, modules) {
     chunks: chunks.length,
     dim: state.dim,
     mode: state.mode,
+    source: state.source,
+    embed: state.embed,
+    model: state.model,
     rerank: options.rerankModel ?? null,
   });
 
@@ -491,10 +510,13 @@ async function serve(options, modules) {
   await listen(server, options.port);
 
   const modelLabel = options.noEmbed ? '未使用（--no-embed）' : state.model;
+  const sourceLabel = options.indexDir
+    ? `索引目录 ${options.indexDir}`
+    : `文档目录 ${options.docsDir}`;
   process.stdout.write(
-    `rag-builtin-bridge: 监听 http://127.0.0.1:${options.port} ｜ 文档目录 ${options.docsDir} ｜ ` +
-      `文档 ${docs.length} ｜ 块 ${chunks.length} ｜ 模式 ${state.mode} ｜ 嵌入模型 ${modelLabel} ｜ ` +
-      `重排 ${options.rerankModel ?? '未启用'}\n`,
+    `rag-builtin-bridge: 监听 http://127.0.0.1:${options.port} ｜ ${sourceLabel} ｜ ` +
+      `文档 ${docCount} ｜ 块 ${chunks.length} ｜ 模式 ${state.mode} ｜ 源 ${state.source} ｜ ` +
+      `嵌入方式 ${state.embed} ｜ 嵌入模型 ${modelLabel} ｜ 重排 ${options.rerankModel ?? '未启用'}\n`,
   );
 
   let stopping = false;

@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { corpusSummary, resolveCorpusOptions } from '../../scripts/bench/generate-corpus.mjs';
+import { SYNTHETIC_DIM, syntheticVector } from '../../scripts/bench/synthetic-embed.mjs';
+import { findLatestResultFile, validatePerfResult } from '../../scripts/perf-check.mjs';
 import { checkAssets, missingAssetKinds } from './bundle-size.mjs';
 import { compareCoverage } from './coverage-delta.mjs';
 import { ALLOWED, LAYERS, checkLayerImports, checkMatrixConsistency, importsOf } from './deps.mjs';
@@ -454,6 +458,84 @@ test('规格缺少代码阈值时必须被拒绝', () => {
     'ragCitationHitMin',
     'publishTimeoutSeconds',
   ]);
+});
+
+const GATES_CONFIG = JSON.parse(
+  readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
+);
+const PROMPT_TEXT = readFileSync(new URL('../../Prompt.md', import.meta.url), 'utf8');
+
+test('性能预算 config.perf 必须与约定四项预算和语料规模一致', () => {
+  assert.deepEqual(GATES_CONFIG.perf, {
+    coldStartMs: 2000,
+    firstPaintMs: 500,
+    indexLoad100kMs: 3000,
+    retrievalP95_100kMs: 800,
+    retrievalRounds: 20,
+    corpusChunks: 100000,
+    corpusDim: 1024,
+    corpusDocs: 500,
+  });
+});
+
+test('规格缺少任一 perf 阈值 token 时必须报违规', () => {
+  assert.deepEqual(checkThresholdText(PROMPT_TEXT, GATES_CONFIG), []);
+  const stripped = PROMPT_TEXT.replaceAll('启动 ≤ 2000 ms', '')
+    .replaceAll('首屏渲染 ≤ 500 ms', '')
+    .replaceAll('索引加载 ≤ 3000 ms', '')
+    .replaceAll('检索 p95 ≤ 800 ms', '');
+  assert.deepEqual(checkThresholdText(stripped, GATES_CONFIG), [
+    'perfColdStartMs',
+    'perfFirstPaintMs',
+    'perfIndexLoadMs',
+    'perfRetrievalP95Ms',
+  ]);
+});
+
+test('合成语料参数与生成器输出一致且嵌入函数确定性归一', () => {
+  const perf = GATES_CONFIG.perf;
+  const options = resolveCorpusOptions({
+    chunks: perf.corpusChunks,
+    dim: perf.corpusDim,
+    docs: perf.corpusDocs,
+  });
+  assert.match(corpusSummary(options), /chunks=100000 dim=1024/);
+  assert.equal(options.chunks / options.docs, 200);
+  assert.equal(perf.corpusDim, SYNTHETIC_DIM);
+  const vector = syntheticVector('备份策略', perf.corpusDim);
+  const again = syntheticVector('备份策略', perf.corpusDim);
+  assert.deepEqual(Array.from(vector.slice(0, 16)), Array.from(again.slice(0, 16)));
+  let norm = 0;
+  for (const value of vector) norm += value * value;
+  assert.ok(Math.abs(Math.sqrt(norm) - 1) < 1e-3);
+  const other = syntheticVector('备份策略 另一条', perf.corpusDim);
+  assert.notDeepEqual(Array.from(vector.slice(0, 4)), Array.from(other.slice(0, 4)));
+});
+
+test('最新性能实测结果结构合法、数值为正且不含本机绝对路径', () => {
+  const latest = findLatestResultFile();
+  assert.ok(latest, '缺少 docs/benchmarks/results/*-perf-foundation.json');
+  const result = JSON.parse(readFileSync(latest, 'utf8'));
+  assert.deepEqual(validatePerfResult(result, GATES_CONFIG.perf), []);
+  assert.equal(result.corpus.chunks, 100000);
+  assert.equal(result.corpus.dim, 1024);
+  assert.equal(result.corpus.docs, 500);
+  for (const name of ['launch', 'firstPaint', 'indexLoad']) {
+    const metric = result.metrics[name];
+    assert.ok(metric.samples.length > 0);
+    assert.ok(metric.medianMs > 0);
+    assert.equal(metric.verdict, metric.medianMs <= metric.budgetMs ? 'pass' : 'over');
+  }
+  const retrieval = result.metrics.retrieval;
+  assert.ok(retrieval.samples.length > 0);
+  assert.ok(retrieval.p95Ms > 0);
+  assert.equal(retrieval.verdict, retrieval.p95Ms <= retrieval.budgetMs ? 'pass' : 'over');
+  assert.ok(!JSON.stringify(result).includes('/Users/'));
+});
+
+test('pnpm check 不接入任何墙钟 perf 步骤', () => {
+  const checkText = readFileSync(new URL('../check.mjs', import.meta.url), 'utf8');
+  assert.ok(!checkText.includes('perf:'));
 });
 
 test('层边界：ui/services 不得引入 node:*，副作用 import 也必须被扫描', () => {

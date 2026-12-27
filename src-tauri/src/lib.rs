@@ -104,6 +104,7 @@ pub fn run() {
                 state.workspace().root().display()
             );
             app.manage(state);
+            commands::rag::maybe_perf_index_load(&app.state::<state::AppState>());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -29,5 +29,15 @@
     "citationHitMin": 0.85,
     "stabilityRuns": 3
   },
-  "publishTimeoutSeconds": 180
+  "publishTimeoutSeconds": 180,
+  "perf": {
+    "coldStartMs": 2000,
+    "firstPaintMs": 500,
+    "indexLoad100kMs": 3000,
+    "retrievalP95_100kMs": 800,
+    "retrievalRounds": 20,
+    "corpusChunks": 100000,
+    "corpusDim": 1024,
+    "corpusDocs": 500
+  }
 }

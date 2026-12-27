@@ -32,6 +32,14 @@ export function checkThresholdText(text, config = CONFIG) {
     ['ragCitationHitMin', `引用命中率 ≥ ${config.rag.citationHitMin}`],
     ['publishTimeoutSeconds', String(config.publishTimeoutSeconds)],
   ];
+  if (config.perf) {
+    expected.push(
+      ['perfColdStartMs', `启动 ≤ ${config.perf.coldStartMs} ms`],
+      ['perfFirstPaintMs', `首屏渲染 ≤ ${config.perf.firstPaintMs} ms`],
+      ['perfIndexLoadMs', `索引加载 ≤ ${config.perf.indexLoad100kMs} ms`],
+      ['perfRetrievalP95Ms', `检索 p95 ≤ ${config.perf.retrievalP95_100kMs} ms`],
+    );
+  }
   return expected.filter(([, token]) => !text.includes(token)).map(([name]) => name);
 }
 
