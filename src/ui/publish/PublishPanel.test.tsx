@@ -97,7 +97,7 @@ test('T1 重建退出码 1：界面显示 RAG_PUBLISH_FAILED，且 /reload 调�
   await userEvent.click(screen.getByTestId('publish-action'));
 
   const alert = await screen.findByTestId('publish-error');
-  expect(alert).toHaveTextContent('失败码 RAG_PUBLISH_FAILED');
+  expect(alert).toHaveTextContent('RAG_PUBLISH_FAILED');
   expect(alert).toHaveTextContent('重建失败时不会重载索引');
   expect(calls.filter((call) => call === 'reload')).toHaveLength(0);
   expect(await storage.list('custom-documents')).toEqual([]);
@@ -297,8 +297,24 @@ test.each([
   await userEvent.click(screen.getByTestId('publish-action'));
 
   const alert = await screen.findByTestId('publish-error');
-  expect(alert).toHaveTextContent(`失败码 ${code}`);
+  expect(alert).toHaveTextContent(code);
   expect(alert).toHaveTextContent(expected);
+});
+
+test('发布失败横幅走统一错误横幅：展示错误码、人话与查看帮助', async () => {
+  const { pipeline } = setup({ rebuildExit: 1 });
+  const onOpenExternal = vi.fn();
+  render(<PublishPanel pipeline={pipeline} note={note()} onOpenExternal={onOpenExternal} />);
+  await userEvent.click(screen.getByTestId('publish-action'));
+
+  const alert = await screen.findByTestId('publish-error');
+  expect(alert).toHaveTextContent('RAG_PUBLISH_FAILED');
+  expect(alert).toHaveTextContent('发布到知识库失败');
+  expect(alert).toHaveTextContent('重建失败时不会重载索引');
+  await userEvent.click(screen.getByTestId('error-help'));
+  expect(onOpenExternal).toHaveBeenCalledWith(
+    'https://github.com/TheViviana/Touchstone/blob/main/docs/10-TROUBLESHOOTING.md#rag-与检索',
+  );
 });
 
 test('发布前按结论状态给出非阻断提示，不阻挡发布按钮', async () => {

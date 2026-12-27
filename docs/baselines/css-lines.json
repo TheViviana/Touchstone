@@ -1,11 +1,11 @@
 {
-  "note": "P1-2 拆分后按文件登记；只降不升；新增样式文件须登记基线",
+  "note": "P1-2 拆分后按文件登记；只降不升（CL-264 因 T4 体检总览与首次引导新增样式，主动登记 settings-diagnostics.css 新基线 271）；新增样式文件须登记基线",
   "lines": {
     "src/styles/app.css": 33,
     "src/styles/tokens.css": 464,
     "src/styles/layout/shell.css": 40,
     "src/styles/features/settings.css": 501,
-    "src/styles/features/settings-diagnostics.css": 100,
+    "src/styles/features/settings-diagnostics.css": 271,
     "src/styles/layout/workspace.css": 162,
     "src/styles/components/text-card.css": 70,
     "src/styles/components/button.css": 102,

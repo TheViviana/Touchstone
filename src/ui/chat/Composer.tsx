@@ -333,7 +333,9 @@ export function MessageActions({
           role="status"
           data-testid="chat-speech-status"
         >
-          {speech.status === 'error' ? `朗读失败：${speech.error}` : speech.message}
+          {speech.status === 'error'
+            ? `朗读失败：${speech.error}。下一步：到设置 → 语音检查服务地址、语音模型与 API Key 后重试`
+            : speech.message}
         </span>
       ) : null}
       {message.status === 'done' && onCollectMemory && (

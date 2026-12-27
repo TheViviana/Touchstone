@@ -97,3 +97,174 @@
 .settings-diagnostics__result p {
   margin: 0;
 }
+
+/* 体检总览（T4 · E1） */
+.health-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--glass-card-bg);
+}
+
+.health-overview__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.health-overview__overall--ok {
+  color: var(--success);
+}
+
+.health-overview__overall--warn {
+  color: var(--warning);
+}
+
+.health-overview__overall--fail {
+  color: var(--danger);
+}
+
+.health-overview__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health-overview__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.5;
+}
+
+.health-overview__text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.health-overview__label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.health-overview__status,
+.health-overview__summary {
+  color: var(--text-secondary);
+}
+
+.health-overview__action {
+  flex: none;
+}
+
+.health-overview__dot--fail {
+  background: var(--danger);
+}
+
+/* 首次配置向导（T4 · E2）：复用 settings-overlay 遮罩与现有按钮/输入框类 */
+.onboarding-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(540px, 100%);
+  max-height: calc(100vh - 48px);
+  padding: 18px;
+  overflow: auto;
+  background: var(--pop-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 1px 0 var(--glass-rim),
+    inset 0 0 0 1px var(--glass-edge);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  animation: pop-in var(--dur) var(--ease);
+  user-select: text;
+}
+
+.onboarding__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.onboarding__eyebrow {
+  margin: 0 0 4px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+
+.onboarding__title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  outline: none;
+}
+
+.onboarding__close {
+  flex: none;
+  min-width: 28px;
+  padding: 0 8px;
+}
+
+.onboarding__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onboarding__key-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.onboarding__key-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.onboarding__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+.onboarding__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.onboarding__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.onboarding__foot {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}

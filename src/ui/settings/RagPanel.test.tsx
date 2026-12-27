@@ -131,7 +131,9 @@ test('索引重建失败可重试：显示重试按钮并重新发起重建', as
   render(<RagPanel config={form()} ragAdmin={{ rebuild } as unknown as RagAdminService} />);
 
   await userEvent.click(screen.getByTestId('rag-rebuild'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('重建失败：嵌入服务繁忙');
+  const rebuildAlert = await screen.findByRole('alert');
+  expect(rebuildAlert).toHaveTextContent('重建失败');
+  expect(rebuildAlert).toHaveTextContent('嵌入服务繁忙');
   expect(screen.getByTestId('error-code')).toHaveTextContent('LLM_UNAVAILABLE');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
   await screen.findByText(/索引重建完成/);
@@ -143,7 +145,9 @@ test('不可重试的索引重建失败不显示重试按钮', async () => {
   render(<RagPanel config={form()} ragAdmin={{ rebuild } as unknown as RagAdminService} />);
 
   await userEvent.click(screen.getByTestId('rag-rebuild'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('重建失败：配置缺失');
+  const configAlert = await screen.findByRole('alert');
+  expect(configAlert).toHaveTextContent('重建失败');
+  expect(configAlert).toHaveTextContent('配置缺失');
   expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument();
 });
 
@@ -165,7 +169,9 @@ test('连接失败可重试：重试后重新查询状态', async () => {
   render(<RagPanel config={form()} knowledge={{ status } as never} />);
 
   await userEvent.click(screen.getByRole('button', { name: '测试连接' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('连接失败：桥未启动');
+  const connectAlert = await screen.findByRole('alert');
+  expect(connectAlert).toHaveTextContent('连接失败');
+  expect(connectAlert).toHaveTextContent('桥未启动');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('连接成功')).toBeInTheDocument();
   expect(status).toHaveBeenCalledTimes(2);
@@ -181,7 +187,9 @@ test('索引重载失败可重试：重试后重新加载并显示指纹', async
   render(<RagPanel config={form()} ragAdmin={{ reload } as unknown as RagAdminService} />);
 
   await userEvent.click(screen.getByTestId('rag-reload'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('重载失败：桥忙');
+  const reloadAlert = await screen.findByRole('alert');
+  expect(reloadAlert).toHaveTextContent('重载失败');
+  expect(reloadAlert).toHaveTextContent('桥忙');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('索引已重载（指纹 fp-2）')).toBeInTheDocument();
   expect(reload).toHaveBeenCalledTimes(2);
@@ -219,4 +227,30 @@ test('内置引擎隐藏旧 RAG2 桥字段，切到 external 后才显示并可�
   expect(update).toHaveBeenCalledWith({ ragUrl: 'http://127.0.0.1:9010' });
   expect(update).toHaveBeenCalledWith({ ragToolsDir: '/tools' });
   expect(update).toHaveBeenCalledWith({ ragPython: 'python3.12' });
+});
+
+test('重建失败横幅带查看帮助与脱敏详情，点击跳到对应排障锚点', async () => {
+  const onOpenExternal = vi.fn();
+  const rebuild = vi.fn(async () => {
+    throw Object.assign(new Error('打开 /Users/alice/tools/rebuild.py 失败'), {
+      code: 'FILE_NOT_FOUND',
+    });
+  });
+  render(
+    <RagPanel
+      config={form()}
+      ragAdmin={{ rebuild } as unknown as RagAdminService}
+      onOpenExternal={onOpenExternal}
+    />,
+  );
+  await userEvent.click(screen.getByTestId('rag-rebuild'));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('FILE_NOT_FOUND');
+  expect(alert).toHaveTextContent('文件不存在');
+  expect(alert).toHaveTextContent('<home>/tools/rebuild.py');
+  expect(alert).not.toHaveTextContent('/Users/alice');
+  await userEvent.click(screen.getByTestId('error-help'));
+  expect(onOpenExternal).toHaveBeenCalledWith(
+    'https://github.com/TheViviana/Touchstone/blob/main/docs/10-TROUBLESHOOTING.md#文件与工作区',
+  );
 });

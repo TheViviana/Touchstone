@@ -2,15 +2,16 @@ import { toTouchstoneError } from '@kernel';
 import type { DbBackupEntry, DbRecoveryInfo, DiagnosticsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorHelpHandler } from '../shell/error-help';
 
 interface BannerError {
-  message: string;
+  detail: string;
   code: string;
 }
 
 function toBannerError(error: unknown): BannerError {
   const mapped = toTouchstoneError(error);
-  return { message: error instanceof Error ? error.message : String(error), code: mapped.code };
+  return { detail: error instanceof Error ? error.message : String(error), code: mapped.code };
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -22,7 +23,13 @@ const KIND_LABEL: Record<string, string> = {
  * 设置 → 诊断与维护 的「数据库备份与恢复」区块（ADR 0074）：
  * 展示本次启动的损坏恢复告知，列出 state-*.db / corrupt-*.db 备份，并允许恢复 state 备份。
  */
-export function DiagnosticsBackups({ diagnostics }: { diagnostics: DiagnosticsService }) {
+export function DiagnosticsBackups({
+  diagnostics,
+  onOpenExternal,
+}: {
+  diagnostics: DiagnosticsService;
+  onOpenExternal?: (url: string) => void;
+}) {
   const [backups, setBackups] = useState<DbBackupEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState('');
@@ -87,7 +94,9 @@ export function DiagnosticsBackups({ diagnostics }: { diagnostics: DiagnosticsSe
 
   return (
     <>
-      <p className="settings-card__title">数据库备份与恢复</p>
+      <p className="settings-card__title" data-testid="db-backups-title">
+        数据库备份与恢复
+      </p>
       {recovery ? (
         <p className="settings-diagnostics__line" data-testid="db-recovery-notice" role="status">
           检测到数据库损坏，已隔离为 <code>{recovery.quarantinedFile}</code> 并从 Markdown 重建{' '}
@@ -108,7 +117,9 @@ export function DiagnosticsBackups({ diagnostics }: { diagnostics: DiagnosticsSe
         <ErrorBanner
           testId="db-backup-error"
           code={error.code}
-          message={`数据库备份操作失败：${error.message}`}
+          message="数据库备份操作失败"
+          detail={error.detail}
+          onHelp={errorHelpHandler(error.code, onOpenExternal)}
         />
       ) : null}
       {message ? (

@@ -1,61 +1,46 @@
-import { toTouchstoneError } from '@kernel';
+import { buildHealthReport, toTouchstoneError } from '@kernel';
+import type { HealthActionKind } from '@kernel';
 import type {
+  DbBackupEntry,
   DbRebuildResult,
+  DbRecoveryInfo,
   DiagnosticsService,
-  DiagnosticsSnapshot,
-  HealthState,
   IntegrityReport,
-  ModuleStatus,
+  RagAdminService,
+  RollbackInfo,
   TrashEntry,
   UpdaterService,
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorHelpHandler } from '../shell/error-help';
+import type { BannerError, DiagnosticsSnapshotLike } from './diagnostics-utils';
+import { HEALTH_LABEL, moduleSummary, settle, toBannerError } from './diagnostics-utils';
 import { DiagnosticsBackups } from './DiagnosticsBackups';
+import { HealthOverview } from './HealthOverview';
 import { UpdatePanel } from './UpdatePanel';
-
-const HEALTH_LABEL: Record<HealthState, string> = {
-  ok: '正常',
-  warn: '异常',
-  off: '未启用',
-};
-
-const MODULE_KIND_LABEL: Record<string, string> = {
-  importer: '导入器',
-  cleaner: '清洗器',
-  translator: '翻译器',
-  'rag-provider': 'RAG 提供者',
-};
-
-interface BannerError {
-  message: string;
-  code: string;
-}
-
-function toBannerError(error: unknown): BannerError {
-  const mapped = toTouchstoneError(error);
-  return { message: error instanceof Error ? error.message : String(error), code: mapped.code };
-}
-
-function moduleSummary(module: ModuleStatus): string {
-  const kind = MODULE_KIND_LABEL[module.kind] ?? module.kind;
-  return module.enabled
-    ? `${module.name}（${kind}）· 启用`
-    : `${module.name}（${kind}）· 禁用：${module.reason ?? '未知原因'}`;
-}
 
 export interface DiagnosticsPanelProps {
   diagnostics: DiagnosticsService;
   /** 应用更新服务（ADR 0075）；未注入（浏览器预览/组件测试）时不渲染更新区。 */
   updater?: UpdaterService;
+  /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
+  /** 检索引擎维护（体检总览的「重建索引」动作）；未注入时不渲染该动作按钮。 */
+  ragAdmin?: RagAdminService;
 }
 
 /**
- * 设置窗口里的「诊断与维护」页（ADR 0035；原设置浮层分区）：
+ * 设置窗口里的「诊断与维护」页（ADR 0035；T4 · E1 顶部体检总览）：
  * 展示三个服务健康、索引漂移、工作区路径、日志位置与模块清单，并可触发从 Markdown 重建数据库。
  */
-export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps) {
-  const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null);
+export function DiagnosticsPanel({
+  diagnostics,
+  updater,
+  onOpenExternal,
+  ragAdmin,
+}: DiagnosticsPanelProps) {
+  const [snapshot, setSnapshot] = useState<DiagnosticsSnapshotLike | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<BannerError | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
@@ -66,24 +51,94 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
   const [exportError, setExportError] = useState<BannerError | null>(null);
   const [checkingIntegrity, setCheckingIntegrity] = useState(false);
   const [integrity, setIntegrity] = useState<IntegrityReport | null>(null);
+  const [integrityChecked, setIntegrityChecked] = useState(false);
   const [integrityError, setIntegrityError] = useState<BannerError | null>(null);
   const [trashEntries, setTrashEntries] = useState<TrashEntry[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
   const [restoringId, setRestoringId] = useState('');
   const [trashMessage, setTrashMessage] = useState('');
   const [trashError, setTrashError] = useState<BannerError | null>(null);
+  const [healthReady, setHealthReady] = useState(false);
+  const [healthBackups, setHealthBackups] = useState<{
+    entries: DbBackupEntry[];
+    failed: boolean;
+  }>({ entries: [], failed: false });
+  const [healthRecovery, setHealthRecovery] = useState<{
+    info: DbRecoveryInfo | null;
+    failed: boolean;
+  }>({ info: null, failed: false });
+  const [healthUpdater, setHealthUpdater] = useState<{
+    info: RollbackInfo | null;
+    failed: boolean;
+  } | null>(updater ? { info: null, failed: false } : null);
+  const [indexBusy, setIndexBusy] = useState(false);
+  const [indexMessage, setIndexMessage] = useState('');
+  const [indexError, setIndexError] = useState<BannerError | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    try {
-      setSnapshot(await diagnostics.snapshot());
-    } catch (error) {
-      setLoadError(toBannerError(error));
-    } finally {
-      setLoading(false);
+    const snapshotTask = settle(diagnostics.snapshot());
+    const integrityTask =
+      diagnostics.supportsIntegrity === false
+        ? Promise.resolve(null)
+        : settle(diagnostics.checkIntegrity());
+    const backupsTask = diagnostics.listDbBackups
+      ? settle(diagnostics.listDbBackups())
+      : Promise.resolve(null);
+    const recoveryTask = diagnostics.recoveryNotice
+      ? settle(diagnostics.recoveryNotice())
+      : Promise.resolve(null);
+    const rollbackTask = updater ? settle(updater.rollbackInfo()) : Promise.resolve(null);
+    const [snap, integ, backups, recovery, rollback] = await Promise.all([
+      snapshotTask,
+      integrityTask,
+      backupsTask,
+      recoveryTask,
+      rollbackTask,
+    ]);
+
+    if (snap.ok) setSnapshot(snap.value ?? null);
+    else setLoadError(toBannerError(snap.error));
+
+    if (integ === null) {
+      setIntegrity(null);
+      setIntegrityError(null);
+      setIntegrityChecked(false);
+    } else if (integ.ok) {
+      setIntegrity(integ.value);
+      setIntegrityError(null);
+      setIntegrityChecked(true);
+    } else {
+      setIntegrity(null);
+      setIntegrityError(toBannerError(integ.error));
+      setIntegrityChecked(true);
     }
-  }, [diagnostics]);
+
+    if (backups !== null) {
+      if (backups.ok) setHealthBackups({ entries: backups.value, failed: false });
+      else
+        setHealthBackups({
+          entries: [],
+          failed: toTouchstoneError(backups.error).code !== 'STATE_INVALID',
+        });
+    }
+    if (recovery !== null) {
+      if (recovery.ok) setHealthRecovery({ info: recovery.value, failed: false });
+      else
+        setHealthRecovery({
+          info: null,
+          failed: toTouchstoneError(recovery.error).code !== 'STATE_INVALID',
+        });
+    }
+    if (rollback !== null && updater) {
+      setHealthUpdater(
+        rollback.ok ? { info: rollback.value, failed: false } : { info: null, failed: true },
+      );
+    }
+    setLoading(false);
+    setHealthReady(true);
+  }, [diagnostics, updater]);
 
   const refreshTrash = useCallback(async () => {
     if (!diagnostics.listTrash) {
@@ -133,8 +188,10 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
     setIntegrity(null);
     try {
       setIntegrity(await diagnostics.checkIntegrity());
+      setIntegrityChecked(true);
     } catch (error) {
       setIntegrityError(toBannerError(error));
+      setIntegrityChecked(true);
     } finally {
       setCheckingIntegrity(false);
     }
@@ -154,6 +211,45 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
     }
   }
 
+  async function rebuildIndexFromHealth(): Promise<void> {
+    if (!ragAdmin || indexBusy) return;
+    setIndexBusy(true);
+    setIndexError(null);
+    setIndexMessage('');
+    try {
+      const result = await ragAdmin.rebuild();
+      await ragAdmin.reload();
+      setIndexMessage(
+        `索引已重建并重载${typeof result.chunks === 'number' ? `（${result.chunks} 块）` : ''}`,
+      );
+      await refresh();
+    } catch (error) {
+      setIndexError(toBannerError(error));
+    } finally {
+      setIndexBusy(false);
+    }
+  }
+
+  async function handleHealthAction(kind: HealthActionKind): Promise<void> {
+    if (kind === 'refresh') {
+      await refresh();
+    } else if (kind === 'export') {
+      await exportBundle();
+    } else if (kind === 'check-integrity') {
+      await checkIntegrity();
+    } else if (kind === 'rebuild-index') {
+      await rebuildIndexFromHealth();
+    } else if (kind === 'view-backups') {
+      document
+        .querySelector('[data-testid="db-backups-title"]')
+        ?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    } else {
+      document
+        .querySelector('[data-testid="update-panel"]')
+        ?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    }
+  }
+
   async function restoreTrash(id: string): Promise<void> {
     if (restoringId !== '' || !diagnostics.restoreTrash) return;
     setRestoringId(id);
@@ -170,8 +266,46 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
     }
   }
 
+  const helpFor = (code: string) => errorHelpHandler(code, onOpenExternal);
+  const disabledHealthActions: HealthActionKind[] = [
+    ...(ragAdmin ? [] : (['rebuild-index'] as HealthActionKind[])),
+    ...(diagnostics.supportsIntegrity === false ? (['check-integrity'] as HealthActionKind[]) : []),
+  ];
+
   return (
     <section className="settings-diagnostics" data-testid="diagnostics" aria-label="系统状态与诊断">
+      {healthReady ? (
+        <HealthOverview
+          report={buildHealthReport({
+            snapshot,
+            integrity: {
+              checked: integrityChecked,
+              failed: integrityError !== null,
+              report: integrity,
+            },
+            recovery: healthRecovery,
+            backups: healthBackups,
+            updater: healthUpdater,
+            now: snapshot?.checkedAt ?? new Date().toISOString(),
+          })}
+          onAction={(kind) => void handleHealthAction(kind)}
+          disabledActions={disabledHealthActions}
+        />
+      ) : null}
+      {indexError ? (
+        <ErrorBanner
+          testId="rag-index-error"
+          code={indexError.code}
+          message="重建索引失败"
+          detail={indexError.detail}
+          onHelp={helpFor(indexError.code)}
+        />
+      ) : null}
+      {indexMessage ? (
+        <p className="settings-diagnostics__line" data-testid="rag-index-message" role="status">
+          {indexMessage}
+        </p>
+      ) : null}
       <div className="settings-diagnostics__head">
         <p className="settings-card__title">系统状态</p>
         <button
@@ -188,7 +322,9 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
         <ErrorBanner
           testId="diagnostics-error"
           code={loadError.code}
-          message={`状态检测失败：${loadError.message}`}
+          message="状态检测失败"
+          detail={loadError.detail}
+          onHelp={helpFor(loadError.code)}
         />
       ) : null}
       {snapshot ? (
@@ -263,7 +399,9 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
         <ErrorBanner
           testId="rebuild-error"
           code={rebuildError.code}
-          message={`重建失败：${rebuildError.message}`}
+          message="重建失败"
+          detail={rebuildError.detail}
+          onHelp={helpFor(rebuildError.code)}
         />
       ) : null}
       {rebuildResult ? (
@@ -296,7 +434,9 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
         <ErrorBanner
           testId="integrity-error"
           code={integrityError.code}
-          message={`检查失败：${integrityError.message}`}
+          message="检查失败"
+          detail={integrityError.detail}
+          onHelp={helpFor(integrityError.code)}
         />
       ) : null}
       {integrity ? (
@@ -358,7 +498,9 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
         <ErrorBanner
           testId="export-error"
           code={exportError.code}
-          message={`导出失败：${exportError.message}`}
+          message="导出失败"
+          detail={exportError.detail}
+          onHelp={helpFor(exportError.code)}
         />
       ) : null}
       {exportPath ? (
@@ -367,8 +509,8 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
         </p>
       ) : null}
 
-      <DiagnosticsBackups diagnostics={diagnostics} />
-      {updater ? <UpdatePanel updater={updater} /> : null}
+      <DiagnosticsBackups diagnostics={diagnostics} onOpenExternal={onOpenExternal} />
+      {updater ? <UpdatePanel updater={updater} onOpenExternal={onOpenExternal} /> : null}
 
       <p className="settings-card__title">回收站与上一版本</p>
       <button
@@ -384,7 +526,9 @@ export function DiagnosticsPanel({ diagnostics, updater }: DiagnosticsPanelProps
         <ErrorBanner
           testId="trash-error"
           code={trashError.code}
-          message={`回收站操作失败：${trashError.message}`}
+          message="回收站操作失败"
+          detail={trashError.detail}
+          onHelp={helpFor(trashError.code)}
         />
       ) : null}
       {trashMessage ? (

@@ -1,9 +1,11 @@
 import type { IntegrityReport } from '@services';
 import { ErrorBanner } from './ErrorBanner';
+import { errorHelpHandler } from './error-help';
 
 export interface IntegrityBannerError {
   code: string;
   message: string;
+  detail?: string;
   onRetry?: () => void;
 }
 
@@ -15,6 +17,8 @@ export interface IntegrityBannerProps {
   onExportDiagnostics?: () => void;
   busy?: boolean;
   bannerError?: IntegrityBannerError | null;
+  /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
 }
 
 /** 启动自检不一致时的持久顶部横幅（C3）：复用现有 error-banner / button class，不新增 CSS。 */
@@ -26,6 +30,7 @@ export function IntegrityBanner({
   onExportDiagnostics,
   busy,
   bannerError,
+  onOpenExternal,
 }: IntegrityBannerProps) {
   return (
     <div className="error-banner" role="alert" data-testid="integrity-banner">
@@ -61,7 +66,9 @@ export function IntegrityBanner({
           testId="integrity-error"
           code={bannerError.code}
           message={bannerError.message}
+          detail={bannerError.detail}
           retryable={bannerError.onRetry !== undefined}
+          onHelp={errorHelpHandler(bannerError.code, onOpenExternal)}
           {...(bannerError.onRetry ? { onRetry: bannerError.onRetry } : {})}
         />
       ) : null}

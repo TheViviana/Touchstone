@@ -2,6 +2,8 @@ import { DEFAULT_GREETING, formatGreeting } from '@services';
 import { useState } from 'react';
 import { useServices } from '../shell/services-context';
 import { useUserProfile } from '../assistant/useAssistantLibrary';
+import { clearOnboardingPref } from './prefs';
+import { requestOnboardingRestart } from './settings-events';
 
 export interface GeneralPanelProps {
   /** 清空全部对话会话与分组；未注入（预览/单独测试）时只提示。 */
@@ -16,6 +18,7 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
   const [greeting, setGreeting] = useState(profile.greeting);
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [restartMessage, setRestartMessage] = useState('');
   const dirty = name.trim() !== profile.name || greeting.trim() !== profile.greeting;
   const preview = formatGreeting({
     name: name.trim(),
@@ -145,6 +148,34 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
             </button>
           ) : null}
           <span className="settings-hint">需要二次确认；清空后无法恢复本次会话记录。</span>
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-card__head">
+          <h3 className="settings-card__title">首次使用引导</h3>
+          <p className="settings-card__desc">
+            重新打开首次配置向导：清空引导完成标记，不会重置模型配置、密钥与笔记。
+          </p>
+        </div>
+        <div className="settings-inline-actions">
+          <button
+            type="button"
+            className="button button--ghost"
+            data-testid="general-restart-onboarding"
+            onClick={() => {
+              clearOnboardingPref();
+              requestOnboardingRestart();
+              setRestartMessage('已重新打开首次使用引导。');
+            }}
+          >
+            重新打开初始引导
+          </button>
+          {restartMessage ? (
+            <span className="settings-hint" role="status" data-testid="general-restart-message">
+              {restartMessage}
+            </span>
+          ) : null}
         </div>
       </section>
     </div>

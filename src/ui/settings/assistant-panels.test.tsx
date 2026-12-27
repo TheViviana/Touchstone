@@ -52,6 +52,18 @@ test('GeneralPanel 保存名字与问候语、预览与还原、二次确认清�
   expect(screen.getByRole('status')).toHaveTextContent('已清空全部对话历史');
 });
 
+test('GeneralPanel 底部重新打开初始引导：清掉引导偏好并通知应用壳', async () => {
+  window.localStorage.setItem('touchstone.onboarding', 'done');
+  const listener = vi.fn();
+  window.addEventListener('touchstone:restart-onboarding', listener);
+  render(<GeneralPanel />);
+  await userEvent.click(screen.getByTestId('general-restart-onboarding'));
+  expect(window.localStorage.getItem('touchstone.onboarding')).toBeNull();
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('general-restart-message')).toHaveTextContent('已重新打开首次使用引导');
+  window.removeEventListener('touchstone:restart-onboarding', listener);
+});
+
 test('GeneralPanel 未注入会话清理时提示无法清空', async () => {
   render(<GeneralPanel />);
   await userEvent.click(screen.getByTestId('general-clear-chats'));

@@ -54,6 +54,8 @@ export interface SettingsButtonProps {
   stt?: SttService;
   /** 应用更新服务（ADR 0075）；未注入时不显示检查更新区。 */
   updater?: UpdaterService;
+  /** 外链打开（错误帮助等）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
   /** 清空全部对话历史（通用设置里的维护入口）。 */
   onClearChats?: () => void;
 }
@@ -71,6 +73,7 @@ export function SettingsButton({
   speech,
   stt,
   updater,
+  onOpenExternal,
   onClearChats,
 }: SettingsButtonProps = {}) {
   const [open, setOpen] = useState(false);
@@ -124,6 +127,7 @@ export function SettingsButton({
               speech={speech}
               stt={stt}
               updater={updater}
+              onOpenExternal={onOpenExternal}
               onClearChats={onClearChats}
             />,
             document.body,

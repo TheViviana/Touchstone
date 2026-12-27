@@ -3,6 +3,7 @@ import type { AgentDraftProposal, AgentToolEvent, AnswerCheckReport, ChatMessage
 import { useEffect, useRef } from 'react';
 import { MarkdownView } from '../markdown/MarkdownView';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorHelpHandler } from '../shell/error-help';
 import { linkCitationMarkers } from './citation-markers';
 import { CitationChips, MessageActions } from './Composer';
 import { stripModelProtocolXml } from './protocol-xml';
@@ -144,6 +145,7 @@ export function MessageList({
                 message={message.error ?? '提问失败，请稍后重试'}
                 retryable={message.retryable}
                 code={message.code}
+                onHelp={errorHelpHandler(message.code ?? '', onOpenExternal)}
                 onRetry={() => onRegenerate(message)}
               />
             ) : (

@@ -47,6 +47,8 @@ export interface DiagnosticsSnapshot {
 }
 
 export interface DiagnosticsService {
+  /** 是否注入了完整性对账端口；浏览器预览为 false，体检总览据此不再自动触发检查（T4 · E1）。 */
+  readonly supportsIntegrity?: boolean;
   /** 聚合三个服务健康、索引漂移、路径、日志位置与模块清单（ADR 0035）。 */
   snapshot(): Promise<DiagnosticsSnapshot>;
   /** 触发「从 Markdown 重建数据库」，原样返回结果供设置页展示。 */
@@ -103,6 +105,7 @@ function messageOf(error: unknown): string {
 
 export function createDiagnosticsService(deps: DiagnosticsServiceDeps): DiagnosticsService {
   return {
+    supportsIntegrity: deps.integrity !== undefined,
     async snapshot() {
       const services: ServiceHealth[] = [];
       const ragName = deps.ragLabel ?? '内置检索引擎';

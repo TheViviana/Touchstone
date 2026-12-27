@@ -27,6 +27,8 @@ export interface LeftNavProps {
   stt?: SttService;
   /** 应用更新服务（ADR 0075）；浏览器预览不注入。 */
   updater?: UpdaterService;
+  /** 外链打开（错误帮助等）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
   /** 设置里「清空对话历史」：由应用壳注入会话清理。 */
   onClearChats?: () => void;
   /** 问答 RAG 桥已接入时开放知识库只读视图；未接入保持禁用。 */
@@ -49,6 +51,7 @@ export function LeftNav({
   speech,
   stt,
   updater,
+  onOpenExternal,
   onClearChats,
   knowledgeAvailable = false,
 }: LeftNavProps) {
@@ -95,6 +98,7 @@ export function LeftNav({
         speech={speech}
         stt={stt}
         updater={updater}
+        onOpenExternal={onOpenExternal}
         onClearChats={onClearChats}
       />
     </nav>

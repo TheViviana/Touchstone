@@ -2,19 +2,20 @@ import { toTouchstoneError } from '@kernel';
 import type { RollbackInfo, UpdateInfo, UpdateProgress, UpdaterService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorHelpHandler } from '../shell/error-help';
 import type { PrefStorage } from './prefs';
 import { readStartupUpdateCheck, writeStartupUpdateCheck } from './prefs';
 
 interface BannerError {
   code: string;
-  message: string;
+  detail: string;
 }
 
 function toBannerError(error: unknown): BannerError {
   const mapped = toTouchstoneError(error);
   return {
     code: mapped.code,
-    message: error instanceof Error && error.message ? error.message : mapped.message,
+    detail: error instanceof Error && error.message ? error.message : mapped.message,
   };
 }
 
@@ -24,6 +25,8 @@ export interface UpdatePanelProps {
   updater: UpdaterService;
   /** 偏好存储注入（测试用）：不传走界面层唯一入口 prefs.ts 的 localStorage。 */
   storage?: PrefStorage | null;
+  /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
 }
 
 /**
@@ -31,7 +34,7 @@ export interface UpdatePanelProps {
  * 手动检查更新、显示新版本说明与下载进度、下载完成后由用户点「重启并更新」生效；
  * 「启动时检查更新」默认关；存在上一版备份时提供二次确认的手动回滚入口。仅复用既有样式 class。
  */
-export function UpdatePanel({ updater, storage }: UpdatePanelProps) {
+export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelProps) {
   const [currentVersion, setCurrentVersion] = useState('');
   const [phase, setPhase] = useState<UpdatePhase>('idle');
   const [info, setInfo] = useState<UpdateInfo | null>(null);
@@ -226,7 +229,9 @@ export function UpdatePanel({ updater, storage }: UpdatePanelProps) {
           <ErrorBanner
             testId="update-error"
             code={error.code}
-            message={`更新失败：${error.message}`}
+            message="更新失败"
+            detail={error.detail}
+            onHelp={errorHelpHandler(error.code, onOpenExternal)}
           />
           <div className="settings-inline-actions">
             <button
@@ -294,7 +299,9 @@ export function UpdatePanel({ updater, storage }: UpdatePanelProps) {
         <ErrorBanner
           testId="update-rollback-error"
           code={rollbackError.code}
-          message={`回滚失败：${rollbackError.message}`}
+          message="回滚失败"
+          detail={rollbackError.detail}
+          onHelp={errorHelpHandler(rollbackError.code, onOpenExternal)}
         />
       ) : null}
       {rollbackMessage ? (

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryUpdater, type MemoryUpdaterOptions } from '@adapters';
 import { createUpdaterService } from '@services';
 import { UpdatePanel } from './UpdatePanel';
@@ -241,4 +242,25 @@ describe('设置页更新区', () => {
     fireEvent.click(await screen.findByTestId('update-restart'));
     expect(await screen.findByTestId('update-error')).toHaveTextContent('更新失败');
   });
+});
+
+it('更新失败横幅提供查看帮助并折叠展示脱敏详情', async () => {
+  const storage = fakeStorage().storage;
+  const port = createMemoryUpdater({
+    currentVersion: '0.5.0',
+    update: async () => {
+      throw new Error('读取 /Users/alice/updates/feed.json 失败');
+    },
+  });
+  const updater = createUpdaterService({ port, startupCheck: { get: () => false } });
+  const onOpenExternal = vi.fn();
+  render(<UpdatePanel updater={updater} storage={storage} onOpenExternal={onOpenExternal} />);
+  await screen.findByTestId('update-current-version');
+  fireEvent.click(screen.getByTestId('update-check'));
+  const alert = await screen.findByTestId('update-error');
+  expect(alert).toHaveTextContent('更新失败');
+  expect(alert).toHaveTextContent('<home>/updates/feed.json');
+  expect(alert).not.toHaveTextContent('/Users/alice');
+  await userEvent.click(screen.getByTestId('error-help'));
+  expect(onOpenExternal).toHaveBeenCalledWith(expect.stringContaining('10-TROUBLESHOOTING.md#'));
 });

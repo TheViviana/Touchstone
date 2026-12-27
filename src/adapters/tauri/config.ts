@@ -9,7 +9,7 @@ import type { InvokeFn } from './fs';
  * 设置页的完整默认值。与服务地址、检索参数相关的项直接引用 `LEGACY_ENDPOINTS`，
  * 避免同一默认值在两条配置解析路径上各写一份、改一处漏一处。
  */
-const DEFAULT_CONFIG: AppConfigValues = {
+export const DEFAULT_CONFIG: AppConfigValues = {
   workspace: '',
   ragUrl: LEGACY_ENDPOINTS.ragUrl,
   llmUrl: LEGACY_ENDPOINTS.llmUrl,

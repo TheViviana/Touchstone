@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { toTouchstoneError } from '@kernel';
+import { shouldShowOnboarding, toTouchstoneError } from '@kernel';
 import type {
+  AppConfigValues,
   AskService,
   DiagnosticsService,
   ImageService,
@@ -22,7 +23,9 @@ import { findNoteForDocument, tagsForIndexedDocument } from './knowledge/doc-tag
 import { navigate, useAppRoute } from './router';
 import { IntegrityBanner } from './shell/IntegrityBanner';
 import { LeftNav } from './shell/LeftNav';
-import { requestOpenSettings } from './settings/settings-events';
+import { OnboardingWizard } from './onboarding/OnboardingWizard';
+import { readOnboardingPref } from './settings/prefs';
+import { requestOpenSettings, subscribeOnboardingRestart } from './settings/settings-events';
 import { AppServicesProvider } from './shell/services-context';
 import type { AppServices } from './shell/services-context';
 import { TitleBar } from './shell/TitleBar';
@@ -126,8 +129,10 @@ export function App({
   const [integrityError, setIntegrityError] = useState<{
     code: string;
     message: string;
+    detail: string;
     action: 'db' | 'index' | 'export';
   } | null>(null);
+  const [onboarding, setOnboarding] = useState<{ config: AppConfigValues | null } | null>(null);
 
   function reportIfInconsistent(report: IntegrityReport): IntegrityReport | null {
     const inconsistent =
@@ -139,8 +144,51 @@ export function App({
 
   function rememberIntegrityFailure(error: unknown, action: 'db' | 'index' | 'export'): void {
     const mapped = toTouchstoneError(error);
-    setIntegrityError({ code: mapped.code, message: mapped.message, action });
+    const message =
+      action === 'db' ? '重建数据库失败' : action === 'index' ? '重建索引失败' : '导出诊断包失败';
+    const detail = error instanceof Error && error.message ? error.message : mapped.message;
+    setIntegrityError({ code: mapped.code, message, detail, action });
   }
+  // 首次配置向导（T4 · E2，ADR 0076）：只在注入设置服务的宿主判断；读取配置失败不弹，避免误扰。
+  useEffect(() => {
+    let cancelled = false;
+    const openRestart = () => {
+      if (!settings) {
+        setOnboarding({ config: null });
+        return;
+      }
+      void settings
+        .loadConfig()
+        .then((config) => {
+          if (!cancelled) setOnboarding({ config });
+        })
+        .catch(() => {
+          if (!cancelled) setOnboarding({ config: null });
+        });
+    };
+    const unsubscribe = subscribeOnboardingRestart(openRestart);
+    if (settings) {
+      void settings
+        .loadConfig()
+        .then((config) => {
+          if (cancelled) return;
+          if (
+            shouldShowOnboarding({
+              pref: readOnboardingPref(),
+              llmUrl: config.llmUrl,
+              llmModel: config.llmModel,
+            })
+          ) {
+            setOnboarding({ config });
+          }
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [settings]);
   useEffect(() => {
     if (!desktop || !diagnostics) return;
     let cancelled = false;
@@ -299,11 +347,13 @@ export function App({
             onRebuildIndex={ragAdmin ? () => void rebuildIndexFromBanner() : undefined}
             onOpenMaintenance={() => requestOpenSettings('diagnostics')}
             onExportDiagnostics={() => void exportDiagnosticsFromBanner()}
+            onOpenExternal={onOpenExternal}
             bannerError={
               integrityError
                 ? {
                     code: integrityError.code,
                     message: integrityError.message,
+                    detail: integrityError.detail,
                     onRetry:
                       integrityError.action === 'db'
                         ? () => void rebuildDatabaseFromBanner()
@@ -326,6 +376,7 @@ export function App({
             speech={speech}
             stt={stt}
             updater={updater}
+            onOpenExternal={onOpenExternal}
             onClearChats={() => {
               sessions.clear();
               setNotice('已清空对话历史');
@@ -391,6 +442,14 @@ export function App({
           <span className="statusbar__meta">本地 Markdown · {ROUTE_LABEL[route]}</span>
         </footer>
       </div>
+      {onboarding ? (
+        <OnboardingWizard
+          initialConfig={onboarding.config}
+          settings={settings}
+          diagnostics={diagnostics}
+          onClose={() => setOnboarding(null)}
+        />
+      ) : null}
     </AppServicesProvider>
   );
 }

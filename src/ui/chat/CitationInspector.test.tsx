@@ -58,6 +58,31 @@ test('可跳转引用展示重排分，片段未定位时标注原文缺失', ()
   expect(onOpenNote).toHaveBeenCalledWith('note-1');
 });
 
+test('改名重发后旧标题引用仍按 noteId 回到同一篇笔记（T4 · E4 回归）', () => {
+  const onOpenNote = vi.fn();
+  render(
+    <CitationInspector
+      citation={{
+        doc: '砚/未分类/旧发布标题.md',
+        chunkId: 'c-rename',
+        section: '旧章节',
+        text: '旧版本片段',
+        noteId: 'note-renamed',
+        historical: false,
+        stale: false,
+        snippet: { start: 0, end: 5 },
+      }}
+      onOpenNote={onOpenNote}
+    />,
+  );
+
+  // 引用标题可以停留在历史发布标题，但回跳只认 noteId，不按标题重新匹配。
+  expect(screen.getByTestId('citation-inspector')).toHaveTextContent('旧发布标题.md');
+  expect(screen.queryByText('历史文档，无对应笔记')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('citation-open'));
+  expect(onOpenNote).toHaveBeenCalledWith('note-renamed');
+});
+
 test('点击右侧引用卡片任意区域都能直接打开原文笔记', () => {
   const onOpenNote = vi.fn();
   render(

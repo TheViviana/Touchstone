@@ -15,6 +15,8 @@ import {
   createTauriHttpFetch,
   createTauriMemoryRecordStore,
   createKeyValueMemoryRecordStore,
+  createMemoryConfigStore,
+  createMemorySecretStore,
   createTauriNoteRepository,
   resolveServiceEndpoints,
   startWindowDrag,
@@ -47,6 +49,8 @@ export interface ComposeDeps {
   memorySources?: Record<string, string>;
   /** 浏览器预览/E2E 可控开启内置工具循环（无 Tauri 配置存储时的测试入口）。 */
   memoryAgentTools?: boolean;
+  /** 浏览器预览/E2E 可控开启内存设置（配置 + 凭据），供首次配置向导完成真实保存链路（T4 · E2）。 */
+  memorySettings?: boolean;
 }
 
 export interface ComposedApp {
@@ -62,7 +66,7 @@ export interface ComposedApp {
  * 抽成工厂后 `tests/wiring/compose.test.ts` 可直接覆盖两条装配分支，而不必只断言字符串。
  */
 export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
-  const { isTauri, invoke, env, memorySources, memoryAgentTools } = deps;
+  const { isTauri, invoke, env, memorySources, memoryAgentTools, memorySettings } = deps;
   // 本机存储实例只在这里创建一次：资料库、对话偏好与模型路由共用同一后端，
   // 但各自是独立实例，测试与预览壳可以另建一套而互不覆盖（ADR 0049）。
   const keyValue = createBrowserKeyValueStore();
@@ -241,6 +245,14 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     runtimeConfig,
     fetchOptions,
     configStore,
+    ...(memorySettings && !isTauri
+      ? {
+          previewSettings: {
+            config: createMemoryConfigStore(),
+            secrets: createMemorySecretStore(),
+          },
+        }
+      : {}),
     repository,
     promptContext,
     onConfigSaved,

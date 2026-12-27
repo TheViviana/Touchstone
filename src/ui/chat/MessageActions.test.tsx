@@ -92,7 +92,7 @@ test('朗读完成回到朗读按钮；失败展示原因；用户消息不渲�
   render(actions(done));
   await userEvent.click(screen.getByTestId('chat-speak'));
   expect(await screen.findByTestId('chat-speech-status')).toHaveTextContent(
-    '朗读失败：语音合成服务返回 429',
+    '朗读失败：语音合成服务返回 429。下一步：到设置 → 语音检查服务地址、语音模型与 API Key 后重试',
   );
 
   const userMessage: ChatMessage = { ...done, id: 'u1', role: 'user', text: '问题' };

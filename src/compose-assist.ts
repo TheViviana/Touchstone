@@ -22,7 +22,14 @@ import {
   createTranslateChat,
 } from '@adapters';
 import type { FetchLike, FsPort, InvokeFn } from '@adapters';
-import type { AppConfigStore, AppConfigValues, Clock, IdGenerator, NoteRepository } from '@ports';
+import type {
+  AppConfigStore,
+  AppConfigValues,
+  Clock,
+  IdGenerator,
+  NoteRepository,
+  SecretStore,
+} from '@ports';
 import type { PrivacyStats, PromptVariableValues } from '@kernel';
 import {
   BUILTIN_MODULE_MANIFESTS,
@@ -54,6 +61,8 @@ export interface AssistStackInput {
   runtimeConfig: { llmUrl: string; llmModel: string };
   fetchOptions: { fetch?: FetchLike };
   configStore: AppConfigStore | undefined;
+  /** 浏览器预览显式开启 memorySettings 时的内存设置存储（T4 · E2）；默认不注入。 */
+  previewSettings?: { config: AppConfigStore; secrets: SecretStore };
   repository: NoteRepository;
   promptContext: () => PromptVariableValues;
   onConfigSaved: (saved: AppConfigValues) => void;
@@ -92,12 +101,14 @@ export function buildAssistStack(input: AssistStackInput) {
   } = input;
   const { omlx, publisher, ragEngine } = input.rag;
 
-  // 本地凭据存储只在桌面宿主可用（ADR 0036）：Key 只写入 Rust 侧，由 HTTP 出口注入 Bearer。
-  const secrets = isTauri ? createTauriSecretStore(invoke) : undefined;
+  // 本地凭据存储只在桌面宿主可用（ADR 0036）：Key 只写入 Rust 侧，由 HTTP 出口注入 Bearer；
+  // 浏览器预览仅在显式开启 memorySettings 时注入内存实现（E2E 首次配置向导走真实保存链路）。
+  const secrets = isTauri ? createTauriSecretStore(invoke) : input.previewSettings?.secrets;
+  const resolvedConfigStore = configStore ?? input.previewSettings?.config;
   const settings = secrets
     ? createSettingsService({
         secrets,
-        ...(configStore ? { config: configStore } : {}),
+        ...(resolvedConfigStore ? { config: resolvedConfigStore } : {}),
         // 设置页与对话模型切换器都通过这里读取 /v1/models；之前漏接导致下拉永远为空。
         llmModels: () => omlx.listModels(),
         onConfigSaved,
@@ -138,7 +149,7 @@ export function buildAssistStack(input: AssistStackInput) {
     invoke,
     llmUrl: runtimeConfig.llmUrl,
     attachments: imports.attachments,
-    ...(configStore ? { config: configStore } : {}),
+    ...(resolvedConfigStore ? { config: resolvedConfigStore } : {}),
   });
 
   // 内置模块注册表（ADR 0035）：清单只校验注入的入口表，不加载外部脚本；设置页展示解析结果。

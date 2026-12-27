@@ -1,11 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { PrefStorage } from './prefs';
 import {
+  clearOnboardingPref,
   readJsonPref,
+  readOnboardingPref,
   readPref,
   readStartupUpdateCheck,
   removePref,
   writeJsonPref,
+  writeOnboardingPref,
   writePref,
   writeStartupUpdateCheck,
 } from './prefs';
@@ -109,4 +112,20 @@ test('启动时检查更新偏好默认关，读写走界面层 prefs 存储', (
     removeItem: () => undefined,
   };
   expect(writeStartupUpdateCheck(true, broken)).toBe(false);
+});
+
+test('首次配置向导偏好：默认未设置，写 done/skipped 后可读，清除后回到未完成，坏值按未完成', () => {
+  const storage = fakeStorage();
+  expect(readOnboardingPref(storage)).toBeNull();
+  expect(writeOnboardingPref('skipped', storage)).toBe(true);
+  expect(storage.items.get('touchstone.onboarding')).toBe('skipped');
+  expect(readOnboardingPref(storage)).toBe('skipped');
+  expect(writeOnboardingPref('done', storage)).toBe(true);
+  expect(readOnboardingPref(storage)).toBe('done');
+  expect(clearOnboardingPref(storage)).toBe(true);
+  expect(readOnboardingPref(storage)).toBeNull();
+  expect(storage.items.has('touchstone.onboarding')).toBe(false);
+  storage.items.set('touchstone.onboarding', 'broken');
+  expect(readOnboardingPref(storage)).toBeNull();
+  expect(writeOnboardingPref('done', null)).toBe(false);
 });

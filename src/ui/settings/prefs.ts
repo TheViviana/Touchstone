@@ -3,6 +3,9 @@
  * 统一降级语义：读不到就用调用方的默认值，写不进只影响本次会话，不把异常抛给渲染。
  * 需要按存储实例测试的模块可以传入 `storage`，不传则取宿主的 `localStorage`。
  */
+import { parseOnboardingPref } from '@kernel';
+import type { OnboardingPref } from '@kernel';
+
 export type PrefStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function resolveStorage(storage?: PrefStorage | null): PrefStorage | null {
@@ -76,4 +79,19 @@ export function readStartupUpdateCheck(storage?: PrefStorage | null): boolean {
 
 export function writeStartupUpdateCheck(enabled: boolean, storage?: PrefStorage | null): boolean {
   return writePref(STARTUP_UPDATE_CHECK_KEY, enabled ? '1' : '0', storage);
+}
+
+/** 首次配置向导偏好（T4 · E2，ADR 0076）：`done` / `skipped`，损坏值按未完成处理。 */
+export const ONBOARDING_PREF_KEY = 'touchstone.onboarding';
+
+export function readOnboardingPref(storage?: PrefStorage | null): OnboardingPref | null {
+  return parseOnboardingPref(readPref(ONBOARDING_PREF_KEY, storage));
+}
+
+export function writeOnboardingPref(value: OnboardingPref, storage?: PrefStorage | null): boolean {
+  return writePref(ONBOARDING_PREF_KEY, value, storage);
+}
+
+export function clearOnboardingPref(storage?: PrefStorage | null): boolean {
+  return removePref(ONBOARDING_PREF_KEY, storage);
 }

@@ -4,6 +4,8 @@ import type { PublishOutcome, PublishPipeline, PublishRecordView } from '@servic
 import { canPublish, publishStatusLabel } from '@services';
 import { useEffect, useState } from 'react';
 import { useVerdictRecords } from '../assistant/useAssistantLibrary';
+import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorHelpHandler } from '../shell/error-help';
 import { VERDICT_LABEL } from '../workspace-meta';
 
 export interface PublishPanelProps {
@@ -11,6 +13,8 @@ export interface PublishPanelProps {
   note: Note;
   /** 发布状态变化后通知上级刷新列表标记。 */
   onChanged?(): void;
+  /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
 }
 
 interface FailureView {
@@ -65,7 +69,7 @@ function successSummary(outcome: PublishOutcome): string {
  * 发布/撤回入口（R15）：进行中、成功（重建/重载/drift/文档命中）与失败码 + 可操作文案。
  * 只经 `PublishPipeline` 说话，不直接接触 RAG 桥或文件系统；状态以 publish-log 为准。
  */
-export function PublishPanel({ pipeline, note, onChanged }: PublishPanelProps) {
+export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: PublishPanelProps) {
   const [record, setRecord] = useState<PublishRecordView | null>(null);
   const [busy, setBusy] = useState<'publish' | 'withdraw' | null>(null);
   const [outcome, setOutcome] = useState<PublishOutcome | null>(null);
@@ -173,10 +177,14 @@ export function PublishPanel({ pipeline, note, onChanged }: PublishPanelProps) {
         </p>
       )}
       {!busy && failure && (
-        <p className="error-banner publish-panel__error" role="alert" data-testid="publish-error">
-          失败码 {failure.code}：{guidanceOf(failure.code, failure.cause)}（原始信息：
-          {failure.message}）
-        </p>
+        <ErrorBanner
+          className="publish-panel__error"
+          testId="publish-error"
+          code={failure.code}
+          message={guidanceOf(failure.code, failure.cause)}
+          detail={failure.message}
+          onHelp={errorHelpHandler(failure.code, onOpenExternal)}
+        />
       )}
     </section>
   );

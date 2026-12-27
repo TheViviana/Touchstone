@@ -1,5 +1,6 @@
 import type { DiagnosticsService, SettingsService } from '@services';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorHelpHandler } from '../shell/error-help';
 import { useState } from 'react';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
 import type { ConfigFormState } from './useConfigForm';
@@ -8,10 +9,12 @@ export interface ImportPanelProps {
   settings?: SettingsService;
   diagnostics?: DiagnosticsService;
   config: ConfigFormState;
+  /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
 }
 
 /** 导入与解析：默认 PDF 引擎、MinerU 本地档位/OCR，以及官方 API 模式与上传授权。 */
-export function ImportPanel({ settings, diagnostics, config }: ImportPanelProps) {
+export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: ImportPanelProps) {
   const key = useSecretKey(settings, 'mineru');
   const [probeBusy, setProbeBusy] = useState(false);
   const [probeMessage, setProbeMessage] = useState('');
@@ -250,7 +253,13 @@ export function ImportPanel({ settings, diagnostics, config }: ImportPanelProps)
             >
               {config.saving ? '保存中…' : '保存解析配置'}
             </button>
-            {config.error ? <ErrorBanner message={config.error} code={config.errorCode} /> : null}
+            {config.error ? (
+              <ErrorBanner
+                message={config.error}
+                code={config.errorCode}
+                onHelp={errorHelpHandler(config.errorCode, onOpenExternal)}
+              />
+            ) : null}
             {config.message ? (
               <span className="settings-hint" role="status">
                 {config.message}

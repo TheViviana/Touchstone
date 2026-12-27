@@ -108,15 +108,19 @@ test('诊断面板检测与重建失败给出错误，刷新可重试', async ()
   };
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
 
-  expect(await screen.findByTestId('diagnostics-error')).toHaveTextContent(
-    '状态检测失败：桥未启动',
-  );
+  const diagnosticsAlert = await screen.findByTestId('diagnostics-error');
+  expect(diagnosticsAlert).toHaveTextContent('STATE_INVALID');
+  expect(diagnosticsAlert).toHaveTextContent('操作状态已变化，请刷新后重试');
+  expect(diagnosticsAlert).toHaveTextContent('状态检测失败');
+  expect(diagnosticsAlert).toHaveTextContent('桥未启动');
   await userEvent.click(screen.getByTestId('diagnostics-refresh'));
   await waitFor(() => expect(screen.queryByTestId('diagnostics-error')).not.toBeInTheDocument());
   expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('无漂移');
 
   await userEvent.click(screen.getByTestId('rebuild-db'));
-  expect(await screen.findByTestId('rebuild-error')).toHaveTextContent('重建失败：磁盘只读');
+  const rebuildAlert = await screen.findByTestId('rebuild-error');
+  expect(rebuildAlert).toHaveTextContent('重建失败');
+  expect(rebuildAlert).toHaveTextContent('磁盘只读');
 });
 
 import { SettingsButton } from '../shell/SettingsButton';
@@ -499,6 +503,8 @@ test('导出诊断包失败时展示错误信息', async () => {
   };
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
   await userEvent.click(await screen.findByTestId('export-diagnostics'));
-  expect(await screen.findByTestId('export-error')).toHaveTextContent('导出失败：磁盘只读');
+  const exportAlert = await screen.findByTestId('export-error');
+  expect(exportAlert).toHaveTextContent('导出失败');
+  expect(exportAlert).toHaveTextContent('磁盘只读');
   expect(screen.queryByTestId('export-path')).not.toBeInTheDocument();
 });

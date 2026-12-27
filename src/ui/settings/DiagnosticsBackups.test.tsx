@@ -80,7 +80,8 @@ test('列表失败展示错误横幅；STATE_INVALID 视为当前环境不支持
   );
   const alert = await screen.findByTestId('db-backup-error');
   expect(alert).toHaveTextContent('INTERNAL');
-  expect(alert).toHaveTextContent('数据库备份操作失败：读取失败');
+  expect(alert).toHaveTextContent('数据库备份操作失败');
+  expect(alert).toHaveTextContent('读取失败');
   unmount();
 
   const listUnsupported = vi.fn(async () => {
@@ -129,4 +130,29 @@ test('展示本次启动的损坏恢复告知，缺少或失败时静默不显�
   );
   await vi.waitFor(() => expect(failing).toHaveBeenCalled());
   expect(screen.queryByTestId('db-recovery-notice')).not.toBeInTheDocument();
+});
+
+test('错误横幅展示错误码人话与查看帮助，详情主目录路径脱敏', async () => {
+  const onOpenExternal = vi.fn();
+  const listDbBackups = vi.fn(async () => {
+    throw Object.assign(new Error('无法读取 /Users/alice/Documents/vault.db'), {
+      code: 'INTERNAL',
+    });
+  });
+  render(
+    <DiagnosticsBackups
+      diagnostics={diagnosticsWith({ listDbBackups })}
+      onOpenExternal={onOpenExternal}
+    />,
+  );
+  const alert = await screen.findByTestId('db-backup-error');
+  expect(alert).toHaveTextContent('INTERNAL');
+  expect(alert).toHaveTextContent('内部错误，请稍后重试');
+  expect(alert).toHaveTextContent('数据库备份操作失败');
+  expect(alert).toHaveTextContent('<home>/Documents/vault.db');
+  expect(alert).not.toHaveTextContent('/Users/alice');
+  await userEvent.click(screen.getByTestId('error-help'));
+  expect(onOpenExternal).toHaveBeenCalledWith(
+    'https://github.com/TheViviana/Touchstone/blob/main/docs/10-TROUBLESHOOTING.md#其它',
+  );
 });

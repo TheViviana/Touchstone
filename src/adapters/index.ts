@@ -26,6 +26,8 @@ export {
 } from './tauri/pdf-engines';
 export type { PdfEngineBootstrap, PdfEngineStatus } from './tauri/pdf-engines';
 export { LEGACY_ENDPOINTS, resolveServiceEndpoints } from './tauri/app-config';
+export { createMemoryConfigStore } from './memory/config';
+export { createMemorySecretStore } from './memory/secrets';
 export type { AppConfigPayload, ServiceEndpoints, ViteEndpointsEnv } from './tauri/app-config';
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';

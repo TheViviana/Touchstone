@@ -90,3 +90,29 @@ test('bannerError 以统一错误横幅展示错误码、人话与重试动作',
   expect(screen.getByTestId('integrity-error')).toHaveTextContent('STATE_INVALID');
   expect(screen.queryByTestId('error-retry')).not.toBeInTheDocument();
 });
+
+test('错误横幅查看帮助打开错误码对应排障锚点，未注入外链打开器时不渲染', async () => {
+  const onOpenExternal = vi.fn();
+  const { rerender } = render(
+    <IntegrityBanner
+      report={{ ...base, unindexedFiles: ['library/a.md'] }}
+      bannerError={{ code: 'FILE_READ_ONLY', message: '重建数据库失败', detail: '磁盘只读' }}
+      onOpenExternal={onOpenExternal}
+    />,
+  );
+  const alert = screen.getByTestId('integrity-error');
+  expect(alert).toHaveTextContent('FILE_READ_ONLY');
+  expect(alert).toHaveTextContent('文件或目录只读');
+  expect(alert).toHaveTextContent('重建数据库失败');
+  await userEvent.click(screen.getByTestId('error-help'));
+  expect(onOpenExternal).toHaveBeenCalledWith(
+    'https://github.com/TheViviana/Touchstone/blob/main/docs/10-TROUBLESHOOTING.md#文件与工作区',
+  );
+  rerender(
+    <IntegrityBanner
+      report={{ ...base, unindexedFiles: ['library/a.md'] }}
+      bannerError={{ code: 'FILE_READ_ONLY', message: '重建数据库失败' }}
+    />,
+  );
+  expect(screen.queryByTestId('error-help')).not.toBeInTheDocument();
+});

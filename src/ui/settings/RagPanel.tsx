@@ -7,6 +7,7 @@ import type {
 } from '@services';
 import { useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorHelpHandler } from '../shell/error-help';
 import { RagStatusList } from './RagStatusList';
 import {
   DEFAULT_RAG_TOPK,
@@ -23,6 +24,8 @@ export interface RagPanelProps {
   knowledge?: KnowledgeService;
   ragAdmin?: RagAdminService;
   config: ConfigFormState;
+  /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
 }
 
 /** 与 Rust/适配器默认值一致：RAG2 推荐索引参数（用户可手动修改或一键恢复）。 */
@@ -34,19 +37,16 @@ const INDEX_DEFAULTS = {
   ragSectionMaxChars: 1800,
 } as const;
 
-function messageOf(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 /** 知识库与 RAG：连接配置、状态检测、召回条数与索引维护（类似 AnythingLLM 的工作区设置）。 */
 type RagAction = 'test' | 'reload' | 'rebuild';
 
-export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
+export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPanelProps) {
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState<{
     message: string;
+    detail: string;
     retryable: boolean;
     code: string;
     action: RagAction;
@@ -62,7 +62,19 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
 
   function recordFailure(error: unknown, message: string, action: RagAction): void {
     const mapped = toTouchstoneError(error);
-    setFailure({ message, retryable: mapped.retryable === true, code: mapped.code, action });
+    const detail =
+      error instanceof Error && error.message
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : '';
+    setFailure({
+      message,
+      detail,
+      retryable: mapped.retryable === true,
+      code: mapped.code,
+      action,
+    });
   }
 
   async function testConnection(): Promise<void> {
@@ -73,7 +85,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
       setStatus(await knowledge.status());
       setMessage('连接成功');
     } catch (error) {
-      recordFailure(error, `连接失败：${messageOf(error, '无法访问 RAG2 桥')}`, 'test');
+      recordFailure(error, '连接失败', 'test');
     } finally {
       setBusy(false);
     }
@@ -88,7 +100,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
       setMessage(`索引已重载${result.loadedFp ? `（指纹 ${result.loadedFp}）` : ''}`);
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
-      recordFailure(error, `重载失败：${messageOf(error, 'RAG 桥拒绝重载')}`, 'reload');
+      recordFailure(error, '重载失败', 'reload');
     } finally {
       setBusy(false);
     }
@@ -109,7 +121,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
       setMessage(`索引重建完成${detail}（退出码 ${result.exitCode}）`);
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
-      recordFailure(error, `重建失败：${messageOf(error, '索引重建失败')}`, 'rebuild');
+      recordFailure(error, '重建失败', 'rebuild');
     } finally {
       setBusy(false);
     }
@@ -515,8 +527,10 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
           <ErrorBanner
             message={failure.message}
             code={failure.code}
+            detail={failure.detail}
             retryable={failure.retryable}
             className="settings-message"
+            onHelp={errorHelpHandler(failure.code, onOpenExternal)}
             onRetry={
               failure.action === 'test'
                 ? () => void testConnection()

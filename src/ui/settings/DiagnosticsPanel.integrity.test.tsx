@@ -67,7 +67,8 @@ test('回收站恢复失败展示统一错误横幅与错误码', async () => {
   await userEvent.click(await screen.findByTestId('trash-restore-bad-id'));
   const alert = await screen.findByTestId('trash-error');
   expect(alert).toHaveTextContent('FILE_READ_ONLY');
-  expect(alert).toHaveTextContent('回收站操作失败：只读');
+  expect(alert).toHaveTextContent('回收站操作失败');
+  expect(alert).toHaveTextContent('只读');
 });
 
 test('回收站列表失败展示错误横幅，缺少恢复端口时点击恢复无副作用', async () => {
@@ -77,7 +78,8 @@ test('回收站列表失败展示错误横幅，缺少恢复端口时点击恢�
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash })} />);
   const alert = await screen.findByTestId('trash-error');
   expect(alert).toHaveTextContent('INTERNAL');
-  expect(alert).toHaveTextContent('回收站操作失败：读取失败');
+  expect(alert).toHaveTextContent('回收站操作失败');
+  expect(alert).toHaveTextContent('读取失败');
 
   const listOk = vi.fn(async () => [
     { id: 'id-1', originalPath: 'library/a.md', savedAt: '2026-12-26 00:00:00' },
@@ -135,7 +137,6 @@ test('检查完整性展示三类计数与一致状态', async () => {
     truncated: false,
   }));
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ checkIntegrity })} />);
-  await userEvent.click(await screen.findByTestId('check-integrity'));
   expect(await screen.findByTestId('integrity-report')).toHaveTextContent(
     '数据库 2 篇 · 磁盘 2 篇 · 索引 3 篇',
   );
@@ -150,8 +151,9 @@ test('检查完整性失败时展示错误信息', async () => {
     }),
   });
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
-  await userEvent.click(await screen.findByTestId('check-integrity'));
-  expect(await screen.findByTestId('integrity-error')).toHaveTextContent('检查失败：数据库被占用');
+  const alert = await screen.findByTestId('integrity-error');
+  expect(alert).toHaveTextContent('检查失败');
+  expect(alert).toHaveTextContent('数据库被占用');
   expect(screen.queryByTestId('integrity-report')).not.toBeInTheDocument();
 });
 
@@ -169,7 +171,6 @@ test('检查完整性截断时只列前十项并提示截断', async () => {
     })),
   });
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
-  await userEvent.click(await screen.findByTestId('check-integrity'));
   const report = await screen.findByTestId('integrity-report');
   expect(report).toHaveTextContent('数据库 14 篇 · 磁盘 3 篇 · 索引 4 篇');
   expect(screen.getByTestId('integrity-missing').querySelectorAll('li')).toHaveLength(10);
@@ -194,7 +195,6 @@ test('检查完整性仅展示过期块时不出现一致提示与其他清单',
     })),
   });
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
-  await userEvent.click(await screen.findByTestId('check-integrity'));
   expect(await screen.findByTestId('integrity-stale')).toHaveTextContent('chunk-gone');
   expect(screen.queryByTestId('integrity-clean')).not.toBeInTheDocument();
   expect(screen.queryByTestId('integrity-missing')).not.toBeInTheDocument();
@@ -217,8 +217,7 @@ test('检查完整性失败后再次成功会清掉上一次错误', async () =>
     });
   const diagnostics = integrityDiagnostics({ checkIntegrity });
   render(<DiagnosticsPanel diagnostics={diagnostics} />);
-  await userEvent.click(await screen.findByTestId('check-integrity'));
-  expect(await screen.findByTestId('integrity-error')).toHaveTextContent('检查失败：数据库被占用');
+  expect(await screen.findByTestId('integrity-error')).toHaveTextContent('数据库被占用');
   await userEvent.click(screen.getByTestId('check-integrity'));
   expect(await screen.findByTestId('integrity-clean')).toBeInTheDocument();
   expect(screen.queryByTestId('integrity-error')).not.toBeInTheDocument();

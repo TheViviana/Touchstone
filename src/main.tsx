@@ -32,9 +32,11 @@ document.documentElement.dataset.os = navigator.userAgent.includes('Mac') ? 'mac
 interface SourceWindow {
   __TOUCHSTONE_SOURCES__?: Record<string, string>;
   __TOUCHSTONE_AGENT_TOOLS__?: boolean;
+  __TOUCHSTONE_MEMORY_SETTINGS__?: boolean;
 }
 const memorySources = (window as unknown as SourceWindow).__TOUCHSTONE_SOURCES__;
 const memoryAgentTools = (window as unknown as SourceWindow).__TOUCHSTONE_AGENT_TOOLS__ === true;
+const memorySettings = (window as unknown as SourceWindow).__TOUCHSTONE_MEMORY_SETTINGS__ === true;
 
 // 组合根只负责宿主探测与挂载；装配细节全部在 compose.ts，由测试直接调用工厂覆盖两条分支。
 const composed = await composeApp({
@@ -43,6 +45,7 @@ const composed = await composeApp({
   env: import.meta.env,
   memorySources,
   memoryAgentTools,
+  memorySettings,
 });
 
 createRoot(root).render(

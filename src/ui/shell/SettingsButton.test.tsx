@@ -289,7 +289,8 @@ test('RAG 连接/重载/重建失败与异常状态都给出明确提示', async
   await userEvent.click(screen.getByTestId('settings-nav-rag'));
 
   await userEvent.click(screen.getByTestId('rag-test-connection'));
-  expect(await screen.findByText('连接失败：端口未启动')).toBeInTheDocument();
+  expect(await screen.findByText('连接失败')).toBeInTheDocument();
+  expect(screen.getByTestId('error-detail')).toHaveTextContent('端口未启动');
 
   await userEvent.click(screen.getByTestId('rag-test-connection'));
   expect(await screen.findByText('连接成功')).toBeInTheDocument();
@@ -297,9 +298,11 @@ test('RAG 连接/重载/重建失败与异常状态都给出明确提示', async
   expect(screen.getByTestId('rag-status')).toHaveTextContent('—');
 
   await userEvent.click(screen.getByTestId('rag-reload'));
-  expect(await screen.findByText('重载失败：桥拒绝重载')).toBeInTheDocument();
+  expect(await screen.findByText('重载失败')).toBeInTheDocument();
+  expect(screen.getByTestId('error-detail')).toHaveTextContent('桥拒绝重载');
   await userEvent.click(screen.getByTestId('rag-rebuild'));
-  expect(await screen.findByText('重建失败：索引重建失败')).toBeInTheDocument();
+  expect(await screen.findByText('重建失败')).toBeInTheDocument();
+  expect(screen.getByTestId('error-detail')).toHaveTextContent('字符串错误');
 });
 
 test('导入与解析设置：切换引擎/OCR/档位、官方 API 授权、保存配置与 MinerU Key 管理', async () => {

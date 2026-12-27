@@ -132,6 +132,8 @@ export interface SettingsDialogProps {
   speech?: SpeechService;
   stt?: SttService;
   updater?: UpdaterService;
+  /** 外链打开（错误帮助等）；未注入时不渲染「查看帮助」按钮。 */
+  onOpenExternal?: (url: string) => void;
   onClearChats?: () => void;
 }
 
@@ -148,6 +150,7 @@ export function SettingsDialog({
   speech,
   stt,
   updater,
+  onOpenExternal,
   onClearChats,
 }: SettingsDialogProps) {
   const [query, setQuery] = useState('');
@@ -255,16 +258,31 @@ export function SettingsDialog({
             ) : null}
             {page === 'routing' ? <RoutingPanel settings={settings} config={configForm} /> : null}
             {page === 'rag' ? (
-              <RagPanel knowledge={knowledge} ragAdmin={ragAdmin} config={configForm} />
+              <RagPanel
+                knowledge={knowledge}
+                ragAdmin={ragAdmin}
+                config={configForm}
+                onOpenExternal={onOpenExternal}
+              />
             ) : null}
             {page === 'import' ? (
-              <ImportPanel settings={settings} diagnostics={diagnostics} config={configForm} />
+              <ImportPanel
+                settings={settings}
+                diagnostics={diagnostics}
+                config={configForm}
+                onOpenExternal={onOpenExternal}
+              />
             ) : null}
             {page === 'prompts' ? <PromptsPanel /> : null}
             {page === 'skills' ? <SkillsPanel /> : null}
             {page === 'diagnostics' ? (
               diagnostics ? (
-                <DiagnosticsPanel diagnostics={diagnostics} updater={updater} />
+                <DiagnosticsPanel
+                  diagnostics={diagnostics}
+                  updater={updater}
+                  ragAdmin={ragAdmin}
+                  onOpenExternal={onOpenExternal}
+                />
               ) : (
                 <p className="settings-hint">当前环境未注入诊断服务。</p>
               )

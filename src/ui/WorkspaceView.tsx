@@ -399,7 +399,12 @@ export function WorkspaceView({
             </div>
             <div className="editor-statusbar">
               {publish && (
-                <PublishPanel pipeline={publish} note={active} onChanged={refreshPublishStatus} />
+                <PublishPanel
+                  pipeline={publish}
+                  note={active}
+                  onChanged={refreshPublishStatus}
+                  onOpenExternal={onOpenExternal}
+                />
               )}
               <VerdictBar
                 noteId={active.id}

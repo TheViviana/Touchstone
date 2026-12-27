@@ -17,6 +17,10 @@ export interface BuiltinHostOptions {
   agentTools?: boolean;
   /** 首次带 tools 的对话请求返回这些 tool_calls；收到 tool 回填后返回 answer。 */
   toolCalls?: ScriptedToolCall[];
+  /** 首次配置向导专用（T4 · E2）：为 true 时不预置已完成偏好，让向导在首次进入时显示。 */
+  firstRun?: boolean;
+  /** 与 firstRun 搭配：开启内存设置（配置 + 凭据），让向导完成真实的保存链路。 */
+  memorySettings?: boolean;
 }
 
 /**
@@ -28,13 +32,23 @@ export interface BuiltinHostOptions {
  */
 export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = {}): Promise<void> {
   await page.addInitScript(
-    ({ sources, answer, models, agentTools, toolCalls }) => {
+    ({ sources, answer, models, agentTools, toolCalls, firstRun, memorySettings }) => {
       const holder = window as unknown as {
         __TOUCHSTONE_SOURCES__?: Record<string, string>;
         __TOUCHSTONE_AGENT_TOOLS__?: boolean;
+        __TOUCHSTONE_MEMORY_SETTINGS__?: boolean;
       };
       holder.__TOUCHSTONE_SOURCES__ = { ...(holder.__TOUCHSTONE_SOURCES__ ?? {}), ...sources };
       if (agentTools) holder.__TOUCHSTONE_AGENT_TOOLS__ = true;
+      if (memorySettings) holder.__TOUCHSTONE_MEMORY_SETTINGS__ = true;
+      // 既有 E2E / 浏览器预览默认视为已完成首次引导；向导专用测试用 firstRun 跳过预置。
+      if (!firstRun) {
+        try {
+          window.localStorage.setItem('touchstone.onboarding', 'done');
+        } catch {
+          // 存储不可用时交给页面自身的降级逻辑。
+        }
+      }
 
       const json = (value: unknown, status = 200): Response =>
         new Response(JSON.stringify(value), {
@@ -138,6 +152,8 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
       models: options.models ?? ['e2e-chat'],
       agentTools: options.agentTools ?? false,
       toolCalls: options.toolCalls ?? [],
+      firstRun: options.firstRun ?? false,
+      memorySettings: options.memorySettings ?? false,
     },
   );
 }
