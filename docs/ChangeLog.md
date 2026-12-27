@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-269 · 2026-12-28 · 版本收口 · 在 clippy 修复提交上重新签名构建并刷新 0.6.0 发布说明产物/哈希
+
+- 依据：CL-268 为恢复 `ci.yml` 全绿修正了 `src-tauri/src/updater.rs` 非 macOS 分支；按「发布说明记录构建产物对应代码提交」的口径，在修复后的主分支提交上重新执行带真实密钥的签名构建，避免发布说明产物/哈希对应旧提交。
+- 改动文件：`docs/releases/0.6.0.md`（提交号更新为 `81f46b25b09af5b32d5346aec46c4c77ad9153ce`；dmg 字节数 10,693,401 B 与 SHA-256 `50d0facdea624501cd8d1c841e365595735ce78f5157ba50ae3573af3a8e3790`；`Touchstone.app.tar.gz` 10,600,301 B 与 `.sig` 428 B 不变）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`git rev-parse HEAD` → `81f46b25b09af5b32d5346aec46c4c77ad9153ce`；`pnpm exec tauri build --target aarch64-apple-darwin`（真实签名环境变量仅当前 shell 注入）→ 退出 0，输出 `Touchstone_0.6.0_aarch64.dmg`（10.20 MiB / 10,693,401 B）、`Touchstone.app.tar.gz`（10,600,301 B）与 `.sig`（428 B）；`shasum -a 256` → `50d0facdea624501cd8d1c841e365595735ce78f5157ba50ae3573af3a8e3790`；`pnpm release:check:final` → 探针 5/5 PASS，`release-check: ok (0.6.0)`；`git status --short` 干净后复跑同样通过。
+- 结论：发布说明与真实构建输出、当前主分支代码提交一致，最终发布检查通过。
+- 遗留项：等待本次 docs 提交后 `ci.yml` 全绿，打 tag `v0.6.0` 触发 `release.yml`、核对 Release 资产与 `latest.json`、真机验收并补记 CL-270。
+
 ### CL-268 · 2026-12-28 · 版本收口 · 修复非 macOS 目标 clippy 告警以恢复 main 上 CI 全绿
 
 - 依据：main 提交 `138cd95` 的 `ci.yml` run 52139400949 中 `quality`、`e2e`、`e2e-desktop`、`rag-regression-schema` 均成功，仅 `rust` job 在 `cargo clippy --locked --all-targets -- -D warnings`（Linux，`cfg(not(target_os = "macos"))` 生效）因 `src-tauri/src/updater.rs:302-303` 的 `unused_mut` 与 `let_and_return` 失败；本机 macOS 不编译该分支所以此前本地检查未暴露。最小修正为去掉冗余 `cmd` 绑定，直接声明可变 `command`，不改变行为。
