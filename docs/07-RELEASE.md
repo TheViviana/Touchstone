@@ -7,7 +7,7 @@
   - `0.x`：允许破坏性变更；只要存在 breaking 提交，目标发布说明/草稿文本必须包含 `### 破坏性变更` 章节标注（原因来自 `BREAKING CHANGE: <原因>` 正文或标题 `!` 标记），没有破坏性提交不要求该章节。
   - `>=1.0.0`：严格 SemVer。breaking 必须升主版本；`feat` 至少升次版本（允许主版本升级覆盖）；`fix`/`perf`/`refactor` 至少升补丁版本；仅 `docs`/`test`/`chore`/`build`/`ci` 不强制类型递增，但版本必须严格大于上一版本。
   - 非 SemVer 或版本倒退一律报错，由 `scripts/release/policy.mjs` 纯函数判定并进入打包 manifest 的 `versionPolicy`。
-- 里程碑对应：`0.5.x`（当前版本：修复与质量收口 + M4/M5 已验收，见 `docs/releases/0.5.0.md`）。`1.0.0` 不再按「M5 完成」直接发布：设置中心、凭据本地化、RAG/编辑设置与 MinerU 官方 API 已完成但仍需真机验收（拟随 `0.6.0` 发布，版本号暂未修改）；`1.0.0` 待后续功能补齐与真机验收通过后再发布。早期版本发布说明已随历史文档清理移除。
+- 里程碑对应：`0.6.x`（当前版本：0.5.x 收口后的功能、检索质量、数据可信、发布工程与旅程缝合版本，见 `docs/releases/0.6.0.md`）；`0.5.x` 为历史维护版本（见 `docs/releases/0.5.0.md`）。`1.0.0` 仍待后续功能补齐与真机验收通过后再发布。早期版本发布说明已随历史文档清理移除。
 - 版本号写在四处：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 的 `[package].version`，以及 `docs/releases/<version>.md`（发布说明按版本号存在）。发布前必须一致，`pnpm gate:versions` 校验同源（不一致报 `TAURI_VERSION_MISMATCH` / `CARGO_VERSION_MISMATCH` / `RELEASE_NOTES_MISSING`），`pnpm release:check:final` 再复核一次。`Cargo.toml` 的版本决定 `CARGO_PKG_VERSION`，也就是 `app_info` 与数据库 `settings.app_version` 对外报的值。
 
 ### 发布说明草稿

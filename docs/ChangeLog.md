@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-265 · 2026-12-28 · 版本收口 · 0.6.0 版本切分、发布说明初版与发布前文档口径（阶段 A）
+
+- 依据：用户任务《砚-0.6.0收口提示词-版本切分与发布》阶段 A（A1–A4）；版本语义见 ADR 0070，发布流程见 `docs/07-RELEASE.md`；不新增功能、不改代码/样式/测试/RAG 金样与阈值；未执行 git add/commit/push/tag 与 Release。
+- 改动文件：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`（版本号 0.5.0 → 0.6.0，四处同源）；新增 `docs/releases/0.6.0.md`（0.6.0 发布说明初版：破坏性变更与升级注意、相较 0.5.0 的变化、验证、构建产物与哈希回填约定、已知问题、回滚）；`docs/07-RELEASE.md`（里程碑映射改为 0.6.x 当前、0.5.x 历史）；`docs/04-USER-GUIDE.md`（两处「0.5.x 起」改为「0.6.0 起」）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm format:check` → 通过（退出 0）；`pnpm lint` → 0 error / 0 warning（退出 0）；`pnpm typecheck` → 通过（退出 0）；`NO_PROXY=127.0.0.1,localhost pnpm check` → `[check] all steps passed`（`gate:versions` 0.6.0 同源、`release:check: ok (0.6.0)`、单测 271 文件 / 1855 用例、Rust 352 passed / 0 failed、`gate:baseline` 98.43%/89.96% 与 Rust 85.6685%、用例 1845、`gate:ipc` 79 命令 / 41 错误码、`gate:adr` 76 篇、`gate:changelog` CL-001..CL-265、bundle js gzip 1391456 B / css gzip 25886 B）；`pnpm test:coverage` → 271 文件 / 1855 用例，98.43% 行 / 96.64% 语句 / 96.88% 函数 / 89.96% 分支（退出 0）；`pnpm gate:coverage-delta` → `ok (lines 98.43%, baseline 98.43%)`；`env -u CI pnpm test:e2e` → 30 passed（退出 0）；`pnpm release:check:final` → 启动探针 5/5 PASS，随后按预期退出 1 且仅报三项：发布说明未记录最终提交号、未记录构建产物 SHA-256、未声明桌面产物路径（阶段 B 回填项）。
+- 结论：阶段 A 完成；版本号四处 + `Cargo.lock` 同为 0.6.0；`docs/releases/0.5.0.md` 保持历史原文未改；`docs/releases/0.6.0.md` 不含禁用占位词；真实密钥、`plugins.updater.pubkey` 占位公钥、GitHub Secrets、带签名构建、提交号/体积/SHA-256 回填、打 tag `v0.6.0`、观察 `release.yml` 与发布后真机验收均留给维护者阶段 B。
+- 遗留项：阶段 B 待办——提交并推送本批改动、生成真实 minisign 密钥并替换 `pubkey`、配置 Secrets、本机带密钥构建并回填 `docs/releases/0.6.0.md`、复跑 `pnpm release:check:final` 应为 `ok (0.6.0)`、main 上 `ci.yml` 全绿后打 tag `v0.6.0` 触发 `release.yml`、发布后真机验收并补记发布记录。
+
 ### CL-264 · 2026-12-27 · 关键旅程缝合 · T4：首次配置向导、诊断页体检总览、错误自助与引用回跳复核
 
 - 依据：用户任务《砚-T4提示词-使用可自助》E1–E5 与 Prompt 第七节口径；新增 ADR 0076；不新增后端命令、不新增错误码、不改默认配置值、Rust 侧无改动；未改版本号、未执行 git add/commit/push。
