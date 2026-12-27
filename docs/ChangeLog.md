@@ -32,6 +32,21 @@
 
 ## 四、记录（倒序）
 
+### CL-274 · 2026-12-28 · 版本收口 · 0.6.0 GitHub Release 发布、资产/签名校验与发布后验收记录
+
+- 依据：阶段 B5–B6；`ci.yml` 在 main HEAD `1738b89` 全绿（run 52145160878，首次 rust 运行 `mineru::tests::probe_reports_version_or_reason` 偶发失败，同 SHA 重跑失败 job 后全绿）；CL-273 修正 runner 后重打 tag `v0.6.0` → `31fccf7`，`release.yml` run 52148104101 成功。docs-only 提交不触发发布。
+- 改动文件：`docs/ChangeLog.md`（本条目）；`docs/releases/0.6.0.md`（仅将「已知问题」中验收记录引用由 CL-266 更正为 CL-274，不改版本号、产物路径/体积/SHA-256 或发布内容；GitHub Release 正文与 `latest.json` 的 `notes` 保留 tag 构建时快照）。
+- 验证命令与结果：
+  - `release.yml` run 52148104101（macos-15）→ `success`，全部步骤成功（tag/版本/签名 Secrets/构建/生成 latest.json 与 SHA256SUMS/发布）；Release：`https://github.com/TheViviana/Touchstone/releases/tag/v0.6.0`，名称「砚 0.6.0」，非草稿非预发布，publishedAt `2026-12-27T17:55:50Z`。
+  - 5 个资产（字节）：`Touchstone_0.6.0_aarch64.dmg` 10,827,046、`Touchstone.app.tar.gz` 10,733,732、`Touchstone.app.tar.gz.sig` 428、`latest.json` 13,068、`SHA256SUMS.txt` 353。
+  - 下载到临时目录后 `shasum -a 256 -c SHA256SUMS.txt` → 4 个文件全部 `OK`；`latest.json`：`version=0.6.0`、`platforms["darwin-aarch64"].url=https://github.com/TheViviana/Touchstone/releases/download/v0.6.0/Touchstone.app.tar.gz`、`signature` 与 `.sig` 内容一致、`notes` 无 `/Users/` 或 Windows 用户路径、`pub_date=2026-12-27T17:55:41.741Z`。
+  - 使用 `src-tauri/tauri.conf.json` 真实公钥对下载的 `Touchstone.app.tar.gz` 与 `.sig` 做 Minisign 校验：签名 keyid `4d10bb47aaa3d909` 与公钥一致，Ed25519（BLAKE2b-512 预哈希）验证结果 `true`。
+  - 真机安装与冷启动：dmg 挂载复制到 `/Applications/Touchstone.app`，`Info.plist` `CFBundleShortVersionString=0.6.0`；启动后进程存活，`~/Library/Logs/com.touchstone.app/touchstone.log` 仅一条工作区解析 INFO、无 ERROR 行，无 `Touchstone` 崩溃报告。
+  - 回滚脚本：对真实 appData 回滚目录执行 `--dry-run` 如实提示「回滚目录中没有 Touchstone-*.app 备份」（全新安装无上一版备份，退出 1）；用临时目录中的 `.app` 备份副本执行 `--dry-run` → 打印替换计划与目标版本、`dry-run` 退出 0，未改磁盘。
+  - GUI 点击验收未完成：macOS 控制台处于锁定状态（`IOConsoleLocked=true`，Computer Use 返回 `MAC_LOCKED_USE_NOT_READY: timed_out`），设置「诊断与维护 → 体检总览」显示、更新区当前版本 `0.6.0`、点击「检查更新」显示已是最新 3 项未能在本机自动点击确认，未宣称通过。
+- 结论：0.6.0 已发布并完成资产、校验和、latest.json、签名、安装冷启动与回滚 dry-run 的真实验证；GUI 三项待控制台解锁后人工补验（上述 CLI 与密码学校验已覆盖同链路的核心事实）。
+- 遗留项：解锁后人工完成 3 项 GUI 验收并可按需追加一条记录；自动更新下载/重启链路留待后续版本或在测试环境用临时密钥演练。
+
 ### CL-273 · 2026-12-28 · 版本收口 · 修正 release 工作流 macOS runner 标签并重打 v0.6.0 tag
 
 - 依据：`ci.yml` 在 main HEAD `1738b89` 全绿（run 52145160878；首次 rust 运行 `mineru::tests::probe_reports_version_or_reason` 偶发失败，同 SHA 重跑失败 job 后通过，非代码回归），推 tag `v0.6.0` 触发 `release.yml` run 52147813319 时 job 在 1 秒内被取消；GitHub check-run 注解为「The configuration 'macos-14-arm64-us-xl' is not supported」，且 GitHub 当前文档列出私有仓库支持的 arm64 macOS 标准标签为 `macos-15`/`macos-26`/`macos-latest`（不再含 `macos-14`）。改为 `macos-15` 并同步发布文档；旧 tag 未产生任何 Release，按要求先删除旧 tag 再在修正后的 HEAD 重新打 `v0.6.0`。
