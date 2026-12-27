@@ -61,7 +61,7 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 
    命令会生成私钥 `~/.tauri/touchstone.key` 与公钥 `~/.tauri/touchstone.key.pub`；`~/.tauri/` 已在 `.gitignore` 中。请为私钥设置口令并离线备份。
 
-2. 把 `~/.tauri/touchstone.key.pub` 中的**公钥原文**替换到 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`。仓库当前提交的是格式合法的**占位公钥**（由临时测试密钥生成，对应私钥已销毁）；正式发布前必须替换为真实公钥，否则客户端无法验证新签名。
+2. 把 `~/.tauri/touchstone.key.pub` 中的**公钥原文**替换到 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`。仓库当前已写入真实公钥（对应私钥只保存在维护者本机 `~/.tauri/touchstone.key` 与 GitHub Secrets，口令保存在本机钥匙串）；每次重新生成密钥对都必须同步替换公钥，否则客户端无法验证新签名。
 3. 在 GitHub 仓库 `Settings → Secrets and variables → Actions` 配置：
    - `TAURI_SIGNING_PRIVATE_KEY`：私钥文件内容（或 base64 私钥）；
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`：私钥口令。
