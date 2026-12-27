@@ -5,7 +5,7 @@
 const PLACEHOLDERS = ['待回填', '待执行', 'TODO', 'TBD', '<产物路径>', '<sha256>', '<路径>'];
 const COMMIT = /\b[0-9a-f]{7,40}\b/;
 const SHA256 = /\b[0-9a-f]{64}\b/;
-const ARTIFACT = /src-tauri\/target\/release\/bundle\/[^\s`'"()（）]+/g;
+const ARTIFACT = /src-tauri\/target\/(?:[A-Za-z0-9_.-]+\/)?release\/bundle\/[^\s`'"()（）]+/g;
 
 export function releaseNoteProblems(notes, { exists } = {}) {
   const text = String(notes ?? '');

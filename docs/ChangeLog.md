@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-266 · 2026-12-28 · 版本收口 · 发布说明产物路径门禁支持目标三元组目录（阶段 B 冲突修复）
+
+- 依据：阶段 B 按 `--target aarch64-apple-darwin` 真实构建后，产物位于 `src-tauri/target/aarch64-apple-darwin/release/bundle/…`，而 `scripts/gates/release-notes.mjs` 的产物路径正则只匹配 `src-tauri/target/release/bundle/…`，导致 `pnpm release:check:final` 误报「未声明桌面产物路径」；`.github/workflows/release.yml` 同样使用带三元组的构建目录，故扩展门禁正则接受可选的单级目标三元组目录，未放宽存在性校验与其余准入规则。
+- 改动文件：`scripts/gates/release-notes.mjs`（`ARTIFACT` 正则支持 `src-tauri/target/<target>/release/bundle/…`）；`scripts/gates/release-notes.test.mjs`（新增目标三元组路径存在/缺失用例）；`docs/ChangeLog.md`（本条目）。另记录本阶段已推送的 B1 配置：生成真实 minisign 密钥对 `~/.tauri/touchstone.key`（348 B，权限 600）与 `.pub`，口令存入本机 macOS 钥匙串条目 `touchstone-tauri-signing`，真实公钥已替换 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey` 并更新 `docs/07-RELEASE.md` 第 64 行（提交 `5096524`）；已通过 GitHub Secrets 配置 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（只列名称与时间，不读取/输出值）。
+- 验证命令与结果：`pnpm format:check` → `All matched files use Prettier code style!`；`node --test scripts/gates/release-notes.test.mjs` → 5 pass / 0 fail；`pnpm test:gates` → 198 pass / 0 fail；`grep -rn "minisign encrypted secret key" . --exclude-dir=node_modules --exclude-dir=target --exclude-dir=.git` 仅命中 `scripts/gates/release-workflow.test.mjs:202` 的反向断言；`pnpm release:check:final` → 探针 5/5 PASS，输出 `release-check: ok (0.6.0)`。
+- 结论：门禁接受真实跨目标构建目录的产物路径，且仍校验声明的文件真实存在；私钥与口令未进入仓库、日志或文档。
+- 遗留项：`docs/releases/0.6.0.md` 回填提交、`ci.yml` 全绿、打 tag `v0.6.0` 触发 `release.yml` 与发布后真机验收记录。
+
 ### CL-265 · 2026-12-28 · 版本收口 · 0.6.0 版本切分、发布说明初版与发布前文档口径（阶段 A）
 
 - 依据：用户任务《砚-0.6.0收口提示词-版本切分与发布》阶段 A（A1–A4）；版本语义见 ADR 0070，发布流程见 `docs/07-RELEASE.md`；不新增功能、不改代码/样式/测试/RAG 金样与阈值；未执行 git add/commit/push/tag 与 Release。

@@ -30,6 +30,17 @@ test('占位符、缺提交号、缺哈希、缺产物声明分别被拒绝', ()
   assert.match(problems[3], /未声明桌面产物路径/);
 });
 
+test('目标三元组目录下的桌面产物路径同样校验存在性', () => {
+  const withTarget = COMPLETE.replace(
+    'src-tauri/target/release/',
+    'src-tauri/target/aarch64-apple-darwin/release/',
+  );
+  assert.deepEqual(releaseNoteProblems(withTarget, { exists: () => true }), []);
+  const missing = releaseNoteProblems(withTarget, { exists: () => false });
+  assert.equal(missing.length, 1);
+  assert.match(missing[0], /桌面产物不存在/);
+});
+
 test('声明了产物但文件不存在时阻断', () => {
   const problems = releaseNoteProblems(COMPLETE, { exists: () => false });
   assert.equal(problems.length, 1);
