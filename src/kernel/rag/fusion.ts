@@ -54,16 +54,27 @@ export function rrfFuse(lists: readonly RankedList[], k = RRF_K): FusedHit[] {
 
 /** 快排特征权重：和为 1，分数天然落在 0..1，可直接和 minScore 比较。 */
 export const FAST_WEIGHTS = {
-  rrf: 0.5,
-  vector: 0.18,
-  bm25: 0.16,
-  title: 0.1,
-  section: 0.04,
-  docPrior: 0.02,
+  rrf: 0.05,
+  vector: 0.4,
+  bm25: 0.05,
+  title: 0.2,
+  section: 0.27,
+  docPrior: 0.03,
 } as const;
 
 /** 快排地板：低于该分的块不进上下文，替代「minScore=0 时任何命中都能进」。 */
 export const FAST_FLOOR = 0.18;
+
+/**
+ * 跨脚本候选的标定系数：当查询与候选块脚本不一致（中文 query 对拉丁为主块或反向）时，
+ * 词面特征（bm25/title/section）结构性为 0，只用 vector/rrf/docPrior 归一后乘以该系数，
+ * 避免跨语言候选被 0 词面分压低，同时不无限抬高（A/B 选参，见 ADR 0073）。
+ */
+export const CROSS_SCRIPT_SCALE = 0.75;
+
+/** 跨脚本时仍可用的通道权重和（vector + rrf + docPrior）。 */
+export const CROSS_SCRIPT_AVAILABLE_WEIGHT =
+  FAST_WEIGHTS.vector + FAST_WEIGHTS.rrf + FAST_WEIGHTS.docPrior;
 
 export interface FastFeature {
   id: string;
@@ -79,6 +90,8 @@ export interface FastFeature {
   section?: number;
   /** 同文档候选块的聚合强度（按全库最大值归一化）0..1。 */
   docPrior?: number;
+  /** 查询与候选块脚本不一致时，仅用可用通道重归一；同语言候选不设置。 */
+  crossScript?: boolean;
 }
 
 function clamp01(value: number | undefined): number {
@@ -101,13 +114,18 @@ export function fastFuse(features: readonly FastFeature[]): FusedHit[] {
     const title = clamp01(feature.title);
     const section = clamp01(feature.section);
     const docPrior = clamp01(feature.docPrior);
-    const score =
-      FAST_WEIGHTS.rrf * rrf +
-      FAST_WEIGHTS.vector * vector +
-      FAST_WEIGHTS.bm25 * bm25 +
-      FAST_WEIGHTS.title * title +
-      FAST_WEIGHTS.section * section +
-      FAST_WEIGHTS.docPrior * docPrior;
+    const score = feature.crossScript
+      ? ((FAST_WEIGHTS.rrf * rrf +
+          FAST_WEIGHTS.vector * vector +
+          FAST_WEIGHTS.docPrior * docPrior) /
+          CROSS_SCRIPT_AVAILABLE_WEIGHT) *
+        CROSS_SCRIPT_SCALE
+      : FAST_WEIGHTS.rrf * rrf +
+        FAST_WEIGHTS.vector * vector +
+        FAST_WEIGHTS.bm25 * bm25 +
+        FAST_WEIGHTS.title * title +
+        FAST_WEIGHTS.section * section +
+        FAST_WEIGHTS.docPrior * docPrior;
     const sources: FusionSource[] = [];
     if (vector > 0) sources.push('vector');
     if (bm25 > 0) sources.push('bm25');

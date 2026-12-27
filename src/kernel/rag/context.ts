@@ -1,3 +1,6 @@
+import { fastFuse } from './fusion';
+import { tokenizeForSearch } from './tokenize';
+import type { FastFeature } from './fusion';
 import type { AbstainReason, RagChunk, RagHit, RetrievalDecision } from './types';
 
 export interface QueryVariant {
@@ -198,6 +201,146 @@ export function assembleContext(
     });
   }
   return { hits, usedChars };
+}
+
+export interface AuxiliaryHitCandidate {
+  score: number;
+  sources?: readonly ('bm25' | 'vector' | 'rerank')[];
+}
+
+/** 查询词项在字段上的 idf 加权覆盖率（0..1），用于标题/章节元数据打分。 */
+export function tokenCoverage(
+  queryTokens: readonly string[],
+  field: string,
+  idf: ReadonlyMap<string, number>,
+): number {
+  if (queryTokens.length === 0) return 0;
+  const fieldTokens = new Set(tokenizeForSearch(field));
+  let total = 0;
+  let matched = 0;
+  for (const token of queryTokens) {
+    const weight = idf.get(token) ?? 1;
+    total += weight;
+    if (fieldTokens.has(token)) matched += weight;
+  }
+  return total === 0 ? 0 : matched / total;
+}
+
+export interface AuxiliaryScoreInput {
+  chunks: readonly RagChunk[];
+  positions: ReadonlyMap<string, number>;
+  vectors: Float32Array;
+  dim: number;
+  queryVector: readonly number[];
+  queryTokens: readonly string[];
+  idf: ReadonlyMap<string, number>;
+  bm25Scores: ReadonlyMap<string, number>;
+  vectorMax: number;
+  bm25Max: number;
+  docNorm: ReadonlyMap<string, number>;
+}
+
+/**
+ * 为候选池之外的同文档块补算一套与快排同口径的真实分数（向量余弦 + BM25 +
+ * 标题/章节覆盖 + 文档先验；未进入候选排行，RRF 项按 0 计），保证辅助块有真实检索分数支撑。
+ */
+export function scoreAuxiliaryCandidates(
+  input: AuxiliaryScoreInput,
+): Map<string, AuxiliaryHitCandidate> {
+  const features: FastFeature[] = [];
+  for (const chunk of input.chunks) {
+    const position = input.positions.get(chunk.id);
+    if (position === undefined || input.dim <= 0) continue;
+    const offset = position * input.dim;
+    let cosine = 0;
+    for (let index = 0; index < input.dim; index += 1) {
+      cosine += (input.vectors[offset + index] ?? 0) * (input.queryVector[index] ?? 0);
+    }
+    const vector = input.vectorMax > 0 ? Math.max(0, cosine) / input.vectorMax : 0;
+    const bm25 =
+      input.bm25Max > 0 ? Math.max(0, input.bm25Scores.get(chunk.id) ?? 0) / input.bm25Max : 0;
+    features.push({
+      id: chunk.id,
+      vector,
+      bm25,
+      title: tokenCoverage(input.queryTokens, chunk.title, input.idf),
+      section: tokenCoverage(input.queryTokens, chunk.section, input.idf),
+      docPrior: input.docNorm.get(chunk.docId) ?? 0,
+    });
+  }
+  const scored = new Map<string, AuxiliaryHitCandidate>();
+  for (const hit of fastFuse(features)) {
+    scored.set(hit.id, { score: hit.score, sources: hit.sources });
+  }
+  return scored;
+}
+
+export interface AuxiliaryContextInput {
+  mainHits: readonly RagHit[];
+  byId: ReadonlyMap<string, RagChunk>;
+  byDoc: ReadonlyMap<string, readonly RagChunk[]>;
+  candidates: ReadonlyMap<string, AuxiliaryHitCandidate>;
+  minScore: number;
+  budgetChars: number;
+  usedChars: number;
+}
+
+/**
+ * 辅助上下文块（ADR 0072）：仅从 topK 主命中已覆盖的文档中，为每篇文档最多补 1 个未入选块，
+ * 仅供回答生成与引用映射，不改变 hits 的文档级 topK 语义。
+ * 选择顺序：优先与主块 ordinal 相邻的合格块（分数 >= minScore），其次同文档分数最高者；
+ * 必须有真实检索分数支撑；按主命中顺序稳定输出，受剩余预算约束，按 chunk_id 去重。
+ */
+/** 相邻同章节块优先；跨章节相邻不优先，分数明显更低时取最高分块。 */
+export function selectAuxiliaryHits(input: AuxiliaryContextInput): RagHit[] {
+  const selectedIds = new Set(input.mainHits.map((hit) => hit.chunk_id));
+  const handledDocs = new Set<string>();
+  const auxiliary: RagHit[] = [];
+  let remaining = input.budgetChars - input.usedChars;
+  for (const main of input.mainHits) {
+    const mainChunk = input.byId.get(main.chunk_id);
+    if (!mainChunk) continue;
+    if (handledDocs.has(mainChunk.docId)) continue;
+    handledDocs.add(mainChunk.docId);
+    const eligible = (input.byDoc.get(mainChunk.docId) ?? [])
+      .map((chunk) => ({ chunk, candidate: input.candidates.get(chunk.id) }))
+      .filter(
+        (entry): entry is { chunk: RagChunk; candidate: AuxiliaryHitCandidate } =>
+          entry.candidate !== undefined &&
+          !selectedIds.has(entry.chunk.id) &&
+          entry.candidate.score >= input.minScore,
+      )
+      .sort(
+        (a, b) =>
+          b.candidate.score - a.candidate.score ||
+          a.chunk.ordinal - b.chunk.ordinal ||
+          a.chunk.id.localeCompare(b.chunk.id),
+      );
+    if (eligible.length === 0) continue;
+    // 同章节的相邻块是主块的上下文延续，优先补入；跨章节的相邻块不优先，
+    // 否则会挤掉同文档内分数更高、更贴近问题意图的段落。
+    const adjacent = eligible.filter(
+      (entry) =>
+        entry.chunk.section === mainChunk.section &&
+        Math.abs(entry.chunk.ordinal - mainChunk.ordinal) === 1,
+    );
+    const picked = adjacent[0] ?? eligible[0]!;
+    if (picked.chunk.text.length > remaining) continue;
+    remaining -= picked.chunk.text.length;
+    selectedIds.add(picked.chunk.id);
+    auxiliary.push({
+      doc: picked.chunk.title,
+      chunk_id: picked.chunk.id,
+      text: picked.chunk.text,
+      score: picked.candidate.score,
+      section: picked.chunk.section,
+      rr_score: picked.candidate.score,
+      ...(picked.candidate.sources && picked.candidate.sources.length > 0
+        ? { sources: [...picked.candidate.sources] }
+        : {}),
+    });
+  }
+  return auxiliary;
 }
 
 export interface ExpandContextOptions {

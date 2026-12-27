@@ -159,6 +159,78 @@ function parseSections(text: string, sectionMaxChars: number): Section[] {
   return sections;
 }
 
+interface FallbackBlock extends Block {
+  section: string;
+}
+
+/**
+ * 整篇文档解析后没有任何正文块时的回退（纯标题文档、标题+链接目录等）：
+ * 把非空行（含标题行本身）按段落分组，保留原文偏移与当前标题路径，确定性产出块。
+ */
+function fallbackBlocks(text: string, options: ChunkOptions): FallbackBlock[] {
+  const lines = linesWithOffsets(text);
+  // 短文档（如只有标题/链接的目录）整篇就是标题清单，保留完整上下文为一个块，
+  // 避免被拆成大量孤立标题行导致语义被稀释；超长时再按段落/行分组。
+  if (text.trim().length <= options.maxChars * 4) {
+    const block = trimBlock(text, 0, text.length);
+    if (block) {
+      const firstHeading = lines
+        .map((entry) => HEADING.exec(entry.line))
+        .find((match): match is RegExpExecArray => match !== null && !FENCE.test(match[0]));
+      const rawSection = firstHeading?.[2]?.trim() || '未分节';
+      const section =
+        rawSection.length > options.sectionMaxChars
+          ? rawSection.slice(0, options.sectionMaxChars)
+          : rawSection;
+      return [{ ...block, section }];
+    }
+  }
+  const headings: Array<{ depth: number; title: string }> = [];
+  const rawBlocks: FallbackBlock[] = [];
+  let pending: Array<{ line: string; start: number; end: number }> = [];
+  const sectionTitle = (): string => {
+    const path = headings
+      .filter((item) => item.title !== '')
+      .map((item) => item.title)
+      .join(' / ');
+    const title = path || '未分节';
+    return title.length > options.sectionMaxChars ? title.slice(0, options.sectionMaxChars) : title;
+  };
+  const flush = (): void => {
+    if (pending.length === 0) return;
+    const first = pending[0]!;
+    const last = pending[pending.length - 1]!;
+    const block = trimBlock(text.slice(first.start, last.end), first.start, last.end);
+    if (block) rawBlocks.push({ ...block, section: sectionTitle() });
+    pending = [];
+  };
+  for (const entry of lines) {
+    if (entry.line.trim() === '') {
+      flush();
+      continue;
+    }
+    const heading = HEADING.exec(entry.line);
+    if (heading && !FENCE.test(entry.line)) {
+      const depth = heading[1]!.length;
+      while (headings.length > 0 && headings[headings.length - 1]!.depth >= depth) headings.pop();
+      headings.push({ depth, title: heading[2]!.trim() });
+    }
+    pending.push(entry);
+  }
+  flush();
+  const blocks: FallbackBlock[] = [];
+  for (const raw of rawBlocks) {
+    for (const piece of splitLongBlock(raw, options.maxChars)) {
+      blocks.push({ ...piece, section: raw.section });
+    }
+  }
+  if (blocks.length === 0) {
+    const block = trimBlock(text, 0, text.length);
+    if (block) blocks.push({ ...block, section: '未分节' });
+  }
+  return blocks;
+}
+
 /** 把超长的普通段落按句末标点/换行切成不超过 maxChars 的片段；不用于受保护块。 */
 function splitLongBlock(block: Block, maxChars: number): Block[] {
   if (block.protected || block.text.length <= maxChars) return [block];
@@ -299,6 +371,25 @@ export function chunkDocument(input: ChunkInput): RagChunk[] {
         noteId: input.noteId,
         title: input.title,
         section: section.title,
+        text,
+        start: block.start,
+        end: block.end,
+        ordinal,
+        hash: fnv1a64(text),
+      });
+      ordinal += 1;
+    }
+  }
+  if (chunks.length === 0) {
+    for (const block of fallbackBlocks(input.text, options)) {
+      const text = block.text.trim();
+      if (text === '') continue;
+      chunks.push({
+        id: chunkIdFor(input.docId, ordinal, text),
+        docId: input.docId,
+        noteId: input.noteId,
+        title: input.title,
+        section: block.section,
         text,
         start: block.start,
         end: block.end,

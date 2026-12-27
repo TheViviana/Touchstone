@@ -6,6 +6,11 @@ import type { ChunkOptions, RagChunk, RagManifest, RagManifestDoc } from './type
 export const RAG_INDEX_VERSION = '1';
 /** 嵌入文本口径版本：标题/章节进入嵌入输入后，旧向量必须全量重建一次。 */
 export const EMBED_TEXT_FORMAT = 'title-section-text-v1';
+/**
+ * 切块算法版本（ADR 0072）：非空文档零块回退让纯标题/目录文档也会产出块，
+ * 旧索引里这些文档是 0 块且 contentHash 未变，必须靠指纹变化触发一次全量重建。
+ */
+export const CHUNK_ALGORITHM_VERSION = 'zero-chunk-fallback-v1';
 
 /**
  * 切块配置指纹：配置一变，旧块与旧向量就不能复用，必须重新切块并重新嵌入。
@@ -25,6 +30,7 @@ export function chunkConfigFingerprint(
       `overlap=${options.overlap}`,
       `sectionMaxChars=${options.sectionMaxChars}`,
       `embedText=${EMBED_TEXT_FORMAT}`,
+      `chunker=${CHUNK_ALGORITHM_VERSION}`,
     ].join('|') + contextualPart,
   );
 }

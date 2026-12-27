@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { createKernelKeywordIndex, createMemoryVectorIndex } from '@adapters';
-import { chunkDocument } from '@kernel';
+import { FAST_FLOOR, chunkDocument } from '@kernel';
 import type { RagChunk, RagManifestDoc } from '@kernel';
 import type { EmbeddingPort, RetrievalSettings } from '@ports';
 import { createRetrievalService } from './retrieval-service';
@@ -386,4 +386,180 @@ test('重排模式下 extra 只保留双路召回命中', async () => {
   const docs = outcome.hits.map((hit) => hit.doc);
   expect(docs).toContain('备份策略.md');
   expect(docs).not.toContain('恢复演练.md');
+});
+
+// REG-032：标识符查询经扩展词项召回代码块；标题/章节覆盖使用同一套扩展词项。
+test('标识符查询能召回代码块，标题与章节覆盖使用扩展词项', async () => {
+  const chunk = (
+    id: string,
+    docId: string,
+    title: string,
+    section: string,
+    text: string,
+  ): RagChunk => ({
+    id,
+    docId,
+    noteId: null,
+    title,
+    section,
+    text,
+    start: 0,
+    end: text.length,
+    ordinal: 0,
+    hash: id,
+  });
+  const makeIndex = async (chunks: RagChunk[]) => {
+    const vectorIndex = createMemoryVectorIndex();
+    await vectorIndex.commit({
+      manifest: {
+        version: 1,
+        indexVersion: '1',
+        model: 'm',
+        dim: 2,
+        chunkCount: chunks.length,
+        docCount: chunks.length,
+        builtAt: 't',
+        fingerprint: '',
+        docs: chunks.map((item) => ({
+          docId: item.docId,
+          noteId: null,
+          title: item.title,
+          contentHash: item.hash,
+          chunks: 1,
+          tombstone: false,
+        })),
+      },
+      chunks,
+      vectors: Float32Array.from(chunks.flatMap(() => [1, 0])),
+    });
+    return vectorIndex;
+  };
+  const embedding: EmbeddingPort = {
+    async embed({ texts }) {
+      return { vectors: texts.map(() => [1, 0]), model: 'm', dim: 2 };
+    },
+  };
+
+  const code = chunk('code', 'doc-code', '命令参考.md', '', 'const remote = await git.lsRemote();');
+  const other = chunk('other', 'doc-other', '其他.md', '', '无关内容');
+  const recall = createRetrievalService({
+    embedding,
+    vectorIndex: await makeIndex([code, other]),
+    keyword: createKernelKeywordIndex(),
+    settings: () => ({ ...setupSettings(), topK: 2, rankMode: 'fast' }),
+  });
+  const recalled = await recall.search('lsRemote');
+  expect(recalled.hits[0]?.doc).toBe('命令参考.md');
+  expect(recalled.hits.some((hit) => hit.text.includes('lsRemote'))).toBe(true);
+
+  const titleHit = chunk(
+    'meta-title',
+    'doc-meta-title',
+    '同步 set_tags 指南.md',
+    '其他',
+    '普通说明',
+  );
+  const sectionHit = chunk(
+    'meta-section',
+    'doc-meta-section',
+    '其他.md',
+    'lsRemote 用法',
+    '普通说明',
+  );
+  const noKeyword = { build: () => undefined, search: () => [] };
+  const coverage = createRetrievalService({
+    embedding,
+    vectorIndex: await makeIndex([titleHit, sectionHit]),
+    keyword: noKeyword,
+    settings: () => ({ ...setupSettings(), topK: 2, rankMode: 'fast' }),
+  });
+  expect((await coverage.search('setTags')).hits[0]?.doc).toBe('同步 set_tags 指南.md');
+  expect((await coverage.search('ls_remote')).hits[0]?.doc).toBe('其他.md');
+});
+
+// REG-034：辅助上下文只来自主命中已覆盖文档，不改变 hits 的 topK 文档语义。
+test('快排辅助上下文：同章节相邻优先/跨章节取最高分、只来自入选文档且受预算约束', async () => {
+  const makeChunk = (
+    id: string,
+    docId: string,
+    title: string,
+    section: string,
+    text: string,
+    ordinal: number,
+  ): RagChunk => ({
+    id,
+    docId,
+    noteId: null,
+    title,
+    section,
+    text,
+    start: 0,
+    end: text.length,
+    ordinal,
+    hash: id,
+  });
+  const chunks = [
+    makeChunk('a0', 'doc-a', '备份.md', '备份 / 策略', '每周全量备份', 0),
+    makeChunk('a1', 'doc-a', '备份.md', '备份 / 策略', `备份${'甲'.repeat(98)}`, 1),
+    makeChunk('a2', 'doc-a', '备份.md', '备份 / 清理', '归档冷存储', 2),
+    makeChunk('b0', 'doc-b', '恢复.md', '恢复 / 流程', '定期恢复演练', 0),
+    makeChunk('b1', 'doc-b', '恢复.md', '恢复 / 演练', `恢复演练${'乙'.repeat(95)}`, 1),
+    makeChunk('c0', 'doc-c', '其他.md', '其他', '备份无关文档', 0),
+  ];
+  const vectorIndex = createMemoryVectorIndex();
+  await vectorIndex.commit({
+    manifest: {
+      version: 1,
+      indexVersion: '1',
+      model: 'm',
+      dim: 2,
+      chunkCount: chunks.length,
+      docCount: 3,
+      builtAt: 't',
+      fingerprint: '',
+      docs: ['doc-a', 'doc-b', 'doc-c'].map((docId, index) => ({
+        docId,
+        noteId: null,
+        title: `${docId}.md`,
+        contentHash: docId,
+        chunks: index === 0 ? 3 : index === 1 ? 2 : 1,
+        tombstone: false,
+      })),
+    },
+    chunks,
+    vectors: Float32Array.from([
+      1, 0, 0.8, 0.6, 0.9, 0.43589, 0.95, 0.31225, 0.85, 0.52678, 0.7, 0.71414,
+    ]),
+  });
+  const embedding: EmbeddingPort = {
+    async embed({ texts }) {
+      return { vectors: texts.map(() => [1, 0]), model: 'm', dim: 2 };
+    },
+  };
+  const serviceFor = (budgetChars: number) =>
+    createRetrievalService({
+      embedding,
+      vectorIndex,
+      keyword: createKernelKeywordIndex(),
+      settings: () => ({ ...setupSettings(), topK: 2, budgetChars, rankMode: 'fast', pool: 2 }),
+    });
+  const full = await serviceFor(5000).search('备份 恢复');
+  expect(full.hits).toHaveLength(2);
+  const hitDocs = new Set(full.hits.map((hit) => hit.doc));
+  expect(hitDocs).toEqual(new Set(['备份.md', '恢复.md']));
+  const auxiliary = full.auxiliary_hits ?? [];
+  expect(new Set(auxiliary.map((hit) => hit.chunk_id))).toEqual(new Set(['a1', 'b1']));
+  expect(auxiliary.every((hit) => hitDocs.has(hit.doc))).toBe(true);
+  expect(auxiliary.every((hit) => (hit.score ?? 0) >= FAST_FLOOR)).toBe(true);
+  expect(new Set(auxiliary.map((hit) => hit.chunk_id)).size).toBe(auxiliary.length);
+  expect(auxiliary.some((hit) => full.hits.some((main) => main.chunk_id === hit.chunk_id))).toBe(
+    false,
+  );
+  expect(auxiliary.some((hit) => hit.chunk_id === 'c0')).toBe(false);
+
+  const tight = await serviceFor(150).search('备份 恢复');
+  expect(tight.hits.map((hit) => hit.doc)).toEqual(full.hits.map((hit) => hit.doc));
+  const tightAux = tight.auxiliary_hits ?? [];
+  expect(tightAux.map((hit) => hit.chunk_id)).toEqual([auxiliary[0]!.chunk_id]);
+  expect(tightAux.reduce((sum, hit) => sum + hit.text.length, 0)).toBeLessThanOrEqual(150);
 });

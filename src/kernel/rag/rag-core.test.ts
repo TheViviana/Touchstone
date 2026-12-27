@@ -21,7 +21,7 @@ import {
 import { chunkIdFor, fnv1a64 } from './hash';
 import { buildSectionIndex, rankSectionChildren, searchSectionIndex } from './sections';
 import { chunkIndexText } from './text';
-import { tokenize, uniqueTokens } from './tokenize';
+import { tokenize, tokenizeForSearch, uniqueTokens } from './tokenize';
 import type { RagChunk } from './types';
 
 function sample(text: string, ordinal = 0, title = '笔记.md'): RagChunk {
@@ -60,6 +60,49 @@ describe('hash 与 tokenize', () => {
     ]);
     expect(uniqueTokens('a b a')).toEqual(['a', 'b']);
     expect(tokenize('')).toEqual([]);
+  });
+});
+
+// REG-031：标识符/URL/版本词项扩展与 CJK 二元组（索引与查询共用）。
+describe('检索词项扩展 tokenizeForSearch', () => {
+  test('驼峰、下划线与紧凑写法互相对齐，且保留原 tokenize 行为', () => {
+    const camel = tokenizeForSearch('setTags setRemote lsRemote');
+    expect(camel).toEqual(
+      expect.arrayContaining(['settags', 'set', 'tags', 'setremote', 'lsremote', 'remote']),
+    );
+    expect(tokenizeForSearch('set_tags')).toEqual(
+      expect.arrayContaining(['set', 'tags', 'settags']),
+    );
+    expect(tokenizeForSearch('settags')).toContain('settags');
+    expect(tokenize('setTags')).toEqual(['settags']);
+  });
+
+  test('URL/路径保留有效片段，版本号生成有界紧凑变体', () => {
+    const url = tokenizeForSearch('https://regex101.com/r/Ly7O1x/3/');
+    expect(url).toEqual(expect.arrayContaining(['regex101', 'ly7o1x', 'ly7', 'o1x']));
+    expect(tokenizeForSearch('review/developer/handling-comments.md')).toEqual(
+      expect.arrayContaining(['review', 'developer', 'handling', 'comments', 'md']),
+    );
+    expect(tokenizeForSearch('v2.0.0')).toEqual(expect.arrayContaining(['v2', '0', 'v200', '200']));
+    expect(tokenizeForSearch('v200')).toContain('v200');
+    const long = tokenizeForSearch('a-b-c-d-e-f-g-h-i-j-k-l-m-n-o-p-q-r-s-t');
+    expect(long.length).toBeLessThanOrEqual(16);
+  });
+
+  test('CJK 单字回退并追加相邻二元组，空查询保持空', () => {
+    expect(tokenizeForSearch('远程标签')).toEqual(['远', '远程', '程', '程标', '标', '标签', '签']);
+    expect(tokenizeForSearch('')).toEqual([]);
+  });
+
+  test('标题/章节与正文共用扩展词项，标识符查询可召回代码块', () => {
+    const codeChunk = sample('const flags = repo.set_tags();', 0, 'Git 标签.md');
+    const metaChunk = sample('只有说明文字。', 1, '命令.md');
+    metaChunk.section = 'setRemote / ls-remote';
+    const index = createBm25Index([codeChunk, metaChunk], { includeMeta: true });
+    expect(searchBm25(index, 'setTags').map((hit) => hit.chunk.id)).toContain(codeChunk.id);
+    expect(searchBm25(index, 'lsRemote').map((hit) => hit.chunk.id)).toContain(metaChunk.id);
+    expect(searchBm25(index, '').length).toBe(0);
+    expect(searchBm25(index, 'zzzqqq').length).toBe(0);
   });
 });
 
@@ -161,8 +204,41 @@ describe('切块 chunkDocument', () => {
     expect(chunks[0]!.text).toContain('短二');
   });
 
-  test('只有空行与标题的文档不产出块', () => {
-    expect(chunkDocument({ ...base, text: '# 标题\n\n' })).toEqual([]);
+  // REG-033：非空文档零块回退（ADR 0072）：纯标题/标题+链接目录必须至少产出 1 块。
+  test('纯标题与标题+链接目录文档回退产出块，偏移/哈希/确定性正确', () => {
+    const pure = '# 标题一\n\n## 标题二\n';
+    const pureChunks = chunkDocument({ ...base, text: pure, minChars: 1, overlap: 0 });
+    expect(pureChunks.length).toBeGreaterThanOrEqual(1);
+    expect(pureChunks.map((chunk) => chunk.text).join('\n')).toContain('# 标题一');
+
+    const toc = [
+      '# 总目录',
+      '',
+      '## [一、日志](logs.md)',
+      '### 把日志当作事件流',
+      '',
+      '## [二、配置](config.md)',
+      '### 配置存于环境变量',
+      '',
+    ].join('\n');
+    const options = { ...base, text: toc, maxChars: 40, minChars: 1, overlap: 0 };
+    const chunks = chunkDocument(options);
+    expect(chunks.length).toBeGreaterThanOrEqual(1);
+    for (const chunk of chunks) {
+      expect(chunk.start).toBeGreaterThanOrEqual(0);
+      expect(chunk.end).toBeLessThanOrEqual(toc.length);
+      expect(chunk.end).toBeGreaterThan(chunk.start);
+      expect(chunk.text).not.toBe('');
+      expect(toc.slice(chunk.start, chunk.end).trim()).toBe(chunk.text);
+      expect(chunk.hash).toBe(fnv1a64(chunk.text));
+    }
+    expect(chunks.map((chunk) => chunk.ordinal)).toEqual(chunks.map((_, index) => index));
+    expect(new Set(chunks.map((chunk) => chunk.id)).size).toBe(chunks.length);
+    expect(chunkDocument(options)).toEqual(chunks);
+    // 空文档仍为空；普通文档切块不受回退影响。
+    expect(chunkDocument({ ...base, text: '  \n\t ' })).toEqual([]);
+    const normal = chunkDocument({ ...base, text: '# 备份\n\n第一段。\n\n## 策略\n\n第二段。' });
+    expect(normal.map((chunk) => chunk.section)).toEqual(['备份', '备份 / 策略']);
   });
 });
 
@@ -475,4 +551,33 @@ describe('查询路由、上下文预算与 abstain', () => {
       expect(typeof abstainMessage(reason)).toBe('string');
     }
   });
+});
+
+test('REG-033 超长纯标题文档回退：按段落分组切分并保留原文偏移与截断章节', () => {
+  const text = [
+    '# 根',
+    '',
+    `## ${'很长章节'.repeat(5)}`,
+    '',
+    ...Array.from({ length: 6 }, (_, index) => `### 条目${index} ${'内容'.repeat(30)}\n`),
+  ].join('\n');
+  const options = {
+    docId: 'd',
+    noteId: null,
+    title: 'd.md',
+    text,
+    maxChars: 30,
+    minChars: 1,
+    overlap: 0,
+    sectionMaxChars: 12,
+  };
+  const chunks = chunkDocument(options);
+  expect(chunks.length).toBeGreaterThan(1);
+  for (const chunk of chunks) {
+    expect(chunk.start).toBeGreaterThanOrEqual(0);
+    expect(chunk.end).toBeLessThanOrEqual(text.length);
+    expect(text.slice(chunk.start, chunk.end).trim()).toBe(chunk.text);
+    expect(chunk.section.length).toBeLessThanOrEqual(12);
+  }
+  expect(chunkDocument(options)).toEqual(chunks);
 });

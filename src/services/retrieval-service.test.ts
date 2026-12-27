@@ -349,6 +349,7 @@ test('内置引用源：有证据时拼提示词生成并只回传被引用来�
   const messages = call[0];
   expect(messages.model).toBe('m1');
   expect(messages.messages[0]!.content).toContain('自定义系统提示');
+  expect(messages.messages[0]!.content).not.toContain('只能依据用户提供的参考资料回答');
   expect(messages.messages.some((message) => message.content === '历史')).toBe(true);
 
   const abstainSource = createBuiltinCitationSource({
@@ -370,6 +371,44 @@ test('内置引用源：有证据时拼提示词生成并只回传被引用来�
   expect(refusal.answer).toContain('检索引擎已关闭');
   expect(defaults.chat).not.toHaveBeenCalled();
   void abstainSource;
+});
+
+test('默认系统提示词包含五项约束，且一次问答只调用模型一次', async () => {
+  const d = await setup();
+  d.settings.value = { ...d.settings.value, rankMode: 'rrf' };
+  const retrieval = makeService(d);
+  const chat = chatFake('每周做一次全量备份 [1]。');
+  const source = createBuiltinCitationSource({
+    retrieval,
+    chat: chat.port,
+    clock: { now: () => 't' },
+  });
+  const answer = await source.ask('备份策略');
+  expect(answer.citations).toHaveLength(1);
+  expect(chat.chat).toHaveBeenCalledTimes(1);
+  const call = chat.chat.mock.calls[0] as unknown as [
+    { messages: Array<{ role: string; content: string }> },
+  ];
+  const system = call[0].messages[0]!;
+  expect(system.role).toBe('system');
+  for (const rule of [
+    '只能依据用户提供的参考资料回答',
+    '资料不足时明确说“资料中未提及”',
+    '不要用常识或资料外内容补写',
+    '必须用用户提问的语言作答',
+    '代码标识符、命令、URL、路径和版本号保持原文原样',
+    '关键结论优先沿用参考资料中的原句或紧邻原句的措辞',
+    '如果资料对同一问题给出多种实现方式',
+    '必须全部列出并分别标注来源',
+    '每个关键结论句末必须用 [1]、[2] 等编号标注引用',
+    '引用优先选择包含原句的原始正文，不优先引用导读、索引或目录',
+    '按“原始正文优先、与提问语言一致的版本优先”标注',
+    '不得用导读替代原文引用',
+    '回答开头先直接明确说“不对”或“不是”',
+    '不得在结论中出现与资料相反的句子',
+  ]) {
+    expect(system.content).toContain(rule);
+  }
 });
 
 test('内置引用源：流式回调与取消语义；feedback 无副作用', async () => {

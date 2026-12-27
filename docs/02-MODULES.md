@@ -48,7 +48,7 @@ ui ──→ services ──→ ports ──→ kernel
           ─▶ PublishLog（唯一发布态真源）+ PublishVerifier（失败回滚保持旧版）
           ─▶ 内置检索/问答（ADR 0045）──▶ CitationLocator 按 noteId 回跳笔记
 
-RAG 交互：默认 `rag_engine='builtin'`：kernel 切块/BM25/RRF/预算 → adapters 嵌入与向量库 → Rust `rag_index_*` 原子索引；
+RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退）/BM25（含标题/章节与检索词项扩展 `tokenizeForSearch`）/脚本判定与跨脚本归一（`detectScript`/`isCrossScript`，ADR 0073）/RRF/预算 → adapters 嵌入与向量库 → Rust `rag_index_*` 原子索引；快排 topK 主命中之外由 `retrieval-aux` 从入选文档补 1 块辅助上下文（`RetrievalOutcome.auxiliary_hits`，ADR 0072），仅用于回答与引用映射、不计入文档级命中；
           `rag_engine='external'` 仅在过渡期保留旧 8010 HTTP 桥；WebView 不出网，嵌入/重排经 `llm_embed`/`llm_rerank`。
 ```
 

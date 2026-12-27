@@ -7,15 +7,20 @@ import {
   buildSectionIndex,
   chunkIndexText,
   decideAbstain,
+  detectScript,
   fastFuse,
+  isCrossScript,
   normalizeByMax,
   planQueryVariants,
   rankSectionChildren,
   rrfFuse,
   searchSectionIndex,
-  tokenize,
+  tokenCoverage,
+  tokenizeForSearch,
 } from '@kernel';
-import type { FusedHit, QueryVariant, RagChunk, SectionIndex } from '@kernel';
+import type { FusedHit, QueryVariant, RagChunk, RagHit, SectionIndex } from '@kernel';
+import { buildAuxiliaryHits } from './retrieval-aux';
+import type { AuxiliaryRankState } from './retrieval-aux';
 import type {
   EmbeddingPort,
   KeywordIndexPort,
@@ -49,12 +54,14 @@ const SUPPLEMENT_MAX_CANDIDATES = 80;
 const SUPPLEMENT_SCORE_WEIGHT = 0.9;
 const SUPPLEMENT_TRIGGER_SCORE = 0.6;
 /** 同一文档最多占的上下文位：防止一份“目录型”文档用 6 个块淹掉跨文档问题的其他答案。 */
-const FAST_MAX_PER_DOC = 2;
+const FAST_MAX_PER_DOC = 1;
 
 interface ChunkCache {
   fp: string;
   chunks: RagChunk[];
   byId: Map<string, RagChunk>;
+  byDoc: Map<string, RagChunk[]>;
+  positions: Map<string, number>;
   vectors: Float32Array;
   dim: number;
   sections?: SectionIndex;
@@ -140,10 +147,18 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     const data = await deps.vectorIndex.load();
     if (!data) return null;
     deps.keyword.build(data.chunks);
+    const byDoc = new Map<string, RagChunk[]>();
+    for (const chunk of data.chunks) {
+      const bucket = byDoc.get(chunk.docId);
+      if (bucket) bucket.push(chunk);
+      else byDoc.set(chunk.docId, [chunk]);
+    }
     cache = {
       fp,
       chunks: data.chunks,
       byId: new Map(data.chunks.map((chunk) => [chunk.id, chunk])),
+      byDoc,
+      positions: new Map(data.chunks.map((chunk, index) => [chunk.id, index])),
       vectors: data.vectors,
       dim: data.manifest.dim,
     };
@@ -166,7 +181,7 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     const df = new Map<string, number>();
     let docs = 0;
     for (const chunk of current.chunks) {
-      const tokens = new Set(tokenize(`${chunk.title}\n${chunk.section}`));
+      const tokens = new Set(tokenizeForSearch(`${chunk.title}\n${chunk.section}`));
       if (tokens.size === 0) continue;
       docs += 1;
       for (const token of tokens) df.set(token, (df.get(token) ?? 0) + 1);
@@ -175,23 +190,6 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
       [...df].map(([token, count]) => [token, Math.log(1 + docs / (1 + count))]),
     );
     return current.metaIdf;
-  }
-
-  function coverage(
-    queryTokens: readonly string[],
-    field: string,
-    idf: ReadonlyMap<string, number>,
-  ): number {
-    if (queryTokens.length === 0) return 0;
-    const fieldTokens = new Set(tokenize(field));
-    let total = 0;
-    let matched = 0;
-    for (const token of queryTokens) {
-      const weight = idf.get(token) ?? 1;
-      total += weight;
-      if (fieldTokens.has(token)) matched += weight;
-    }
-    return total === 0 ? 0 : matched / total;
   }
 
   /**
@@ -203,7 +201,8 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     lists: readonly RecallList[],
     queryTokens: readonly string[],
     fused: readonly FusedHit[],
-  ): FusedHit[] {
+    queryText: string,
+  ): { ranked: FusedHit[]; state: AuxiliaryRankState } | null {
     const vectorRaw = new Map<string, number>();
     const bm25Raw = new Map<string, number>();
     for (const list of lists) {
@@ -220,7 +219,11 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     const ids = [...new Set([...vectorRaw.keys(), ...bm25Raw.keys()])].filter(
       (id) => (vectorRaw.get(id) ?? 0) > 0 || (bm25Raw.get(id) ?? 0) > 0,
     );
-    if (ids.length === 0) return [];
+    if (ids.length === 0) return null;
+    let vectorMax = 0;
+    for (const value of vectorRaw.values()) if (value > vectorMax) vectorMax = value;
+    let bm25Max = 0;
+    for (const value of bm25Raw.values()) if (value > bm25Max) bm25Max = value;
 
     // 文档先验：同文档候选块里取最强的一块，再按全库最大值归一化。
     // 不用求和（求和会奖励块多的“目录型”文档，反而把正文挤下去）。
@@ -247,20 +250,26 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
 
     const rrfRaw = new Map(fused.map((hit) => [hit.id, hit.score]));
     const rrfNorm = normalizeByMax(rrfRaw);
-    return fastFuse(
-      ids.map((id) => {
-        const chunk = current.byId.get(id)!;
-        return {
-          id,
-          rrf: rrfNorm.get(id) ?? 0,
-          vector: vectorNorm.get(id) ?? 0,
-          bm25: bm25Norm.get(id) ?? 0,
-          title: coverage(queryTokens, chunk.title, idf),
-          section: coverage(queryTokens, chunk.section, idf),
-          docPrior: docNorm.get(chunk.docId) ?? 0,
-        };
-      }),
-    );
+    const queryScript = detectScript(queryText);
+    return {
+      ranked: fastFuse(
+        ids.map((id) => {
+          const chunk = current.byId.get(id)!;
+          const chunkScript = detectScript(`${chunk.title}\n${chunk.section}\n${chunk.text}`);
+          return {
+            id,
+            rrf: rrfNorm.get(id) ?? 0,
+            vector: vectorNorm.get(id) ?? 0,
+            bm25: bm25Norm.get(id) ?? 0,
+            title: tokenCoverage(queryTokens, chunk.title, idf),
+            section: tokenCoverage(queryTokens, chunk.section, idf),
+            docPrior: docNorm.get(chunk.docId) ?? 0,
+            crossScript: isCrossScript(queryScript, chunkScript),
+          };
+        }),
+      ),
+      state: { queryTokens, idf, vectorMax, bm25Max, docNorm },
+    };
   }
 
   /**
@@ -433,14 +442,19 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     const fusedById = new Map(fused.map((hit) => [hit.id, hit]));
     const warnings: string[] = [];
     let ranked: FusedHit[] = fused;
+    let fastState: AuxiliaryRankState | null = null;
     let reranked = false;
     const modelRerank = settings.rerank && deps.rerank !== undefined;
     const fastMode = !modelRerank && (settings.rankMode ?? 'fast') === 'fast';
 
     if (fastMode && fused.length > 0) {
-      const queryTokens = [...new Set(variants.flatMap((variant) => tokenize(variant.query)))];
-      ranked = fastRank(current, lists, queryTokens, fused);
-      if (ranked.length === 0) return outcomeOf(trimmed, started, 'no-hit', warnings);
+      const queryTokens = [
+        ...new Set(variants.flatMap((variant) => tokenizeForSearch(variant.query))),
+      ];
+      const fast = fastRank(current, lists, queryTokens, fused, trimmed);
+      if (!fast) return outcomeOf(trimmed, started, 'no-hit', warnings);
+      ranked = fast.ranked;
+      fastState = fast.state;
     }
 
     if (modelRerank && fused.length > 0) {
@@ -518,10 +532,32 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
       hits: context.hits,
       minScore,
     });
+    // 快排路径的辅助上下文：只从主命中文档补第二块，供回答/引用，不影响 hits 的文档级统计。
+    let auxiliaryHits: RagHit[] = [];
+    const primaryRun = runs.find((run) => run.variant.primary) ?? runs[0];
+    if (fastMode && fastState && primaryRun && context.hits.length > 0) {
+      auxiliaryHits = buildAuxiliaryHits({
+        chunks: current.chunks,
+        byId: current.byId,
+        byDoc: current.byDoc,
+        positions: current.positions,
+        vectors: current.vectors,
+        dim: current.dim,
+        ranked,
+        state: fastState,
+        primaryQuery: primaryRun.variant.query,
+        primaryVector: primaryRun.queryVector,
+        keyword: deps.keyword,
+        minScore,
+        budgetChars: settings.budgetChars,
+        mainHits: context.hits,
+      });
+    }
     const elapsedMs = now() - started;
     return {
       query: trimmed,
       hits: context.hits,
+      ...(auxiliaryHits.length > 0 ? { auxiliary_hits: auxiliaryHits } : {}),
       no_evidence: decision.abstain,
       abstain_reason: decision.reason,
       warnings,

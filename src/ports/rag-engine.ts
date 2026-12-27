@@ -73,7 +73,13 @@ export interface RetrievalSettings {
 
 export interface RetrievalOutcome {
   query: string;
+  /** topK 文档级主命中（配额保证跨文档覆盖，指标只统计这里）。 */
   hits: CitationSearchHit[];
+  /**
+   * 辅助上下文块：仅来自 hits 已覆盖文档的补充块，只供回答生成与引用映射，
+   * 不计入 hits 的 topK 文档命中统计（ADR 0072）。
+   */
+  auxiliary_hits?: CitationSearchHit[];
   no_evidence: boolean;
   abstain_reason: AbstainReason | null;
   warnings: string[];

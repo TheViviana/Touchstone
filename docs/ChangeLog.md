@@ -32,6 +32,72 @@
 
 ## 四、记录（倒序）
 
+### CL-261 · 2026-12-27 · RAG 默认档 · S4：跨脚本特征归一、检索门槛收口与 3 轮实测
+
+- 依据：用户任务《砚-S4提示词-双语召回与检索门槛收口》；`Prompt.md` 第六、七节；`docs/08-RAG-REGRESSION.md` 五、七节；在 S3 未提交改动（CL-260/ADR 0072）基础上继续，不改金样/语料/阈值/默认档/切块参数/判分脚本。
+- 改动文件：
+  - `src/kernel/rag/script.ts`（新增）：`detectScript`（CJK/拉丁占比阈值 0.8/0.2 → `cjk|latin|mixed|none`）、`isCrossScript`（仅 `cjk↔latin`）。
+  - `src/kernel/rag/fusion.ts`：`FastFeature.crossScript` 可选字段；跨脚本候选只按 `rrf+vector+docPrior` 重归一后乘 `CROSS_SCRIPT_SCALE=0.75`；同语言候选仍走原加权公式，逐字不变。
+  - `src/kernel/rag/index.ts`：导出 `script.ts`。
+  - `src/services/retrieval-search.ts`：`fastRank` 传入原查询与 `${title}\n${section}\n${text}` 的文档脚本判定；不新增模型/网络/依赖，`hits` topK=8、`FAST_MAX_PER_DOC=1`、`auxiliary_hits` 语义不变。
+  - 测试：`src/kernel/rag/script.test.ts`（脚本判定与 `fastFuse` 同语言/跨脚本分数）、`src/services/retrieval-search-script.test.ts`（REG-035 合成索引跨脚本召回且不改同语言顺序/topK 文档语义）。
+  - 文档：新增 `docs/adr/0073-rag-cross-script-normalization.md`；`docs/adr/README.md`（登记 0073，下一位 0074）；`docs/08-RAG-REGRESSION.md`（REG-035、5.4 S4 A/B/检索/3 轮表与归因）；`Prompt.md` 第七节 S4 RAG 指标与测试/覆盖率实测（255 文件/1756 用例，分支 89.75%）；`docs/02-MODULES.md` 同步脚本判定与跨脚本归一；`docs/baselines/rag-answer-history.jsonl` 由 `rag-gold-score` 真实追加 S4 `status=passed` 行（保留历史行）。
+- 候选方向 A/B（fact 30 题）：S3 基线 0.9333（28/30）MRR 0.6178 miss F04,F08；D1 γ=0.60/0.70 为 28/30 但 F13 跌出（拒绝）；D1 γ=0.75 为 0.9667（29/30）MRR 0.6475 miss F08、28 道原命中全保（采用）；γ=0.80/0.85～1.00 均 29/30 但 MRR 0.6372/0.6383 低于 0.75；D2 疑问词剥离 27/30（F29 跌出，拒绝）；D1+D2 28/30 丢 F13（拒绝）；D3 语料括号双语句对 284 对无增益且噪声大（拒绝）；D1+D3 与 D1 相同；D4 由 γ 扫描覆盖无更优。
+- 验证命令与结果：
+  - `node scripts/rag-gold-retrieval.mjs --corpus "/Users/zero/Downloads/Crucible/开发基础知识库/01-完整Markdown知识库" --rank-mode fast --tag s4-retrieval` → `120 篇 / 2743 块 / 1024 维；overall hit@8=0.9667 mrr=0.6475 (29/30) miss=F08`，退出码 0；F04 由 null→2，F10 1→2、F13 8→7、F16 4→1、F29 8→4，其余命中 rank 不变，原 28 命中全保；F08 仍不在 top8；检索 elapsedMs p50/p95 与 S3 均为 30/45ms。
+  - 3 轮 `node scripts/rag-gold-run.mjs ... --tag s4 --run 1/2/3 --limit 60` 真实跑满（s4.jsonl 180 行、0 error）；`node scripts/rag-gold-score.mjs --tag s4 --min-runs 3` 退出码 0 → `runs=3 worst accuracy=0.9667 mean=0.9667 citation=0.8667 misses=M03,M12`，分题型 `fact=1(1) multi=0.8333(0.8333) bait=1(1) refuse=1(1)`，`unstable=[]`，逐轮一致：答案 58/60、引用 26/30（miss F08,F13,F29,F30）、块级支撑 25/30（F04 答案/引用 pass；M03/M12 仍 miss）；历史追加真实通过行。
+  - 单元/覆盖/门禁/全量验证在最终文档后复跑，最终结果见交付报告（`pnpm test:unit` 255 文件/1766 运行用例、声明 1756；覆盖率行 98.42%/语句 96.62%/函数 96.92%/分支 89.75%；`pnpm gate:coverage-delta`、`pnpm gate:test-count`、`pnpm test:contract`、`pnpm test:gates`、`pnpm test:rag-gold`、`pnpm test:rag-regression`、各 `gate:*`、`pnpm check`、`pnpm check:rust` 均 exit 0）。
+- 结论：通过。检索 `fact hit@8=0.9667（29/30）≥0.95`、MRR 0.6475 ≥0.6178 且原 28 命中全保；3 轮答案最差 0.9667≥0.90、引用 0.8667≥0.85、分型全达门槛、refuse 1.0；F04 由 S3 答案 fail 变答案/引用 pass；未改阈值/金样/默认档/版本/UI/Rust。
+- 遗留项：F08 英文目录页仍是口径项（仍未进 top8，不特判）；M03（缺 `git archive #35`）、M12（缺 `which cd #10`）跨章节远距离块仍 miss；引用 miss F08,F13,F29,F30（F13/F29 为排序变化后的引用波动，引用率仍 0.8667 过线）；跨脚本阈值/γ=0.75 为经验 A/B 值，换嵌入模型需重新标定。
+
+### CL-260 · 2026-12-27 · RAG 默认档 · S3：零块回退、辅助上下文分层、提示词收紧与 3 轮实测收口
+
+- 依据：用户任务《RAG 默认档答案、引用与零块文档收口（在 S2 基础上继续）》；`Prompt.md` 第六、七节与 `docs/08-RAG-REGRESSION.md` 第五、七节；保持默认档 `builtin/fast/rag_rerank=false/minScore=0/topK=8`，不改金样/语料/阈值/嵌入模型/切块参数（零块回退除外）/版本/UI/判分脚本。
+- 改动文件：
+  - `src/kernel/rag/chunk.ts`：非空文档零块回退（短文档整篇 1 块、超长按段落/标题确定性拆块，保留偏移、section、ordinal、hash/id）；空文档仍 `[]`；普通文档切块不变。
+  - `src/kernel/rag/manifest.ts`：新增 `CHUNK_ALGORITHM_VERSION='zero-chunk-fallback-v1'` 拼入 `chunkConfigFingerprint`，旧索引因指纹变化触发一次全量重建。
+  - `src/kernel/rag/context.ts`：新增导出 `tokenCoverage`、`scoreAuxiliaryCandidates`（同口径补算候选池外真实分数）、`selectAuxiliaryHits`（每文档最多 1 块、同章节相邻优先、否则同文档最高分且 ≥ floor、去重/预算/稳定顺序）。
+  - `src/ports/rag-engine.ts`：`RetrievalOutcome` 新增可选 `auxiliary_hits`，明确仅供回答/引用映射、不计文档级 topK 命中。
+  - `src/services/retrieval-aux.ts`（新增）：`AUX_BUDGET_CHARS=3600` 与 `buildAuxiliaryHits`，仅从入选 top8 文档补辅助块并保持 `hits` 不变。
+  - `src/services/retrieval-search.ts`：`fastRank` 返回辅助状态；`search` 在 fast 路径生成 `auxiliary_hits`，主 `hits` 文档级语义不变。
+  - `src/services/retrieval-service.ts`：`DEFAULT_SYSTEM_PROMPT` 收紧为 7 条（提问语言、原句与风险/否定词保留、多实现方式全列、原文正文优先且同源按提问语言版本、是非题直接纠正错误前提）；`ask` 合并主命中与辅助块统一编号并用于引用映射；无 `[n]` 回退不变。
+  - 测试：`src/kernel/rag/rag-core.test.ts`（REG-033 零块回退/空文档/普通文档不变/偏移与确定性/超长标题回退）、`src/kernel/rag/contextual.test.ts`（辅助评分与选择边界）、`src/services/retrieval-search.test.ts`（REG-034 辅助上下文与预算、不改 hits）、`src/services/retrieval-service.test.ts`（默认提示词规则）与 `src/services/retrieval-service-citations.test.ts`（辅助块编号/引用去重排序）。
+  - 文档：新增 `docs/adr/0072-rag-context-expansion-and-zero-chunk-fallback.md`、`docs/adr/README.md`（登记 0072，下一位 0073）；`docs/08-RAG-REGRESSION.md`（REG-033/034、5.3 S3 检索/3 轮表与 S2 归因更正）；`Prompt.md` 第七节测试数/覆盖率与 S3 RAG 指标；`docs/02-MODULES.md` RAG 零块回退与辅助上下文说明；`docs/baselines/rag-answer-history.jsonl` 由 `rag-gold-score` 追加真实通过行（保留 s2 失败行）。
+- 验证命令与结果：
+  - `node scripts/rag-gold-retrieval.mjs --corpus "/Users/zero/Downloads/Crucible/开发基础知识库/01-完整Markdown知识库" --rank-mode fast --tag s3-retrieval` → `120 篇 / 2743 块 / 1024 维；overall hit@8=0.9333 mrr=0.6178 (28/30) miss=F04,F08`，退出码 0；全预算唯一文档 rank F04=12/14、F08=21/26。
+  - `node scripts/rag-gold-run.mjs ... --tag s3 --run 1/2/3 --limit 60` 与 `rag-gold-score.mjs --tag s3 --min-runs 3` → `runs=3 worst accuracy=0.95 mean=0.95 citation=0.8667 misses=F04,M03,M12`，分题型 `fact=0.9667(0.9667) multi=0.8333(0.8333) bait=1(1) refuse=1(1)`，`unstable=[]`，退出码 0；引用命中最差 26/30（第 1 轮 27/30，第 2/3 轮 26/30），块级支撑最差 24/30（第 1 轮 25/30），历史行 `docs/baselines/rag-answer-history.jsonl` 已追加真实 `passed` 行并保留 `s2` 失败行。
+  - `pnpm test:unit` → `253 passed` 文件 / `1762 passed` 用例；`pnpm test:coverage` → 行 98.42% / 语句 96.62% / 函数 96.92% / 分支 89.73%；`pnpm gate:coverage-delta` → `ok (lines 98.42%, baseline 98.41%)`；`pnpm gate:test-count` → `ok (runtime 1762, source 1752, files 253, each 5)`；`pnpm test:contract` → 16 passed；`pnpm test:gates` → 174 passed；`pnpm test:rag-regression` → offline schema ok (60 items)；`TOUCHSTONE_GOLD_CORPUS=... pnpm test:rag-gold` → ok（60 题；fact=30 multi=12 bait=8 refuse=10）。
+  - `pnpm format:check` → `All matched files use Prettier code style!`（exit 0）；`pnpm lint` → exit 0；`pnpm typecheck` → exit 0；`pnpm gate:docs` → `docs: ok`；`pnpm gate:adr` → `adr: ok (72 docs)`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-260, archived 111)`；`pnpm gate:reg` → `reg: ok (34 entries)`；`pnpm gate:file-size` → `file-size: ok`；`pnpm gate:deps` → `deps: ok`；`pnpm check` → `[check] all steps passed`（exit 0）；`pnpm check:rust` → exit 0。
+- 结论：通过（答案/引用/分型全部门槛达标；引用命中 3 轮最差 0.8667（26/30）、块级支撑 0.8（24/30），F16 双语版本引用波动；检索 fact hit@8 0.9333 未达 0.95，为双语原版口径 F04/F08 所致）；保留 S2 有效检索提升，辅助块不改 `hits` 文档级语义。
+- 遗留项：`F04`/`F08` 双语英文原版口径待拍板（F08 零块已修复但 rank 21/26）；`M03`/`M12` 跨章节远距离块在「1 主块 + 1 辅助块」下仍缺（`git archive #35`、`which cd #10`）；`F30` 引用仍偏 `review/index.md`；辅助选择「纯最高分」与「相邻分差 ≤0.01」A/B 因 F02 丢 `setRemote/setTags` 未采纳；未按题号/题面/期望文档名写特判。
+
+### CL-259 · 2026-12-27 · RAG 默认档 · P1-4b 后续：召回词项/快排权重收口、提示词与引用映射及 3 轮实测
+
+- 依据：用户任务《P1-4b 后续——RAG 默认档召回与引用命中收口》与 `docs/08-RAG-REGRESSION.md` 第五、七节；保持默认档 `builtin/fast/rag_rerank=false/minScore=0/topK=8`、不改金样/语料/阈值/版本/视觉/判分脚本。
+- 改动文件：
+  - `src/kernel/rag/tokenize.ts`：新增 `tokenizeForSearch`（CJK 单字+二元组；标识符驼峰/下划线/紧凑变体；URL/路径片段；有界版本变体，单 run ≤16）；保留原 `tokenize`。
+  - `src/kernel/rag/bm25.ts`：索引与查询共用扩展词项，`includeMeta` 继续按 `chunkIndexText`。
+  - `src/services/retrieval-search.ts`：`metaIdfOf`/`coverage`/`fastRank` 使用扩展词项；`FAST_MAX_PER_DOC=1` 配合既有回填。
+  - `src/kernel/rag/fusion.ts`：`FAST_WEIGHTS` 最终 `0.05/0.40/0.05/0.20/0.27/0.03`（和 1，0..1，同分 id 稳定），`FAST_FLOOR=0.18` 不变。
+  - `src/services/retrieval-service.ts`：`DEFAULT_SYSTEM_PROMPT` 强化为 7 条（仅据资料/未提及；结论+全要点/步骤/参数/文件名；沿用原文措辞；标识符/命令/URL/路径/版本原样；句末 [n]；多源含同源双语同时标注；前提冲突先纠偏）；引用映射有 [n] 时只返回被标记来源、首次出现顺序、按 `chunk_id` 去重、字段取 hits；无 [n] 保留原全量回退。
+  - 测试：`src/kernel/rag/rag-core.test.ts`（REG-031）、`src/services/retrieval-search.test.ts`（REG-032）、`src/services/retrieval-service.test.ts`（默认提示词约束/自定义优先）；新增 `src/services/retrieval-service-citations.test.ts`（因 600 行门禁拆分引用排序/去重/字段/无标记回退测试）。
+  - 文档：`docs/adr/0071-rag-retrieval-recall-and-citation-contract.md` + `docs/adr/README.md`（登记 0071，下一位 0072）；`docs/08-RAG-REGRESSION.md`（REG-027 文案、REG-031/032、5.2 S2 表与逐题归因）；`Prompt.md` 第七节测试数/覆盖率/S2 RAG 指标；`docs/02-MODULES.md` RAG 扩展词项说明；未调低 `docs/baselines/coverage.json` 覆盖率基线；`docs/baselines/rag-answer-history.jsonl` 追加 s2 失败行。
+- 验证命令与结果：
+  - `pnpm format:check` → 通过，退出码 0。
+  - `pnpm lint` → 0 error / 0 warning，退出码 0。
+  - `pnpm typecheck` → 通过，退出码 0。
+  - `pnpm test:unit` → 253 文件 / 1758 用例通过（声明 1748，`each` 展开 5 组），退出码 0。
+  - `pnpm test:coverage` → 行 98.42% / 语句 96.60% / 函数 96.90% / 分支 89.78%，退出码 0；`pnpm gate:coverage-delta` → 通过，退出码 0。
+  - `pnpm test:contract` → 通过，退出码 0；`pnpm test:gates` → 通过，退出码 0。
+  - `TOUCHSTONE_GOLD_CORPUS=... pnpm test:rag-gold` → 通过，退出码 0。
+  - 检索 A/B：`node scripts/rag-gold-retrieval.mjs ... --rank-mode fast --tag s2-retrieval` → fact hit@8 0.9333（28/30）、MRR 0.6178、miss `F04,F08`，退出码 0；quota2 对照 `s2-quota2` 0.7667（23/30）已回退；最终报告 `reports/rag-gold/s2-retrieval-retrieval.json`。
+  - 3 轮答案（`--chat-model Qwen3.5-9B-OptiQ-4bit --tag s2 --run 1/2/3 --limit 60`）：第 1 轮 0.8333/引用 0.7667；第 2 轮 0.8667/0.7333；第 3 轮 0.8667/0.7333；均无 error，退出码 0。
+  - `node scripts/rag-gold-score.mjs --tag s2 --min-runs 3` → 退出码 1；最差 accuracy 0.8333、mean 0.8556、citation 0.7333；perType fact 0.8333(0.8333)/multi 0.9167(0.75)/bait 0.75/refuse 1；unstable `[M04,M13]`；miss 并集 `F02,F04,F25,F27,F28,M03,M04,M13,B01,B07`；已追加 `status=failed` 历史行。
+  - `pnpm gate:docs` → docs: ok；`pnpm gate:adr` → adr: ok (71 docs)；`pnpm gate:changelog` → changelog: ok (CL-001..CL-259, archived 111)；`pnpm gate:reg` → reg: ok (32 entries)；`pnpm gate:file-size` → file-size: ok；上述退出码均 0。
+- `pnpm check` → 退出码 1：web 全部步骤通过（format/lint/typecheck/gate:versions/deps/file-size/docs/license/adr/changelog/flaky/ipc/reg、test:gates、test:unit 253 文件 1758 用例、gate:test-count、test:import、test:contract、test:rag-regression、build、gate:bundle-size、gate:baseline）后止于 `release:check`：`RELEASE_CHECK 最近一次答案级评测未达标（status=failed, accuracy=0.8333, citationHitRate=0.7333），且没有五字段齐全的豁免`；未伪造豁免或改历史行。`pnpm check:rust` 单独运行 → 293 passed, 0 failed，退出码 0。
+- 结论：部分完成/未达标。默认档 fact 前 8 覆盖 0.7333→0.9333（28/30），且未丢失任何原命中；但答案 0.8333、引用 0.7333 均低于目标（0.90/0.85），CR 历史行按失败保留；检索 miss 仅剩 F04/F08 双语英文原版口径，按停止规则停止加码并待用户拍板（改路由/双语机制或调整金样口径）。未改金样/语料/阈值/默认配置/版本号/视觉截图/判分脚本，未执行 git add/commit/push。
+- 遗留项：F04/F08 及引用层 F13/F23/F25/F29/F30 双语原版口径待拍板；同文档配额 1 虽提升检索但损失同文档第二块细节，答案/引用回退需另立项上下文邻块/补引用重试专项；`docs/baselines/rag-answer-history.jsonl` 最新失败行致 `release:check` 被拦截，待用户决定豁免或整改。
+
 ### CL-258 · 2026-12-27 · CI 修复 · 记录 Linux 桌面 E2E 20 项与 Rust 覆盖率真实 CI 通过证据
 
 - 依据：提交 `a8462bd` 触发的 GitHub Actions CI（run `52040345755`）全部成功：`e2e-desktop` 6 会话 / 20 断言 `PASS RB-01`～`RB-20`（产物 `summary.json`：`ok=true`、`assertionsTotal=20`、`assertionsPassed=20`）；`rust` job `rust-coverage: ok (lines 84.9294%, baseline 84.7994%)`；`quality`、`e2e`、`rag-regression-schema`、`dispatch` 均 success。关闭 CL-257 遗留项并同步 `docs/06-TESTING.md` 对 RB-13/RB-16 的真实描述与实跑状态。

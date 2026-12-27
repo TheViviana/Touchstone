@@ -1,4 +1,4 @@
-import { tokenize } from './tokenize';
+import { tokenizeForSearch } from './tokenize';
 import { chunkIndexText } from './text';
 import type { RagChunk } from './types';
 
@@ -32,7 +32,7 @@ export function createBm25Index(
   const docLengths: number[] = [];
   let total = 0;
   for (const chunk of chunks) {
-    const tokens = tokenize(includeMeta ? chunkIndexText(chunk) : chunk.text);
+    const tokens = tokenizeForSearch(includeMeta ? chunkIndexText(chunk) : chunk.text);
     const counts = new Map<string, number>();
     for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
     docTerms.push(counts);
@@ -63,7 +63,7 @@ function idf(df: number, total: number): number {
  * 空查询或空索引返回空数组；不返回 0 分块。
  */
 export function searchBm25(index: Bm25Index, query: string, limit = 8): Bm25Hit[] {
-  const queryTokens = tokenize(query);
+  const queryTokens = tokenizeForSearch(query);
   if (queryTokens.length === 0 || index.chunks.length === 0) return [];
   const scored: Array<{ position: number; score: number }> = [];
   for (let position = 0; position < index.chunks.length; position += 1) {

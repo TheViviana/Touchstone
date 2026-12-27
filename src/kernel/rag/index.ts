@@ -2,6 +2,7 @@ export * from './types';
 export * from './text';
 export * from './hash';
 export * from './tokenize';
+export * from './script';
 export * from './chunk';
 export * from './bm25';
 export * from './fusion';

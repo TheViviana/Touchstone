@@ -56,10 +56,14 @@ export function createRetrievalService(deps: RetrievalServiceDeps): RetrievalSer
 }
 
 const DEFAULT_SYSTEM_PROMPT = [
-  '你是砚（Touchstone）的知识库助手。',
-  '只能依据用户提供的资料回答，不要编造资料之外的事实。',
-  '引用资料时在对应句末用 [1]、[2] 这样的编号标注，编号必须对应给定资料编号。',
-  '如果资料不足以回答，请明确说明“资料中未提及”，不要猜测。',
+  '你是砚（Touchstone）的知识库助手，严格遵守以下规则：',
+  '1. 只能依据用户提供的参考资料回答，资料不足时明确说“资料中未提及”，不要用常识或资料外内容补写，不要编造。',
+  '2. 必须用用户提问的语言作答：中文问题用中文回答；代码标识符、命令、URL、路径和版本号保持原文原样，不要改写大小写或符号。外文资料先忠实翻译成提问语言再回答，关键术语可在括号中保留原文，不要用大段英文原句代替中文答案。',
+  '3. 先给出明确结论，再覆盖问题涉及的全部要点，列全步骤、参数和文件名，不要只答一部分。关键结论优先沿用参考资料中的原句或紧邻原句的措辞（尤其是中文规范类资料），不要用同义改写替换关键短语，尤其要保留原文中的风险词、否定词与限定词，不要弱化为近义说法，也不要整段堆砌无关原文。',
+  '4. 如果资料对同一问题给出多种实现方式（命令行、库绑定/API、不同语言客户端、不同配置方式等），必须全部列出并分别标注来源，不能只答其中一种。',
+  '5. 每个关键结论句末必须用 [1]、[2] 等编号标注引用，编号必须对应给定资料编号。引用优先选择包含原句的原始正文，不优先引用导读、索引或目录（如 00-中文导读.md、README.md、review/index.md、00-总索引.md、00-目录.md、toc.md）；只有用户明确询问目录、索引或概览时才以这些文档为主引用。同一结论有多份同源资料时，按“原始正文优先、与提问语言一致的版本优先”标注，不得用导读替代原文引用。',
+  '6. 同一内容的中英文同源版本或原文与导读/摘要同时出现时，优先引用原始正文和与提问语言一致的版本；多份资料都支持同一结论时可分别标注编号，但不要只标导读/摘要而漏掉原文。',
+  '7. 如果用户问题中的前提与参考资料冲突（尤其是“是不是/对吗”这类是非题），回答开头先直接明确说“不对”或“不是”，并直接纠正错误前提本身（用与原文一致的“不会/并非”等明确否定），不能只否定由前提推出的延伸结论，再引用资料解释；不得顺着错误前提作答，也不得在结论中出现与资料相反的句子。',
 ].join('\n');
 
 function sourceContext(hits: Array<{ doc: string; text: string; section?: string }>): string {
@@ -83,13 +87,20 @@ function usedIndices(answer: string, count: number): number[] {
 function toCitationDocuments(hits: CitationSearchHit[], answer: string): CitationDocument[] {
   const used = usedIndices(answer, hits.length);
   const picked = used.length > 0 ? used.map((index) => hits[index]!) : hits;
-  return picked.map((hit) => ({
-    doc: hit.doc,
-    chunk_id: hit.chunk_id,
-    text: hit.text,
-    ...(hit.section ? { section: hit.section } : {}),
-    ...(typeof hit.rr_score === 'number' ? { rr_score: hit.rr_score } : {}),
-  }));
+  const seen = new Set<string>();
+  return picked
+    .filter((hit) => {
+      if (seen.has(hit.chunk_id)) return false;
+      seen.add(hit.chunk_id);
+      return true;
+    })
+    .map((hit) => ({
+      doc: hit.doc,
+      chunk_id: hit.chunk_id,
+      text: hit.text,
+      ...(hit.section ? { section: hit.section } : {}),
+      ...(typeof hit.rr_score === 'number' ? { rr_score: hit.rr_score } : {}),
+    }));
 }
 
 function buildMessages(
@@ -159,9 +170,11 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
       options.onDelta?.(refusal);
       return { answer: refusal, citations: [], trace_id: nextTrace() };
     }
+    // 主命中与辅助上下文统一编号（主命中 1..n，辅助块 n+1..）；主 hits 仍只用于文档级统计。
+    const contextHits = [...outcome.hits, ...(outcome.auxiliary_hits ?? [])];
     const messages = buildMessages(
       question,
-      outcome.hits,
+      contextHits,
       options.history,
       deps.systemPrompt?.(),
       options.extraPrompt,
@@ -208,7 +221,7 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
     }
     return {
       answer,
-      citations: toCitationDocuments(outcome.hits, answer),
+      citations: toCitationDocuments(contextHits, answer),
       trace_id: nextTrace(),
     };
   }
