@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-272 · 2026-12-28 · 版本收口 · 修正桌面 E2E RB-13 成功态等待文案
+
+- 依据：main 提交 `601ba99` 的 `ci.yml` run 52143334387 中 `rust`（含 `cargo audit` 临时忽略）与 `quality`/`e2e` 均成功，仅 `e2e-desktop` RB-13 因 CL-270 误用「已发现」等待成功态超时；CI 日志显示成功态 `model-options-status` 实际文案为「可用模型：mock-chat；默认已选 mock-chat」（加载中空态提示也含「获取可用模型」子串，不能作为等待词）。改为直接等待成功态独有的 `mock-chat`，保留原断言含义且不会在加载前命中空态提示。
+- 改动文件：`scripts/e2e-desktop/flows.mjs`（RB-13 等待词改为 `mock-chat`）；`docs/ChangeLog.md`（本条目）。不涉及 `src/**` 运行时源码，发布产物仍对应构建提交 `bf7aeaf`。
+- 验证命令与结果：`node --check scripts/e2e-desktop/flows.mjs` → 通过；`pnpm format:check` → 通过；推送后 `ci.yml` 复跑等待全绿（见 CL-273 发布记录）。
+- 结论：RB-13 等待条件与真实成功态文案一致，消除与空态提示的子串碰撞。
+- 遗留项：确认 `ci.yml` 全绿后打 tag `v0.6.0` 触发 `release.yml`、核对 Release 资产与 `latest.json`、真机验收并补记 CL-273。
+
 ### CL-271 · 2026-12-28 · 版本收口 · 在 CI 修复提交上重新签名构建并刷新 0.6.0 发布说明产物/哈希
 
 - 依据：CL-270 的提交 `bf7aeaf` 只改桌面 E2E 脚本、`src-tauri/.cargo/audit.toml` 与文档，不改变运行时源码；仍在该提交上重新执行带真实密钥的签名构建，使发布说明记录的构建提交/体积/SHA-256 与当前主分支代码提交一致。
