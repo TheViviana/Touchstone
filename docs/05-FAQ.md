@@ -123,3 +123,7 @@ RAG2 桥、oMLX 与可选解析引擎 MinerU。RAG2 桥异常会同时提示索�
 ## 错误横幅上的错误码和「查看帮助」怎么用？
 
 错误横幅统一显示「错误码 ｜ 人话 ｜ 动作」；需要更多上下文时展开「详情」，其中本机主目录路径会显示成 `<home>`。点「查看帮助」会在浏览器打开 `docs/10-TROUBLESHOOTING.md` 的错误码索引对应家族小节（文件与工作区 / 配置与密钥 / 模型与网络 / RAG 与检索 / 导入与解析 / 数据库 / 其它），里面列出常见原因与处理办法。
+
+## 为什么点「检查更新」提示「网络连接失败：更新失败」？
+
+当前仓库保持私有，GitHub Release 的 `latest.json` 与更新包不支持匿名下载，应用内更新请求 `https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json` 会得到 HTTP 404，界面显示 `HTTP_TRANSPORT ｜ 网络连接失败：更新失败`。这不是版本、签名或更新器代码的问题：离线下载的 `latest.json`、`Touchstone.app.tar.gz.sig` 用应用配置的公钥做 Minisign 校验是通过的。在仓库公开或改用可匿名/可认证访问的更新端点之前，升级请到 GitHub Release 页面手动下载 `Touchstone_0.6.0_aarch64.dmg` 覆盖安装（会保留工作区与配置）；「下载并更新」「重启并更新」「回滚到上一版本」等代码路径由单测覆盖，待端点可达后再做在线验收。

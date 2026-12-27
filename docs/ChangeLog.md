@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-276 · 2026-12-28 · 发布文档 · 修正 0.6.0 发布说明产物哈希（区分已发布资产与本地构建）、记录私有仓库更新限制与发布后 CI 账单阻断
+
+- 依据：负责人决定「仓库暂不公开」；核对 GitHub Release v0.6.0 资产与 `docs/releases/0.6.0.md` 时发现发布说明「构建产物与哈希」写的是本地签名构建（代码提交 `bf7aeaf`，dmg 10,693,405 B / SHA-256 `8b98a620…`），而用户实际下载的 Release 资产由 CI 从 tag `31fccf7` 构建（dmg 10,827,046 B / SHA-256 `696e72e9…`），按「发布记录数字必须来自真实发布产物」修正并如实记录私有仓库的影响。
+- 改动文件：`docs/releases/0.6.0.md`（「构建产物与哈希」拆为「已发布 GitHub Release 资产（v0.6.0）」与「本地签名构建验证记录（非分发版本）」，列 Release `SHA256SUMS.txt` 实测哈希与字节数；补充说明 `latest.json` 的 `notes` 在发布时冻结、只校验 `.app.tar.gz` 签名；已知问题写明仓库决定暂不公开导致应用内更新不可用与手动升级方式，以及发布后 main 的 CI 账单阻断现状）；`docs/05-FAQ.md`（新增「为什么点『检查更新』提示『网络连接失败：更新失败』？」1 条，FAQ 条数 31→32）；`docs/ChangeLog.md`（本条目）。不改代码、不改版本号、不改 tag 与 Release 资产。
+- 验证命令与结果：`gh repo view TheViviana/Touchstone --json visibility,isPrivate` → `PRIVATE`；`curl -s -o /dev/null -w "%{http_code}" https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json` → `404`；`gh release view v0.6.0 --json assets` → 5 个资产（dmg 10,827,046 B、`Touchstone.app.tar.gz` 10,733,732 B、`.sig` 428 B、`latest.json` 13,068 B、`SHA256SUMS.txt` 353 B，非 draft、非预发布）；`gh release download v0.6.0 --pattern SHA256SUMS.txt` 实测 4 行哈希与 `docs/releases/0.6.0.md` 新写入值一致；`gh run rerun 52182531071` 重跑 main（`38e8651`）的 `ci.yml` 后仍为 `failure`：`dispatch` job 失败、其余 job（quality / rust / e2e / e2e-desktop / rag-regression-schema）全部 skipped（GitHub 账单/额度阻断，与代码无关；账单查询 API 需 `user` scope，本地无法处理）；`pnpm format:check` → 通过；`pnpm gate:docs` → `docs: ok`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-276, archived 111)`；`pnpm release:check:final` → 探针 5/5 PASS、`release-check: ok (0.6.0)`。
+- 结论：发布说明与真实 Release 资产对齐；私有仓库下应用内更新不可用的边界已在发布说明与 FAQ 写明；v0.6.0 的 tag（`31fccf7`）与 Release 资产保持不动。
+- 遗留项：仓库保持私有期间应用内「检查更新 / 下载并更新 / 重启并更新 / 回滚在线路径」不可在线验收，升级走 GitHub Release 手动下载 dmg；发布后 main 的 CI 需在 GitHub Billing & plans 处理额度后重跑确认全绿；CL-276 由维护者提交推送。
+
 ### CL-275 · 2026-12-28 · 版本收口 · 解锁屏幕后补做 0.6.0 GUI 验收（体检总览/版本通过，检查更新受私有仓库阻断）
 
 - 依据：用户解锁屏幕后要求截图验证 GUI 验收项；对 `/Applications/Touchstone.app`（0.6.0，bundle `com.touchstone.app`）在解锁会话中执行设置页只读验收，不点击重建/完整性/导出/恢复/回滚/安装等动作。
