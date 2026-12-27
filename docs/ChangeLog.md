@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-268 · 2026-12-28 · 版本收口 · 修复非 macOS 目标 clippy 告警以恢复 main 上 CI 全绿
+
+- 依据：main 提交 `138cd95` 的 `ci.yml` run 52139400949 中 `quality`、`e2e`、`e2e-desktop`、`rag-regression-schema` 均成功，仅 `rust` job 在 `cargo clippy --locked --all-targets -- -D warnings`（Linux，`cfg(not(target_os = "macos"))` 生效）因 `src-tauri/src/updater.rs:302-303` 的 `unused_mut` 与 `let_and_return` 失败；本机 macOS 不编译该分支所以此前本地检查未暴露。最小修正为去掉冗余 `cmd` 绑定，直接声明可变 `command`，不改变行为。
+- 改动文件：`src-tauri/src/updater.rs`（`open_app_bundle` 非 macOS 分支）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`cargo fmt --check` → 通过；`NO_PROXY=127.0.0.1,localhost cargo clippy --locked --all-targets -- -D warnings` → `Finished dev profile`（退出 0）；提交推送后复跑 `ci.yml` 等待 `rust`/`quality`/`e2e`/`e2e-desktop` 全绿（见本条目后续验证记录或发布记录）。
+- 结论：消除与 0.6.0 发布无关的既有 lint 阻断，恢复 main 全绿后再打 tag；随后用修复后的构建提交重新执行带真实密钥的签名构建并刷新 `docs/releases/0.6.0.md` 的提交号/体积/SHA-256。
+- 遗留项：重建产物并回填、`ci.yml` 全绿后打 tag `v0.6.0`、观察 `release.yml` 与发布后真机验收。
+
 ### CL-267 · 2026-12-28 · 版本收口 · 0.6.0 真实签名本机构建与发布说明产物/哈希回填（阶段 B3–B4）
 
 - 依据：阶段 B3–B4；使用本机 `~/.tauri/touchstone.key` 真实 minisign 私钥与钥匙串口令（仅在当前 shell 环境变量注入，未落盘、未输出值），对构建提交 `50965240cbb3c5d21ec91dc4d2c4710839cc44e6` 执行带签名构建；不伪造哈希与产物路径，不改门禁口径。

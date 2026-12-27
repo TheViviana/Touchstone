@@ -298,10 +298,7 @@ fn open_app_bundle(path: &Path) -> Result<(), String> {
         cmd
     };
     #[cfg(not(target_os = "macos"))]
-    let mut command = {
-        let mut cmd = std::process::Command::new(path);
-        cmd
-    };
+    let mut command = std::process::Command::new(path);
     command
         .spawn()
         .map(|_| ())
