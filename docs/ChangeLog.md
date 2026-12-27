@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-267 · 2026-12-28 · 版本收口 · 0.6.0 真实签名本机构建与发布说明产物/哈希回填（阶段 B3–B4）
+
+- 依据：阶段 B3–B4；使用本机 `~/.tauri/touchstone.key` 真实 minisign 私钥与钥匙串口令（仅在当前 shell 环境变量注入，未落盘、未输出值），对构建提交 `50965240cbb3c5d21ec91dc4d2c4710839cc44e6` 执行带签名构建；不伪造哈希与产物路径，不改门禁口径。
+- 改动文件：`docs/releases/0.6.0.md`（回填提交号、构建产物路径/体积/字节数、dmg SHA-256、`Touchstone.app.tar.gz` 与 `.sig` 字节数、真实构建命令与 `pnpm gate:bundle-size` 实测、最终检查结果；删除「由维护者回填」说明句并更新已知问题中的公钥状态）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`git rev-parse HEAD`（构建时）→ `50965240cbb3c5d21ec91dc4d2c4710839cc44e6`；`pnpm exec tauri build --target aarch64-apple-darwin`（带 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）→ 退出 0，产出 `Touchstone_0.6.0_aarch64.dmg`（10,693,404 B / 10.20 MiB）、`Touchstone.app.tar.gz`（10,600,301 B / 10.11 MiB）与 `Touchstone.app.tar.gz.sig`（428 B）；`shasum -a 256` dmg → `90b9c2d44f9eb0b02f80484cdd15bb328ff707a844c9ec383d3d6725adc9fe19`；`pnpm gate:bundle-size` → `bundle-size: ok (js gzip 1391456 B, css gzip 25886 B)`；`pnpm gate:docs`、`pnpm gate:versions` → ok；`pnpm release:check:final` → 探针 5/5 PASS，`release-check: ok (0.6.0)`；提交后干净工作区复跑 `pnpm release:check:final` 同样输出 `release-check: ok (0.6.0)`（待本次推送后复核）。
+- 结论：阶段 B 本地构建与回填完成，发布说明不再含占位符/缺失项；本机签名产物与哈希均来自真实命令输出，私钥与口令未进入仓库或文档。
+- 遗留项：等待 main 上 `ci.yml` 全绿；打 tag `v0.6.0` 触发 `release.yml`、核对 5 个 Release 资产与 `latest.json` 签名、发布后真机验收并补记 CL-268。
+
 ### CL-266 · 2026-12-28 · 版本收口 · 发布说明产物路径门禁支持目标三元组目录（阶段 B 冲突修复）
 
 - 依据：阶段 B 按 `--target aarch64-apple-darwin` 真实构建后，产物位于 `src-tauri/target/aarch64-apple-darwin/release/bundle/…`，而 `scripts/gates/release-notes.mjs` 的产物路径正则只匹配 `src-tauri/target/release/bundle/…`，导致 `pnpm release:check:final` 误报「未声明桌面产物路径」；`.github/workflows/release.yml` 同样使用带三元组的构建目录，故扩展门禁正则接受可选的单级目标三元组目录，未放宽存在性校验与其余准入规则。
