@@ -26,6 +26,12 @@
 
 IPC 绑定生成物（ADR 0068）：`src/adapters/tauri/ipc-bindings.generated.ts` 由 `pnpm gen:ipc-bindings` 调 Rust 测试 `ipc_bindings_snapshot` 导出并写入；`cargo test --locked` 复跑该快照测试比对仓库生成物正文（忽略头部的生成说明与 `source-digest`），`pnpm gate:ipc` 在无 cargo 的静态检查中重算 `// source-digest` 并核对试点命令（`IPC_BINDINGS_MISSING` / `IPC_BINDINGS_STALE` / `IPC_BINDINGS_COMMAND_MISSING`）。生成物按精确路径加入 `.prettierignore`、ESLint ignores 与覆盖率 exclude，不手改、不放宽其它文件规则。
 
+测试金字塔（ADR 0069）：
+
+- 单元测试不再要求「用例数不得减少」，改为全绿且运行时 ≥ 源码声明（超出须由 `each`/`for` 展开解释）；仅允许清理只断言私有 mock 调用次数/顺序且已有行为级/契约级覆盖的冗余用例，禁止删除 REG、安全/权限、契约、导入金样、门禁、flaky 登记与属性测试。
+- 属性测试：`tests/property/` 使用 `fast-check@5.0.1`（devDependency，MIT，精确锁版），每组 `fc.assert` 固定 `seed` 与 50–100 次 `numRuns`，从 `@kernel`/`@adapters` 公开出口导入；覆盖 `parseMarkdownDocument`、`chunkDocument`、`locateSnippet` 与 `parseNote ∘ serializeNote` 往返。
+- 服务层减量提质：只保留断言注入端口参数/返回值或真实副作用的行为/契约测试；清理记录见 CL-254。
+
 ## 二、缺陷必须回填为回归用例
 
 - 修缺陷前先写一个能复现的失败测试；测试名包含缺陷编号或一句话场景。
@@ -41,16 +47,37 @@ IPC 绑定生成物（ADR 0068）：`src/adapters/tauri/ipc-bindings.generated.t
 - 允许短期 `test.fails` 或隔离，但必须有到期日；到期未修则阻断发布。`pnpm gate:flaky` 自动扫描 `src/`、`tests/`、`e2e/` 中的 `test.skip/only/fixme/todo/fails`/`xtest`/`xit`/`xdescribe`：命中项按 `docs/flaky.md` 登记表里的「文件 > 用例名」匹配，只有未过期且状态不是「已修复」的才放行；未登记、已过期分别报 `SKIPPED_CASE` / `FLAKY_EXPIRED`。
 - 禁止用 `test.skip`、删除断言、放宽阈值来"稳定"测试。
 - 时间、随机数、网络、文件系统必须经端口注入；测试使用固定时钟与临时目录。
-- 用例数守恒：`pnpm gate:test-count` 取 Vitest 的 `numTotalTests` 与 `testResults.length`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数、磁盘上的用例文件数比对；运行时少于声明、超出声明却没有 `each`/`for` 展开（`TEST_COUNT_DRIFT`），或被某个 project 漏收导致文件数不符（`TEST_FILE_DRIFT`）都退出 1。报告由 `test:unit`/`test:coverage` 顺带写入 `reports/vitest-report.json`，门禁优先复用（要求比所有用例文件都新），缺失或过期才自己重跑一遍，避免同一套单测在 `pnpm check` 里跑两遍。当前文件数与用例数不写进文档——以 `pnpm test:unit` / `pnpm test:coverage` / `pnpm gate:test-count` 的真实输出为准（手抄必然漂移）。
+- 用例数校验（ADR 0069 起不再要求用例数只增不减）：`pnpm gate:test-count` 取 Vitest 的 `numTotalTests` 与 `testResults.length`，与 `src/`、`tests/` 里的 `test(`/`it(` 声明数、磁盘上的用例文件数比对；运行时少于声明、超出声明却没有 `each`/`for` 展开（`TEST_COUNT_DRIFT`），或被某个 project 漏收导致文件数不符（`TEST_FILE_DRIFT`）都退出 1。报告由 `test:unit`/`test:coverage` 顺带写入 `reports/vitest-report.json`，门禁优先复用（要求比所有用例文件都新），缺失或过期才自己重跑一遍，避免同一套单测在 `pnpm check` 里跑两遍。当前文件数与用例数以 `pnpm test:unit` / `pnpm test:coverage` / `pnpm gate:test-count` 的真实输出为准，并同步 `Prompt.md` 第七节。
 
 ## 四、覆盖率
 
-- kernel、services、adapters、ui 行覆盖率 ≥ 90%，整体 ≥ 80%；各层与整体分支覆盖率 ≥ 80%（`coverage.branchMinPct`，防止分支低位靠均值掩盖）；`src/adapters/importers/pdf.ts`、`src/ui/WorkspaceView.tsx` 单独行下限 85%（均配置在 `vite.config.ts` 的 `coverage.thresholds`）。
+- kernel、services、adapters 行覆盖率 ≥ 90%，整体 ≥ 80%；各层与整体分支覆盖率 ≥ 80%（`coverage.branchMinPct`，防止分支低位靠均值掩盖）；`src/ui/**` 行覆盖率 90% 门槛已下线，由桌面/浏览器 E2E 承担用户路径（ADR 0069），仅保留 `src/ui/**` 分支 ≥ 80%；`src/adapters/importers/pdf.ts`、`src/ui/WorkspaceView.tsx` 单独行下限 85%（均配置在 `vite.config.ts` 的 `coverage.thresholds`）。`config/quality-gates.json` 键值不变，整体行 0 容差棘轮不变。
 - 差量门：阈值唯一真源是 `Prompt.md` 第七节；实现读 `config/quality-gates.json` 的 `coverage.lineMaxDropPoints`（行，0）与 `coverage.maxDropPoints`（语句/函数/分支，0.5），取舍与反绕过见 ADR 0010。三处（本节 / ADR 0010 / config）对"行 0 容差、其余 0.5pp"必须一致。
 - 基线在 M1 首次有领域代码后写入；之前基线为 0，仅记录不阻塞。
 - 不得通过排除文件、合并文件、`/* v8 ignore */` 凑覆盖率。
 - Rust 行覆盖率（独立门禁，2026-12-22 起与 JS 行指标同规则）：`pnpm gate:rust-coverage`（`cargo-llvm-cov` 0.9.4），相对 `docs/baselines/rust-coverage.json` 任何下降即失败（`coverage.rustMaxDropPoints=0`，ADR 0010 修订）；命令层胶水计入分母，不排除文件。
 - 当前覆盖率不写进本节：唯一真源是 `docs/baselines/coverage.json` 与 `docs/baselines/rust-coverage.json`，实测口径以 `pnpm test:coverage`（JS）与 `pnpm gate:rust-coverage`（Rust）的输出为准；`pnpm gate:baseline` 会校验 `Prompt.md` 第七节与两份基线文件一致。行覆盖率单向棘轮、其余指标容差与基线抬升纪律以 ADR 0010 为准；任何"只改基线不补测试"的改动都必须在 ChangeLog 说明原因。
+
+## 四之二、故障注入测试套件（ADR 0069）
+
+- 入口：`pnpm test:fault-injection`（`scripts/test-fault-injection.mjs`），在 `src-tauri` 对下列 10 类共 17 个 Rust 锚点逐个执行 `cargo test --locked --lib <anchor> -- --exact`，逐类汇总真实 `N passed`；任一锚点 0 命中或断言失败退出 1，不使用 sleep 或跳过。
+- 门禁：`scripts/gates/fault-injection.test.mjs` 锁定矩阵恰为 10 类、类别名与锚点齐全且测试名在 Rust 源码中真实存在、脚本无 `sleep`/跳过、`package.json` 已登记 `test:fault-injection`。
+- 矩阵与现有测试隔离不变（`IsolatedConfigDir` 等保持原样）：
+
+| 类别          | Rust 测试锚点                                                                                                                                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 字节        | `fs_ops::edge_tests::reads_empty_file_as_empty_string`                                                                                                                                                                                                                  |
+| GBK+BOM       | `fs_ops::edge_tests::utf8_bom_is_stripped_and_gbk_is_rejected_with_human_message`                                                                                                                                                                                       |
+| 只读目录/权限 | `fs_ops::edge_tests::read_only_directory_write_maps_to_file_read_only`、`atomic_file::tests::unwritable_parent_returns_error_and_leaves_target_absent`                                                                                                                  |
+| 符号链接环    | `fs_ops::edge_tests::symlink_loop_maps_to_file_escape_without_hanging`                                                                                                                                                                                                  |
+| 超长路径      | `fs_ops::edge_tests::overlong_path_segment_reports_path_too_long`                                                                                                                                                                                                       |
+| 磁盘满模拟    | `fs_ops::edge_tests::write_atomic_maps_injected_enospc_to_disk_full_and_keeps_old_content`、`atomic_file::tests::injected_write_failure_reports_disk_full_and_keeps_old_content`、`atomic_file::tests::injected_rename_failure_reports_disk_full_and_keeps_old_content` |
+| 并发双写      | `atomic_file::tests::concurrent_writes_never_interleave`、`db::tests::busy_timeout_waits_for_concurrent_writer`、`publish_lock::tests::lock_is_exclusive_and_written_with_pid`                                                                                          |
+| 移走的工作区  | `workspace::tests::config_workspace_moved_away_reports_workspace_invalid_without_recreating`                                                                                                                                                                            |
+| iCloud 占位   | `fs_ops::edge_tests::icloud_placeholder_reports_file_placeholder_for_read_and_stat`                                                                                                                                                                                     |
+| 断电/崩溃半写 | `tmp_cleanup::tests::crash_kill_20_times_rebuilds_consistent_workspace`、`atomic_file::tests::failed_rename_cleans_temp_file`、`atomic_file::tests::writes_and_replaces_without_temp_residue`                                                                           |
+
+- 10 类结论：套件在本机实跑全部通过（真实输出见 `docs/ChangeLog.md` CL-254）；不改变已有测试隔离，也不替代各模块单测。
 
 ## 五、运行时版本
 
@@ -94,9 +121,17 @@ IPC 绑定生成物（ADR 0068）：`src/adapters/tauri/ipc-bindings.generated.t
 - 运行：`pnpm test:e2e:desktop`（`node scripts/e2e-desktop/run.mjs`，零新增 npm 依赖，Node 22 内置 `fetch` 走 W3C WebDriver HTTP，`tauri-driver --port 4444` 驱动 `src-tauri/target/debug/touchstone`）。CI 步骤：`webkitgtk-webdriver`（26.04 镜像；旧镜像回退 `webkit2gtk-driver`）/`xvfb`/Tauri 依赖 → `cargo install tauri-driver --locked --version 0.1.5` → `pnpm tauri build --debug --no-bundle` → `xvfb-run -a pnpm test:e2e:desktop`，失败时上传 `reports/e2e-desktop/`（截图、`tauri-driver.log`、`run.log`、Touchstone 日志）。
 - 隔离：临时目录通过 `TOUCHSTONE_WORKSPACE` / `TOUCHSTONE_CONFIG_DIR` / `TOUCHSTONE_LOG_DIR` 注入，写入独立 `config.toml`（`rag_engine = "builtin"`）与 `secrets.json`（假 key），不碰真实用户目录与生产库。
 - Mock 服务：`scripts/e2e-desktop/mock-server.mjs` 在 `127.0.0.1:18765` 固定端口提供 `/v1/models`、`/v1/embeddings`（固定 16 维确定性向量）、`/v1/chat/completions`（JSON/SSE）与 `/health`，不依赖真实模型与外网。
-- 三条链路：① 合成拖入临时 Markdown → 待审核 → 进入审核保存 → 工作台出现笔记；② 发布（断言成功含「文档命中 /docs」）→ 知识库检索「备份」命中 → 撤回（断言「已确认移出 /docs」与状态「已撤回」）；③ 结束会话后重启同一工作区，断言笔记与「已撤回」发布记录仍在。
-- 超时与收尾（CL-247/CL-248）：单条 WebDriver 命令 30s 超时（`/status` 2s；建会话单次 90s、整体等 120s，覆盖 CI 实测约 30～33 秒的冷启动），mock 服务 `close()` 调 `server.closeAllConnections()` 不等待应用 keep-alive 连接，脚本 8 分钟整体看门狗（`TOUCHSTONE_E2E_TIMEOUT_MS` 可调）与失败后 2s 强制退出，`ci.yml` job `timeout-minutes: 25`；回归测试 `scripts/gates/e2e-desktop-harness.test.mjs`。
-- 当前状态：方案 A 独立 workflow 实跑 run 51963416203（`0363dbc`）三条链路全绿；CL-246 已把 job 并回 `ci.yml` 必需检查并同步触发矩阵、删除独立 workflow；并回后最终 `ci` run 51969279279（`f0b388d`）全绿（`dispatch`/`quality`/`rust`/`e2e`/`e2e-desktop`/`rag-regression-schema` 均 success，`e2e-desktop` 三链路通过后正常退出并上传 artifact）。本机 `pnpm test:e2e:desktop` 在 macOS 不可跑（`tauri-driver` 不支持 macOS），以 Linux CI 结果为准；完整记录见 ADR 0064。
+- 清单与离线查看：`node scripts/e2e-desktop/run.mjs --list` 不启动驱动/mock/应用，打印 6 个会话与 20 条断言 ID（RB-01～RB-20，不重号）后退出 0；`scripts/e2e-desktop/assertions.mjs` 为唯一清单真源，`environment.mjs` / `flows.mjs` / `run.mjs` 各文件 ≤ 600 行。
+- 6 个会话 / 20 项断言（ADR 0069 扩展；每会话独立 `createSession` 冷启动）：
+  - Session 1 冷启动、导入、审核保存：`RB-01` 冷启动后 `workspace-view` / `import-dropzone` 可见；`RB-02` 拖入 `桌面端验收.md` 后标题含「桌面端验收」且覆盖率结论含「通过」；`RB-03` 进入审核后 `note-row` 与磁盘 `workspace/library/*.md` 含「全量备份」；`RB-04` 打开笔记后 `publish-panel` 可见。
+  - Session 2 重启持久化、发布、检索、发布状态：`RB-05` 重启后 `note-row` 仍在；`RB-06` 发布成功文案含「发布成功」「文档命中 /docs」且状态「已发布」；`RB-07` 知识库搜索「备份」命中；`RB-08` 切回工作区打开笔记后 `note-publish` 含「RAG 已发布」。
+  - Session 3 问答、引用回跳、撤回：`RB-09` 向 `chat-input` 提问「备份怎么做？」后答案含「每周做一次全量备份」；`RB-10` 点击 `citation-chip` 后 `citation-inspector` 含「桌面端验收」；`RB-11` 点击 `citation-open` 回到 `publish-panel` 且状态「已发布」；`RB-12` 撤回成功文案含「撤回成功」「已确认移出 /docs」且状态「已撤回」。
+  - Session 4 设置、RAG 状态、诊断、完整性：`RB-13` `open-settings` → 模型面板可见、模型状态含「已发现」、`llm-key-status` 含「已配置」；`RB-14` RAG 面板点击 `rag-test-connection` 后 `rag-message` 含「连接成功」；`RB-15` 诊断面板 `workspace-path` 含注入的临时工作区绝对路径且 `diagnostics-index` 可见；`RB-16` 完整性报告可见且 `integrity-clean` 含「未发现不一致」。
+  - Session 5 旧配置迁移、数据库初始化、Markdown 重建：第二隔离环境只用旧版最小 `config.toml`（仅 `workspace`、`rag_url`、`llm_url`、`llm_model`、`rag_embed_model`，缺 `rag_engine`/`pdf_engine`/`rag_rerank`/`rag_contextual`/`rag_self_check`/`rag_min_score`/`anythingllm_url`/`rag_workspace` 等键）；`RB-17` 旧配置冷启动成功且 `workspace-view` 可见；`RB-18` 审核保存后 `.touchstone/state.db` 存在，用 Node 内置 `node:sqlite` 只读查询 `sqlite_master` 含 `notes` 与 `schema_migrations` 且迁移含 `0001_init.sql`；`RB-19` 点击 `rebuild-db` 后 `rebuild-result` 含「已重建 1 篇笔记」「跳过 0 个文件」，关闭设置后 `note-row` 仍在。
+  - Session 6 重启收尾与日志健康：`RB-20` 重启旧配置工作区后 `note-row` 与磁盘正文仍在，两个工作区 `logs/touchstone.log` 均无 `hasErrorLevelLine` 命中（复用 `scripts/probe-log-check.mjs`）且日志目录无 `crash*.log`。
+- 产物：`summary.json` 记录 `{ ok, failure, sessions: 6, assertionsTotal: 20, assertionsPassed, assertions }`，逐条日志 `PASS RB-xx` / `FAIL RB-xx`；失败时保存当前会话截图 `reports/e2e-desktop/session-N-failure.png` 并归档两个环境日志、驱动日志与 `run.log`。
+- 超时与收尾（CL-247/CL-248、ADR 0069）：单条 WebDriver 命令 30s 超时（`/status` 2s；建会话单次 90s、整体等 120s，覆盖 CI 实测约 30～33 秒的冷启动），mock 服务 `close()` 调 `server.closeAllConnections()` 不等待应用 keep-alive 连接，脚本 15 分钟整体看门狗（`TOUCHSTONE_E2E_TIMEOUT_MS` 可调）与失败后 2s 强制退出，`ci.yml` job `timeout-minutes: 30`；回归测试 `scripts/gates/e2e-desktop-harness.test.mjs`。
+- 当前状态：P1-3 将清单从 3 条链路扩展为 6 会话 / 20 断言后，**待推送后 Linux CI `e2e-desktop` 实跑验证**（本机 macOS 不支持 `tauri-driver`，未在 macOS 声称 20 项通过）；此前 3 条链路阶段的 Linux CI 通过记录见 ADR 0064（`f0b388d`）。测试选择器仅新增 `open-settings`、`chat-input`、`rag-message`（不改行为/样式/文案），其余复用已有 testid。
 
 ## 六之二、`pnpm check` 的边界
 

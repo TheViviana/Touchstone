@@ -95,6 +95,7 @@ export function SettingsButton({
         type="button"
         className="left-nav__item"
         aria-label="设置"
+        data-testid="open-settings"
         aria-expanded={open}
         aria-haspopup="dialog"
         title="设置"

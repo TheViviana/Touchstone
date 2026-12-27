@@ -507,7 +507,7 @@ export function RagPanel({ knowledge, ragAdmin, config }: RagPanelProps) {
         </div>
         {status ? <RagStatusList status={status} /> : null}
         {message ? (
-          <p className="settings-hint settings-message" role="status">
+          <p className="settings-hint settings-message" role="status" data-testid="rag-message">
             {message}
           </p>
         ) : null}

@@ -2,6 +2,14 @@
 use super::AppConfig;
 use crate::error::AppError;
 
+pub(super) fn default_anythingllm_url() -> String {
+    "http://127.0.0.1:3001".to_string()
+}
+
+pub(super) fn default_rag_workspace() -> String {
+    "rag2".to_string()
+}
+
 pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
     let text = |value: &str| toml::Value::String(value.to_string()).to_string();
     Ok(format!(

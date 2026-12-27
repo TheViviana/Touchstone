@@ -119,3 +119,9 @@ macOS 真机继续用启动探针）。
   分派输出须同步 `scripts/trigger-matrix.mjs`、`scripts/gates/trigger-matrix.test.mjs`、
   `docs/06-TESTING.md`、`docs/08-RAG-REGRESSION.md`。
 - 不得把 Linux WebDriver 结果外推为 macOS WKWebView 交互已验证；两条腿互不替代。
+
+## 修订 · 2026-12-27 · P1-3 扩展为 6 会话 / 20 项断言
+
+- 按 ADR 0069 把真实二进制桌面 E2E 从 3 条链路扩展为 6 个会话 / 20 项断言（RB-01～RB-20），新增问答、引用回跳、撤回、设置/诊断/完整性、旧配置迁移与数据库重建、重启持久化与双工作区日志健康；脚本拆分 `assertions.mjs` / `environment.mjs` / `flows.mjs` / `run.mjs`，`--list` 可离线查看清单；每会话独立 `createSession` 冷启动，单条命令 30s、单次建会话 90s、总等待 120s，看门狗默认 15 分钟（`TOUCHSTONE_E2E_TIMEOUT_MS` 可调），失败 2s 强制退出，CI job `timeout-minutes: 30`。
+- 旧配置会话使用仅 5 个键的最小 `config.toml`（`workspace`、`rag_url`、`llm_url`、`llm_model`、`rag_embed_model`），缺省键按既有默认值生效（`anythingllm_url`/`rag_workspace` 亦补 serde 默认，见 CL-254）；`node:sqlite` 使用 Node 26 内置能力只读校验 `state.db`。
+- 本机 macOS 不支持 `tauri-driver`，20 项断言的真实 Linux CI 实跑结果待推送后验证；此前 3 条链路阶段的 Linux CI 通过记录仍有效但不再代表当前清单，详见 ADR 0069 与 `docs/06-TESTING.md §六之三`。

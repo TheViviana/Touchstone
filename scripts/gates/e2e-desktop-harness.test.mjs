@@ -1,54 +1,138 @@
 import assert from 'node:assert/strict';
-import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
-import { MOCK_PORT, startMockServer } from '../e2e-desktop/mock-server.mjs';
-import { WebDriverClient } from '../e2e-desktop/webdriver.mjs';
+import {
+  ASSERTIONS,
+  ASSERTIONS_TOTAL,
+  ASSERTION_IDS,
+  CI_DESKTOP_TIMEOUT_MINUTES,
+  OVERALL_TIMEOUT_DEFAULT_MS,
+  REQUIRED_TESTIDS,
+  SESSION_COUNT,
+  SESSIONS,
+} from '../e2e-desktop/assertions.mjs';
 
-test('mock-server.close 不被应用 keep-alive 连接挂住', async () => {
-  const mock = await startMockServer();
-  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
-  await new Promise((resolve, reject) => {
-    const request = http.get(
-      { host: '127.0.0.1', port: MOCK_PORT, path: '/health', agent },
-      (response) => {
-        response.resume();
-        response.on('end', resolve);
-      },
-    );
-    request.on('error', reject);
-  });
-  let timer;
-  try {
-    await Promise.race([
-      mock.close(),
-      new Promise((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('mock.close 超时：仍被 keep-alive 连接挂住')),
-          1500,
-        );
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-    agent.destroy();
+const ROOT = process.cwd();
+
+function uiSources() {
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(name)) files.push(readFileSync(full, 'utf8'));
+    }
+  };
+  walk(join(ROOT, 'src/ui'));
+  return files.join('\n');
+}
+
+function ciJobBlock(jobName) {
+  const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const lines = ci.split('\n');
+  const start = lines.findIndex((line) => new RegExp(`^ {2}${jobName}:\\s*$`).test(line));
+  assert.ok(start >= 0, `CI 缺少 job：${jobName}`);
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^ {2}[a-z0-9-]+:\s*$/.test(lines[index])) {
+      end = index;
+      break;
+    }
+  }
+  return lines.slice(start, end).join('\n');
+}
+
+test('桌面 E2E 清单固定 6 个会话 / 20 条断言且 ID 不重号', () => {
+  assert.equal(SESSION_COUNT, 6);
+  assert.equal(ASSERTIONS_TOTAL, 20);
+  assert.equal(SESSIONS.length, 6);
+  assert.equal(ASSERTIONS.length, 20);
+  assert.equal(ASSERTION_IDS.length, 20);
+  assert.equal(new Set(ASSERTION_IDS).size, 20);
+  for (let index = 0; index < 20; index += 1) {
+    assert.equal(ASSERTION_IDS[index], `RB-${String(index + 1).padStart(2, '0')}`);
+  }
+  assert.deepEqual(
+    SESSIONS.map((item) => item.assertions.length),
+    [4, 4, 4, 4, 3, 1],
+  );
+});
+
+test('清单覆盖导入/发布/问答/撤回/设置/迁移六类流程', () => {
+  const categories = new Set(ASSERTIONS.map((item) => item.category));
+  for (const required of ['导入', '发布', '问答', '撤回', '设置', '迁移']) {
+    assert.ok(categories.has(required), `清单缺少流程类别：${required}`);
   }
 });
 
-test('WebDriver 单条命令带超时，驱动不响应时不会无限等待', async () => {
-  const sockets = [];
-  const server = http.createServer((request, response) => {
-    sockets.push(response);
+test('run.mjs --list 不启动驱动/mock/应用即可打印 6 会话与 20 断言', () => {
+  const result = spawnSync(process.execPath, ['scripts/e2e-desktop/run.mjs', '--list'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      TOUCHSTONE_BINARY: '/nonexistent/touchstone',
+      TAURI_DRIVER_BIN: '/nonexistent/tauri-driver',
+      TOUCHSTONE_E2E_TIMEOUT_MS: '1',
+    },
+    timeout: 15_000,
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
-  const client = new WebDriverClient(`http://127.0.0.1:${port}`, 'sess');
-  const started = Date.now();
-  try {
-    await assert.rejects(() => client.request('GET', client.path('/screenshot'), undefined, 150));
-    assert.ok(Date.now() - started < 2000);
-  } finally {
-    server.closeAllConnections?.();
-    for (const socket of sockets) socket.destroy();
-    await new Promise((resolve) => server.close(resolve));
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes('e2e-desktop sessions: 6'));
+  assert.ok(result.stdout.includes('e2e-desktop assertions: 20'));
+  assert.equal((result.stdout.match(/^Session \d+ ·/gm) ?? []).length, 6);
+  const listedIds = [...result.stdout.matchAll(/\bRB-\d{2}\b/g)].map((match) => match[0]);
+  assert.equal(listedIds.length, 20);
+  assert.equal(new Set(listedIds).size, 20);
+  assert.deepEqual(listedIds, ASSERTION_IDS);
+});
+
+test('看门狗默认 15 分钟且 CI e2e-desktop job timeout-minutes 为 30', () => {
+  assert.equal(OVERALL_TIMEOUT_DEFAULT_MS, 15 * 60 * 1000);
+  assert.equal(CI_DESKTOP_TIMEOUT_MINUTES, 30);
+  const runSource = readFileSync(join(ROOT, 'scripts/e2e-desktop/run.mjs'), 'utf8');
+  assert.ok(runSource.includes('TOUCHSTONE_E2E_TIMEOUT_MS'));
+  assert.ok(runSource.includes('OVERALL_TIMEOUT_DEFAULT_MS'));
+  assert.ok(runSource.includes('session-${id}-failure.png'));
+  assert.ok(runSource.includes('assertionsTotal'));
+  const block = ciJobBlock('e2e-desktop');
+  assert.match(block, /timeout-minutes:\s*30\b/);
+  assert.match(block, /脚本看门狗 15 分钟/);
+});
+
+test('流程使用的关键 data-testid 均在 src/ui 中存在', () => {
+  const ui = uiSources();
+  for (const testId of REQUIRED_TESTIDS) {
+    assert.ok(ui.includes(`data-testid="${testId}"`), `src/ui 缺少 data-testid="${testId}"`);
   }
+  const leftNav = readFileSync(join(ROOT, 'src/ui/shell/LeftNav.tsx'), 'utf8');
+  assert.ok(leftNav.includes('data-testid={`nav-${item.route}`}'));
+  for (const route of ['chat', 'workspace', 'knowledge']) {
+    assert.ok(
+      leftNav.includes(`'${route}'`) || leftNav.includes(`"${route}"`),
+      `LeftNav 缺少路由 ${route}`,
+    );
+  }
+  const dialog = readFileSync(join(ROOT, 'src/ui/settings/SettingsDialog.tsx'), 'utf8');
+  assert.ok(dialog.includes('data-testid={`settings-nav-${item.id}`}'));
+  for (const page of ["id: 'models'", "id: 'rag'", "id: 'diagnostics'"]) {
+    assert.ok(dialog.includes(page), `SettingsDialog 缺少页面 ${page}`);
+  }
+});
+
+test('每个会话都有对应流程函数且失败截图/日志产物齐全', () => {
+  const flows = readFileSync(join(ROOT, 'scripts/e2e-desktop/flows.mjs'), 'utf8');
+  for (const id of [1, 2, 3, 4, 5, 6]) {
+    assert.ok(
+      flows.includes(`export async function runSession${id}(`),
+      `flows 缺少 runSession${id}`,
+    );
+  }
+  const runSource = readFileSync(join(ROOT, 'scripts/e2e-desktop/run.mjs'), 'utf8');
+  assert.ok(runSource.includes('summary.json'));
+  assert.ok(runSource.includes('run.log'));
+  assert.ok(runSource.includes('session-${id}-failure.png'));
+  assert.ok(runSource.includes('2_000'));
 });

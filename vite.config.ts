@@ -91,7 +91,7 @@ export default defineConfig({
           branches: coverageGates.branchMinPct,
         },
         'src/ui/**': {
-          lines: coverageGates.kernelServicesMinPct,
+          // UI 行覆盖 90% 门槛已下线，改由桌面/浏览器 E2E 承担用户路径（ADR 0069）；分支下限保留。
           branches: coverageGates.branchMinPct,
         },
         'src/adapters/importers/pdf.ts': {

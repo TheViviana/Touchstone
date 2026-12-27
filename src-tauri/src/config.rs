@@ -12,7 +12,9 @@ pub struct AppConfig {
     pub workspace: String,
     pub rag_url: String,
     pub llm_url: String,
+    #[serde(default = "render::default_anythingllm_url")]
     pub anythingllm_url: String,
+    #[serde(default = "render::default_rag_workspace")]
     pub rag_workspace: String,
     /// PDF 解析引擎：builtin / mineru / auto（ADR 0012）。
     #[serde(default = "default_pdf_engine")]
@@ -223,7 +225,6 @@ fn default_assistant_memory() -> String {
 fn default_rag_self_check() -> String {
     "off".to_string()
 }
-
 fn default_image_size() -> String {
     "1024x1024".to_string()
 }
@@ -247,7 +248,6 @@ fn default_tts_speed() -> f64 {
 fn default_tts_format() -> String {
     "mp3".to_string()
 }
-
 impl Default for AppConfig {
     fn default() -> Self {
         let workspace = dirs::document_dir()

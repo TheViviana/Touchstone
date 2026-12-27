@@ -196,6 +196,7 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
         <textarea
           ref={inputRef}
           className="chat-composer__input"
+          data-testid="chat-input"
           aria-label="向知识库提问"
           aria-expanded={slash !== null}
           aria-controls={slash ? 'chat-slash-menu' : undefined}

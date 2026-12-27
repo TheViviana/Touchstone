@@ -24,7 +24,8 @@
 - 依赖方向：`ui → services → kernel`，`adapters → ports/kernel`；`ui` 不 import `adapters`/`ports`；只有各层 `index.ts` 是公开出口（`pnpm gate:deps`）。
 - kernel 零 IO；services 只认 kernel + ports；组件不直接 `fetch`/`invoke`/读文件。
 - 源码单文件 ≤ 600 行（`pnpm gate:file-size`）。
-- 覆盖率：整体行 ≥ 80%，`kernel`/`services`/`adapters`/`ui` 行 ≥ 90%，各层与整体分支 ≥ 80%，`pdf.ts` 与 `WorkspaceView.tsx` ≥ 85%；行覆盖率不得低于基线（`pnpm test:coverage`、`pnpm gate:coverage-delta`）。
+- 覆盖率：整体行 ≥ 80%，`kernel`/`services`/`adapters` 行 ≥ 90%，各层与整体分支 ≥ 80%，`src/ui/**` 分支 ≥ 80%（行 90% 门槛下线，由 E2E 承担，ADR 0069），`pdf.ts` 与 `WorkspaceView.tsx` ≥ 85%；行覆盖率不得低于基线（`pnpm test:coverage`、`pnpm gate:coverage-delta`）。
+- 测试政策（ADR 0069）：`pnpm test:unit` 全绿且运行时 ≥ 源码声明（超出须由 `each` 展开解释），用例数不再要求只增不减；仅允许清理只断言私有 mock 调用次数/顺序且已有行为/契约覆盖的冗余用例，禁止删 REG/安全/契约/导入金样/门禁/flaky 登记/属性测试；P0-1 十类故障用 `pnpm test:fault-injection`；Linux 桌面真实二进制 E2E 固定 6 会话 / 20 断言（`node scripts/e2e-desktop/run.mjs --list` 可查看）。
 - Lint：`pnpm lint` 为 typescript-eslint type-aware（含 `no-floating-promises`）与 react-hooks（`rules-of-hooks`、`exhaustive-deps`），0 error / 0 warning；界面层不得直连 `localStorage`/`sessionStorage`（`no-restricted-syntax`，走 `src/ui/settings/prefs.ts`，ADR 0049）。
 - 缺陷修复必须先补能复现的回归用例（`docs/06-TESTING.md §二`）；禁止 `test.skip/only/fixme/todo/fails` 长期滞留（`pnpm gate:flaky`，登记见 `docs/flaky.md`）。
 - 版本号四处一致（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`docs/releases/<version>.md`），由 `pnpm gate:versions` 校验。
@@ -43,6 +44,7 @@ pnpm check:full             # 同 check，但在本地补跑覆盖率与棘轮�
 pnpm test:unit              # Vitest 全量单测
 pnpm test:coverage          # 带覆盖率阈值
 pnpm test:gates             # scripts/gates/*.test.mjs
+pnpm test:fault-injection   # P0-1 十类坏输入/故障注入套件（Rust 锚点逐类汇总）
 pnpm test:contract          # tests/contract/*.test.mjs
 pnpm test:import            # 导入夹具与金样
 pnpm test:rag-regression    # RAG 31 题离线结构回归

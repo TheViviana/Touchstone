@@ -170,6 +170,24 @@ fn legacy_config_without_rag_keys_keeps_defaults() {
 }
 
 #[test]
+fn minimal_legacy_config_only_five_keys_uses_existing_defaults() {
+    let minimal = "workspace = \"/tmp/vault\"\n\
+         rag_url = \"http://127.0.0.1:8010\"\n\
+         llm_url = \"http://127.0.0.1:8000\"\n\
+         llm_model = \"mock-chat\"\n\
+         rag_embed_model = \"mock-embed\"\n";
+    let parsed: AppConfig = toml::from_str(minimal).unwrap();
+    assert_eq!(parsed.anythingllm_url, "http://127.0.0.1:3001");
+    assert_eq!(parsed.rag_workspace, "rag2");
+    assert_eq!(parsed.rag_engine, "builtin");
+    assert_eq!(parsed.pdf_engine, "builtin");
+    assert!(!parsed.rag_rerank);
+    assert_eq!(parsed.rag_contextual, "off");
+    assert_eq!(parsed.rag_self_check, "off");
+    assert_eq!(parsed.rag_min_score, 0.0);
+}
+
+#[test]
 fn normalize_config_trims_model_and_rag_fields() {
     let mut config = AppConfig {
         llm_model: "  m1  ".into(),

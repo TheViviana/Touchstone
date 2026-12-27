@@ -144,15 +144,16 @@ jobs:
       - run: pnpm exec playwright install chromium
       - run: pnpm test:e2e
 
-  # Linux 真实二进制桌面 E2E（ADR 0064）：tauri-driver + WebKitGTK WebDriver + xvfb，
-  # 覆盖导入→审核保存、发布→检索命中→撤回、重启持久化三条链路；macOS 另由 probe:launch 承担。
+  # Linux 真实二进制桌面 E2E（ADR 0064 / ADR 0069）：tauri-driver + WebKitGTK WebDriver + xvfb，
+  # 覆盖 6 个会话 / 20 项断言（导入、发布、问答引用回跳、撤回、设置、旧配置迁移、重建、重启与日志健康）；
+  # macOS 不支持 tauri-driver，另由 probe:launch 承担。
   e2e-desktop:
     name: e2e-desktop
     needs: dispatch
     if: needs.dispatch.outputs['e2e-desktop'] == 'true'
     runs-on: ubuntu-latest
-    # 兜底：脚本看门狗 8 分钟；job 级 25 分钟覆盖 apt/cargo install/构建时间。
-    timeout-minutes: 25
+    # 兜底：脚本看门狗 15 分钟；job 级 30 分钟覆盖 apt/cargo install/构建时间。
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

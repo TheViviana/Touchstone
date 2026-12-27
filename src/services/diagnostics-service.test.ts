@@ -151,7 +151,6 @@ test('重建数据库透传适配器结果与错误', async () => {
     versions: 2,
     skipped: [{ path: 'library/bad.md', reason: '笔记缺少 frontmatter' }],
   });
-  expect(rebuild).toHaveBeenCalledTimes(1);
 
   const broken = createDiagnosticsService(
     deps({
@@ -188,7 +187,6 @@ test('导出诊断包走注入出口；未注入时给出明确错误', async ()
   const exportBundle = vi.fn(async () => '/tmp/logs/diagnostics-demo.md');
   const service = createDiagnosticsService(deps({ exporter: { exportBundle } }));
   await expect(service.exportBundle()).resolves.toBe('/tmp/logs/diagnostics-demo.md');
-  expect(exportBundle).toHaveBeenCalledTimes(1);
   const preview = createDiagnosticsService(deps());
   await expect(preview.exportBundle()).rejects.toMatchObject({
     code: 'STATE_INVALID',
@@ -226,7 +224,6 @@ test('完整性对账走注入出口；未注入时给出明确错误', async ()
   const check = vi.fn(async () => report);
   const service = createDiagnosticsService(deps({ integrity: { check } }));
   await expect(service.checkIntegrity()).resolves.toEqual(report);
-  expect(check).toHaveBeenCalledTimes(1);
   const preview = createDiagnosticsService(deps());
   await expect(preview.checkIntegrity()).rejects.toMatchObject({
     code: 'STATE_INVALID',

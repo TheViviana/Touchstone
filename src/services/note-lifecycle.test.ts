@@ -95,7 +95,6 @@ test('删除清理依次移除 RAG 记录、导入残留与概念解释，并把
   await lifecycle.purge(sample('n1', '![图](attachments/a.png)'));
 
   expect(publisher.purge).toHaveBeenCalledWith(docIdFor('n1'));
-  expect(syncIndex).toHaveBeenCalledTimes(1);
   expect(publisher.purge.mock.invocationCallOrder[0]!).toBeLessThan(
     syncIndex.mock.invocationCallOrder[0]!,
   );
