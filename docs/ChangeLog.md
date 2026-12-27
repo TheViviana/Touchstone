@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-273 · 2026-12-28 · 版本收口 · 修正 release 工作流 macOS runner 标签并重打 v0.6.0 tag
+
+- 依据：`ci.yml` 在 main HEAD `1738b89` 全绿（run 52145160878；首次 rust 运行 `mineru::tests::probe_reports_version_or_reason` 偶发失败，同 SHA 重跑失败 job 后通过，非代码回归），推 tag `v0.6.0` 触发 `release.yml` run 52147813319 时 job 在 1 秒内被取消；GitHub check-run 注解为「The configuration 'macos-14-arm64-us-xl' is not supported」，且 GitHub 当前文档列出私有仓库支持的 arm64 macOS 标准标签为 `macos-15`/`macos-26`/`macos-latest`（不再含 `macos-14`）。改为 `macos-15` 并同步发布文档；旧 tag 未产生任何 Release，按要求先删除旧 tag 再在修正后的 HEAD 重新打 `v0.6.0`。
+- 改动文件：`.github/workflows/release.yml`（`runs-on: macos-14` → `macos-15`）；`docs/07-RELEASE.md`（发布流程 runner 标签同步为 `macos-15`）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm test:gates` → 198 pass / 0 fail；`pnpm format:check` → 通过；`git tag -d v0.6.0` 与远端旧 tag 删除/重建见后续操作；`release.yml` 复跑结果见 CL-274。
+- 结论：release 工作流使用当前 GitHub 私有仓库支持的 arm64 runner 标签，tag 指向工作流修复后的 HEAD。
+- 遗留项：确认 `release.yml` 成功、核对 5 个 Release 资产与 `latest.json` 签名、真机验收并补记 CL-274。
+
 ### CL-272 · 2026-12-28 · 版本收口 · 修正桌面 E2E RB-13 成功态等待文案
 
 - 依据：main 提交 `601ba99` 的 `ci.yml` run 52143334387 中 `rust`（含 `cargo audit` 临时忽略）与 `quality`/`e2e` 均成功，仅 `e2e-desktop` RB-13 因 CL-270 误用「已发现」等待成功态超时；CI 日志显示成功态 `model-options-status` 实际文案为「可用模型：mock-chat；默认已选 mock-chat」（加载中空态提示也含「获取可用模型」子串，不能作为等待词）。改为直接等待成功态独有的 `mock-chat`，保留原断言含义且不会在加载前命中空态提示。

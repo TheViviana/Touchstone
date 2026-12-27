@@ -97,7 +97,7 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 `.github/workflows/release.yml` 只在推送 tag `v*` 或手动 `workflow_dispatch`（输入已有 `tag`，可选 `dry_run=true` 只构建与生成、不上传）时触发；普通 push / PR 不会发布，`ci.yml` 日常门禁保持不变。
 
 1. 前置校验：tag 必须以 `v` 开头且等于 `package.json` 版本；`docs/releases/<version>.md` 必须存在；`pnpm gate:versions` 必须通过；tag 必须指向当前 `HEAD`。随后检查 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，缺失时明确失败并提示到仓库 Actions Secrets 配置。
-2. 在 `macos-14` 上安装 pnpm/Node/Rust（`aarch64-apple-darwin`），执行 `pnpm install --frozen-lockfile` 与 `pnpm exec tauri build --target aarch64-apple-darwin`，产出 `.dmg`、`Touchstone.app.tar.gz` 与 `.sig`；产物缺失立即失败。
+2. 在 `macos-15` 上安装 pnpm/Node/Rust（`aarch64-apple-darwin`），执行 `pnpm install --frozen-lockfile` 与 `pnpm exec tauri build --target aarch64-apple-darwin`，产出 `.dmg`、`Touchstone.app.tar.gz` 与 `.sig`；产物缺失立即失败。
 3. 调用 `node scripts/release/latest-json.mjs --version <version> --artifact <Touchstone.app.tar.gz> --sig <.sig> --notes-file docs/releases/<version>.md --tag <tag> --out release-assets/latest.json` 生成 `latest.json`（仅 `darwin-aarch64`，含 `version`/`notes`/`pub_date`/`platforms["darwin-aarch64"] = { signature, url }`；缺签名、非法版本、绝对路径泄漏一律失败，不写占位签名），并用 `shasum -a 256` 生成 `release-assets/SHA256SUMS.txt`。
 4. 用 `GH_TOKEN`（`GITHUB_TOKEN`，`permissions: contents: write`）执行 `gh release create/upload`，上传 `.dmg`、`Touchstone.app.tar.gz`、`.sig`、`latest.json`、`SHA256SUMS.txt`；`dry_run=true` 时跳过上传。并发锁 `release-<ref>` 防止重复发布。
 5. 客户端 `plugins.updater.endpoints` 固定指向 `https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json`；应用内「检查更新」读取该清单并校验 minisign 签名后下载安装。
