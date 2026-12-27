@@ -89,7 +89,7 @@
     background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
     color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), opacity var(--dur) var(--ease);
 
-  /* 迁移别名（app.css 清完即删） */
+  /* 迁移别名（src/styles/** 切片清完即删） */
   --radius-control: var(--r-ctl);
   --radius-surface: var(--r-card);
 }
@@ -192,7 +192,7 @@
 }
 ```
 
-**必须清理的旧令牌**：`--text-muted`、`--accent-strong`、`--track`、`--lg-sheen`、`--lg-inner`、`--lg-elev`、`--lg-bg`、`--hero-veil`、`--hero-veil-soft`、`--fluid-fallback`、`--cover-title-image`、`--cover-title-filter`、`--transition-panel`，连同 `app.css` 里的引用一起删。`--glass-*` 本体按 §8 保留为开关令牌。
+**必须清理的旧令牌**：`--text-muted`、`--accent-strong`、`--track`、`--lg-sheen`、`--lg-inner`、`--lg-elev`、`--lg-bg`、`--hero-veil`、`--hero-veil-soft`、`--fluid-fallback`、`--cover-title-image`、`--cover-title-filter`、`--transition-panel`，连同 `src/styles/**` 切片里的引用一起删。`--glass-*` 本体按 §8 保留为开关令牌。
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "fileSizeMaxLines": 600,
-  "cssMaxLines": 6600,
+  "cssMaxLines": 600,
   "bundle": {
     "jsTotalGzipBytes": 1572864,
     "cssTotalGzipBytes": 61440,

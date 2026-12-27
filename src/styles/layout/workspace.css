@@ -1,0 +1,161 @@
+@media (max-width: 720px) {
+  .settings-overlay {
+    padding: 10px;
+  }
+
+  .settings-modal {
+    grid-template-columns: 164px minmax(0, 1fr);
+    height: calc(100vh - 20px);
+  }
+
+  .settings-form-grid,
+  .settings-swatches {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.app-titlebar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-body {
+  display: grid;
+  grid-template-columns: var(--railnav-w) minmax(0, 1fr);
+  gap: var(--gap);
+  min-height: 0;
+}
+
+.app-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--statusbar-h);
+  padding: 0 12px;
+  overflow: hidden;
+  background: var(--chrome-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.statusbar__item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar__meta {
+  overflow: hidden;
+  margin-left: auto;
+  padding-left: 6px;
+  text-overflow: ellipsis;
+}
+
+.status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+.status-dot--dirty {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+
+/* ---------- 左侧导航卡 ---------- */
+.left-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  background: var(--rail-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--specular);
+}
+
+.left-nav__brand {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.left-nav__spacer {
+  flex: 1;
+}
+
+.left-nav__item {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: var(--transition-ui);
+}
+
+.left-nav__item:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.left-nav__item--active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.left-nav__item--disabled {
+  opacity: 0.4;
+}
+
+/* ---------- 工作台三栏 ---------- */
+.workspace {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--railpanel-w);
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace--list-hidden {
+  grid-template-columns: minmax(0, 1fr) var(--railpanel-w);
+}
+
+.workspace--rail-hidden {
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+}
+
+.workspace--list-hidden.workspace--rail-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sidebar,
+.editor,
+.rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--specular);
+}

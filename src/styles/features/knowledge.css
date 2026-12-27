@@ -1,0 +1,293 @@
+/* ---------- 知识库只读视图：索引健康 / 原文检索 / 文档清单 ---------- */
+.knowledge-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.knowledge-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.knowledge-head__hint {
+  margin: 4px 0 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.knowledge-status {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.knowledge-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.knowledge-stat__label {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.knowledge-stat__value {
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.knowledge-stat__value--text {
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.knowledge-search__label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.knowledge-search__row {
+  display: flex;
+  gap: 8px;
+}
+
+.knowledge-search__row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.knowledge-search__error {
+  margin: 0;
+}
+
+.knowledge-results__summary,
+.knowledge-docs__summary {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.knowledge-hit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knowledge-hit {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.knowledge-hit__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.knowledge-hit__doc {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.knowledge-hit__doc-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+.knowledge-hit__doc-button:hover,
+.knowledge-hit__doc-button:focus-visible {
+  color: var(--accent);
+}
+
+.knowledge-hit__id,
+.knowledge-hit__score {
+  font-variant-numeric: tabular-nums;
+}
+
+.knowledge-hit__text {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-doc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knowledge-doc-item {
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  .knowledge-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.knowledge-search__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.knowledge-search__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.knowledge-section-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.knowledge-verify {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.knowledge-verify__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.knowledge-verify__answer {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.knowledge-verify__row {
+  display: flex;
+  gap: 8px;
+}
+
+.knowledge-verify__row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.knowledge-verify-result {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.knowledge-verify-result--partial,
+.knowledge-verify-result--refuse {
+  border-color: var(--warning);
+}
+
+.knowledge-verify-result__summary {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.knowledge-verify-result__message,
+.knowledge-verify-result__suggested {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.knowledge-verify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knowledge-verify-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.knowledge-verify-sentence__badge {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.knowledge-verify-sentence--untraceable .knowledge-verify-sentence__badge {
+  color: var(--danger);
+}
+
+.knowledge-verify-sentence__text {
+  color: var(--text-primary);
+}
+
+.knowledge-verify-sentence__source {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}

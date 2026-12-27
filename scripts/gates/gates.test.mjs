@@ -276,11 +276,11 @@ test('600 行文件通过', () => {
   assert.deepEqual(checkFileSize([{ path: 'src/a.ts', lines: 600 }]), []);
 });
 
-test('CSS 使用独立上限：7000 行失败、6000 行通过', () => {
-  assert.deepEqual(checkFileSize([{ path: 'src/styles/app.css', lines: 7000 }]), [
-    { path: 'src/styles/app.css', lines: 7000 },
+test('CSS 与源码共用 600 行上限：601 行失败、600 行通过', () => {
+  assert.deepEqual(checkFileSize([{ path: 'src/styles/app.css', lines: 601 }]), [
+    { path: 'src/styles/app.css', lines: 601 },
   ]);
-  assert.deepEqual(checkFileSize([{ path: 'src/styles/app.css', lines: 6000 }]), []);
+  assert.deepEqual(checkFileSize([{ path: 'src/styles/app.css', lines: 600 }]), []);
 });
 
 test('CSS 行数棘轮只降不升：超过基线失败、低于基线通过、基线缺失返回 null', () => {

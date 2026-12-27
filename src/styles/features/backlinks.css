@@ -1,0 +1,454 @@
+/* ---------- 文章关联栏（打开笔记后的右栏） ---------- */
+.rail-article {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rail-article__back {
+  align-self: flex-start;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: var(--transition-ui);
+}
+
+.rail-article__back:hover {
+  border-color: var(--line-strong);
+  color: var(--text-primary);
+}
+
+.rail-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.rail-sec__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.rail-sec__count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: center;
+}
+
+.rail-sec__hint,
+.rail-sub {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+
+.rail-empty {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.rail-links {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-link {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  text-align: left;
+  transition: var(--transition-ui);
+}
+
+.rail-link:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-control);
+}
+
+.rail-link__title {
+  overflow: hidden;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-link__meta {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rail-tag {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  transition: var(--transition-ui);
+}
+
+.rail-tag:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.rail-tag-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.rail-tag-add svg {
+  display: block;
+}
+
+.rail-tag-add:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.rail-tag-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rail-tag-form__input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  font-size: var(--fs-12);
+}
+
+.rail-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.65;
+}
+
+.rail-summary-view,
+.rail-summary-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rail-summary__input {
+  width: 100%;
+  min-height: 76px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-12);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.rail-summary__input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.rail-summary__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail-summary__btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-11);
+}
+
+.rail-summary__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.rail-summary__link--accent {
+  color: var(--accent-ink);
+}
+
+.rail-summary__link:hover {
+  color: var(--accent-ink);
+}
+
+/* 概念：全部手动添加，点开写解释，textarea 下边缘可拖拽改高度。 */
+.concepts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.concept-add {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.concept-add__input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  font-size: var(--fs-12);
+}
+
+.concept-add__button {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--fs-11);
+}
+
+.concept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.concept {
+  padding: 3px 4px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--surface-2);
+}
+
+.concept[data-open='true'] {
+  border-color: var(--line-strong);
+}
+
+.concept__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.concept__term {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  transition: var(--transition-ui);
+}
+
+.concept__term:hover {
+  background: var(--hover);
+}
+
+.concept__name {
+  overflow: hidden;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.concept__dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.concept__remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--fs-13);
+  line-height: 1;
+  transition: var(--transition-ui);
+}
+
+.concept__remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.concept__note {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--fs-12);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.concept__note:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* 图谱：正方形画布，节点可点。 */
+.graph {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.graph__canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--surface-2);
+}
+
+.graph__edge {
+  stroke: var(--line-strong);
+  stroke-width: 0.5;
+}
+
+.graph__edge[data-ring='2'] {
+  stroke: var(--accent-2, var(--line-strong));
+  stroke-dasharray: 2 2;
+  opacity: 0.7;
+}
+
+.graph__node {
+  cursor: pointer;
+}
+
+.graph__node circle {
+  fill: var(--surface-1);
+  stroke: var(--text-tertiary);
+  stroke-width: 0.6;
+  transition: var(--transition-ui);
+}
+
+.graph__node:hover circle,
+.graph__node:focus-visible circle {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+}
+
+.graph__node--center {
+  cursor: default;
+}
+
+.graph__node--center circle {
+  fill: var(--accent);
+  stroke: var(--accent-ink);
+  stroke-width: 0.8;
+}
+
+.graph__node text {
+  fill: var(--text-tertiary);
+  font-size: 3.6px;
+  pointer-events: none;
+}
+
+.graph__node--center text {
+  fill: var(--text-secondary);
+  font-weight: 600;
+}
+
+.graph__node:focus-visible {
+  outline: none;
+}
+
+.graph__legend {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums lining-nums;
+}

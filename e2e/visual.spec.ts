@@ -1,8 +1,15 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import {
+  DEFAULT_E2E_ANSWER,
+  dropMarkdown,
+  importReviewedNote,
+  stubBuiltinHost,
+} from './builtin-host';
 
 /**
- * 视觉快照（本机维护）：工作台浅/深色、阅读与大纲、发布前审核态。
+ * 视觉快照（本机维护）：工作台浅/深色与液态玻璃、阅读与大纲、发布前审核态、
+ * 设置外观/诊断、对话引用、命令面板、知识库与导入覆盖报告。
  * 像素基线只在生成它的平台有效（字体与抗锯齿差异），CI 不做像素比对——见 docs/06-TESTING.md。
  * CI 下提前 return（不是 skip 标记，避免触发 flaky 门禁的跳过扫描）。
  */
@@ -17,6 +24,9 @@ function skipOnCi(): boolean {
   return true;
 }
 const SNAPSHOT = { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.02 } as const;
+
+/** 固定时钟：诊断页检测时间与对话分组标签不随运行时刻漂移。 */
+const FIXED_TIME = '2026-12-27T04:00:00.000Z';
 
 async function createNote(page: Page, title: string, body: string) {
   await page.getByRole('button', { name: '新建', exact: true }).click();
@@ -40,6 +50,27 @@ const NOTE_BODY = [
   '- 每季度演练一次',
   '- 记录恢复耗时',
 ].join('\n');
+
+const NOTE_PATH = '/tmp/touchstone-e2e/备份策略.md';
+const CHAT_NOTE_BODY = '# 备份策略\n\n## 频率\n\n每周做一次全量备份，增量每日。\n';
+const ANSWER = DEFAULT_E2E_ANSWER;
+
+/** 发布「备份策略」：导入 → 审核 → 发布，供对话与知识库快照复用。 */
+async function publishBackupNote(page: Page): Promise<void> {
+  await stubBuiltinHost(page, {
+    sources: { [NOTE_PATH]: CHAT_NOTE_BODY },
+    answer: ANSWER,
+  });
+  await page.goto('/');
+  await importReviewedNote(page, {
+    path: NOTE_PATH,
+    name: '备份策略.md',
+    title: '备份策略',
+    body: CHAT_NOTE_BODY,
+  });
+  await page.getByTestId('publish-action').click();
+  await expect(page.getByTestId('publish-success')).toContainText('发布成功', { timeout: 15_000 });
+}
 
 test('工作台浅色快照', async ({ page }) => {
   if (skipOnCi()) return;
@@ -116,4 +147,112 @@ test('审核态发布面板快照', async ({ page }) => {
   await row.click();
   await expect(page.getByTestId('publish-action')).toBeVisible();
   await expect(page).toHaveScreenshot('review-publish-panel.png', SNAPSHOT);
+});
+
+test('工作台浅色液态玻璃快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  // 背景画布随时间流动；减少动态偏好让流体停在固定帧，保证像素基线稳定。
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.material', 'on');
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-material', 'on');
+  await createNote(page, '备份策略', NOTE_BODY);
+  await expect(page).toHaveScreenshot('workbench-material-light.png', SNAPSHOT);
+});
+
+test('工作台深色液态玻璃快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'dark');
+    window.localStorage.setItem('touchstone.material', 'on');
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-material', 'on');
+  await createNote(page, '备份策略', NOTE_BODY);
+  await expect(page).toHaveScreenshot('workbench-material-dark.png', SNAPSHOT);
+});
+
+test('设置外观面板快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'light'));
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByTestId('settings-nav-appearance').click();
+  await expect(page.getByTestId('settings-dialog')).toBeVisible();
+  await expect(page).toHaveScreenshot('settings-appearance.png', SNAPSHOT);
+});
+
+test('设置诊断面板深色快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await stubBuiltinHost(page);
+  await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'dark'));
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByTestId('settings-nav-diagnostics').click();
+  await expect(page.getByTestId('settings-dialog')).toBeVisible();
+  await expect(page.getByTestId('diagnostics-checked-at')).toContainText(FIXED_TIME);
+  await expect(page.getByTestId('trash-empty')).toBeVisible();
+  await expect(page).toHaveScreenshot('settings-diagnostics-dark.png', SNAPSHOT);
+});
+
+test('对话引用快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'light'));
+  await publishBackupNote(page);
+  await page.getByTestId('nav-chat').click();
+  await page.getByLabel('向知识库提问').fill('备份怎么做');
+  await page.getByTestId('chat-send').click();
+  await expect(page.getByTestId('chat-messages')).toContainText(ANSWER, { timeout: 15_000 });
+  await expect(page.getByTestId('citation-inspector').getByTestId('citation-item')).toHaveCount(1);
+  await expect(page).toHaveScreenshot('chat-citations.png', SNAPSHOT);
+});
+
+test('命令面板快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'light'));
+  await page.goto('/');
+  await page.getByTestId('open-palette').click();
+  await expect(page.getByRole('dialog', { name: '命令面板' })).toBeVisible();
+  await expect(page).toHaveScreenshot('command-palette.png', SNAPSHOT);
+});
+
+test('知识库视图快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'light'));
+  await publishBackupNote(page);
+  await page.getByTestId('nav-knowledge').click();
+  await expect(page.getByTestId('knowledge-status')).toContainText('无漂移');
+  await expect(page.getByTestId('knowledge-docs')).toContainText('备份策略');
+  await page.getByTestId('knowledge-search-input').fill('备份');
+  await page.getByTestId('knowledge-search-submit').click();
+  await expect(page.getByTestId('knowledge-hit')).toContainText(ANSWER);
+  await expect(page).toHaveScreenshot('knowledge-view.png', SNAPSHOT);
+});
+
+test('导入覆盖报告快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await stubBuiltinHost(page, {
+    sources: { [NOTE_PATH]: CHAT_NOTE_BODY },
+    answer: ANSWER,
+  });
+  await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'light'));
+  await page.goto('/');
+  await dropMarkdown(page, {
+    path: NOTE_PATH,
+    name: '备份策略.md',
+    body: CHAT_NOTE_BODY,
+  });
+  await expect(page.getByTestId('staging-title')).toContainText('备份策略', { timeout: 15_000 });
+  await expect(page.getByTestId('coverage-verdict')).toContainText('通过');
+  await expect(page).toHaveScreenshot('import-coverage.png', SNAPSHOT);
 });

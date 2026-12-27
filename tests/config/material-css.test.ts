@@ -8,9 +8,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { readAppCss } from './styles-source';
 
 const root = process.cwd();
-const appCss = readFileSync(join(root, 'src/styles/app.css'), 'utf8');
+const appCss = readAppCss();
 const tokensCss = readFileSync(join(root, 'src/styles/tokens.css'), 'utf8');
 
 function blockOf(css: string, selector: string): string {

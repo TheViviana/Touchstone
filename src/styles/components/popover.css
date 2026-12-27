@@ -1,0 +1,200 @@
+/* ---------- 任务浮层 ---------- */
+.task-menu {
+  position: relative;
+  display: flex;
+}
+
+.task-menu__button {
+  position: relative;
+}
+
+.task-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.task-menu__popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(64vh, 520px);
+  padding: 6px;
+  overflow: hidden;
+  background: var(--pop-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  animation: pop-in var(--dur) var(--ease);
+  user-select: text;
+}
+
+.popover-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 工具栏浮窗：与最近任务浮层共用同一套圆角、描边、投影与磨砂，不再把面板挤进正文布局。 */
+.popover {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(70vh, calc(100vh - 16px));
+  padding: 12px;
+  overflow: auto;
+  background: var(--pop-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  animation: pop-in var(--dur) var(--ease);
+  user-select: text;
+}
+
+.popover--image {
+  width: min(420px, calc(100vw - 16px));
+}
+
+.popover--writing {
+  width: min(680px, calc(100vw - 16px));
+}
+
+.popover .writing-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.popover .writing-panel__yaml {
+  min-height: 132px;
+}
+
+.image-gen-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.image-gen-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.image-gen-panel__head strong {
+  color: var(--text-primary);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.image-gen-panel__previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.image-gen-panel__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+.image-gen-panel__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.job-log__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.job-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+}
+
+.job-log__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.job-log__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.job-log__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.job-log__meta {
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.job-log__reason {
+  color: var(--danger);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.job-log__error {
+  margin: 0;
+}

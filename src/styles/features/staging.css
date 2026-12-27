@@ -1,0 +1,328 @@
+/* ---------- 导入与待审核 ---------- */
+.staging {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.import-dropzone {
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-inner);
+  background: var(--surface-1);
+  text-align: center;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.import-dropzone[data-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.import-dropzone:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+.import-dropzone--over {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+}
+
+.import-dropzone__title {
+  margin: 0 0 2px;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.import-dropzone__hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+
+.staging-error {
+  margin: 0;
+}
+
+.staging-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staging-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  text-align: left;
+  transition: var(--transition-ui);
+}
+
+.staging-item:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-control);
+}
+
+.staging-item--active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  background: var(--surface-1);
+  box-shadow: var(--shadow-control);
+}
+
+.staging-item__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staging-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.staging-actions .button {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 阻断原因跟在按钮行下方，只占一行行高，不把按钮挤出可视区。 */
+.staging-blocked {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.staging-diff {
+  padding: var(--inner-pad) var(--card-pad);
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--surface-2);
+}
+
+.staging-diff__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.staging-diff__stats {
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.staging-diff__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: var(--fs-11);
+  list-style: none;
+}
+
+/* 差异摘要用彩色文字与数字表达：指标下降红、结构缺口琥珀、一致绿。 */
+.diff-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 2px;
+  line-height: 1.7;
+}
+
+.diff-item__label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-item__value {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.diff-item--fail .diff-item__value {
+  color: var(--danger);
+}
+
+.diff-item--warn .diff-item__label,
+.diff-item--warn .diff-item__value {
+  color: var(--warning);
+}
+
+.diff-item--ok {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.staging-diff__list {
+  margin: 6px 0 0;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  list-style: none;
+}
+
+.staging-diff__line {
+  display: flex;
+  gap: 8px;
+  padding: 1px 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.staging-diff__line--add {
+  background: var(--success-soft);
+  color: var(--text-primary);
+}
+
+.staging-diff__line--remove {
+  background: var(--danger-soft);
+  color: var(--text-secondary);
+}
+
+.staging-diff__line--add .staging-diff__mark {
+  color: var(--success);
+}
+
+.staging-diff__line--remove .staging-diff__mark {
+  color: var(--danger);
+}
+
+.staging-diff__line--gap {
+  color: var(--text-tertiary);
+}
+
+.staging-diff__mark {
+  flex: none;
+  width: 1ch;
+  color: var(--text-tertiary);
+}
+
+.staging-diff__text {
+  min-width: 0;
+}
+
+.staging-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 8px;
+  min-width: 0;
+}
+
+.staging-draft__label {
+  flex: none;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.staging-draft__hint {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.staging-draft__size {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.staging-editor {
+  width: 100%;
+  margin: 4px 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  resize: vertical;
+}
+
+/* 正文编辑浮窗：中间层，正文区自己撑满并滚动，编辑时能多看内容。 */
+.editor-modal {
+  position: fixed;
+  z-index: var(--z-overlay);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--glass-scrim);
+}
+
+.editor-modal__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(880px, 100%);
+  max-height: 92vh;
+  min-width: 0;
+  overflow: auto;
+  padding: 10px 12px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-window);
+}
+
+.editor-modal__head,
+.editor-modal__foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.editor-modal__title {
+  min-width: 0;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+textarea.editor-modal__body {
+  flex: none;
+  min-height: 200px;
+  height: clamp(340px, 58vh, 760px);
+  margin: 0;
+  resize: vertical;
+  line-height: 1.7;
+}

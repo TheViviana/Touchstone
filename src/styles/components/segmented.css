@@ -1,0 +1,59 @@
+/* ---------- 分段控件 ---------- */
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  height: var(--ctl-h);
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface-3);
+}
+
+.seg__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: var(--transition-ui);
+}
+
+.seg__btn:hover {
+  color: var(--text-primary);
+}
+
+.seg__btn[aria-pressed='true'] {
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-control);
+}
+
+.seg--block {
+  display: flex;
+  width: 100%;
+}
+
+.seg--block .seg__btn {
+  flex: 1;
+}
+
+.seg--verdict .seg__btn[data-verdict='supported'][aria-pressed='true'] {
+  color: var(--success);
+}
+
+.seg--verdict .seg__btn[data-verdict='refuted'][aria-pressed='true'] {
+  color: var(--danger);
+}
+
+.seg--verdict .seg__btn[data-verdict='open'][aria-pressed='true'] {
+  color: var(--warning);
+}

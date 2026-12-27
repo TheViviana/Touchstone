@@ -3,6 +3,7 @@ import { join, relative, sep } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import type { InvokeFn } from '../../src/adapters';
 import { composeApp } from '../../src/compose';
+import { readAppCss } from './styles-source';
 
 const root = process.cwd();
 const config = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
@@ -27,7 +28,7 @@ test('顶栏拖拽显式申请 startDragging 权限', () => {
 });
 
 test('没有使用 -webkit-app-region 拖拽', () => {
-  const css = readFileSync(join(root, 'src/styles/app.css'), 'utf8');
+  const css = readAppCss();
   expect(css).not.toContain('-webkit-app-region');
 });
 

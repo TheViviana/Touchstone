@@ -1,0 +1,171 @@
+/* ---------- 语音输入（STT）控件 ---------- */
+.dictation-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dictation-control__recording {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.dictation-control__timer {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.dictation-control__status {
+  font-size: var(--fs-12);
+  color: var(--muted, var(--text-2));
+  white-space: nowrap;
+}
+
+.dictation-control__error {
+  font-size: var(--fs-12);
+  color: var(--danger);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* ADR 0050：推理模型思考过程折叠块（只展示当前轮，不落盘）。 */
+.reasoning-fold {
+  margin: 0 0 10px;
+  border: 1px solid var(--line-1);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.reasoning-fold > summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.reasoning-fold__text {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* ADR 0052：引用核验与逐句徽标。 */
+.answer-check {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.answer-check__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.answer-check__summary {
+  color: var(--text-2);
+}
+.answer-check__notice {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-1);
+  background: var(--surface-2);
+}
+.answer-check__notice--block {
+  border-color: var(--danger, #b3261e);
+}
+.answer-check__claims {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.answer-check__claim {
+  line-height: 1.6;
+}
+.claim-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-1);
+  font-size: 11px;
+  line-height: 20px;
+  cursor: pointer;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.claim-badge:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.claim-badge--ok {
+  color: #1b7f4b;
+  border-color: #1b7f4b55;
+}
+.claim-badge--warn {
+  color: #9a6700;
+  border-color: #9a670055;
+}
+.claim-badge--bad {
+  color: #b3261e;
+  border-color: #b3261e55;
+}
+
+/* 受控工具调用卡片（4a）：只在开启 agent_tools 且当前轮有工具事件时出现 */
+.tool-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.tool-call {
+  border: 1px solid var(--color-border, rgb(255 255 255 / 10%));
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgb(255 255 255 / 3%);
+  font-size: 12px;
+}
+
+.tool-call__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tool-call__name {
+  font-weight: 600;
+}
+
+.tool-call__status {
+  opacity: 0.8;
+}
+
+.tool-call__args,
+.tool-call__result,
+.tool-call__error {
+  margin: 4px 0 0;
+  word-break: break-word;
+}
+
+.tool-call__error {
+  color: #ffb4a8;
+}
+
+.tool-call__confirm {
+  margin-top: 8px;
+}

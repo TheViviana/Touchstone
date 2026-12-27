@@ -1,0 +1,97 @@
+/* ---------- 命令面板 ---------- */
+.palette-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(16px, 9vh) 20px 20px;
+  background: var(--glass-scrim);
+  animation: fade-in var(--dur) var(--ease);
+}
+
+.palette {
+  width: min(600px, calc(100vw - 40px));
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--pop-bg);
+  box-shadow: var(--shadow-window);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  animation: pop-in var(--dur) var(--ease);
+}
+
+.palette__input {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--fs-14);
+}
+
+.palette__input:focus {
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.palette__list {
+  max-height: 46vh;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+
+.palette__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--fs-12);
+  text-align: left;
+  transition: var(--transition-ui);
+}
+
+.palette__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  color: var(--text-tertiary);
+}
+
+.palette__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette__item--active,
+.palette__item:hover {
+  background: var(--accent-soft);
+}
+
+.palette__item--active .palette__icon {
+  background: var(--surface-1);
+  color: var(--accent-ink);
+}
+
+.palette__hint {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}

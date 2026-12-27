@@ -1,0 +1,69 @@
+/* ---------- 通用文字 ---------- */
+.empty-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-12);
+}
+
+.column-title {
+  margin: 0 0 6px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.card-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error-banner {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--r-inner);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+.error-banner p {
+  margin: 0 0 4px;
+}
+
+.error-banner ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.route-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 32px;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--specular);
+  text-align: center;
+}
+
+/* ---------- 一级/内嵌卡片 ---------- */
+.inner-card {
+  padding: var(--inner-pad) var(--card-pad);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+}
+
+.inner-card + .inner-card {
+  margin-top: 6px;
+}

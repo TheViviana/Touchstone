@@ -1,0 +1,39 @@
+/* 界面样式（ADR 0019）：36px 顶栏卡 + 浅冷灰窗口底 + 白卡片 + 6px 缝；
+   控件统一 28px；橙只做主操作、当前选中与焦点。只改视觉，不改动 data-testid / aria / 业务契约。 */
+
+/* ---------- 壳：顶栏卡 / 主体 / 状态栏卡 三行 ---------- */
+.app-shell {
+  display: grid;
+  grid-template-rows: var(--titlebar-h) minmax(0, 1fr) var(--statusbar-h);
+  gap: var(--gap);
+  height: 100%;
+  padding: var(--gap);
+  background: var(--surface-0);
+}
+
+/* 顶栏卡：与 36px 卡同高的单行，左侧让位交通灯（--titlebar-lead），右侧两个 28px 图标按钮。 */
+.app-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 8px 0 var(--titlebar-lead);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--specular);
+  user-select: none;
+}
+
+.app-titlebar__drag {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+}
+
+.nav-settings {
+  position: relative;
+  flex: none;
+}

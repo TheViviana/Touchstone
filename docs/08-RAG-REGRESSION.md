@@ -148,6 +148,12 @@ pnpm test:answer-eval --live
 | UI-VIS-01 | 工作台浅色 / 深色视觉快照（本机维护）                | `e2e/visual.spec.ts`                |
 | UI-VIS-02 | 阅读与点阵大纲视觉快照                               | `e2e/visual.spec.ts`                |
 | UI-VIS-03 | 审核态发布面板视觉快照                               | `e2e/visual.spec.ts`                |
+| UI-VIS-04 | 液态玻璃工作台浅色 / 深色视觉快照                    | `e2e/visual.spec.ts`                |
+| UI-VIS-05 | 设置外观 / 诊断面板视觉快照                          | `e2e/visual.spec.ts`                |
+| UI-VIS-06 | 对话引用检查器视觉快照                               | `e2e/visual.spec.ts`                |
+| UI-VIS-07 | 命令面板浮层视觉快照                                 | `e2e/visual.spec.ts`                |
+| UI-VIS-08 | 知识库视图视觉快照                                   | `e2e/visual.spec.ts`                |
+| UI-VIS-09 | 导入覆盖报告视觉快照                                 | `e2e/visual.spec.ts`                |
 | CSP-01    | src 外网字面量全部登记进 CSP                         | `tests/config/tauri-config.test.ts` |
 
 映射表由 `pnpm gate:reg` 校验：编号连续唯一、测试文件存在、每个编号都在对应测试文件里以 `REG-xxx` 标记出现；改测试时同步改表。

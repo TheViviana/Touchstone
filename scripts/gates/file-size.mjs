@@ -13,7 +13,7 @@ export function countLines(text) {
   return text.split('\n').length;
 }
 
-/** `.css` 走独立的 cssMaxLines 上限（不参与 600 行源码门槛），其余仍用 fileSizeMaxLines。 */
+/** `.css` 与源码同为 600 行上限：`cssMaxLines` 显式声明（缺省回落 `fileSizeMaxLines`），逻辑不分叉。 */
 export function maxLinesFor(path, config = CONFIG) {
   if (path.endsWith('.css')) return config.cssMaxLines ?? config.fileSizeMaxLines;
   return config.fileSizeMaxLines;

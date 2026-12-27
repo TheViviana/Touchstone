@@ -2,7 +2,7 @@
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
-> 更新：2026-12-26
+> 更新：2026-12-27
 
 ## 一、规则
 
@@ -31,6 +31,14 @@
 | [changelog/2026-12.md](./changelog/2026-12.md) | CL-001～CL-111 | 111    | 2026-12-24 从主账本迁出，按编号倒序 |
 
 ## 四、记录（倒序）
+
+### CL-250 · 2026-12-27 · P1-2 · CSS 分层切片、视觉快照扩到 12 张与样式长度门禁收紧
+
+- 依据：用户《砚 P1-2 提示词——CSS 分层切片、视觉快照扩容与样式长度门禁收紧》C1–C6；ADR 0065；`Prompt.md` 第七节。
+- 改动文件：`src/styles/app.css`（改为 2 行头注释 + 30 条有序 `@import` 清单）、30 个切片 `src/styles/{layout,components,features,theme}/*.css`（`layout/shell.css`、`layout/workspace.css`、`layout/motion-responsive.css`、`components/{text-card,button,segmented,input,chip,popover,palette,model-picker}.css`、`features/{settings,settings-diagnostics,knowledge-sidebar,editor,review-rail,outline,backlinks,staging,coverage,markdown,chat,chat-composer,knowledge,writing-panorama,citations,knowledge-docs,assistant-settings,chat-extras}.css`、`theme/material.css`）、`e2e/visual.spec.ts`（新增 8 个视觉快照用例并复用假宿主与固定时钟，CI 仍 `skipOnCi()` 提前 return）与 `e2e/visual.spec.ts-snapshots/*-darwin.png` 8 张新基线、`tests/config/styles-source.ts`（按清单拼接切片，缺失即抛错）、`tests/config/material-css.test.ts` 与 `tests/config/tauri-config.test.ts`（改读 `readAppCss()`，断言不变）、`config/quality-gates.json`（`cssMaxLines` 6600→600）、`scripts/gates/file-size.mjs`（注释同步，逻辑不动）、`scripts/gates/gates.test.mjs`（CSS 共用 600 行上限用例）、`docs/baselines/css-lines.json`（32 个样式文件逐文件登记）、`docs/adr/0065-css-layering-and-style-gates.md` 与 `docs/adr/README.md`（登记 0065、下一位 0066）、`Prompt.md`（第七节 E2E 行 20→28 passed 与视觉快照 4→12 条；文件长度行改为源码与 CSS 单文件 ≤ 600 行并同步实测基线）、`docs/06-TESTING.md`（视觉快照 12 张与 `styles-source.ts` 读取说明）、`docs/08-RAG-REGRESSION.md`（UI-VIS 行补新增快照）、`docs/09-UI-STYLE-PROMPT.md`（旧 `app.css` 单文件表述改为 `src/styles/**` 切片）、`docs/ChangeLog.md`。
+- 验证命令与结果：锚点校验 `wc -l src/styles/app.css` → 6513，10 个指定行内容吻合；切片回拼校验 → `files: 30 bytes equal: true`，`shasum -a 256 /tmp/app.css.orig /tmp/app.css.rebuilt` 均为 `bc771bfca00cef628376eb20cdb249c0944c932f8c0cb4644f553875dd38bdaa`；拆分前后 `pnpm build` 的 `dist/assets/*.css` 哈希一致（index `f73346919cb1a78d906c70cce0665093bea0d69618bae814a6be20c8586b85f0`、katex `cceec35c8106d19cdd44be57f3eb87dac725fed70e840b5f4ff71762d612a993`，diff 为空）；`pnpm format:check`、`pnpm lint`、`pnpm typecheck` 通过；`env -u CI pnpm exec playwright test e2e/visual.spec.ts --update-snapshots` → 12 passed（新增 8 张 darwin 基线），复跑 `env -u CI pnpm exec playwright test e2e/visual.spec.ts` → 12 passed（零像素差异）；`env -u CI pnpm test:e2e` → 28 passed (13.6s)（环境默认 CI=true 会提前 return，显式 unset 以执行本机像素比对）；`pnpm test:coverage` → 251 文件 / 1746 用例全绿，98.41% 行 / 96.58% 语句 / 96.89% 函数 / 89.72% 分支，`pnpm gate:coverage-delta` → ok (lines 98.41%, baseline 98.41%)；`pnpm test:gates` → 134 pass / 0 fail；`pnpm gate:file-size` → ok（32 个样式文件通过 600 行上限与逐文件棘轮）；`pnpm gate:bundle-size` → ok (js gzip 1378407 B, css gzip 25603 B)；`pnpm gate:baseline` → ok；`pnpm gate:docs` → ok；`pnpm gate:adr` → ok (65 docs)；`pnpm gate:test-count` → ok (runtime 1746, source 1736, files 251, each 5)；`pnpm gate:flaky` → ok；`pnpm gate:changelog` → ok；`pnpm check` → all steps passed。
+- 结论：通过。30 个切片只搬不改、层叠顺序不变，回拼字节一致且构建 CSS 内容哈希不变；12 张视觉快照（4 旧 + 8 新）拆分前后零像素差异；样式单文件统一 600 行上限并按文件登记棘轮。
+- 遗留项：无。
 
 ### CL-249 · 2026-12-26 · P0 收口 · 补记并回后真实 CI 全绿（run 51969279279）并收口 ADR 0064
 
