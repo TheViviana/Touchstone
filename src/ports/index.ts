@@ -14,9 +14,14 @@ export type {
   ToolChatResponse,
 } from './agent-tools';
 export type {
+  DbBackupEntry,
   DbRebuildResult,
   DbRebuildSkipped,
+  DatabaseBackups,
   DatabaseMaintenance,
+  DbRecoveryInfo,
+  DbRecoveryStatus,
+  DbRestoreResult,
   DiagnosticsExport,
   IntegrityCheck,
   IntegrityReport,

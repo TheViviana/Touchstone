@@ -45,6 +45,8 @@ pub struct AppState {
     config_stamp: RwLock<Option<ConfigStamp>>,
     /// 外部改坏配置时只告警一次，配置文件再次合法并重载后复位。
     config_warned: AtomicBool,
+    /// 本次启动是否隔离了损坏数据库并从 Markdown 重建（ADR 0074），供诊断页展示。
+    recovery: RwLock<Option<crate::db::DbRecoveryInfo>>,
 }
 
 impl AppState {
@@ -56,11 +58,31 @@ impl AppState {
         let config_stamp = file_stamp(&config_path);
 
         // 以下顺序与 lib.rs 原 setup 完全一致，失败语义保持"记录但不拦启动"。
-        let migrations = crate::db::migrate(&root)?;
+        let outcome = crate::db::migrate_with_recovery(&root)?;
+        let migrations = outcome.versions;
+        let recovery = outcome.recovery;
         crate::diagnostics::set_context(
             root.to_string_lossy().to_string(),
             migrations.last().cloned().unwrap_or_default(),
         );
+        // 启动自动对账修复（ADR 0074）：Markdown 是唯一真相，先收敛派生行再判断是否一致。
+        match crate::db::reconcile(&root) {
+            Ok(report) => {
+                if report.has_fixes() {
+                    log::info!(
+                        "启动自动对账 修复 inserted={} updated={} versions={} removed={}",
+                        report.inserted,
+                        report.updated,
+                        report.versions_added,
+                        report.removed
+                    );
+                }
+                if report.skipped > 0 {
+                    log::warn!("启动自动对账 跳过无效笔记 skipped={}", report.skipped);
+                }
+            }
+            Err(error) => log::warn!("启动自动对账失败：{error}"),
+        }
         match crate::integrity::check(&root) {
             Ok(report) => {
                 if report.missing_files.is_empty()
@@ -113,6 +135,7 @@ impl AppState {
             config_path: Some(config_path),
             config_stamp: RwLock::new(config_stamp),
             config_warned: AtomicBool::new(false),
+            recovery: RwLock::new(recovery),
         })
     }
 
@@ -125,7 +148,16 @@ impl AppState {
             config_path: None,
             config_stamp: RwLock::new(None),
             config_warned: AtomicBool::new(false),
+            recovery: RwLock::new(None),
         }
+    }
+
+    /// 本次启动的数据库损坏恢复告知；未发生损坏恢复时为 None。
+    pub fn recovery_info(&self) -> Option<crate::db::DbRecoveryInfo> {
+        self.recovery
+            .read()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
     }
 
     pub fn workspace(&self) -> &Workspace {
@@ -402,9 +434,89 @@ mod tests {
         }
 
         let _state = AppState::init().unwrap();
+        let logs = captured_logs();
+        assert!(logs.iter().any(|line| line.contains("启动对账 一致")));
+        assert!(!logs.iter().any(|line| line.contains("启动自动对账 修复")));
+    }
+
+    fn write_valid_note(root: &Path, id: &str) {
+        std::fs::create_dir_all(root.join("library")).unwrap();
+        let meta = serde_json::json!({
+            "id": id,
+            "title": format!("标题 {id}"),
+            "status": "reviewed",
+            "verdict": "open",
+            "tags": [],
+            "source": { "kind": "manual", "path": "", "sha256": "", "importedAt": "2026-12-24T10:00:00+08:00" },
+            "cleaning": { "mode": "fidelity", "report": null, "coverage": null },
+            "rag": { "docId": null, "publishedTitle": null, "publishedAt": null, "contentHash": null, "workspace": "rag2" },
+            "createdAt": "2026-12-24T10:00:00+08:00",
+            "updatedAt": "2026-12-24T10:00:00+08:00"
+        });
+        std::fs::write(
+            root.join("library").join(format!("{id}.md")),
+            format!("---\n{}\n---\n正文", serde_json::to_string(&meta).unwrap()),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn startup_reconcile_heals_external_library_edits_then_reports_consistent() {
+        let mut env = EnvGuard::new();
+        install_log_capture();
+        let root = tempdir().unwrap();
+        let config_dir = tempdir().unwrap();
+        init_with_config(root.path(), config_dir.path(), "log-heal");
+        env.set("TOUCHSTONE_WORKSPACE", Some(root.path()));
+        env.set("TOUCHSTONE_CONFIG_DIR", Some(config_dir.path()));
+        write_valid_note(root.path(), "external-note");
+        if let Ok(mut lines) = LOG_LINES.lock() {
+            lines.clear();
+        }
+
+        let _state = AppState::init().unwrap();
+        let logs = captured_logs();
+        let fix_index = logs
+            .iter()
+            .position(|line| line.contains("启动自动对账 修复 inserted=1"))
+            .expect("应记录自动修复计数");
+        let consistent_index = logs
+            .iter()
+            .position(|line| line.contains("启动对账 一致"))
+            .expect("修复后应判定一致");
+        assert!(fix_index < consistent_index);
+    }
+
+    #[test]
+    fn startup_quarantines_corrupt_database_and_exposes_recovery_notice() {
+        let mut env = EnvGuard::new();
+        install_log_capture();
+        let root = tempdir().unwrap();
+        let config_dir = tempdir().unwrap();
+        init_with_config(root.path(), config_dir.path(), "log-corrupt");
+        env.set("TOUCHSTONE_WORKSPACE", Some(root.path()));
+        env.set("TOUCHSTONE_CONFIG_DIR", Some(config_dir.path()));
+        write_valid_note(root.path(), "rebuild-note");
+        std::fs::create_dir_all(root.path().join(".touchstone")).unwrap();
+        std::fs::write(
+            root.path().join(".touchstone/state.db"),
+            b"corrupt state database",
+        )
+        .unwrap();
+
+        let state = AppState::init().unwrap();
+        let notice = state.recovery_info().expect("启动后应可查询损坏恢复告知");
+        assert!(notice.quarantined_file.starts_with("corrupt-"));
+        assert_eq!(notice.rebuilt_notes, 1);
+        assert_eq!(notice.rebuilt_versions, 1);
+        assert!(root
+            .path()
+            .join(".touchstone/backups")
+            .join(&notice.quarantined_file)
+            .is_file());
         assert!(captured_logs()
             .iter()
-            .any(|line| line.contains("启动对账 一致")));
+            .any(|line| line.contains("数据库损坏，已隔离到")));
     }
 
     #[test]

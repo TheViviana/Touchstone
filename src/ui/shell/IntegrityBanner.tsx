@@ -12,6 +12,7 @@ export interface IntegrityBannerProps {
   onRebuildDatabase?: () => void;
   onRebuildIndex?: () => void;
   onOpenMaintenance?: () => void;
+  onExportDiagnostics?: () => void;
   busy?: boolean;
   bannerError?: IntegrityBannerError | null;
 }
@@ -22,6 +23,7 @@ export function IntegrityBanner({
   onRebuildDatabase,
   onRebuildIndex,
   onOpenMaintenance,
+  onExportDiagnostics,
   busy,
   bannerError,
 }: IntegrityBannerProps) {
@@ -76,6 +78,17 @@ export function IntegrityBanner({
               onClick={onOpenMaintenance}
             >
               打开诊断与维护
+            </button>
+          ) : null}
+          {onExportDiagnostics ? (
+            <button
+              type="button"
+              className="button button--ghost"
+              data-testid="integrity-export-diagnostics"
+              disabled={busy}
+              onClick={onExportDiagnostics}
+            >
+              导出诊断包
             </button>
           ) : null}
         </>

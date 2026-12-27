@@ -43,4 +43,5 @@ export const ERROR_CODES = [
   'NET_UNAUTHORIZED',
   'INVALID_INPUT',
   'INTERNAL',
+  'DB_RESTORE_FAILED',
 ] as const;

@@ -231,6 +231,52 @@ test('完整性对账走注入出口；未注入时给出明确错误', async ()
   });
 });
 
+test('数据库备份未注入时报 STATE_INVALID，注入后校验名称并委托', async () => {
+  const preview = createDiagnosticsService(deps());
+  await expect(preview.listDbBackups?.()).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  await expect(preview.restoreDbBackup?.('state-a.db')).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+  });
+
+  const dbBackups = {
+    list: vi.fn(async () => [
+      {
+        name: 'state-20261227-100000.db',
+        kind: 'state',
+        size: 100,
+        modifiedAt: '2026-12-27 10:00:00',
+      },
+    ]),
+    restore: vi.fn(async (name: string) => ({ restored: name, backupBefore: null })),
+  };
+  const service = createDiagnosticsService(deps({ dbBackups }));
+  await expect(service.listDbBackups?.()).resolves.toHaveLength(1);
+  await expect(service.restoreDbBackup?.('state-20261227-100000.db')).resolves.toEqual({
+    restored: 'state-20261227-100000.db',
+    backupBefore: null,
+  });
+  await expect(service.restoreDbBackup?.('../outside.db')).rejects.toMatchObject({
+    code: 'FILE_ESCAPE',
+  });
+  await expect(service.restoreDbBackup?.('')).rejects.toMatchObject({ code: 'FILE_ESCAPE' });
+  expect(dbBackups.restore).toHaveBeenCalledTimes(1);
+});
+
+test('损坏恢复告知未注入时为 null，注入后透传状态', async () => {
+  const preview = createDiagnosticsService(deps());
+  await expect(preview.recoveryNotice?.()).resolves.toBeNull();
+  const info = {
+    quarantinedFile: 'corrupt-x.db',
+    rebuiltNotes: 1,
+    rebuiltVersions: 1,
+    recoveredAt: '2026-12-27T10:00:00+08:00',
+  };
+  const service = createDiagnosticsService(
+    deps({ dbRecovery: { status: vi.fn(async () => info) } }),
+  );
+  await expect(service.recoveryNotice?.()).resolves.toEqual(info);
+});
+
 test('完整性对账透传适配器抛出的原始错误', async () => {
   const service = createDiagnosticsService(
     deps({

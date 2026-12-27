@@ -50,6 +50,10 @@ const GUIDANCE: Record<ErrorCode, ErrorGuidance> = {
   DISK_FULL: { message: '磁盘空间不足', actionLabel: '清理磁盘后重试' },
   DB_BUSY: { message: '数据库正忙，请稍后重试' },
   DB_CORRUPT: { message: '本地数据库已损坏', actionLabel: '从 Markdown 重建数据库' },
+  DB_RESTORE_FAILED: {
+    message: '数据库备份恢复失败，当前数据库未被替换',
+    actionLabel: '检查备份文件',
+  },
   INDEX_NOT_LOADED: { message: '检索索引尚未加载', actionLabel: '打开设置重建索引' },
   INDEX_STALE: { message: '检索索引已过期', actionLabel: '重建索引' },
   INDEX_DIM_MISMATCH: { message: '索引向量维度与模型不一致', actionLabel: '重建索引' },

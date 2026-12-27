@@ -56,3 +56,34 @@ export interface TrashPort {
   list(): Promise<TrashEntry[]>;
   restore(id: string): Promise<TrashRestoreResult>;
 }
+
+/** 数据库备份条目（ADR 0074）：`state-*` 可恢复，`corrupt-*` 仅保留供排查。 */
+export interface DbBackupEntry {
+  name: string;
+  kind: string;
+  size: number;
+  modifiedAt: string;
+}
+
+export interface DbRestoreResult {
+  restored: string;
+  backupBefore: string | null;
+}
+
+/** 数据库备份列表与恢复闭环（ADR 0074）。 */
+export interface DatabaseBackups {
+  list(): Promise<DbBackupEntry[]>;
+  restore(name: string): Promise<DbRestoreResult>;
+}
+
+/** 本次启动损坏数据库隔离并从 Markdown 重建的告知（ADR 0074）。 */
+export interface DbRecoveryInfo {
+  quarantinedFile: string;
+  rebuiltNotes: number;
+  rebuiltVersions: number;
+  recoveredAt: string;
+}
+
+export interface DbRecoveryStatus {
+  status(): Promise<DbRecoveryInfo | null>;
+}

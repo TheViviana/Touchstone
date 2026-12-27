@@ -32,6 +32,36 @@
 
 ## 四、记录（倒序）
 
+### CL-262 · 2026-12-27 · 数据可信可恢复 · T2：自动对账修复、备份恢复、损坏隔离重建与迁移注入
+
+- 依据：用户任务《砚-T2提示词-数据可信可恢复》C1–C5；`Prompt.md` 5.4、5.5、第七节；`docs/adr/0061`（本次修订）、`ADR 0070`（前向兼容守卫）；在已提交基线 `cc64064` 上新增，未改动 S2/S3/S4 既有代码与默认档。
+- 改动文件：
+  - `src-tauri/src/db.rs`：迁移入口改为 `migrate_once(root, migrations)` + `migrate_with_recovery`（仅 `DB_CORRUPT` 隔离重建，前向不兼容/只读/忙原样返回）；新增 `DbRecoveryInfo`、`MigrateOutcome`、`Rebuild` 前备份、复用 `scan_library_markdown` 递归扫描、`#[cfg(test)] migrate_with` 注入入口、`version_id` 统一。
+  - `src-tauri/src/db/sync.rs`（新增）：与完整性同口径扫描、写路径 `sync_path` 增量 upsert/版本幂等/缺失删除（保留版本）、启动 `reconcile`（不删磁盘缺失行、同路径换 id 清理孤儿、重复执行零改动）及单测。
+  - `src-tauri/src/db/backup.rs`（新增）：`state-*.db` 唯一命名与轮转 5 份、`list_backups`（state/corrupt、时间倒序、跳过符号链接）、`restore_backup`（名称校验、只读校验备份完整性/未知版本、恢复前 `VACUUM INTO` 备份当前库、去侧车原子替换、迁移+只读对账校验失败回滚并返回 `DB_RESTORE_FAILED`）及单测。
+  - `src-tauri/src/db/recovery.rs`（新增）：`quarantine_corrupt` 将损坏 `state.db` 及 `-wal`/`-shm` 移为 `corrupt-<UTC 时间戳>.db[ -wal/-shm]`，非 SQLite/截断/位翻转隔离重建单测、前向不兼容与只读库不隔离单测。
+  - `src-tauri/src/db/migration_tests.rs`（新增）：注入第二条与失败迁移，验证按序、备份、旧数据保留、事务回滚、版本戳与幂等。
+  - `src-tauri/src/fs_ops.rs`、`src-tauri/src/fs_ops/tests.rs`、`src-tauri/src/trash.rs`：写盘/移动/移入回收站/恢复后挂钩 `sync_path`（失败仅告警）；写/状态变更/同内容重复写/回收站/恢复/一致性集成测试。
+  - `src-tauri/src/state.rs`：`AppState::init` 用 `migrate_with_recovery`、保存恢复告知 `recovery_info()`、迁移后先 `db::reconcile` 并记录修复计数再记录 `启动对账 一致/不一致`；新增外部编辑启动自愈与损坏库恢复告知/日志测试。
+  - `src-tauri/src/error.rs`：追加 `DB_RESTORE_FAILED`（40 → 41 个错误码）、`ReadOnly` 映射 `FILE_READ_ONLY`；`src/kernel/errors.test.ts`、`src/kernel/error-guidance.ts` 同步。
+  - `src-tauri/src/commands/db.rs`、`src-tauri/src/lib.rs`、`src/adapters/tauri/ipc-bindings.generated.ts`（重新生成）：新增 `db_list_backups` / `db_restore_backup` / `db_recovery_status`（IPC 命令 70 → 73、错误码 41 同步）。
+  - `src/ports/diagnostics.ts`、`src/ports/index.ts`、`src/services/diagnostics-service.ts`、`src/services/index.ts`、`src/adapters/tauri/database.ts`、`src/adapters/index.ts`、`src/compose-assist.ts`：新增 `DatabaseBackups` / `DbRecoveryStatus` 端口、服务校验与适配器逐字段校验及单测；`ui` 不直接 `invoke`。
+  - `src/ui/settings/DiagnosticsBackups.tsx`（新增）、`src/ui/settings/DiagnosticsPanel.tsx`、`src/ui/settings/DiagnosticsPanel.integrity.test.tsx`、`src/ui/settings/DiagnosticsBackups.test.tsx`（新增）：诊断页列出 state/corrupt 备份、仅恢复 state、失败错误条、恢复后提示重启生效、展示本次启动损坏恢复告知。
+  - `src/ui/shell/IntegrityBanner.tsx`、`src/ui/shell/App.tsx`、`src/ui/shell/IntegrityBanner.test.tsx`、`src/ui/shell/AppIntegrity.test.tsx`：缺失文件提示新增「导出诊断包」动作与失败重试、成功展示路径；不新增 CSS/布局。
+  - `docs/adr/0074-data-trust-and-recovery.md`（新增）、`docs/adr/0061-integrity-check-readonly-reconciliation.md`（文末修订）、`docs/adr/README.md`（登记 0074、下一位 0075）、`docs/02-MODULES.md`、`docs/04-USER-GUIDE.md`、`docs/10-TROUBLESHOOTING.md`、`Prompt.md`（5.4 自动修复/备份恢复/损坏隔离条款与第七节实测数字）、`docs/baselines/coverage.json`、`docs/baselines/rust-coverage.json`。
+- 验证命令与结果：
+  - `cargo test --manifest-path src-tauri/Cargo.toml --lib db::` → 20 passed；`integrity::` → 12 passed；`trash::` → 6 passed；`fs_ops::` → 11 passed；`state::` → 12 passed，逐类退出码 0。
+  - `pnpm check:rust` → fmt/clippy 通过，`test result: ok. 321 passed; 0 failed`，退出码 0。
+  - 定向前端 `vitest run`（IntegrityBanner/AppIntegrity/DiagnosticsPanel/DiagnosticsPanel.integrity/DiagnosticsBackups/note-repository/database/diagnostics-service）→ 全绿，退出码 0。
+  - `pnpm test:unit` → 1778 运行时用例全部通过（源码声明 1768，`each` 展开 5 组）；`pnpm test:coverage` → 98.42% 行 / 96.61% 语句 / 96.91% 函数 / 89.78% 分支；`pnpm gate:coverage-delta`、`gate:test-count` 通过。
+  - `pnpm test:gates`、`test:contract`、`test:import`、`test:rag-regression`、`test:fault-injection` 均退出码 0（故障注入十类坏输入锚点全通过）。
+  - `pnpm gate:docs`、`gate:adr`（74 docs）、`gate:ipc`（73 commands / 41 error codes synced / bindings ok）、`gate:file-size`、`gate:deps`、`gate:reg`（35 entries）、`gate:baseline`（覆盖率基线 98.42%/89.78%、Rust 85.6685%、用例 1768 个）全部通过。
+  - `pnpm gate:rust-coverage` → `rust-coverage: ok (lines 85.6685%, baseline 85.6239%)`，基线抬到 85.6685%。
+  - `pnpm test:e2e` → 28 passed，含视觉快照零像素差异（`设置诊断面板深色快照` 通过），退出码 0。
+  - `pnpm format:check`、`pnpm lint`、`pnpm typecheck` 均通过，退出码 0；`pnpm check` → `[check] all steps passed`，退出码 0。
+- 结论：通过，T2 数据可信可恢复六项要求（增量同步/启动自动修复/损坏隔离重建/备份列表恢复/迁移注入/文档与 ADR）全部落地并由真实测试与门禁验证。
+- 遗留项：`corrupt-*.db` 不自动清理，需用户确认后手动删除；恢复备份后需重启应用生效；真机 GUI 上点选「恢复」「导出诊断包」的手工烟雾留待发布前人工确认。
+
 ### CL-261 · 2026-12-27 · RAG 默认档 · S4：跨脚本特征归一、检索门槛收口与 3 轮实测
 
 - 依据：用户任务《砚-S4提示词-双语召回与检索门槛收口》；`Prompt.md` 第六、七节；`docs/08-RAG-REGRESSION.md` 五、七节；在 S3 未提交改动（CL-260/ADR 0072）基础上继续，不改金样/语料/阈值/默认档/切块参数/判分脚本。

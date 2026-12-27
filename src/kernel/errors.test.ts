@@ -47,7 +47,8 @@ type Contract =
   | 'MODEL_UNAVAILABLE'
   | 'NET_UNAUTHORIZED'
   | 'INVALID_INPUT'
-  | 'INTERNAL';
+  | 'INTERNAL'
+  | 'DB_RESTORE_FAILED';
 
 test('ErrorCode 与 Prompt 6.6 契约完全一致', () => {
   expectTypeOf<ErrorCode>().toEqualTypeOf<Contract>();

@@ -100,10 +100,22 @@ pub fn write_atomic(root: &Path, relative: &str, contents: &str) -> Result<Write
     }
 
     crate::atomic_file::write(&path, contents.as_bytes())?;
+    sync_note_derived(root, relative);
 
     let bytes = contents.len();
     let hash = sha256_bytes(contents.as_bytes());
     Ok(WriteResult { hash, bytes })
+}
+
+/// 笔记落盘/移动/删除后按单文件增量收敛 `notes` 与 `note_versions`（ADR 0074）。
+/// 同步失败只告警，不阻断写入；下次启动自动对账会兜底修复。
+fn sync_note_derived(root: &Path, relative: &str) {
+    if let Err(error) = crate::db::sync_path(root, relative) {
+        log::warn!(
+            "笔记派生库同步失败（将在下次启动对账修复）：{relative} {}",
+            error.message
+        );
+    }
 }
 
 /// 二进制原子写。附件按内容寻址（`attachments/<sha256>.<ext>`），同路径即同字节，
@@ -220,6 +232,8 @@ pub fn move_file(root: &Path, from: &str, to: &str) -> Result<(), AppError> {
         backup(root, to, &old)?;
     }
     fs::rename(&source, &destination)?;
+    sync_note_derived(root, from);
+    sync_note_derived(root, to);
     Ok(())
 }
 
@@ -237,6 +251,7 @@ pub fn move_to_trash(root: &Path, relative: &str) -> Result<String, AppError> {
         fs::create_dir_all(parent)?;
     }
     fs::rename(&path, &target)?;
+    sync_note_derived(root, relative);
     Ok(target.to_string_lossy().to_string())
 }
 

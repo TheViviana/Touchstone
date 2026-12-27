@@ -157,9 +157,14 @@ export type {
   ServiceHealth,
 } from './diagnostics-service';
 export type {
+  DatabaseBackups,
   DatabaseMaintenance,
+  DbBackupEntry,
   DbRebuildResult,
   DbRebuildSkipped,
+  DbRecoveryInfo,
+  DbRecoveryStatus,
+  DbRestoreResult,
   IntegrityReport,
   TrashEntry,
   TrashRestoreResult,

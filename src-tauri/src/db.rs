@@ -8,6 +8,17 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+mod backup;
+#[cfg(test)]
+mod migration_tests;
+mod recovery;
+mod sync;
+#[cfg(test)]
+mod tests;
+
+pub use backup::{list_backups, restore_backup, BackupEntry, RestoreResult};
+pub(crate) use sync::{reconcile, scan_library_markdown, sync_path};
+
 const MIGRATIONS: &[(&str, &str)] =
     &[("0001_init.sql", include_str!("../migrations/0001_init.sql"))];
 const KEEP_DB_BACKUPS: usize = 5;
@@ -60,32 +71,13 @@ fn prune_backups(dir: &Path, keep: usize) {
     }
 }
 
-fn backup_before_migrate(
-    connection: &Connection,
-    root: &Path,
-    pending: &[&str],
-) -> Result<(), AppError> {
-    if pending.is_empty() {
-        return Ok(());
-    }
-    let dir = root.join(".touchstone/backups");
-    fs::create_dir_all(&dir)?;
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let target = dir.join(format!("state-{stamp}.db"));
-    connection
-        .execute("VACUUM INTO ?1", [target.to_string_lossy().to_string()])
-        .map_err(|error| AppError::new(ErrorCode::Internal, format!("迁移前备份失败：{error}")))?;
-    prune_backups(&dir, KEEP_DB_BACKUPS);
-    log::info!("迁移前已备份数据库：{}", target.display());
-    Ok(())
-}
-
 /// 判断库里是否出现当前构建不认识的迁移或更高 `schema_version`（纯函数，供前向兼容守卫与测试）。
-pub(crate) fn unknown_schema_versions(
+pub(crate) fn unknown_schema_versions_against(
     applied: &[String],
     schema_version: Option<&str>,
+    migrations: &[(&str, &str)],
 ) -> Vec<String> {
-    let known: HashSet<&str> = MIGRATIONS.iter().map(|(name, _)| *name).collect();
+    let known: HashSet<&str> = migrations.iter().map(|(name, _)| *name).collect();
     let mut unknown: Vec<String> = applied
         .iter()
         .filter(|version| !known.contains(version.as_str()))
@@ -122,16 +114,9 @@ fn table_exists(connection: &Connection, table: &str) -> Result<bool, AppError> 
     Ok(exists == 1)
 }
 
-/// 只读守卫（ADR 0070）：在 `ensure_layout`、PRAGMA、建表、备份、seed 之前运行；
-/// 旧版本遇到更新版本创建的库必须明确拒绝且不写库，缺表/空版本按旧数据放行。
-fn guard_schema_compatibility(root: &Path) -> Result<(), AppError> {
-    let path = root.join(".touchstone/state.db");
-    if !path.is_file() {
-        return Ok(());
-    }
-    let connection = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+pub(crate) fn applied_migrations(connection: &Connection) -> Result<Vec<String>, AppError> {
     let mut applied = Vec::new();
-    if table_exists(&connection, "schema_migrations")? {
+    if table_exists(connection, "schema_migrations")? {
         let mut statement =
             connection.prepare("SELECT version FROM schema_migrations ORDER BY version")?;
         let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
@@ -139,16 +124,33 @@ fn guard_schema_compatibility(root: &Path) -> Result<(), AppError> {
             applied.push(row?);
         }
     }
-    let mut schema_version = None;
-    if table_exists(&connection, "settings")? {
-        let mut statement =
-            connection.prepare("SELECT value FROM settings WHERE key = 'schema_version'")?;
-        let mut rows = statement.query([])?;
-        if let Some(row) = rows.next()? {
-            schema_version = Some(row.get::<_, String>(0)?);
-        }
+    Ok(applied)
+}
+
+pub(crate) fn schema_version_setting(connection: &Connection) -> Result<Option<String>, AppError> {
+    if !table_exists(connection, "settings")? {
+        return Ok(None);
     }
-    let unknown = unknown_schema_versions(&applied, schema_version.as_deref());
+    let mut statement =
+        connection.prepare("SELECT value FROM settings WHERE key = 'schema_version'")?;
+    let mut rows = statement.query([])?;
+    if let Some(row) = rows.next()? {
+        return Ok(Some(row.get::<_, String>(0)?));
+    }
+    Ok(None)
+}
+
+/// 只读守卫（ADR 0070）：在 `ensure_layout`、PRAGMA、建表、备份、seed 之前运行；
+/// 旧版本遇到更新版本创建的库必须明确拒绝且不写库，缺表/空版本按旧数据放行。
+fn guard_schema_compatibility(root: &Path, migrations: &[(&str, &str)]) -> Result<(), AppError> {
+    let path = root.join(".touchstone/state.db");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let connection = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let applied = applied_migrations(&connection)?;
+    let schema_version = schema_version_setting(&connection)?;
+    let unknown = unknown_schema_versions_against(&applied, schema_version.as_deref(), migrations);
     if unknown.is_empty() {
         return Ok(());
     }
@@ -159,8 +161,8 @@ fn guard_schema_compatibility(root: &Path) -> Result<(), AppError> {
     .with_detail(format!("未知结构版本：{}", unknown.join("、"))))
 }
 
-pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
-    guard_schema_compatibility(root)?;
+fn migrate_once(root: &Path, migrations: &[(&str, &str)]) -> Result<Vec<String>, AppError> {
+    guard_schema_compatibility(root, migrations)?;
     ensure_layout(root)?;
     let path = root.join(".touchstone/state.db");
     let mut connection = open_connection(path)?;
@@ -173,25 +175,20 @@ pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
         );",
     )?;
 
-    let mut applied: HashSet<String> = HashSet::new();
-    {
-        let mut statement = connection.prepare("SELECT version FROM schema_migrations")?;
-        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
-        for row in rows {
-            applied.insert(row?);
-        }
-    }
-    let pending: Vec<&str> = MIGRATIONS
+    let applied: HashSet<String> = applied_migrations(&connection)?.into_iter().collect();
+    let pending: Vec<&str> = migrations
         .iter()
         .filter(|(name, _)| !applied.contains(*name))
         .map(|(name, _)| *name)
         .collect();
-    if let Err(error) = backup_before_migrate(&connection, root, &pending) {
-        log::warn!("迁移前备份跳过：{}", error.message);
+    if !pending.is_empty() {
+        if let Err(error) = backup::backup_state(&connection, root, "迁移前") {
+            log::warn!("迁移前备份跳过：{}", error.message);
+        }
     }
 
     let mut versions = Vec::new();
-    for (name, sql) in MIGRATIONS {
+    for (name, sql) in migrations {
         if applied.contains(*name) {
             versions.push((*name).to_string());
             continue;
@@ -206,13 +203,16 @@ pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
         versions.push((*name).to_string());
     }
 
-    seed_minimal_metadata(&connection)?;
+    seed_minimal_metadata(&connection, migrations)?;
     log::info!("数据库迁移完成：{}", versions.join(", "));
     Ok(versions)
 }
 
-fn seed_minimal_metadata(connection: &Connection) -> Result<(), AppError> {
-    let schema_version = MIGRATIONS.last().map(|(name, _)| *name).unwrap_or_default();
+fn seed_minimal_metadata(
+    connection: &Connection,
+    migrations: &[(&str, &str)],
+) -> Result<(), AppError> {
+    let schema_version = migrations.last().map(|(name, _)| *name).unwrap_or_default();
     let initialized_at = chrono::Local::now().to_rfc3339();
     // schema_version 与 app_version 跟随当前构建：升级后必须改写，否则界面报旧版本。
     for (key, value) in [
@@ -233,18 +233,67 @@ fn seed_minimal_metadata(connection: &Connection) -> Result<(), AppError> {
     Ok(())
 }
 
+/// 损坏恢复告知：由启动路径写入 AppState，前端经 `db_recovery_status` 展示（ADR 0074）。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DbRecoveryInfo {
+    pub quarantined_file: String,
+    pub rebuilt_notes: usize,
+    pub rebuilt_versions: usize,
+    pub recovered_at: String,
+}
+
+#[derive(Debug)]
+pub(crate) struct MigrateOutcome {
+    pub versions: Vec<String>,
+    pub recovery: Option<DbRecoveryInfo>,
+}
+
+pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
+    Ok(migrate_with_recovery(root)?.versions)
+}
+
+/// 启动/迁移入口：仅在「数据库损坏/不可读」（`DB_CORRUPT`）时隔离并重建；
+/// 前向兼容拒绝（`DB_MIGRATION_FAILED`）与只读/忙等临时错误原样返回，绝不误伤。
+pub(crate) fn migrate_with_recovery(root: &Path) -> Result<MigrateOutcome, AppError> {
+    match migrate_once(root, MIGRATIONS) {
+        Ok(versions) => Ok(MigrateOutcome {
+            versions,
+            recovery: None,
+        }),
+        Err(error) if error.code == ErrorCode::DbCorrupt => {
+            let quarantined_file = recovery::quarantine_corrupt(root)?;
+            let versions = migrate_once(root, MIGRATIONS)?;
+            let rebuilt = rebuild_from_markdown(root)?;
+            log::warn!(
+                "数据库损坏已隔离（{quarantined_file}），并从 Markdown 重建：notes={} versions={}",
+                rebuilt.notes,
+                rebuilt.versions
+            );
+            Ok(MigrateOutcome {
+                versions,
+                recovery: Some(DbRecoveryInfo {
+                    quarantined_file,
+                    rebuilt_notes: rebuilt.notes,
+                    rebuilt_versions: rebuilt.versions,
+                    recovered_at: chrono::Local::now().to_rfc3339(),
+                }),
+            })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// 测试迁移入口：允许注入测试专用迁移列表，验证多迁移按序、事务与回滚（ADR 0074）。
+#[cfg(test)]
+fn migrate_with(root: &Path, migrations: &[(&str, &str)]) -> Result<Vec<String>, AppError> {
+    migrate_once(root, migrations)
+}
+
 pub fn stats(root: &Path) -> Result<DbStats, AppError> {
     let path = root.join(".touchstone/state.db");
     let connection = open_connection(path)?;
-    let mut migrations = Vec::new();
-    {
-        let mut statement =
-            connection.prepare("SELECT version FROM schema_migrations ORDER BY version")?;
-        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
-        for row in rows {
-            migrations.push(row?);
-        }
-    }
+    let migrations = applied_migrations(&connection)?;
 
     let mut tables = BTreeMap::new();
     for table in TABLES {
@@ -331,31 +380,22 @@ fn sha256_hex(bytes: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// 从 `library/*.md` 重建 `notes` 与 `note_versions`（`Prompt.md` 5.4、ADR 0035）：
-/// 先迁移建表，再在一个事务里清空并重写两张派生表；坏文件逐条跳过并返回原因，不阻断整体重建。
+pub(crate) fn version_id(note_id: &str, body_hash: &str) -> String {
+    format!("ver-{note_id}-{}", &body_hash[..12.min(body_hash.len())])
+}
+
+/// 从 `library/*.md` 重建 `notes` 与 `note_versions`（`Prompt.md` 5.4、ADR 0074）：
+/// 先迁移建表并备份当前库，再在一个事务里清空并重写两张派生表；坏文件逐条跳过并返回原因，
+/// 不阻断整体重建。
 pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
     migrate(root)?;
-    let library = root.join("library");
-    let mut files: Vec<_> = fs::read_dir(&library)?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.is_file() && path.extension().and_then(|ext| ext.to_str()) == Some("md")
-        })
-        .collect();
-    files.sort();
+    let files = scan_library_markdown(root)?;
 
     let mut parsed: Vec<(String, MarkdownNote)> = Vec::new();
     let mut skipped: Vec<SkippedNote> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
-    for path in files {
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default()
-            .to_string();
-        let relative = format!("library/{name}");
-        let raw = match fs::read_to_string(&path) {
+    for relative in files {
+        let raw = match fs::read_to_string(root.join(&relative)) {
             Ok(text) => text,
             Err(error) => {
                 skipped.push(SkippedNote {
@@ -384,6 +424,9 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
     }
 
     let mut connection = open_connection(root.join(".touchstone/state.db"))?;
+    if let Err(error) = backup::backup_state(&connection, root, "重建前") {
+        log::warn!("重建前备份跳过：{}", error.message);
+    }
     connection.pragma_update(None, "foreign_keys", "ON")?;
     let transaction = connection.transaction()?;
     transaction.execute("DELETE FROM note_versions", [])?;
@@ -408,9 +451,8 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
                 body_hash,
                 note.updated_at
             ])?;
-            let version_id = format!("ver-{}-{}", note.id, &body_hash[..12.min(body_hash.len())]);
             insert_version.execute(params![
-                version_id,
+                version_id(&note.id, &body_hash),
                 note.id,
                 body_hash,
                 relative,
@@ -426,6 +468,3 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
         skipped,
     })
 }
-
-#[cfg(test)]
-mod tests;

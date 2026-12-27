@@ -44,6 +44,28 @@ test('点击缺失文件提示的打开诊断与维护按钮触发回调', async
   expect(onOpenMaintenance).toHaveBeenCalledTimes(1);
 });
 
+test('缺失文件提示提供导出诊断包按钮，忙碌时禁用', async () => {
+  const onExportDiagnostics = vi.fn();
+  const { rerender } = render(
+    <IntegrityBanner
+      report={{ ...base, missingFiles: ['library/missing.md'] }}
+      onExportDiagnostics={onExportDiagnostics}
+    />,
+  );
+  await userEvent.click(screen.getByTestId('integrity-export-diagnostics'));
+  expect(onExportDiagnostics).toHaveBeenCalledTimes(1);
+  rerender(
+    <IntegrityBanner
+      report={{ ...base, missingFiles: ['library/missing.md'] }}
+      onExportDiagnostics={onExportDiagnostics}
+      busy
+    />,
+  );
+  expect(screen.getByTestId('integrity-export-diagnostics')).toBeDisabled();
+  rerender(<IntegrityBanner report={{ ...base, missingFiles: ['library/missing.md'] }} />);
+  expect(screen.queryByTestId('integrity-export-diagnostics')).not.toBeInTheDocument();
+});
+
 test('bannerError 以统一错误横幅展示错误码、人话与重试动作', async () => {
   const onRetry = vi.fn();
   const { rerender } = render(

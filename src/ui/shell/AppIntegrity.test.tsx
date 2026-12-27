@@ -235,6 +235,32 @@ test('索引重建失败不阻断界面且按钮恢复可用', async () => {
   expect(await screen.findByTestId('integrity-error')).toHaveTextContent('RAG_PUBLISH_FAILED');
 });
 
+test('缺失文件横幅可导出诊断包，失败后重试成功并展示路径', async () => {
+  const repository = createMemoryNoteRepository([sample()], clock);
+  const store = makeStore(repository);
+  await store.load();
+  const report = integrityReport({ missingFiles: ['library/missing.md'] });
+  const exportBundle = vi
+    .fn()
+    .mockRejectedValueOnce(new TouchstoneError('INTERNAL', '导出失败'))
+    .mockResolvedValueOnce('/tmp/logs/diagnostics-demo.md');
+  const diagnostics = {
+    snapshot: vi.fn(),
+    rebuildDatabase: vi.fn(),
+    exportBundle,
+    checkIntegrity: vi.fn(async () => report),
+  } as unknown as DiagnosticsService;
+  render(<App services={services} store={store} diagnostics={diagnostics} desktop />);
+  await userEvent.click(await screen.findByTestId('integrity-export-diagnostics'));
+  await waitFor(() => expect(exportBundle).toHaveBeenCalledTimes(1));
+  const alert = await screen.findByTestId('integrity-error');
+  expect(alert).toHaveTextContent('INTERNAL');
+  await userEvent.click(screen.getByTestId('error-retry'));
+  await waitFor(() => expect(exportBundle).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByTestId('integrity-error')).not.toBeInTheDocument());
+  expect(screen.getByText(/诊断包已导出/)).toHaveTextContent('/tmp/logs/diagnostics-demo.md');
+});
+
 test('页面隐藏时补写工作区与对话会话', async () => {
   const repository = createMemoryNoteRepository([sample()], clock);
   const store = makeStore(repository);

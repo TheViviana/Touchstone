@@ -2,8 +2,13 @@ import { TouchstoneError } from '@kernel';
 import type { PrivacyStats } from '@kernel';
 import type {
   Clock,
+  DatabaseBackups,
   DatabaseMaintenance,
+  DbBackupEntry,
   DbRebuildResult,
+  DbRecoveryInfo,
+  DbRecoveryStatus,
+  DbRestoreResult,
   DiagnosticsExport,
   IntegrityCheck,
   IntegrityReport,
@@ -54,6 +59,12 @@ export interface DiagnosticsService {
   listTrash?(): Promise<TrashEntry[]>;
   /** 把指定备份恢复到原路径。 */
   restoreTrash?(id: string): Promise<TrashRestoreResult>;
+  /** 列出数据库备份（state-* 与 corrupt-*，按时间倒序）。 */
+  listDbBackups?(): Promise<DbBackupEntry[]>;
+  /** 恢复指定 state-*.db 备份，成功后需重启应用生效。 */
+  restoreDbBackup?(name: string): Promise<DbRestoreResult>;
+  /** 本次启动的损坏数据库恢复告知；未发生时为 null。 */
+  recoveryNotice?(): Promise<DbRecoveryInfo | null>;
 }
 
 export interface DiagnosticsServiceDeps {
@@ -77,6 +88,10 @@ export interface DiagnosticsServiceDeps {
   readonly integrity?: IntegrityCheck;
   /** 回收站出口；浏览器预览未注入时给出明确错误。 */
   readonly trash?: TrashPort;
+  /** 数据库备份出口；浏览器预览未注入时给出明确错误。 */
+  readonly dbBackups?: DatabaseBackups;
+  /** 损坏数据库恢复状态出口；浏览器预览未注入时视为没有告知。 */
+  readonly dbRecovery?: DbRecoveryStatus;
   readonly modules: ModuleRegistry;
   readonly clock: Pick<Clock, 'now'>;
   readonly privacyStats?: () => PrivacyStats;
@@ -213,6 +228,34 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
         return Promise.reject(new TouchstoneError('FILE_ESCAPE', '非法回收站标识'));
       }
       return deps.trash.restore(id);
+    },
+
+    listDbBackups() {
+      if (!deps.dbBackups) {
+        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持数据库备份'));
+      }
+      return deps.dbBackups.list();
+    },
+
+    restoreDbBackup(name: string) {
+      if (!deps.dbBackups) {
+        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持数据库备份'));
+      }
+      if (
+        typeof name !== 'string' ||
+        name.trim() === '' ||
+        name.includes('/') ||
+        name.includes('\\') ||
+        name.includes('..')
+      ) {
+        return Promise.reject(new TouchstoneError('FILE_ESCAPE', '非法备份文件名'));
+      }
+      return deps.dbBackups.restore(name);
+    },
+
+    recoveryNotice() {
+      if (!deps.dbRecovery) return Promise.resolve(null);
+      return deps.dbRecovery.status();
     },
   };
 }

@@ -7,7 +7,9 @@ import {
   createOmlxPanoramaModel,
   createOmlxWritingModel,
   createOnlineTranslate,
+  createTauriDatabaseBackups,
   createTauriDatabaseMaintenance,
+  createTauriDbRecovery,
   createTauriDiagnosticsExport,
   createTauriIntegrityCheck,
   createTauriTrash,
@@ -191,6 +193,8 @@ export function buildAssistStack(input: AssistStackInput) {
           exporter: createTauriDiagnosticsExport(invoke),
           integrity: createTauriIntegrityCheck(invoke),
           trash: createTauriTrash(invoke),
+          dbBackups: createTauriDatabaseBackups(invoke),
+          dbRecovery: createTauriDbRecovery(invoke),
         }
       : {}),
     modules: moduleRegistry,

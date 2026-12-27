@@ -69,6 +69,8 @@ error_codes! {
     NetUnauthorized => "NET_UNAUTHORIZED",
     InvalidInput => "INVALID_INPUT",
     Internal => "INTERNAL",
+    // T2 新增（ADR 0074）：数据库备份恢复失败（校验失败/回滚等）
+    DbRestoreFailed => "DB_RESTORE_FAILED",
 }
 
 /// 便于测试断言线上字符串；不参与生产序列化（生产始终走 serde 枚举输出）。
@@ -207,6 +209,7 @@ impl From<rusqlite::Error> for AppError {
                 rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase => {
                     (ErrorCode::DbCorrupt, false)
                 }
+                rusqlite::ErrorCode::ReadOnly => (ErrorCode::FileReadOnly, false),
                 _ => (ErrorCode::DbMigrationFailed, false),
             },
             _ => (ErrorCode::DbMigrationFailed, false),
@@ -354,7 +357,7 @@ mod tests {
 
     #[test]
     fn error_code_all_is_unique_and_round_trips() {
-        assert_eq!(ErrorCode::ALL.len(), 40);
+        assert_eq!(ErrorCode::ALL.len(), 41);
         let mut names: Vec<&str> = ErrorCode::ALL.iter().map(|code| code.as_str()).collect();
         names.sort_unstable();
         names.dedup();

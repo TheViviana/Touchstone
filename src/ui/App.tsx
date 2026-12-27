@@ -122,7 +122,7 @@ export function App({
   const [integrityError, setIntegrityError] = useState<{
     code: string;
     message: string;
-    action: 'db' | 'index';
+    action: 'db' | 'index' | 'export';
   } | null>(null);
 
   function reportIfInconsistent(report: IntegrityReport): IntegrityReport | null {
@@ -133,7 +133,7 @@ export function App({
     return inconsistent ? report : null;
   }
 
-  function rememberIntegrityFailure(error: unknown, action: 'db' | 'index'): void {
+  function rememberIntegrityFailure(error: unknown, action: 'db' | 'index' | 'export'): void {
     const mapped = toTouchstoneError(error);
     setIntegrityError({ code: mapped.code, message: mapped.message, action });
   }
@@ -161,6 +161,19 @@ export function App({
       setIntegrityReport(reportIfInconsistent(report));
     } catch (error) {
       rememberIntegrityFailure(error, 'db');
+    } finally {
+      setIntegrityBusy(false);
+    }
+  }
+  async function exportDiagnosticsFromBanner(): Promise<void> {
+    if (!diagnostics || integrityBusy) return;
+    setIntegrityBusy(true);
+    setIntegrityError(null);
+    try {
+      const path = await diagnostics.exportBundle();
+      setNotice(`诊断包已导出：${path}`);
+    } catch (error) {
+      rememberIntegrityFailure(error, 'export');
     } finally {
       setIntegrityBusy(false);
     }
@@ -264,6 +277,7 @@ export function App({
             onRebuildDatabase={() => void rebuildDatabaseFromBanner()}
             onRebuildIndex={ragAdmin ? () => void rebuildIndexFromBanner() : undefined}
             onOpenMaintenance={() => requestOpenSettings('diagnostics')}
+            onExportDiagnostics={() => void exportDiagnosticsFromBanner()}
             bannerError={
               integrityError
                 ? {
@@ -272,7 +286,9 @@ export function App({
                     onRetry:
                       integrityError.action === 'db'
                         ? () => void rebuildDatabaseFromBanner()
-                        : () => void rebuildIndexFromBanner(),
+                        : integrityError.action === 'index'
+                          ? () => void rebuildIndexFromBanner()
+                          : () => void exportDiagnosticsFromBanner(),
                   }
                 : null
             }

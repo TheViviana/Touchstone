@@ -89,6 +89,41 @@ test('回收站列表失败展示错误横幅，缺少恢复端口时点击恢�
   expect(screen.queryByTestId('trash-message')).not.toBeInTheDocument();
 });
 
+test('诊断页数据库备份区块可列出备份并恢复 state 备份', async () => {
+  const listDbBackups = vi.fn(async () => [
+    {
+      name: 'state-20261227-100000.db',
+      kind: 'state',
+      size: 2048,
+      modifiedAt: '2026-12-27 10:00:00',
+    },
+    {
+      name: 'corrupt-20261227T090000000Z.db',
+      kind: 'corrupt',
+      size: 10,
+      modifiedAt: '2026-12-27 09:00:00',
+    },
+  ]);
+  const restoreDbBackup = vi.fn(async (name: string) => ({
+    restored: name,
+    backupBefore: 'state-20261227-110000.db',
+  }));
+  render(
+    <DiagnosticsPanel
+      diagnostics={integrityDiagnostics({
+        listDbBackups,
+        restoreDbBackup,
+        recoveryNotice: vi.fn(async () => null),
+      })}
+    />,
+  );
+  expect(await screen.findByTestId('db-backup-list')).toHaveTextContent('state-20261227-100000.db');
+  expect(screen.getByTestId('db-backup-list')).toHaveTextContent('corrupt-20261227T090000000Z.db');
+  await userEvent.click(screen.getByTestId('db-backup-restore-state-20261227-100000.db'));
+  expect(await screen.findByTestId('db-backup-message')).toHaveTextContent('请重启应用生效');
+  expect(restoreDbBackup).toHaveBeenCalledWith('state-20261227-100000.db');
+});
+
 test('检查完整性展示三类计数与一致状态', async () => {
   const checkIntegrity = vi.fn(async () => ({
     notesInDb: 2,

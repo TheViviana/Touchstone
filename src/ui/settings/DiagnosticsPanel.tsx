@@ -10,6 +10,7 @@ import type {
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { DiagnosticsBackups } from './DiagnosticsBackups';
 
 const HEALTH_LABEL: Record<HealthState, string> = {
   ok: '正常',
@@ -361,6 +362,8 @@ export function DiagnosticsPanel({ diagnostics }: DiagnosticsPanelProps) {
           诊断包：<code>{exportPath}</code>
         </p>
       ) : null}
+
+      <DiagnosticsBackups diagnostics={diagnostics} />
 
       <p className="settings-card__title">回收站与上一版本</p>
       <button

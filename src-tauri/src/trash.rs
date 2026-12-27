@@ -216,6 +216,12 @@ pub fn restore(root: &Path, id: &str) -> Result<TrashRestoreResult, AppError> {
         fs::create_dir_all(parent)?;
     }
     fs::rename(&payload, &target)?;
+    if let Err(error) = crate::db::sync_path(root, &relative) {
+        log::warn!(
+            "回收站恢复后的笔记同步失败（将在下次启动对账修复）：{relative} {}",
+            error.message
+        );
+    }
     let _ = fs::remove_dir_all(&canonical);
     log::info!("回收站恢复：id={id} 路径={relative}");
     Ok(TrashRestoreResult { path: relative })

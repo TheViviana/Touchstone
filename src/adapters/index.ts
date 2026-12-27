@@ -29,7 +29,11 @@ export { LEGACY_ENDPOINTS, resolveServiceEndpoints } from './tauri/app-config';
 export type { AppConfigPayload, ServiceEndpoints, ViteEndpointsEnv } from './tauri/app-config';
 export { createTauriFileDrop } from './tauri/file-drop';
 export type { DragDropPayload, DragDropTransport } from './tauri/file-drop';
-export { createTauriDatabaseMaintenance } from './tauri/database';
+export {
+  createTauriDatabaseBackups,
+  createTauriDatabaseMaintenance,
+  createTauriDbRecovery,
+} from './tauri/database';
 export {
   createTauriDiagnosticsExport,
   createTauriIntegrityCheck,

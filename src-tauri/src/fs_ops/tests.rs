@@ -244,3 +244,90 @@ fn move_file_replaces_target_and_backs_up_old_content_once() {
         "FILE_NOT_FOUND"
     );
 }
+
+fn note_text(id: &str, status: &str) -> String {
+    let meta = serde_json::json!({
+        "id": id,
+        "title": format!("标题 {id}"),
+        "status": status,
+        "verdict": "open",
+        "tags": [],
+        "source": { "kind": "manual", "path": "", "sha256": "", "importedAt": "2026-12-24T10:00:00+08:00" },
+        "cleaning": { "mode": "fidelity", "report": null, "coverage": null },
+        "rag": { "docId": null, "publishedTitle": null, "publishedAt": null, "contentHash": null, "workspace": "rag2" },
+        "createdAt": "2026-12-24T10:00:00+08:00",
+        "updatedAt": "2026-12-24T10:00:00+08:00"
+    });
+    format!(
+        "---\n{}\n---\n正文内容",
+        serde_json::to_string(&meta).unwrap()
+    )
+}
+
+#[test]
+fn write_status_change_trash_and_restore_keep_derived_rows_in_sync() {
+    use crate::db::open_connection;
+    let root = tempdir().unwrap();
+    ensure_layout(root.path()).unwrap();
+    crate::db::migrate(root.path()).unwrap();
+    let db_path = || root.path().join(".touchstone/state.db");
+    let note_count = || -> i64 {
+        open_connection(db_path())
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))
+            .unwrap()
+    };
+    let version_count = || -> i64 {
+        open_connection(db_path())
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM note_versions", [], |row| row.get(0))
+            .unwrap()
+    };
+    let status = || -> String {
+        open_connection(db_path())
+            .unwrap()
+            .query_row("SELECT status FROM notes WHERE id = 'note-a'", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    };
+
+    write_atomic(
+        root.path(),
+        "library/a.md",
+        &note_text("note-a", "reviewed"),
+    )
+    .unwrap();
+    assert_eq!(note_count(), 1);
+    assert_eq!(version_count(), 1);
+    assert_eq!(status(), "reviewed");
+
+    // 同内容重复写不新增版本行；状态变更更新 notes.status。
+    write_atomic(
+        root.path(),
+        "library/a.md",
+        &note_text("note-a", "reviewed"),
+    )
+    .unwrap();
+    assert_eq!(version_count(), 1);
+    write_atomic(root.path(), "library/a.md", &note_text("note-a", "draft")).unwrap();
+    assert_eq!(status(), "draft");
+    assert_eq!(version_count(), 1);
+
+    // 移入回收站后派生行删除、版本保留；恢复后重新出现。
+    let trashed = move_to_trash(root.path(), "library/a.md").unwrap();
+    assert_eq!(note_count(), 0);
+    assert_eq!(version_count(), 1);
+    let integrity = crate::integrity::check(root.path()).unwrap();
+    assert_eq!(integrity.unindexed_files.len(), 0);
+    assert_eq!(integrity.missing_files, Vec::<String>::new());
+    let id = trashed
+        .split(".touchstone/trash/")
+        .nth(1)
+        .and_then(|rest| rest.split('/').next())
+        .expect("回收站路径应含备份 id");
+    crate::trash::restore(root.path(), id).unwrap();
+    assert_eq!(note_count(), 1);
+    assert_eq!(status(), "draft");
+    assert_eq!(version_count(), 1);
+}
