@@ -23,6 +23,42 @@ fn settings_map(root: &Path) -> BTreeMap<String, String> {
     rows.map(Result::unwrap).collect()
 }
 
+fn notes_rows(root: &Path) -> Vec<String> {
+    let connection = Connection::open(root.join(".touchstone/state.db")).unwrap();
+    let mut statement = connection
+        .prepare("SELECT id FROM notes ORDER BY id")
+        .unwrap();
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
+fn migrations_rows(root: &Path) -> Vec<String> {
+    let connection = Connection::open(root.join(".touchstone/state.db")).unwrap();
+    let mut statement = connection
+        .prepare("SELECT version FROM schema_migrations ORDER BY version")
+        .unwrap();
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
+fn backup_names(root: &Path) -> Vec<String> {
+    let dir = root.join(".touchstone/backups");
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name().to_string_lossy().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 #[test]
 fn seeds_minimal_metadata_on_empty_database() {
     let root = tempdir().unwrap();
@@ -58,9 +94,16 @@ fn upgrade_rewrites_schema_and_app_version_but_keeps_initialized_at() {
     migrate(root.path()).unwrap();
     {
         let connection = Connection::open(root.path().join(".touchstone/state.db")).unwrap();
+        // 旧库只写旧 app_version 与空 schema_version（缺失/空版本按旧数据放行，ADR 0070）。
         connection
             .execute(
-                "UPDATE settings SET value = ?1 WHERE key IN ('schema_version', 'app_version')",
+                "UPDATE settings SET value = '' WHERE key = 'schema_version'",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "UPDATE settings SET value = ?1 WHERE key = 'app_version'",
                 params!["0.0.1-legacy"],
             )
             .unwrap();
@@ -68,6 +111,13 @@ fn upgrade_rewrites_schema_and_app_version_but_keeps_initialized_at() {
             .execute(
                 "UPDATE settings SET value = ?1 WHERE key = 'workspace_initialized_at'",
                 params!["2026-01-01T00:00:00+08:00"],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO notes (id, path, title, status, verdict, body_hash, updated_at) \
+                 VALUES ('old-note', 'library/old.md', '旧笔记', 'reviewed', 'open', 'h', '2026-01-01T00:00:00+08:00')",
+                [],
             )
             .unwrap();
     }
@@ -87,6 +137,7 @@ fn upgrade_rewrites_schema_and_app_version_but_keeps_initialized_at() {
         settings.get("workspace_initialized_at").map(String::as_str),
         Some("2026-01-01T00:00:00+08:00")
     );
+    assert_eq!(notes_rows(root.path()), vec!["old-note".to_string()]);
 }
 
 #[test]
@@ -196,6 +247,122 @@ fn rebuild_skips_invalid_files_and_removes_stale_rows() {
         })
         .unwrap();
     assert_eq!(stale, 0);
+}
+
+fn seed_db_with_future_version(root: &Path, unknown_version: &str) {
+    migrate(root).unwrap();
+    let connection = Connection::open(root.join(".touchstone/state.db")).unwrap();
+    connection
+        .execute(
+            "INSERT INTO notes (id, path, title, status, verdict, body_hash, updated_at) \
+             VALUES ('n-future', 'library/future.md', '未来笔记', 'reviewed', 'open', 'h', '2026-12-27T00:00:00+08:00')",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![unknown_version, "2026-12-27T00:00:00+08:00"],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE settings SET value = ?1 WHERE key = 'schema_version'",
+            params![unknown_version],
+        )
+        .unwrap();
+}
+
+fn assert_future_db_rejected(root: &Path, unknown_version: &str) {
+    let before_notes = notes_rows(root);
+    let before_settings = settings_map(root);
+    let before_migrations = migrations_rows(root);
+    let before_backups = backup_names(root);
+
+    let error = migrate(root).unwrap_err();
+    assert_eq!(error.code, "DB_MIGRATION_FAILED");
+    assert!(error.message.contains(unknown_version));
+    assert!(error.message.contains("更新版本"));
+    assert!(error.message.contains("当前版本"));
+    assert!(error.message.contains(env!("CARGO_PKG_VERSION")));
+    assert!(error.message.contains("拒绝写入以保护数据"));
+    assert!(error.message.contains("请升级砚"));
+    assert!(error.message.contains("从 Markdown 重建"));
+    assert!(error
+        .detail
+        .as_deref()
+        .is_some_and(|detail| detail.contains(unknown_version)));
+
+    assert_eq!(notes_rows(root), before_notes);
+    assert_eq!(settings_map(root), before_settings);
+    assert_eq!(migrations_rows(root), before_migrations);
+    assert_eq!(backup_names(root), before_backups);
+    assert!(notes_rows(root).contains(&"n-future".to_string()));
+}
+
+#[test]
+fn future_migration_in_schema_migrations_is_rejected_without_mutation() {
+    let root = tempdir().unwrap();
+    seed_db_with_future_version(root.path(), "0002_future.sql");
+    assert_future_db_rejected(root.path(), "0002_future.sql");
+}
+
+#[test]
+fn future_schema_version_in_settings_is_rejected_without_mutation() {
+    let root = tempdir().unwrap();
+    migrate(root.path()).unwrap();
+    {
+        let connection = Connection::open(root.path().join(".touchstone/state.db")).unwrap();
+        connection
+            .execute(
+                "UPDATE settings SET value = '0099_future.sql' WHERE key = 'schema_version'",
+                [],
+            )
+            .unwrap();
+    }
+    let before_settings = settings_map(root.path());
+    let before_migrations = migrations_rows(root.path());
+    let error = migrate(root.path()).unwrap_err();
+    assert_eq!(error.code, "DB_MIGRATION_FAILED");
+    assert!(error.message.contains("0099_future.sql"));
+    assert!(error.message.contains("请升级砚"));
+    assert_eq!(migrations_rows(root.path()), before_migrations);
+    assert_eq!(settings_map(root.path()), before_settings);
+}
+
+#[test]
+fn rebuild_from_markdown_rejects_future_database_and_keeps_library() {
+    let root = tempdir().unwrap();
+    write_note(root.path(), "note-a.md", "note-a", "旧正文");
+    seed_db_with_future_version(root.path(), "0002_future.sql");
+    let library_before = fs::read_to_string(root.path().join("library/note-a.md")).unwrap();
+    let notes_before = notes_rows(root.path());
+
+    let error = rebuild_from_markdown(root.path()).unwrap_err();
+    assert_eq!(error.code, "DB_MIGRATION_FAILED");
+    assert!(error.message.contains("0002_future.sql"));
+    assert_eq!(notes_rows(root.path()), notes_before);
+    assert_eq!(
+        fs::read_to_string(root.path().join("library/note-a.md")).unwrap(),
+        library_before
+    );
+}
+
+#[test]
+fn startup_dialog_helpers_only_target_db_migration_failure() {
+    let unknown = vec!["0002_future.sql".to_string()];
+    let migration_error = AppError::new(
+        ErrorCode::DbMigrationFailed,
+        schema_incompatible_message(&unknown),
+    );
+    assert!(crate::should_show_startup_dialog(&migration_error));
+    let body = crate::startup_error_dialog_body(&migration_error);
+    assert!(crate::STARTUP_DIALOG_TITLE.contains("无法打开工作区"));
+    assert!(body.contains(&migration_error.message));
+    assert!(body.contains("请升级应用或备份后从 Markdown 重建"));
+
+    let workspace_error = AppError::new(ErrorCode::WorkspaceInvalid, "工作区不存在");
+    assert!(!crate::should_show_startup_dialog(&workspace_error));
 }
 
 #[test]

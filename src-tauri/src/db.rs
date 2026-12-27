@@ -1,6 +1,6 @@
 use crate::error::{AppError, ErrorCode};
 use crate::workspace::ensure_layout;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OpenFlags};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
@@ -80,7 +80,87 @@ fn backup_before_migrate(
     Ok(())
 }
 
+/// 判断库里是否出现当前构建不认识的迁移或更高 `schema_version`（纯函数，供前向兼容守卫与测试）。
+pub(crate) fn unknown_schema_versions(
+    applied: &[String],
+    schema_version: Option<&str>,
+) -> Vec<String> {
+    let known: HashSet<&str> = MIGRATIONS.iter().map(|(name, _)| *name).collect();
+    let mut unknown: Vec<String> = applied
+        .iter()
+        .filter(|version| !known.contains(version.as_str()))
+        .cloned()
+        .collect();
+    if let Some(version) = schema_version
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        if !known.contains(version) {
+            unknown.push(version.to_string());
+        }
+    }
+    unknown.sort();
+    unknown.dedup();
+    unknown
+}
+
+/// 前向兼容拒绝消息：明确提示数据库来自更新版本、当前版本拒绝写入，并给出可操作恢复路径。
+pub(crate) fn schema_incompatible_message(unknown: &[String]) -> String {
+    format!(
+        "数据库由更新版本创建（未知结构版本：{}），当前版本 {} 拒绝写入以保护数据。请升级砚到更新版本，或先备份工作区后从 Markdown 重建。",
+        unknown.join("、"),
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+fn table_exists(connection: &Connection, table: &str) -> Result<bool, AppError> {
+    let exists: i64 = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [table],
+        |row| row.get(0),
+    )?;
+    Ok(exists == 1)
+}
+
+/// 只读守卫（ADR 0070）：在 `ensure_layout`、PRAGMA、建表、备份、seed 之前运行；
+/// 旧版本遇到更新版本创建的库必须明确拒绝且不写库，缺表/空版本按旧数据放行。
+fn guard_schema_compatibility(root: &Path) -> Result<(), AppError> {
+    let path = root.join(".touchstone/state.db");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let connection = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut applied = Vec::new();
+    if table_exists(&connection, "schema_migrations")? {
+        let mut statement =
+            connection.prepare("SELECT version FROM schema_migrations ORDER BY version")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        for row in rows {
+            applied.push(row?);
+        }
+    }
+    let mut schema_version = None;
+    if table_exists(&connection, "settings")? {
+        let mut statement =
+            connection.prepare("SELECT value FROM settings WHERE key = 'schema_version'")?;
+        let mut rows = statement.query([])?;
+        if let Some(row) = rows.next()? {
+            schema_version = Some(row.get::<_, String>(0)?);
+        }
+    }
+    let unknown = unknown_schema_versions(&applied, schema_version.as_deref());
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    Err(AppError::new(
+        ErrorCode::DbMigrationFailed,
+        schema_incompatible_message(&unknown),
+    )
+    .with_detail(format!("未知结构版本：{}", unknown.join("、"))))
+}
+
 pub fn migrate(root: &Path) -> Result<Vec<String>, AppError> {
+    guard_schema_compatibility(root)?;
     ensure_layout(root)?;
     let path = root.join(".touchstone/state.db");
     let mut connection = open_connection(path)?;

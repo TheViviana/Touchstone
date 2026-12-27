@@ -28,7 +28,10 @@
 - 测试政策（ADR 0069）：`pnpm test:unit` 全绿且运行时 ≥ 源码声明（超出须由 `each` 展开解释），用例数不再要求只增不减；仅允许清理只断言私有 mock 调用次数/顺序且已有行为/契约覆盖的冗余用例，禁止删 REG/安全/契约/导入金样/门禁/flaky 登记/属性测试；P0-1 十类故障用 `pnpm test:fault-injection`；Linux 桌面真实二进制 E2E 固定 6 会话 / 20 断言（`node scripts/e2e-desktop/run.mjs --list` 可查看）。
 - Lint：`pnpm lint` 为 typescript-eslint type-aware（含 `no-floating-promises`）与 react-hooks（`rules-of-hooks`、`exhaustive-deps`），0 error / 0 warning；界面层不得直连 `localStorage`/`sessionStorage`（`no-restricted-syntax`，走 `src/ui/settings/prefs.ts`，ADR 0049）。
 - 缺陷修复必须先补能复现的回归用例（`docs/06-TESTING.md §二`）；禁止 `test.skip/only/fixme/todo/fails` 长期滞留（`pnpm gate:flaky`，登记见 `docs/flaky.md`）。
-- 版本号四处一致（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`docs/releases/<version>.md`），由 `pnpm gate:versions` 校验。
+- 版本号四处一致（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`docs/releases/<version>.md`），由 `pnpm gate:versions` 校验；版本语义（ADR 0070）：`0.x` 允许 breaking 但发布说明/草稿必须有「破坏性变更」章节，`>=1.0.0` 严格 SemVer，非 SemVer/倒退报错。
+- 数据格式版本只追加迁移；旧版本遇新库必须 `DB_MIGRATION_FAILED` 明确拒绝且不得写库（数据库只读守卫返回既有错误码，旧二进制无法回补该拒绝逻辑）。
+- 发布工程（ADR 0070）：当前仅 macOS 单平台，`pnpm release:package` 不在 `pnpm check` 常跑链路，生成 `reports/release/<version>-<时间戳>/` 证据包（真实执行检查/E2E/构建，不伪造证据）；不生成 `latest.json`/更新清单、不签名公证、不写 Windows/Linux 包、不新增 GitHub Release workflow 或 tag，且不得自动修改 `docs/releases/<version>.md`。
+- 发布证据使用 `pnpm test:e2e` 的 `reports/e2e-results.json` 与（若有）Linux CI 桌面端 `summary.json`；本机缺 Linux 真实桌面证据时 `releaseReady=false` 是诚实结果，不得用 `--list` 或静态校验冒充通过。
 - 每次改动在 `docs/ChangeLog.md` 记一条（编号连续倒序，含依据/改动文件/验证命令与结果/结论/遗留项），由 `pnpm gate:changelog` 校验。
 - 不可逆或跨层决策先立 ADR，并在 `docs/adr/README.md` 建索引（`pnpm gate:adr`）。
 - 提交信息遵循 `docs/03-COMMITS.md`，`.githooks/commit-msg` 会自动校验。
@@ -55,6 +58,8 @@ pnpm gate:baseline          # Prompt 第七节与 docs/baselines 一致性
 pnpm gate:coverage-delta    # 覆盖率棘轮
 pnpm gate:reg              # REG 映射表与测试标记一致
 pnpm gate:rust-coverage     # Rust 行覆盖率相对基线
+pnpm release:notes:draft    # 从提交历史生成发布说明草稿（不自动写入 docs/releases）
+pnpm release:package        # 仅 macOS 单平台；不在 pnpm check 常跑链路，产出真实证据包（本机 releaseReady 可能为 false）
 pnpm release:check:final    # 发布前最终检查
 ```
 

@@ -24,8 +24,10 @@ mod trash;
 mod workspace;
 
 pub use error::AppError;
+use error::ErrorCode;
 use std::path::PathBuf;
 use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 
 #[cfg(test)]
@@ -68,6 +70,21 @@ fn build_log_targets() -> Vec<Target> {
     targets
 }
 
+const STARTUP_DIALOG_TITLE: &str = "砚 Touchstone 无法打开工作区";
+
+/// 只有数据库迁移/前向兼容拒绝才弹窗阻断；工作区/配置等其它启动错误保持无弹窗退出。
+pub(crate) fn should_show_startup_dialog(error: &AppError) -> bool {
+    error.code == ErrorCode::DbMigrationFailed
+}
+
+/// 启动失败弹窗正文（纯函数，测试不依赖真实 GUI）。
+pub(crate) fn startup_error_dialog_body(error: &AppError) -> String {
+    format!(
+        "{}\n\n请升级应用或备份后从 Markdown 重建（无法打开时不要删除工作区文件）。",
+        error.message
+    )
+}
+
 /// 进程启动失败：记录错误后以非 0 退出，不触发 panic 与崩溃日志（ADR 0060 修订）。
 pub fn run() {
     diagnostics::install_panic_hook();
@@ -97,6 +114,13 @@ pub fn run() {
                 Err(error) => {
                     // setup 返回 Err 会让 Tauri 内部 panic 并触发崩溃日志；启动失败改为明确记录后退出。
                     log::error!("启动初始化失败：{error}");
+                    if should_show_startup_dialog(&error) {
+                        app.dialog()
+                            .message(startup_error_dialog_body(&error))
+                            .kind(MessageDialogKind::Error)
+                            .title(STARTUP_DIALOG_TITLE)
+                            .blocking_show();
+                    }
                     std::process::exit(1);
                 }
             };

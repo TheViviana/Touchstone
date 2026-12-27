@@ -60,6 +60,8 @@
     "bench:pdf": "node scripts/bench-pdf.mjs",
     "release:check": "node scripts/release-check.mjs",
     "release:check:final": "pnpm probe:launch && node scripts/release-check.mjs --release",
+    "release:notes:draft": "node scripts/release-notes-draft.mjs",
+    "release:package": "node scripts/release-package.mjs",
     "bootstrap": "node scripts/bootstrap.mjs",
     "prepare": "node scripts/install-hooks.mjs",
     "check": "node scripts/check.mjs",

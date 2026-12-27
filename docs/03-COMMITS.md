@@ -19,6 +19,12 @@
 
 `type` 仅允许：`feat`、`fix`、`docs`、`test`、`refactor`、`chore`、`perf`、`build`、`ci`。
 
+破坏性变更（ADR 0070）：
+
+- 在提交正文加页脚 `BREAKING CHANGE: <原因>`（或标题 `!` 标记并在正文说明原因），`pnpm release:notes:draft` 会把该提交放入草稿的「破坏性变更」分组并附上原因，不在类型组重复。
+- `0.x` 允许破坏性变更，但目标发布说明/草稿必须含 `### 破坏性变更` 章节标注；`>=1.0.0` 严格 SemVer：breaking 必须升主版本，`feat` 至少升次版本，`fix`/`perf`/`refactor` 至少升补丁版本，版本必须严格大于上一版本；非 SemVer 或版本倒退会在打包时判为 `version-policy-failed`。
+- 草稿由 `pnpm release:notes:draft` 生成，人工确认后才写入 `docs/releases/<version>.md`；提交信息本身仍由现有 `commit-msg` 钩子校验，格式不变。
+
 要求：
 
 - 一句话说清"改了什么"，不写"update"、"fix bug"这类空话。
