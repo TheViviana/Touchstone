@@ -103,6 +103,7 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退�
 - 每层只有 `index.ts` 作为公开出口；内部文件不对外暴露。
 - kernel、services、adapters 的行覆盖率不低于 90%，整体不低于 80%；各层与整体分支覆盖率不低于 80%；`pdf.ts` 与 `WorkspaceView.tsx` 不低于 85%；`src/ui/**` 行覆盖率 90% 门槛已下线（由 E2E 承担，ADR 0069），仅保留 `src/ui/**` 分支 ≥ 80%（`vite.config.ts` 阈值，分支下限见 `config/quality-gates.json`）。行覆盖率整体仍为 0 容差棘轮（ADR 0010）。
 - 测试金字塔（ADR 0069）：kernel 纯函数由 `tests/property/` 的 `fast-check@5.0.1` 固定 seed 属性测试兜底；服务层测试以行为/契约断言为准，不保留只断言私有 mock 调用次数/顺序的冗余用例；P0-1 十类坏输入/故障由 `pnpm test:fault-injection`（`scripts/test-fault-injection.mjs`）统一汇总；Linux 真实二进制桌面 E2E 固定 6 个会话 / 20 项断言（`scripts/e2e-desktop/`），`--list` 可离线查看清单。
-- 门禁覆盖：`pnpm gate:deps`、`gate:ipc`（Tauri 命令注册与前端调用一致）、`gate:adr`、`gate:changelog`、`gate:flaky`、`gate:test-count`。
+- 门禁覆盖：`pnpm gate:deps`、`gate:ipc`（Tauri 命令注册与前端调用一致）、`gate:adr`、`gate:changelog`、`gate:flaky`、`gate:test-count`；错误码帮助锚点与排障文档第十节由 `scripts/gates/error-help.test.mjs`（`pnpm test:gates`）校验（T4 · E3）。
+- T4 新增公开纯函数模块：`src/kernel/health-report.ts`（诊断页体检总览模型）、`src/kernel/onboarding.ts`（首次配置向导判定）；浏览器预览内存设置适配器 `src/adapters/memory/{config,secrets}.ts` 仅在显式开启 `memorySettings` 时由组合根注入，默认预览不注入设置服务。
 - 适配器测试优先使用临时目录与假 HTTP 服务，不访问真实端口。
 - 新增不可逆决策时，在 `docs/adr/` 补一份 ADR，并更新本文的依赖矩阵或禁令。

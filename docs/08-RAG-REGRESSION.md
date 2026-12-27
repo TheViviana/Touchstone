@@ -280,6 +280,7 @@ A/B（fact 30 题，默认档 fast）：
 | UI-E2E-11 | 导入→审核→发布→校验→撤回全链路                       | `e2e/publish.spec.ts`               |
 | UI-E2E-12 | 对话视图流式回答与引用回跳                           | `e2e/workspace.spec.ts`             |
 | UI-E2E-13 | 对话工具卡片：`propose_note` 待确认→确认仅写 staging | `e2e/tools.spec.ts`                 |
+| UI-E2E-14 | 首次配置向导：跳过记住偏好、检测连接并保存配置完成   | `e2e/onboarding.spec.ts`            |
 | UI-VIS-01 | 工作台浅色 / 深色视觉快照（本机维护）                | `e2e/visual.spec.ts`                |
 | UI-VIS-02 | 阅读与点阵大纲视觉快照                               | `e2e/visual.spec.ts`                |
 | UI-VIS-03 | 审核态发布面板视觉快照                               | `e2e/visual.spec.ts`                |
