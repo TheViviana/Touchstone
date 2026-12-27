@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-257 · 2026-12-27 · CI 修复 · 对齐 RB-13 模型发现状态文案断言
+
+- 依据：修复提交 `7b217d1` 推送后 CI（run 52039075248）中 `quality`、`rust`（覆盖率磁盘清理后通过）、`e2e` 均通过；`e2e-desktop` 已跑通 RB-01～RB-12（含真实引用点击与撤回），RB-13 失败：`model-options-status` 实际文案为「可用模型：mock-chat；默认已选 mock-chat」，而断言固定期待「已发现」。
+- 改动文件：`scripts/e2e-desktop/flows.mjs`（RB-13 改为等待「可用模型」并断言包含 `mock-chat`，仍校验 `llm-key-status` 含「已配置」）、`docs/ChangeLog.md`。未放宽断言数量或删除检查。
+- 验证命令与结果：`pnpm exec prettier --check .` → `All matched files use Prettier code style!`（退出 0）；`pnpm lint` → 0 error / 0 warning（退出 0）；`pnpm test:gates` → `tests 174 / pass 174 / fail 0`（退出 0）；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-257, archived 111)`（退出 0）；`pnpm gate:file-size` → `file-size: ok`（退出 0）。
+- 结论：纠正桌面端断言与真实 UI 文案不一致；新增修复提交继续推送，不回退、不强推；RB-14～RB-20 待下一轮 Linux CI 实跑核验。
+- 遗留项：最新 CI 尚待实跑；Linux `e2e-desktop` 全部 20 项通过与 `docs/06-TESTING.md` 状态同步待收口。
+
 ### CL-256 · 2026-12-27 · CI 修复 · 修复 rust 覆盖率磁盘不足与桌面 E2E 自检横幅布局挤压
 
 - 依据：P1 六层提交推送后真实 CI（run 52037083644）失败：`rust` job 的 `node scripts/gates/rust-coverage.mjs` 因磁盘不足（`No space left on device`）失败；`e2e-desktop` 在 RB-10 点击 `citation-chip` 报 `element click intercepted`，失败截图显示启动自检横幅占用了 `.app-shell` 的 `1fr` 行，把 `app-body` 挤进状态栏高度导致引用芯片不可点。另按 ADR 0061（完整性只读对账、不自动修复）与前序会话经前端保存 Markdown 未写入 SQLite 派生库的事实，RB-16 需先经诊断面板重建派生库再断言干净报告。
