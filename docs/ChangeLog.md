@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-304 · 2026-12-29 · 导入质量 · PDF 表格遗留项收口（通过）
+
+- 依据：用户要求消除 CL-303/ADR 0082 遗留的 P118 表后正文吞并、跨页续表拆表、合并单元格写首列与表内链接丢链四项限制；ADR 0011 规则线优先、列对齐次之。
+- 改动文件：`src/adapters/importers/pdf-table.ts`（跨列溢出行按片段拆回各列、同列片段不拆行、横向合并检测 `spans`、宽表头补回、表后正文按字号/列起点偏差移出、`recordStarts` 等距满列数据行切断）；`src/adapters/importers/pdf-table-block.ts`（新增：表格块跨页续表判定/合并、表内链接还原、GFM/HTML 渲染）；`src/adapters/importers/pdf-layout.ts`（接入 block 模块与跨页续表合并、表内链接还原、按 `covered`/`merged` 精确渲染，不再无条件记 `tableCells` 限制）；`src/adapters/importers/pdf-table.test.ts`、`src/adapters/importers/pdf-table-block.test.ts`、`src/adapters/importers/pdf-layout.test.ts`（补充溢出行拆列、同列片段、HTML colspan、表内链接/未匹配、续表合并与跨页续接、表后正文不合并等 13 个单测）；`docs/adr/0082-pdf-column-aligned-table-reconstruction.md`、`docs/adr/README.md`、`docs/02-MODULES.md`、`docs/benchmarks/pdf-engine-ab.md`、`Plan.md`、`Prompt.md` 第七节与表格判据/模块清单、`docs/baselines/coverage.json`、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm format`、`pnpm lint`、`pnpm typecheck` 退出码 0；`pnpm test:unit` → `278 files / 1920 tests passed` 退出码 0；`pnpm test:coverage` → 98.48% 行 / 96.68% 语句 / 97.00% 函数 / 89.88% 分支（`pdf-table.ts` 99.63% 行 / 84.77% 分支，`pdf-table-block.ts` 100% 行 / 87.71% 分支）退出码 0；`pnpm gate:file-size`、`gate:deps`、`gate:test-count`、`gate:adr`、`gate:changelog`、`gate:baseline`、`gate:coverage-delta`、`gate:docs`、`gate:reg`、`gate:paths` 退出码 0；`pnpm test:import` → `13 pass / 0 fail` 退出码 0；样本验收与 bench → `verdict=reference`、`chars 89084/89036`（0.9995）、`tables 31/31`、`tableRows 185/185`、`tableCells 626/626`、`headings 184/184`、`paragraphReflow {intraPairs:1076, brokenPairs:30, rate:0.0279}`。
+- 结论：通过，四项遗留均已收口并在 120 页样本上实测；P118/P119 溢出行与合并表头成表、P113/114 与 P115/116 跨页续表合并去重、P56 表后正文移出表格。
+- 遗留项：无（无规则线表格的列交叠/超宽/超 12 列/多列长句仍按原行输出；纵向 `rowspan` 缺可靠几何边界仍按行展开，均属不可判定降级而非已知样本缺陷）。
+
 ### CL-303 · 2026-12-29 · 导入质量 · PDF 无规则线表格结构化重建（通过）
 
 - 依据：M7 PDF 导入质量收口遗留项——逐字排版无规则线表格按行展开，无法核对表头/数据行/单元格与跨页续表；ADR 0011 规定规则线优先、列对齐次之并输出 GFM，ADR 0082 记录本次算法与限制。

@@ -4,6 +4,14 @@ import type { DecorationCandidate } from './pdf-paragraph';
 import { detectPageDecorations } from './pdf-paragraph';
 import { fenceCodeBlock, locateCodeBlocks } from './pdf-code';
 import { lineColumnsTable } from './pdf-table';
+import type { PdfTableBlock as TableBlock } from './pdf-table-block';
+import {
+  applyTableLinks,
+  buildTableFragments,
+  isTableContinuation,
+  mergeContinuedTable,
+  tableMarkdown,
+} from './pdf-table-block';
 import type { ReflowLine, ReflowPage } from './pdf-reflow';
 import { reflowPages } from './pdf-reflow';
 
@@ -65,15 +73,6 @@ interface Line {
   /** 行右边缘，重排时用来判断是否排满一行。 */
   right: number;
   items: PdfTextItem[];
-}
-
-interface TableBlock {
-  bbox: { x1: number; y1: number; x2: number; y2: number };
-  grid: string[][];
-  columns: number;
-  confidence: 'rules' | 'columns';
-  /** 按列对齐重建的表格用精确行集合判断归属；规则线表格仍按 bbox。 */
-  covered?: ReadonlySet<string>;
 }
 
 const MIN_PAGE_CHARS = 20;
@@ -326,20 +325,6 @@ function multiColumnText(page: PdfPageLayout): boolean {
   return perColumn.filter((count) => count >= 3).length >= 2;
 }
 
-function escapeCell(text: string): string {
-  return text.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
-}
-
-function tableMarkdown(block: TableBlock): string {
-  const padded = block.grid.map((row) =>
-    Array.from({ length: block.columns }, (_, index) => escapeCell(row[index] ?? '')),
-  );
-  const [header, ...body] = padded;
-  const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`;
-  const divider = `| ${Array.from({ length: block.columns }, () => '---').join(' | ')} |`;
-  return [line(header ?? []), divider, ...body.map((cells) => line(cells))].join('\n');
-}
-
 function inside(bbox: TableBlock['bbox'], item: PdfTextItem): boolean {
   const y = item.y;
   return item.x >= bbox.x1 - 2 && item.x <= bbox.x2 + 2 && y >= bbox.y1 - 2 && y <= bbox.y2 + 2;
@@ -407,6 +392,7 @@ function detectTables(
         .map((item) => item.text)
         .join('')
         .trim(),
+      fragments: buildTableFragments(line.items),
     }));
     const fromColumns = lineColumnsTable(plainLines);
     if (fromColumns.length > 0) {
@@ -418,18 +404,13 @@ function detectTables(
       state.warnings.push(`第 ${page.pageNumber} 页存在多列文本，无法判定表格结构`);
     }
   }
-  if (tables.length > 0) {
-    state.limitations.push({
-      metric: 'tableCells',
-      detail: 'PDF 合并单元格未还原，跨列文本只写首列',
-    });
-    if (
-      tables.some((block) =>
-        page.layout.items.some((item) => item.link !== null && inside(block.bbox, item)),
-      )
-    ) {
-      state.limitations.push({ metric: 'links', detail: '表格单元格内的链接未保留' });
-    }
+  let unmatchedLinks = 0;
+  for (const table of tables) unmatchedLinks += applyTableLinks(table, page.layout.items);
+  if (
+    unmatchedLinks > 0 &&
+    !state.limitations.some((limitation) => limitation.metric === 'links')
+  ) {
+    state.limitations.push({ metric: 'links', detail: '表格单元格内少量链接文字未能定位' });
   }
   return tables;
 }
@@ -471,7 +452,7 @@ function buildPageEntries(
     }
     const table = tables.find((block) => inTable(block, line));
     if (table) {
-      if (!rendered.has(table)) {
+      if (!table.merged && !rendered.has(table)) {
         rendered.add(table);
         entries.push({
           text: '',
@@ -522,6 +503,47 @@ export function buildPdfMarkdown(
   const levels = headingLevels(allLines, baseline);
   const decorations = detectPageDecorations(pageLines);
 
+  const pageTables = pages.map((page, index) =>
+    detectTables(page, pageLines[index]!, { warnings, limitations, unreachable }),
+  );
+  let continuedTable: TableBlock | null = null;
+  let carryAtBottom = false;
+  for (const [index, lines] of pageLines.entries()) {
+    const tables = pageTables[index]!;
+    if (tables.length === 0) {
+      continuedTable = null;
+      carryAtBottom = false;
+      continue;
+    }
+    const visible = lines.filter((line) => !decorations.has(line));
+    const visibleTop = visible.reduce(
+      (top, line) => Math.max(top, line.y),
+      Number.NEGATIVE_INFINITY,
+    );
+    const visibleBottom = visible.reduce(
+      (bottom, line) => Math.min(bottom, line.y),
+      Number.POSITIVE_INFINITY,
+    );
+    const first = tables[0]!;
+    const firstAtTop = first.bbox.y2 >= visibleTop - 3;
+    if (
+      continuedTable &&
+      carryAtBottom &&
+      firstAtTop &&
+      isTableContinuation(continuedTable, first)
+    ) {
+      mergeContinuedTable(continuedTable, first);
+      first.merged = true;
+    }
+    const lastActive = tables.filter((table) => !table.merged).at(-1);
+    if (lastActive) {
+      continuedTable = lastActive;
+      carryAtBottom = lastActive.bbox.y1 <= visibleBottom + 3;
+    } else if (first.merged) {
+      carryAtBottom = first.bbox.y1 <= visibleBottom + 3;
+    }
+  }
+
   const source = zeroCounts();
   const imagePages: number[] = [];
   const reflowPagesInput: ReflowPage[] = [];
@@ -529,7 +551,7 @@ export function buildPdfMarkdown(
   for (const [index, page] of pages.entries()) {
     const lines = pageLines[index]!;
     const visibleChars = lines.reduce((total, line) => total + countText(line.text), 0);
-    const tables = detectTables(page, lines, { warnings, limitations, unreachable });
+    const tables = pageTables[index]!;
     const entries = buildPageEntries(lines, levels, tables, decorations, baseline);
     // 被跳过的空页/装饰页不能计入源侧，否则源侧会凭空多出链接、图片与表格。
     if (visibleChars < MIN_PAGE_CHARS && entries.length === 0) continue;
@@ -546,6 +568,7 @@ export function buildPdfMarkdown(
     ).length;
     // 表格的源侧计数来自同一套识别结果：源侧与输出侧必须同口径才能比较。
     for (const block of tables) {
+      if (block.merged) continue;
       source.tables += 1;
       source.tableRows += Math.max(0, block.grid.length - 1);
       source.tableCells += block.grid.length * block.columns;

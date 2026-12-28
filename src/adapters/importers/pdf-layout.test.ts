@@ -80,7 +80,7 @@ test('规则线只构成整页边框时回退列对齐，仍能重建三行两�
 
   expect(result.markdown).toContain('| 类型 | 频率 |');
   expect(result.source).toMatchObject({ tables: 1, tableRows: 2, tableCells: 6 });
-  expect(result.limitations.some((limitation) => limitation.metric === 'tableCells')).toBe(true);
+  expect(result.limitations.some((limitation) => limitation.metric === 'tableCells')).toBe(false);
 });
 
 test('无规则线且页面是多列长文本时，表格指标记 unreachable', () => {
@@ -220,4 +220,163 @@ test('PDF 代码块：连续等宽小字号行输出围栏代码块，保留缩�
   );
   expect(result.markdown).toContain('代码之后的正文段落仍然保持正常重排');
   expect(result.markdown).not.toContain('- - id: skill');
+});
+
+function tableRow(y: number, cells: readonly [number, string, string?][]): PdfTextItem[] {
+  return cells.flatMap(([x, text, link]) =>
+    [...text].map((char, index) => ({
+      text: char,
+      x: x + index * 6,
+      y,
+      width: 6,
+      height: 10,
+      link: link ?? null,
+    })),
+  );
+}
+
+function tablePage(
+  pageNumber: number,
+  rows: readonly [number, readonly [number, string, string?][]][],
+): PdfPageInput {
+  return page(
+    pageNumber,
+    rows.flatMap(([y, cells]) => tableRow(y, cells)),
+  );
+}
+
+test('相邻页重复表头且前一页表格贴页底、后一页贴页顶时合并为一张跨页续表，续行并回上一条记录', () => {
+  const first = tablePage(1, [
+    [
+      700,
+      [
+        [50, '指标'],
+        [150, '入口'],
+        [250, '备注'],
+      ],
+    ],
+    [
+      680,
+      [
+        [50, '文档'],
+        [150, '手册'],
+        [250, '说明'],
+      ],
+    ],
+    [
+      660,
+      [
+        [50, '主页'],
+        [150, '2026-08-'],
+        [250, '说明'],
+      ],
+    ],
+  ]);
+  const second = tablePage(2, [
+    [
+      760,
+      [
+        [50, '指标'],
+        [150, '入口'],
+        [250, '备注'],
+      ],
+    ],
+    [740, [[150, '13T12:35Z']]],
+    [
+      720,
+      [
+        [50, '仓库'],
+        [150, '时间'],
+        [250, '结尾'],
+      ],
+    ],
+    [
+      700,
+      [
+        [50, '发布'],
+        [150, '日期'],
+        [250, '说明'],
+      ],
+    ],
+  ]);
+
+  const result = buildPdfMarkdown([first, second]);
+  expect(result.markdown.match(/\| 指标 \| 入口 \| 备注 \|/g)).toHaveLength(1);
+  expect(result.markdown).toContain('| 主页 | 2026-08-13T12:35Z | 说明 |');
+  expect(result.markdown).toContain('| 仓库 | 时间 | 结尾 |');
+  expect(result.markdown).toContain('| 发布 | 日期 | 说明 |');
+  expect(result.source).toMatchObject({ tables: 1, tableRows: 4, tableCells: 15 });
+  expect(result.markdown).toContain('<!-- page: 2 -->');
+});
+
+test('表头相同但前一页表格下方还有正文时不合并，正文顺序不变', () => {
+  const first = tablePage(1, [
+    [
+      700,
+      [
+        [50, '指标'],
+        [150, '入口'],
+        [250, '备注'],
+      ],
+    ],
+    [
+      680,
+      [
+        [50, '主页'],
+        [150, '一'],
+        [250, '说明'],
+      ],
+    ],
+    [
+      660,
+      [
+        [50, '文档'],
+        [150, '二'],
+        [250, '说明'],
+      ],
+    ],
+  ]);
+  first.layout.items.push(
+    ...[...'然后是另一节正文。'].map((char, index) => ({
+      text: char,
+      x: 50 + index * 12,
+      y: 60,
+      width: 12,
+      height: 12,
+      link: null,
+    })),
+  );
+  const second = tablePage(2, [
+    [
+      760,
+      [
+        [50, '指标'],
+        [150, '入口'],
+        [250, '备注'],
+      ],
+    ],
+    [
+      740,
+      [
+        [50, '新表'],
+        [150, '三'],
+        [250, '说明'],
+      ],
+    ],
+    [
+      720,
+      [
+        [50, '新表二'],
+        [150, '四'],
+        [250, '说明'],
+      ],
+    ],
+  ]);
+
+  const result = buildPdfMarkdown([first, second]);
+
+  expect(result.markdown.match(/\| 指标 \| 入口 \| 备注 \|/g)).toHaveLength(2);
+  expect(result.markdown.indexOf('然后是另一节正文')).toBeLessThan(
+    result.markdown.indexOf('| 新表 |'),
+  );
 });

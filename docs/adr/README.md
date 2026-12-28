@@ -85,7 +85,7 @@
 | [ADR 0079](./0079-rag-answer-self-check-and-citation-calibration.md)    | RAG 生成侧稳定性、答案覆盖自检与引用来源校准（S7）                                 | 已实施                                   |
 | [ADR 0080](./0080-rag-citation-support-and-opening-window.md)           | RAG 引用块支撑度校准与方式追问章节开头窗口（S8）                                   | 已实施                                   |
 | [ADR 0081](./0081-pdf-import-reflow-and-cross-page-continuation.md)     | PDF 导入折行右缘容差与跨页段落续接                                                 | 已实施                                   |
-| [ADR 0082](./0082-pdf-column-aligned-table-reconstruction.md)           | PDF 无规则线表格的结构化重建（列聚类、记录切分、折行合并、跨页续行）               | 已实施                                   |
+| [ADR 0082](./0082-pdf-column-aligned-table-reconstruction.md)           | PDF 无规则线表格重建（列聚类、续表合并、合并单元格与链接）                         | 已实施                                   |
 
 ## 已被修订取代的条款
 

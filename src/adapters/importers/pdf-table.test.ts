@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { PdfPageInput, PdfTextItem } from './pdf-layout';
 import { buildPdfMarkdown } from './pdf-layout';
 import { lineColumnsTable, normalizeTableCellText, type PdfTableLine } from './pdf-table';
+import { tableMarkdown } from './pdf-table-block';
 
 function line(text: string, x: number, y: number, size = 9.5): PdfTableLine {
   const right = x + [...text].length * size * 0.5;
@@ -17,6 +18,16 @@ function charItems(text: string, x: number, y: number, size = 9.5): PdfTextItem[
     height: size,
     link: null,
   }));
+}
+
+function item(
+  text: string,
+  x: number,
+  y: number,
+  size = 9.5,
+  link: string | null = null,
+): PdfTextItem {
+  return { text, x, y, width: text.length * size * 0.5, height: size, link };
 }
 
 function page(pageNumber: number, items: PdfTextItem[]): PdfPageInput {
@@ -183,5 +194,97 @@ test('逐字文本项经页面排版后重建为 GFM 表格，正文留在表外
   );
   expect(result.source).toMatchObject({ tables: 1, tableRows: 2, tableCells: 9 });
   expect(result.warnings.some((warning) => warning.includes('按列对齐重建'))).toBe(true);
-  expect(result.limitations.some((limitation) => limitation.metric === 'tableCells')).toBe(true);
+  expect(result.limitations.some((limitation) => limitation.metric === 'tableCells')).toBe(false);
+});
+
+test('贴到下一列起点的溢出行按片段拆回两列，不把右列文字吞进左单元格', () => {
+  const lines: PdfTableLine[] = [
+    line('真能力', 50, 560),
+    line('是什么，谁会想要', 160, 560),
+    line('子代理', 50, 530),
+    line('把任务外包给隔壁模型', 160, 530),
+    line('hooks桥', 50, 500),
+    line('让钩子配置在这边继续生效', 160, 500),
+    { ...line('换搜索抓取', 50, 470), right: 220 },
+  ];
+  delete (lines[6] as { fragments?: unknown }).fragments;
+  lines[6] = {
+    ...lines[6]!,
+    fragments: [
+      { text: '换搜索抓取', x: 50, right: 100 },
+      { text: '把自带搜索换成别家的能力', x: 160, right: 220 },
+    ],
+  };
+
+  const blocks = lineColumnsTable(lines);
+
+  expect(blocks).toHaveLength(1);
+  expect(blocks[0]?.grid.at(-1)).toEqual(['换搜索抓取', '把自带搜索换成别家的能力']);
+});
+
+test('同列内的多个片段不拆行，保留原物理行文本参与表格', () => {
+  const lines: PdfTableLine[] = [
+    line('项', 50, 560),
+    line('说明', 160, 560),
+    line('甲', 50, 530),
+    line('说明一', 160, 530),
+    line('乙', 50, 500),
+    line('说明二', 160, 500),
+    {
+      ...line('同列片段', 50, 470),
+      fragments: [
+        { text: '同列', x: 50, right: 60 },
+        { text: '片段', x: 51, right: 75 },
+      ],
+    },
+  ];
+
+  const blocks = lineColumnsTable(lines);
+
+  expect(blocks).toHaveLength(1);
+  expect(blocks[0]?.grid.flat().join('|')).toContain('同列片段');
+});
+
+test('单格横向覆盖多列时记录 colspan 并输出 HTML 表格还原合并单元格', () => {
+  const lines = [
+    { ...line('合并表头', 50, 760), right: 270 },
+    line('分类', 50, 740),
+    line('数值', 150, 740),
+    line('说明', 250, 740),
+    { ...line('甲', 50, 720), right: 95 },
+    line('1', 150, 720),
+    line('说明一', 250, 720),
+    { ...line('乙', 50, 700), right: 95 },
+    line('2', 150, 700),
+    line('说明二', 250, 700),
+  ];
+
+  const blocks = lineColumnsTable(lines);
+
+  expect(blocks).toHaveLength(1);
+  expect(blocks[0]?.spans).toEqual([{ row: 0, col: 0, span: 3 }]);
+  const markdown = tableMarkdown(blocks[0]!);
+  expect(markdown).toContain('<th colspan="3">合并表头</th>');
+  expect(markdown).toContain('<tr><td>甲</td><td>1</td><td>说明一</td></tr>');
+});
+
+test('表格单元格内的链接保留为行内链接，不登记 links 限制', () => {
+  const url = 'https://example.com/docs';
+  const items = [
+    item('指标', 50, 760, 10),
+    item('入口', 150, 760, 10),
+    item('备注', 250, 760, 10),
+    item('主页', 50, 740, 10),
+    item('官网', 150, 740, 10, url),
+    item('说明', 250, 740, 10),
+    item('文档', 50, 720, 10),
+    item('手册', 150, 720, 10),
+    item('说明', 250, 720, 10),
+  ];
+
+  const result = buildPdfMarkdown([page(1, items)]);
+
+  expect(result.markdown).toContain(`[官网](${url})`);
+  expect(result.source.links).toBe(1);
+  expect(result.limitations.some((limitation) => limitation.metric === 'links')).toBe(false);
 });
