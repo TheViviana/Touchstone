@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-293 · 2026-12-28 · 发布工程 · `release.yml` 禁止覆盖已发布资产并统一 checkout 版本（通过）
+
+- 依据：`.github/workflows/release.yml` 在 Release 已存在分支执行 `gh release upload "$TAG" release-assets/* --clobber`，重复发布时会静默替换已发布资产，导致 `docs/releases` 记录的 SHA-256 失效并绕过版本唯一约束；同文件 `actions/checkout@v4` 与 `ci.yml` 的 `@v7` 不一致。
+- 改动文件：`.github/workflows/release.yml`（`actions/checkout@v4` → `@v7`；发布步骤去掉 `gh release upload --clobber`，改为 `gh release view "$TAG"` 命中时向 stderr 输出 `::error::Release <tag> 已存在，已发布资产不可覆盖，请 bump 版本并使用新 tag` 并 `exit 1`，仅 Release 不存在时 `gh release create`）；`scripts/gates/release-workflow.test.mjs`（回归断言改为要求 `gh release create "$TAG"`、`gh release view "$TAG"`、`已发布资产不可覆盖`、`bump 版本并使用新 tag`、`actions/checkout@v7`，并禁止 `--clobber` 与 `gh release upload`）；`docs/07-RELEASE.md`（§三第 4 步改为 Release 已存在即失败、不再 `--clobber` 覆盖；失败回退段补充先手动删除旧 Release）；`docs/adr/0075-updater-signing-and-release-automation.md`（遗留项追加 `gh release upload --clobber` 曾在重复发布时覆盖旧资产的说明）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：提取 Publish GitHub Release 步骤脚本写入临时文件后 `bash -n` → `BASH_SYNTAX_OK`；`pnpm test:gates` → `tests 201 / pass 201 / fail 0`，退出码 0（新增/收紧断言在旧 `--clobber` 写法下会失败）；`pnpm release:check` → `release-check: ok (0.6.1)`，退出码 0；`pnpm gate:docs` → `docs: ok`；`pnpm format:check && pnpm lint && pnpm typecheck` 与其余门禁（versions/deps/file-size/paths/adr/changelog/flaky/ipc/reg/test-count/baseline）退出码 0。
+- 结论：通过，`release.yml` 在 tag 已有 Release 时直接失败并提示 bump 版本，不再覆盖已发布资产；workflow 触发条件、密钥校验与 `ci.yml` 日常门禁未变。按任务约束未打 tag、未创建/删除 Release、未推送，故未真实触发 GitHub Actions 验证。
+- 遗留项：`v0.6.1` 已存在的 Release 若需补发资产，需先由维护者手动删除旧 Release 后按流程重跑，或 bump 到新版本 tag。
+
 ### CL-292 · 2026-12-28 · 可移植性 · 清理个人机器路径并新增 `gate:paths` 门禁（通过）
 
 - 依据：P1-2 要求禁止个人绝对路径进入公开仓库；本次扫描个人路径命中 docs/adr/0071 示例命令 2 处、docs/reviews/2026-12-24-audit.md 1 处、scripts/gates/release-package.test.mjs 4 处（测试占位）、tests/fixtures/rag2/corpus.lock.json `root_hint` 1 处、docs/ChangeLog.md 6 条历史记录共 9 处（按本条要求脱敏为 `<home>`，仅替换路径、不改其它事实文字）；任务清单里 `job_guard.rs`、`app-config.ts LEGACY_ENDPOINTS`、`test-smoke-isolated.mjs`、`docs/09-UI-STYLE-PROMPT.md`、`test-eval-live.mjs`、`gold_set_v2.json`、`docs/benchmarks/rag-builtin.md` 经复核已无个人路径（CL-122 已清理）。

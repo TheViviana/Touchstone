@@ -100,12 +100,12 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 1. 前置校验：tag 必须以 `v` 开头且等于 `package.json` 版本；`docs/releases/<version>.md` 必须存在；`pnpm gate:versions` 必须通过；tag 必须指向当前 `HEAD`。随后检查 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，缺失时明确失败并提示到仓库 Actions Secrets 配置。
 2. 在 `macos-15` 上安装 pnpm/Node/Rust（`aarch64-apple-darwin`），执行 `pnpm install --frozen-lockfile` 与 `pnpm exec tauri build --target aarch64-apple-darwin`，产出 `.dmg`、`Touchstone.app.tar.gz` 与 `.sig`；产物缺失立即失败。
 3. 调用 `node scripts/release/latest-json.mjs --version <version> --artifact <Touchstone.app.tar.gz> --sig <.sig> --notes-file docs/releases/<version>.md --tag <tag> --out release-assets/latest.json` 生成 `latest.json`（仅 `darwin-aarch64`，含 `version`/`notes`/`pub_date`/`platforms["darwin-aarch64"] = { signature, url }`；缺签名、非法版本、绝对路径泄漏一律失败，不写占位签名），并用 `shasum -a 256` 生成 `release-assets/SHA256SUMS.txt`。
-4. 用 `GH_TOKEN`（`GITHUB_TOKEN`，`permissions: contents: write`）执行 `gh release create/upload`，上传 `.dmg`、`Touchstone.app.tar.gz`、`.sig`、`latest.json`、`SHA256SUMS.txt`；`dry_run=true` 时跳过上传。并发锁 `release-<ref>` 防止重复发布。
+4. 用 `GH_TOKEN`（`GITHUB_TOKEN`，`permissions: contents: write`）在 Release 不存在时执行 `gh release create`，上传 `.dmg`、`Touchstone.app.tar.gz`、`.sig`、`latest.json`、`SHA256SUMS.txt`；若该 tag 的 Release 已存在则直接报错退出（“已发布资产不可覆盖，请 bump 版本并使用新 tag”），不再用 `--clobber` 覆盖已发布资产，避免 `docs/releases` 记录的哈希静默失效；`dry_run=true` 时跳过上传。并发锁 `release-<ref>` 防止重复发布。
 5. 客户端 `plugins.updater.endpoints` 固定指向 `https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json`；应用内「检查更新」读取该清单并校验 minisign 签名后下载安装。
 
 **完整发布流程**：生成密钥并替换 `pubkey` → 配置 GitHub Secrets → 确认四处版本号与 `docs/releases/<version>.md` 一致（人工写入，不由脚本代写）→ 打 tag `v<version>` 并推送 → 观察 `release` workflow 全绿 → 安装上一版应用，在设置「诊断与维护 → 检查更新」验证发现新版本、下载进度、签名校验与「重启并更新」→ 验证 `latest.json` 与 `SHA256SUMS.txt` 可下载且签名匹配。
 
-**失败回退与风险**：工作流失败时先修复构建/密钥/版本问题再重新触发；不要用覆盖 tag 的方式偷偷重发。若必须重打 tag 或删除 GitHub Release：已下载 `latest.json` 的客户端可能缓存旧清单，删除/重发期间更新检查会短暂失败；重打 tag 需同步删除旧 Release 与旧 tag 并重新推送，且发布说明与提交号必须一致。该工作流已用于 `v0.6.0` 与 `v0.6.1` 正式发布；后续发布仍须按上述流程完成真机验收。
+**失败回退与风险**：工作流失败时先修复构建/密钥/版本问题再重新触发；已存在 Release 时工作流会拒绝覆盖，不要用覆盖 tag 的方式偷偷重发。若必须重打 tag 或删除 GitHub Release：先手动删除旧 Release（工作流不再自动覆盖），已下载 `latest.json` 的客户端可能缓存旧清单，删除/重发期间更新检查会短暂失败；重打 tag 需同步删除旧 Release 与旧 tag 并重新推送，且发布说明与提交号必须一致。该工作流已用于 `v0.6.0` 与 `v0.6.1` 正式发布；后续发布仍须按上述流程完成真机验收。
 
 ## 四、升级与回滚
 
