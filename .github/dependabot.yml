@@ -40,6 +40,10 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: vite
         update-types: ['version-update:semver-major']
+      # @vitejs/plugin-react 6.x 的 peerDependencies 要求 vite ^8.0.0，
+      # vite 8 升级窗口打开前不自动升大版本，避免每周重复开出无法合并的 PR（PR #14 已按此关闭）。
+      - dependency-name: '@vitejs/plugin-react'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: cargo
     directory: '/src-tauri'
