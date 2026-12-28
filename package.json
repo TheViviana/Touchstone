@@ -1,7 +1,7 @@
 {
   "name": "touchstone",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "砚 Touchstone：本地优先的单窗口知识工作台",
   "type": "module",
   "license": "PolyForm-Noncommercial-1.0.0",

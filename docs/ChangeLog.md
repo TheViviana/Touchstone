@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-279 · 2026-12-28 · 版本切分 · 0.6.1 补丁版本切换与发布说明初版
+
+- 依据：负责人指示「检查 CI 通过后，发布 0.6.1 补丁版用于在线更新与真机 GUI 复验」；CL-278 修复 0.6.0 更新检查 `null` 序列化缺陷；版本语义见 ADR 0070，发布流程见 `docs/07-RELEASE.md`。
+- 改动文件：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`（版本号 0.6.0 → 0.6.1，四处同源）；新增 `docs/releases/0.6.1.md`（补丁版发布说明初版：修复内容、验证、构建产物与哈希回填约定、已知问题、回滚）；`docs/07-RELEASE.md`（里程碑映射补充 0.6.1 补丁版说明）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm format:check` → 通过；`pnpm lint` → 通过（0 error / 0 warning）；`pnpm typecheck` → 通过；`pnpm gate:versions` → `versions: ok`；`pnpm gate:file-size` → `file-size: ok`；`pnpm gate:docs` → `docs: ok`；`pnpm release:check` → `release-check: ok (0.6.1)`。
+- 结论：版本号四处与 Cargo.lock 同为 0.6.1，发布说明初版已建立；未改功能代码、测试、RAG 阈值与 0.6.0 发布说明。
+- 遗留项：版本切分提交与推送、main CI 全绿确认、本地签名构建并回填产物哈希、`pnpm release:check:final`、打 tag `v0.6.1` 触发 `release.yml`、发布后回填 Release 资产哈希并做真机 GUI 复验。
+
 ### CL-278 · 2026-12-28 · 更新与回滚 · 修复更新检查/回滚信息/进度结果空字段序列化为 null 导致前端解析失败（STATE_INVALID）
 
 - 依据：CL-277 实测 0.6.0 应用内「检查更新」在“当前已是最新版本”时报 `STATE_INVALID ｜ 操作状态已变化，请刷新后重试：更新失败`（详情「更新检查结果格式非法」）；`docs/06-TESTING.md §二` 要求缺陷修复先补可复现回归用例；`src-tauri/src/error.rs` 的 `AppError.detail` 已有 `#[serde(skip_serializing_if = "Option::is_none")]` 先例。
