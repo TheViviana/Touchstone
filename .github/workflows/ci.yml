@@ -88,7 +88,7 @@ jobs:
       - run: node scripts/rag-regression.mjs --live --engine "${{ vars.TOUCHSTONE_RAG_ENGINE || 'builtin' }}"
         env:
           TOUCHSTONE_RAG_URL: ${{ vars.TOUCHSTONE_RAG_URL }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: rag-regression-live
@@ -185,7 +185,7 @@ jobs:
         run: pnpm tauri build --debug --no-bundle
       - name: Run desktop WebDriver E2E
         run: xvfb-run -a pnpm test:e2e:desktop
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-desktop-artifacts
