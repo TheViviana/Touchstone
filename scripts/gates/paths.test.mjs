@@ -3,8 +3,8 @@ import test from 'node:test';
 import { findPersonalPaths, PLACEHOLDER_USERS, scanRepository } from './paths.mjs';
 
 // 动态拼接，避免门禁脚本自身命中。
-const personalUser = ['Users', 'zero'].join('/');
-const personalHome = ['home', 'zero'].join('/');
+const personalUser = ['Users', 'carol'].join('/');
+const personalHome = ['home', 'carol'].join('/');
 const personal = `/${personalUser}/Downloads/x.md`;
 
 test('命中个人机器路径并报告文件与行号', () => {
@@ -14,7 +14,7 @@ test('命中个人机器路径并报告文件与行号', () => {
   assert.equal(hits[0].file, 'src/example.ts');
   assert.equal(hits[0].line, 2);
   assert.equal(hits[1].line, 3);
-  assert.match(hits[0].text, /zero/);
+  assert.match(hits[0].text, /carol/);
 });
 
 test('占位用户名与省略写法放行', () => {

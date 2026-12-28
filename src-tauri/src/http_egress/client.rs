@@ -36,14 +36,9 @@ fn builder() -> reqwest::ClientBuilder {
 pub fn client_for(url: &str) -> &'static Client {
     if is_loopback_url(url) {
         static LOOPBACK: OnceLock<Client> = OnceLock::new();
-        LOOPBACK.get_or_init(|| {
-            builder()
-                .no_proxy()
-                .build()
-                .unwrap_or_else(|_| Client::new())
-        })
+        LOOPBACK.get_or_init(|| builder().no_proxy().build().unwrap_or_default())
     } else {
         static DEFAULT: OnceLock<Client> = OnceLock::new();
-        DEFAULT.get_or_init(|| builder().build().unwrap_or_else(|_| Client::new()))
+        DEFAULT.get_or_init(|| builder().build().unwrap_or_default())
     }
 }

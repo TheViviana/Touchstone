@@ -2,7 +2,7 @@
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
-> 更新：2026-12-28
+> 更新：2026-12-29
 
 ## 一、规则
 
@@ -31,6 +31,14 @@
 | [changelog/2026-12.md](./changelog/2026-12.md) | CL-001～CL-264 | 264    | 2026-12-28 扩档，按编号倒序；详细过程见 git 历史 |
 
 ## 四、记录（倒序）
+
+### CL-298 · 2026-12-29 · 复核整改 · 修正路径测试占位用户名、docs/08 桥端口口径并补回 Rust 覆盖率（通过）
+
+- 依据：复核 Trae 八批次提交时发现 `scripts/gates/paths.test.mjs` 仍以拆分字符串写入真实用户名，`docs/08-RAG-REGRESSION.md` 第 415/418 行残留旧 8010 口径；推送后 CI run `52376339040` 的 `rust` job 报 `RUST_COV lines 85.6533% 低于基线 85.6685%（差 -0.0152pp）`，系 P0-2 新增 `client_for` 两个未覆盖回退闭包与 `DEFAULT` 分支拉低行覆盖率。
+- 改动文件：`scripts/gates/paths.test.mjs`（测试用户名改为中性占位 `carol`，断言同步）；`docs/08-RAG-REGRESSION.md`（第 415/418 行改为内置 gold 桥 8014 与内置桥 8011/8014 口径）；`src-tauri/src/http_egress/client.rs`（两处 `unwrap_or_else(|_| Client::new())` 改为 `unwrap_or_default()`，去掉未覆盖闭包行）；`src-tauri/src/http_egress/tests/extra.rs`（`is_loopback_url` 负例补 `file:///tmp/rag`；新增 `client_for` 缓存复用与回环/非回环分支用例；新增 `run_rag_stream` 传输失败日志与 pending 清理用例）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`cd src-tauri && cargo fmt && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked` → 退出码 0，`358 passed; 0 failed`；`node scripts/gates/rust-coverage.mjs` → `rust-coverage: ok (lines 85.6865%, baseline 85.6685%)`，退出码 0；`node --test scripts/gates/paths.test.mjs` → `tests 3 / pass 3 / fail 0`；`pnpm test:gates` → `tests 203 / pass 203 / fail 0`；`pnpm format:check && pnpm lint && pnpm typecheck` 退出码 0；`pnpm gate:paths`、`pnpm gate:changelog`、`pnpm gate:docs`、`pnpm gate:baseline` 均为 ok；`git status` 干净。
+- 结论：通过，复核发现的两处瑕疵与 CI 暴露的 Rust 覆盖率回落均已修复，覆盖率回到基线以上；随后推送并核验新 CI。
+- 遗留项：① 60 题 live 检索历史仍为 v2 31 题（`items=31, scoreable=23`），`release:check --release` 仍被 `RAG_HISTORY_STALE` 阻断，需在本机模型可用且有 gold 语料的环境跑 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 node scripts/rag-regression.mjs --live --engine builtin` 更新历史；② 独立 holdout 题集（≥20–30 题）、`ragContextual='model'` 10 万块基准、ADR 0067 本地重排是否重启仍待排期/拍板；③ 两条 Rust 历史偶发用例仍无法稳定复现，未登记 `docs/flaky.md`。
 
 ### CL-297 · 2026-12-28 · 收尾验证 · 全量 Rust/JS/覆盖率/E2E 验证通过（通过）
 

@@ -412,10 +412,10 @@ A/B（fact 30 题，默认档 fast）：
 
 ## 九、尚未有的回归
 
-- 答案质量量化基线（live）：离线判分与 schema 已固化在 `pnpm test:answer-eval` 与 `tests/contract/rag-answer-eval.test.mjs`；对真实 8010 的 `--live` 需本机桥在线，CI 尚未跑。历史记入 `docs/baselines/rag-answer-history.jsonl`（带 `status` 与阈值），与检索历史对称接入 `release:check`（最近一次通过 + 最新未通过需五字段豁免）。
+- 答案质量量化基线（live）：离线判分与 schema 已固化在 `pnpm test:answer-eval` 与 `tests/contract/rag-answer-eval.test.mjs`；对内置 gold 桥（默认 8014）的 `--live` 需本机桥在线，CI 尚未跑。历史记入 `docs/baselines/rag-answer-history.jsonl`（带 `status` 与阈值），与检索历史对称接入 `release:check`（最近一次通过 + 最新未通过需五字段豁免）。
 - 撤回后不可召回：已由 `tests/wiring/isolated-smoke.test.ts` 对假桥持续断言（撤回后 `/docs`、`/search` 与 `/ask` 引用均空），真机由 `pnpm test:smoke:isolated` 验证；生产桥上的 live 回归当前靠 `workflow_dispatch` 手动或本机执行，未设定时任务。
 - 发布失败回滚一致性：已有单测（`publish-verifier.test.ts`、`publish-pipeline.test.ts`）、`publish-wiring.test.ts`（重发重建失败回滚保持旧版并能再次发布）与 `isolated-smoke.test.ts`（重建失败回滚仍可召回）覆盖；真机人工烟雾保留。
-- 触发矩阵自动化：`pnpm trigger:matrix` 输出建议命令；CI 已按 PR diff 调用 `scripts/trigger-matrix.mjs --dispatch` 强制分派 `quality` / `rust` / `e2e` / `e2e-desktop`（未命中规则或映射缺失时回退全量，push/手动触发直接全量）。`--live` RAG 回归仍需本机 8010 桥，未由 PR 自动触发。
+- 触发矩阵自动化：`pnpm trigger:matrix` 输出建议命令；CI 已按 PR diff 调用 `scripts/trigger-matrix.mjs --dispatch` 强制分派 `quality` / `rust` / `e2e` / `e2e-desktop`（未命中规则或映射缺失时回退全量，push/手动触发直接全量）。`--live` RAG 回归仍需本机内置桥（8011/8014），未由 PR 自动触发。
 - 导入器的双模式回归：四个导入器已有金样逐字对比（`src/adapters/importers/*.test.ts`）与源/输出字符比实测（CL-021）；删除块的记账、逐块确认与恢复已实现，但只有 HTML 导入器记账，恢复追加在正文末尾（CL-025）。`clean` 清洗器与 `fidelity`/`clean` 双模式的真实样本回归仍未实现，缺失期间不得用 `fidelity` 单模式绿灯宣称清洗已验证。
 
 ## 十、内置引擎（builtin）live 证据清单

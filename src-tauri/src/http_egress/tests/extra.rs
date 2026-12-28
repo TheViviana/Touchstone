@@ -20,9 +20,24 @@ fn loopback_urls_are_detected_for_proxy_bypass() {
         "https://api.example.com/v1",
         "http://192.168.1.5:8000",
         "http://localhost.example.com:8011/",
+        "file:///tmp/rag",
         "not a url",
     ] {
         assert!(!is_loopback_url(url), "{url}");
+    }
+}
+
+#[test]
+fn client_for_reuses_cached_client_for_loopback_and_non_loopback_targets() {
+    for url in [
+        "http://127.0.0.1:8011/search",
+        "http://localhost:11434/v1/chat",
+        "https://api.example.com/v1",
+        "not a url",
+    ] {
+        let client = client_for(url);
+        let again = client_for(url);
+        assert!(std::ptr::eq(client, again), "{url}");
     }
 }
 
@@ -185,6 +200,21 @@ fn run_stream_wrappers_forward_parts_and_clean_state() {
         .code,
         "HTTP_ABORTED"
     );
+}
+
+#[test]
+fn run_rag_stream_logs_transport_failure_and_cleans_pending_state() {
+    let state = EgressState::default();
+    let error = block_on(run_rag_stream(
+        &state,
+        "rag-fail",
+        "http://127.0.0.1:1",
+        "{}",
+        |_| Ok(()),
+    ))
+    .unwrap_err();
+    assert_eq!(error.code, "HTTP_TRANSPORT");
+    assert!(!state.pending.lock().unwrap().contains_key("rag-fail"));
 }
 
 #[test]
