@@ -18,7 +18,7 @@
 - 提交规范：[docs/03-COMMITS.md](./docs/03-COMMITS.md)
 - 测试治理：[docs/06-TESTING.md](./docs/06-TESTING.md)
 - 发布工程：[docs/07-RELEASE.md](./docs/07-RELEASE.md)
-- RAG 31 题回归：[docs/08-RAG-REGRESSION.md](./docs/08-RAG-REGRESSION.md)
+- RAG 60 题 v3 回归（fact 30 / multi 12 / bait 8 / refuse 10）：[docs/08-RAG-REGRESSION.md](./docs/08-RAG-REGRESSION.md)
 - ADR：[docs/adr/README.md](./docs/adr/README.md)（索引）
 
 ## 使用

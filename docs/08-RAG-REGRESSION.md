@@ -2,9 +2,9 @@
 
 ## 一、来源
 
-`tests/fixtures/rag2/gold_set_v3.json` 是当前基线，共 60 题：fact 30 / multi 12 / bait 8 / refuse 10。v2 的 31 题保留为历史，不再作为门禁口径。v3 新增题都带 `evidence:[{doc,quote}]`，引文可在语料原文中逐条核对；语料指纹写在 `tests/fixtures/rag2/corpus.lock.json`（120 篇、1340326 字、逐篇 sha256）。
+`tests/fixtures/rag2/gold_set_v3.json` 是当前基线，共 60 题：fact 30 / multi 12 / bait 8 / refuse 10。v2 的 31 题保留为历史口径，非门禁，不再作为判定依据。v3 新增题都带 `evidence:[{doc,quote}]`，引文可在语料原文中逐条核对；语料指纹写在 `tests/fixtures/rag2/corpus.lock.json`（120 篇、1340326 字、逐篇 sha256）。
 
-扩题不是为了凑数：31 题在 0.87 附近的 95% 置信区间约 ±0.12，单轮波动 4 题就能翻转结论；60 题把区间压到约 ±0.08，并允许分题型设阈值。
+扩题不是为了凑数：历史 31 题口径（历史口径，非门禁）在 0.87 附近的 95% 置信区间约 ±0.12，单轮波动 4 题就能翻转结论；60 题把区间压到约 ±0.08，并允许分题型设阈值。
 
 ## 二、结构
 
@@ -87,7 +87,7 @@ TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval --live
 
 被否方案与取舍见 ADR 0057：纯特征融合 0.6000 覆盖被否；同文档配额 1 的检索 0.8333、引用 0.7333 更高，但答案掉到 0.8333，不作为默认。
 
-历史 31 题基线（2026-12-20，生产 8010 只读）`retCov=0.9565`（22/23）是**重排开启**口径，不能代表出厂默认；同语料默认 RRF 为 0.4348，已作为失败行保留在 `docs/baselines/rag-regression-history.jsonl`。
+历史 31 题基线（2026-12-20，生产 8010 只读，历史口径，非门禁）`retCov=0.9565`（22/23）是**重排开启**口径，不能代表出厂默认；同语料默认 RRF 为 0.4348，已作为失败行保留在 `docs/baselines/rag-regression-history.jsonl`。
 
 ### 5.2 S2 默认档召回与引用收口（2026-12-27，ADR 0071）
 
@@ -433,7 +433,7 @@ A/B（fact 30 题，默认档 fast）：
 #    不传时走默认 RRF（2026-12-26 在 120 篇 / 2741 块历史语料上实测仅 0.4348，不能当作达标证据）。
 pnpm rag:bridge --workspace <工作区根目录> --rerank-model bge-reranker-v2-m3
 
-# 2. 31 题 live 检索回归：证据按引擎与提交号写入历史
+# 2. RAG 60 题 v3（fact 30 / multi 12 / bait 8 / refuse 10）live 检索回归：证据按引擎与提交号写入历史
 TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 \
   TOUCHSTONE_COMMIT=$(git rev-parse --short HEAD) \
   node scripts/rag-regression.mjs --live --engine builtin

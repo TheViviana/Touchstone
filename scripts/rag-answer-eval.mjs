@@ -323,7 +323,7 @@ async function main() {
 
   const config = JSON.parse(readFileSync(join(root, 'config/quality-gates.json'), 'utf8'));
   const runs = args.runs || Number(config.rag.stabilityRuns ?? DEFAULT_RUNS);
-  const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8010';
+  const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8014';
   const health = await fetchJson(`${baseUrl}/health`, {}, 10_000);
   const minAccuracy = Number(config.rag.answerMin ?? 0.9);
   const minCitation = Number(config.rag.citationHitMin ?? 0.85);

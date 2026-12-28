@@ -33,7 +33,7 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 
 - [ ] `pnpm check` 全绿（含 `gate:baseline` 对规格基线、体积与用例数的一致性比对）
 - [ ] JS 覆盖率不低于基线；Rust 行覆盖率不低于 `docs/baselines/rust-coverage.json`（`release:check` 缺覆盖率产物时会告警，`--release` 口径直接阻断）
-- [ ] 31 题回归结构通过；有真实服务时 `pnpm test:rag-regression --live` 达到阈值
+- [ ] RAG 60 题 v3（fact 30 / multi 12 / bait 8 / refuse 10）回归结构通过；有真实服务时 `pnpm test:rag-regression --live` 达到阈值
 - [ ] live 检索回归当前通过 `workflow_dispatch` 手动或本机执行；仓库注册标签为 `rag-regression` 的 self-hosted runner 后再恢复定时触发
 - [ ] `docs/ChangeLog.md` 有本版本条目
 - [ ] 性能实测留证：`pnpm perf:corpus && pnpm perf:foundation && pnpm perf:check`，最新结果写入 `docs/benchmarks/results/<date>-perf-foundation.json` 且四项均在 `config/quality-gates.json` 的 `perf` 预算内；超预算必须如实记录并另立任务处理（ADR 0066）

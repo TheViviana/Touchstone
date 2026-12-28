@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-291 · 2026-12-28 · 文档口径 · 同步 M7/S5–S8、60 题 v3、内置桥默认值与组合根结构（通过）
+
+- 依据：P1-1 复核发现 AGENTS/Plan/Implement/README/02/06/07/08/Prompt 与三个 RAG 脚本默认值仍停留在 S4/31 题/外部桥 8010/占位公钥等旧口径；ADR 0075–0080 与 CL-285–288 已落地 S5–S8 与发布工程现状。
+- 改动文件：`AGENTS.md`（发布工程改述为 ADR 0070 修订 + ADR 0075：GitHub Releases + `latest.json` + minisign 更新签名、`release.yml` 仅 tag/手动触发；`check:full` 补 `--probe` 与实际命令；`test:rag-regression` 改 60 题 v3；`test:answer-eval` 改内置 gold 桥 8014）；`Plan.md`（M7 概览表与小节标题统一 ADR 0050–0055 + 后续 RAG 精度阶段 ADR 0056–0080；M7 落地状态补 S5–S8 与 CL-285–288、S8 3 轮答案 60/60/引用 29/30/块级支撑 29/30、默认档 fast/无重排；遗留项补独立留出集/盲测题、`ragContextual='model'` 10 万块基准、ADR 0067 重排拍板；`31 题 retCov` 对比改 60 题 v3）；`Implement.md`（顶部当前状态同步 S5–S8；第 7 步改为真实 Plan 字段「落地状态/验收结果/当前状态/里程碑概览」，删除不存在的「完成记录栏」）；`README.md`（31 题回归改 60 题 v3）；`docs/02-MODULES.md`（组合根补 `compose-media.ts`、`main.tsx` 仅入口调用 `composeApp`、架构图框改 `compose.ts / compose-*.ts（组合根）`；「占位公钥」改「已配置 minisign 公钥」）；`docs/06-TESTING.md`（`--live` 改内置 gold 桥 8014、`rag.answerMin=0.9`；`perf:rag` 改内置桥 8011；Node 改按 `.nvmrc` 26.14.0；依赖审计改 5 条允许告警含 `field-offset 0.3.7` yanked；`check:full` 补 `--probe`；六之三移入六之二之后并按编号顺序重排）；`docs/07-RELEASE.md`（发布前检查 31 题改 60 题 v3）；`docs/08-RAG-REGRESSION.md`（§一/§四/§十 的 31 题表述改 60 题 v3 并标注历史口径非门禁；§十 live 命令标题改 60 题 v3）；`Prompt.md` 第 796 行命令列「（外部桥）」改「（内置 gold 桥 8014）」，未改阈值/基线数字；`scripts/rag-regression.mjs`（默认 URL 8011、未传 `--engine` 默认 `builtin`）；`scripts/rag-answer-eval.mjs`（默认 URL 8014）；`scripts/perf-rag.mjs`（默认 URL 8011）；`docs/ChangeLog.md`（本条目）。未改产品行为与阈值。
+- 验证命令与结果：`pnpm exec vitest run tests/config/docs-consistency.test.ts` → `5 passed`；`pnpm test:contract` → `tests 16 / pass 16 / fail 0`，退出码 0；`node --check` 三个 RAG 脚本 → 全部通过；`pnpm test:rag-regression` → `rag-regression: offline schema ok (60 items)`，退出码 0；`git grep "31 题"` 排除历史记录后仅余 docs/08 三处均带「历史口径，非门禁」；`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test:gates` 及全部 gate（versions/deps/file-size/docs/adr/changelog/flaky/ipc/reg/test-count/baseline）退出码 0。
+- 结论：通过，当前文档与代码/S5–S8 事实一致；三个脚本默认指向内置桥，`--live` 不再默认打 8010 外部桥。
+- 遗留项：独立留出集/盲测题、`ragContextual='model'` 10 万块基准、ADR 0067 重排拍板三项未决项已列入 `Plan.md` M7 与 `Implement.md` 当前状态，等待用户决策。
+
 ### CL-290 · 2026-12-28 · Rust HTTP 出口 · 回环地址绕过系统代理，修复本机 `pnpm check` 的两例失败（通过）
 
 - 依据：本机 macOS 系统代理 `127.0.0.1:1082`（例外含 `localhost` 不含 `127.0.0.1`）；不设 `NO_PROXY` 跑 `cd src-tauri && cargo test --locked` 时 `http_egress::tests::extra::transport_errors_map_to_transport_and_timeout` 与 `http_egress::tests::media::media_send_rejects_oversize_binary_and_maps_transport_errors` 对关闭端口 `127.0.0.1:1` 的请求拿到代理 `503` 而失败；ADR 0028 原 `Client::builder()` 未处理代理。
