@@ -96,3 +96,10 @@
 - CSP 与契约：`src-tauri/tauri.conf.json` 的 `connect-src` 收敛为 `'self' ipc: http://ipc.localhost`；`tests/config/tauri-config.test.ts` 断言恰为三项并扫描 `src/**` 非测试文件禁止直接 `fetch(`（仅三个既有适配器白名单放行），同时断言 `main.tsx` 的 `isTauri ? createTauriHttpFetch() : undefined` 装配。
 - 与方案的偏差：TS 适配器保留 `AbortController` 超时计时器，用于浏览器预览回落（无 Rust 桥）与统一取消语义；桌面端同时受 Rust 侧硬超时约束，两边数值与本节常量一致（RAG 5s / 流 120s、oMLX 30s / 流 30s、翻译 30s）。
 - 测试：Rust `http_egress` 模块 26 条（`tests.rs` + `tests/extra.rs`，含本地 `TcpListener` 假 HTTP 服务往返、401 保留、上限、发送/读取/空闲超时、流式分片与断流、取消在途、墓碑与锁中毒）；TS `http-bridge.test.ts` 18 条（分类、JSON 往返、非 2xx/304/非法状态、流式 headers/chunk/done/error、取消、Channel 真实工厂、Response 构造失败）。
+
+## 修订 · 2026-12-28 · 回环地址绕过系统代理（CL-290）
+
+- 背景：本机 macOS 系统代理为 `127.0.0.1:1082`，例外列表含 `localhost` 但不含 `127.0.0.1`；`Client::builder()` 未做代理处理，`cargo test --locked` 中两条请求关闭端口 `127.0.0.1:1` 的传输错误用例拿到代理返回的 `503` 而失败。
+- 决策：`src-tauri/src/http_egress/client.rs` 新增 `is_loopback_url(&str) -> bool` 与 `client_for(url: &str) -> &'static Client`：主机为 `127.0.0.1`（及回环网段）、`::1`、`localhost`（大小写与端口/路径不敏感）时选用 `.no_proxy()` 客户端；非回环目标沿用原 builder（连接超时 10s、`redirect::Policy::none()`、遵守系统代理）。两个客户端各自用 `OnceLock` 缓存。移除原 `client()`，所有请求构造函数按实际 URL 内部选择客户端，调用方不再显式传入 `Client`。
+- 取舍：不全局一刀切 `.no_proxy()`——远程模型/翻译端点仍遵循系统代理，用户在需要代理的网络里访问远端服务不受影响；回环模型/RAG 请求显式绕过，不再依赖 `NO_PROXY` 环境变量。
+- 影响：白名单、重定向禁用、超时与体积上限语义不变；`docs/10-TROUBLESHOOTING.md` 补充排障说明。回归锚点：`http_egress::tests::extra::loopback_urls_are_detected_for_proxy_bypass`（纯函数正反例）与既有两条闭端口用例 `transport_errors_map_to_transport_and_timeout`、`media_send_rejects_oversize_binary_and_maps_transport_errors`（不设 `NO_PROXY`、系统代理开启时通过）。

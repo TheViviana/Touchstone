@@ -367,7 +367,7 @@
 
 .chat-message__markdown .md-code,
 .chat-message__markdown .md-table-wrap,
-.chat-message__markdown .md-math-block {
+.chat-message__markdown .md-math--block {
   margin: 0 0 0.65em;
   max-width: 100%;
 }

@@ -48,7 +48,6 @@ fn multipart_body_contains_model_format_and_sanitized_file() {
 fn stt_transcribe_posts_multipart_with_bearer_and_returns_json() {
     let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"text":"你好世界"}"#));
     let payload = block_on(stt_transcribe_json(
-        client(),
         &base,
         "sk-stt",
         "whisper-1",
@@ -77,7 +76,6 @@ fn stt_transcribe_preserves_upstream_errors_and_validates_inputs() {
         r#"{"error":"too big"}"#,
     ));
     let payload = block_on(stt_transcribe_json(
-        client(),
         &base,
         "sk-stt",
         "whisper-1",
@@ -91,7 +89,6 @@ fn stt_transcribe_preserves_upstream_errors_and_validates_inputs() {
 
     assert_eq!(
         block_on(stt_transcribe_json(
-            client(),
             &base,
             "sk",
             " ",
@@ -105,7 +102,6 @@ fn stt_transcribe_preserves_upstream_errors_and_validates_inputs() {
     );
     assert_eq!(
         block_on(stt_transcribe_json(
-            client(),
             &base,
             "sk",
             "m",
@@ -119,7 +115,6 @@ fn stt_transcribe_preserves_upstream_errors_and_validates_inputs() {
     );
     assert_eq!(
         block_on(stt_transcribe_json(
-            client(),
             &base,
             "",
             "m",
@@ -134,7 +129,6 @@ fn stt_transcribe_preserves_upstream_errors_and_validates_inputs() {
     let big = vec![0u8; MAX_STT_AUDIO_BYTES + 1];
     assert_eq!(
         block_on(stt_transcribe_json(
-            client(),
             &base,
             "sk",
             "m",

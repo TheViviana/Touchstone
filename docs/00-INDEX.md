@@ -26,7 +26,7 @@
 | [flaky.md](./flaky.md)                           | 不稳定用例登记表                                 |
 | [ChangeLog.md](./ChangeLog.md)                   | 改动账本（当前记录 + 归档索引）                  |
 | [changelog/README.md](./changelog/README.md)     | 改动账本归档说明与文件索引                       |
-| [changelog/2026-12.md](./changelog/2026-12.md)   | CL-001～CL-111 历史编号索引                      |
+| [changelog/2026-12.md](./changelog/2026-12.md)   | CL-001～CL-264 历史编号索引                      |
 
 ## 三、决策与设计
 
@@ -34,7 +34,7 @@
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
 | [adr/README.md](./adr/README.md)                                                                       | 架构决策索引与状态                                |
 | [09-UI-STYLE-PROMPT.md](./09-UI-STYLE-PROMPT.md)                                                       | 界面风格规范                                      |
-| [11-FOLLOWUP-OPTIMIZATION.md](./11-FOLLOWUP-OPTIMIZATION.md)                                           | 后续优化方案（已确认，里程碑见 `Plan.md` M7）     |
+| [11-FOLLOWUP-OPTIMIZATION.md](./11-FOLLOWUP-OPTIMIZATION.md)                                           | M7 后续优化落地记录（最终口径与剩余项）           |
 | [brand/](./brand/)                                                                                     | 图标母版（SVG 与 1024 PNG）                       |
 | [benchmarks/](./benchmarks/)                                                                           | PDF 引擎 A/B、内置 RAG 等基准                     |
 | [benchmarks/perf-foundation.md](./benchmarks/perf-foundation.md)                                       | 性能实测底盘：四指标口径、合成语料与基线          |
@@ -42,7 +42,7 @@
 | [baselines/](./baselines/)                                                                             | JS/Rust 覆盖率基线、CSS 行数基线、RAG 历史        |
 | [backlog/windows-deferred.md](./backlog/windows-deferred.md)                                           | Windows 后置问题登记（`\\?\` 前缀、DiskFull 112） |
 | [reviews/](./reviews/)                                                                                 | 当前评审与审计记录                                |
-| [releases/](./releases/)                                                                               | 当前版本发布说明                                  |
+| [releases/](./releases/)                                                                               | 版本发布说明（0.5.0～0.6.1）                      |
 
 ## 四、使用文档
 

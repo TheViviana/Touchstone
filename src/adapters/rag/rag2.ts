@@ -17,7 +17,7 @@ export interface RagHealth {
 }
 
 /** RAG2 新版 `/health` 返回指纹对象（sha256_16/size/mtime）；兼容旧版字符串，统一收成可渲染文本。 */
-export function normalizeFingerprint(value: unknown): string {
+function normalizeFingerprint(value: unknown): string {
   if (typeof value === 'string') return value.trim();
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>;

@@ -8,18 +8,18 @@ const historyPath = join(process.cwd(), 'docs/baselines/rag-regression-history.j
 const config = JSON.parse(
   readFileSync(new URL('../config/quality-gates.json', import.meta.url), 'utf8'),
 );
-const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8010';
+const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8011';
 const threshold = Number.parseFloat(process.env.RAG_RET_COV_MIN ?? String(config.rag.retrievalMin));
 const live = process.argv.includes('--live');
 /**
  * live 证据要能追溯"哪个引擎、哪次提交"：默认引擎已切到 builtin（ADR 0045），
- * 旧 external 桥的通过记录不能继续为 builtin 背书。
+ * 旧 external 桥的通过记录不能继续为 builtin 背书；未显式传 `--engine` 时与出厂默认一致取 builtin。
  */
 const engineFlag = process.argv.indexOf('--engine');
 const engine =
   (engineFlag >= 0 ? process.argv[engineFlag + 1] : undefined) ??
   process.env.RAG_ENGINE ??
-  'external';
+  'builtin';
 const commit =
   process.env.GITHUB_SHA ?? process.env.TOUCHSTONE_COMMIT ?? process.env.GIT_COMMIT ?? null;
 

@@ -373,7 +373,7 @@ test('内置引用源：有证据时拼提示词生成并只回传被引用来�
   void abstainSource;
 });
 
-test('默认系统提示词包含五项约束，且一次问答只调用模型一次', async () => {
+test('默认系统提示词包含约束，且一次问答只调用模型一次并回传显式与校准引用', async () => {
   const d = await setup();
   d.settings.value = { ...d.settings.value, rankMode: 'rrf' };
   const retrieval = makeService(d);
@@ -384,7 +384,7 @@ test('默认系统提示词包含五项约束，且一次问答只调用模型�
     clock: { now: () => 't' },
   });
   const answer = await source.ask('备份策略');
-  expect(answer.citations).toHaveLength(1);
+  expect(answer.citations.map((citation) => citation.doc)).toEqual(['备份策略.md', '恢复演练.md']);
   expect(chat.chat).toHaveBeenCalledTimes(1);
   const call = chat.chat.mock.calls[0] as unknown as [
     { messages: Array<{ role: string; content: string }> },

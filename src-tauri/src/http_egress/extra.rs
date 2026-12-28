@@ -12,14 +12,13 @@ pub fn llm_rerank_endpoint(base: &str) -> Result<Url, AppError> {
 }
 /// LLM 端点（chat/embeddings/rerank）共用：固定路径由调用方传入，凭据只从 Rust 侧取。
 pub(super) fn llm_post_request(
-    client: &Client,
     url: Url,
     body: &str,
     api_key: &str,
 ) -> Result<RequestBuilder, AppError> {
     validate_json_body(Some(body))?;
     let authorization = auth_header(api_key)?;
-    Ok(client
+    Ok(client_for(url.as_str())
         .post(url)
         .header(CONTENT_TYPE, "application/json")
         .header(AUTHORIZATION, authorization)
@@ -27,22 +26,20 @@ pub(super) fn llm_post_request(
 }
 
 pub async fn llm_embed_json(
-    client: &Client,
     base: &str,
     body: &str,
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
-    let request = llm_post_request(client, llm_embed_endpoint(base)?, body, api_key)?;
+    let request = llm_post_request(llm_embed_endpoint(base)?, body, api_key)?;
     send_once(request, LLM_TIMEOUT, MAX_JSON_BYTES).await
 }
 
 pub async fn llm_rerank_json(
-    client: &Client,
     base: &str,
     body: &str,
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
-    let request = llm_post_request(client, llm_rerank_endpoint(base)?, body, api_key)?;
+    let request = llm_post_request(llm_rerank_endpoint(base)?, body, api_key)?;
     send_once(request, LLM_TIMEOUT, MAX_JSON_BYTES).await
 }
 
@@ -54,7 +51,7 @@ pub async fn run_llm_embed(
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
-    let result = run_cancellable(registration, llm_embed_json(client(), base, body, api_key)).await;
+    let result = run_cancellable(registration, llm_embed_json(base, body, api_key)).await;
     state.finish(request_id);
     result
 }
@@ -67,8 +64,7 @@ pub async fn run_llm_rerank(
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
-    let result =
-        run_cancellable(registration, llm_rerank_json(client(), base, body, api_key)).await;
+    let result = run_cancellable(registration, llm_rerank_json(base, body, api_key)).await;
     state.finish(request_id);
     result
 }

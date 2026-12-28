@@ -9,7 +9,8 @@ import {
   withinContextBudget,
 } from './contextual';
 import { chunkConfigFingerprint } from './manifest';
-import { scoreAuxiliaryCandidates, selectAuxiliaryHits, tokenCoverage } from './context';
+import { scoreAuxiliaryCandidates, tokenCoverage } from './context';
+import { selectAuxiliaryHits } from './aux-select';
 import { DEFAULT_CHUNK_OPTIONS } from './types';
 import type { RagChunk, RagHit } from './types';
 
@@ -176,5 +177,5 @@ test('辅助上下文纯函数：空查询/缺位置/低预算/缺主块等边�
     budgetChars: 10,
     usedChars: 0,
   });
-  expect(selected.map((hit) => hit.chunk_id)).toEqual(['a1']);
+  expect(selected.map((hit) => hit.chunk_id)).toEqual(['b1']);
 });

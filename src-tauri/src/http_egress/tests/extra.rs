@@ -6,6 +6,42 @@ use std::thread;
 use std::time::Duration;
 
 #[test]
+fn loopback_urls_are_detected_for_proxy_bypass() {
+    for url in [
+        "http://127.0.0.1:11434/v1/chat",
+        "http://localhost:8011/search",
+        "http://[::1]:8014/ask",
+        "HTTP://127.0.0.1:1/",
+        "https://LOCALHOST:8443/v1/models",
+    ] {
+        assert!(is_loopback_url(url), "{url}");
+    }
+    for url in [
+        "https://api.example.com/v1",
+        "http://192.168.1.5:8000",
+        "http://localhost.example.com:8011/",
+        "file:///tmp/rag",
+        "not a url",
+    ] {
+        assert!(!is_loopback_url(url), "{url}");
+    }
+}
+
+#[test]
+fn client_for_reuses_cached_client_for_loopback_and_non_loopback_targets() {
+    for url in [
+        "http://127.0.0.1:8011/search",
+        "http://localhost:11434/v1/chat",
+        "https://api.example.com/v1",
+        "not a url",
+    ] {
+        let client = client_for(url);
+        let again = client_for(url);
+        assert!(std::ptr::eq(client, again), "{url}");
+    }
+}
+
+#[test]
 fn translate_provider_parse_accepts_known_and_wrapper_maps_errors() {
     assert_eq!(
         TranslateProvider::parse("google").unwrap(),
@@ -29,14 +65,9 @@ fn translate_provider_parse_accepts_known_and_wrapper_maps_errors() {
         "INVALID_INPUT"
     );
     assert_eq!(
-        block_on(translate_json(
-            client(),
-            TranslateProvider::Google,
-            "",
-            "en"
-        ))
-        .unwrap_err()
-        .code,
+        block_on(translate_json(TranslateProvider::Google, "", "en"))
+            .unwrap_err()
+            .code,
         "INVALID_INPUT"
     );
 }
@@ -172,18 +203,33 @@ fn run_stream_wrappers_forward_parts_and_clean_state() {
 }
 
 #[test]
+fn run_rag_stream_logs_transport_failure_and_cleans_pending_state() {
+    let state = EgressState::default();
+    let error = block_on(run_rag_stream(
+        &state,
+        "rag-fail",
+        "http://127.0.0.1:1",
+        "{}",
+        |_| Ok(()),
+    ))
+    .unwrap_err();
+    assert_eq!(error.code, "HTTP_TRANSPORT");
+    assert!(!state.pending.lock().unwrap().contains_key("rag-fail"));
+}
+
+#[test]
 fn transport_errors_map_to_transport_and_timeout() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let closed = format!("http://{}", listener.local_addr().unwrap());
     drop(listener);
-    let error = block_on(rag_json(client(), &closed, "/health", None)).unwrap_err();
+    let error = block_on(rag_json(&closed, "/health", None)).unwrap_err();
     assert_eq!(error.code, "HTTP_TRANSPORT");
 
     let (base, handle) = serve_with(|mut stream| {
         thread::sleep(Duration::from_millis(250));
         let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
     });
-    let request = client()
+    let request = client_for(&base)
         .get(format!("{base}/health"))
         .timeout(Duration::from_millis(50));
     let error = block_on(send_once(request, Duration::from_secs(2), 1024)).unwrap_err();
@@ -197,7 +243,7 @@ fn stream_request_handles_send_timeout_and_broken_body() {
         thread::sleep(Duration::from_millis(250));
         let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
     });
-    let request = client().get(format!("{base}/stream"));
+    let request = client_for(&base).get(format!("{base}/stream"));
     let error = block_on(stream_request(
         request,
         Duration::from_millis(50),
@@ -214,7 +260,7 @@ fn stream_request_handles_send_timeout_and_broken_body() {
         );
         let _ = stream.flush();
     });
-    let request = client().get(format!("{base}/stream"));
+    let request = client_for(&base).get(format!("{base}/stream"));
     let error = block_on(stream_request(
         request,
         Duration::from_secs(2),
@@ -259,7 +305,6 @@ fn llm_embed_json_posts_body_with_bearer_and_maps_errors() {
         r#"{"data":[{"index":0,"embedding":[1,0]}]}"#,
     ));
     let payload = block_on(llm_embed_json(
-        client(),
         &base,
         r#"{"model":"m","input":["a"]}"#,
         "sk-embed",
@@ -278,15 +323,13 @@ fn llm_embed_json_posts_body_with_bearer_and_maps_errors() {
     assert_eq!(payload.status, 200);
 
     assert_eq!(
-        block_on(llm_embed_json(client(), &base, "not-json", "sk-embed"))
+        block_on(llm_embed_json(&base, "not-json", "sk-embed"))
             .unwrap_err()
             .code,
         "HTTP_REQUEST_INVALID"
     );
     assert_eq!(
-        block_on(llm_embed_json(client(), &base, "{}", " "))
-            .unwrap_err()
-            .code,
+        block_on(llm_embed_json(&base, "{}", " ")).unwrap_err().code,
         "LLM_AUTH_FAILED"
     );
 }
@@ -298,7 +341,6 @@ fn llm_rerank_json_posts_body_with_bearer_and_maps_errors() {
         r#"{"results":[{"index":0,"relevance_score":0.5}]}"#,
     ));
     let payload = block_on(llm_rerank_json(
-        client(),
         &base,
         r#"{"model":"r","query":"q","documents":["a"]}"#,
         "sk-rerank",
@@ -312,7 +354,7 @@ fn llm_rerank_json_posts_body_with_bearer_and_maps_errors() {
     );
     assert_eq!(payload.status, 200);
     assert_eq!(
-        block_on(llm_rerank_json(client(), &base, "not-json", "sk-rerank"))
+        block_on(llm_rerank_json(&base, "not-json", "sk-rerank"))
             .unwrap_err()
             .code,
         "HTTP_REQUEST_INVALID"

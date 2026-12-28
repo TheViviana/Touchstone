@@ -1,4 +1,4 @@
-const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8010';
+const baseUrl = process.env.TOUCHSTONE_RAG_URL ?? 'http://127.0.0.1:8011';
 const rounds = Number.parseInt(process.env.PERF_ROUNDS ?? '20', 10);
 const limitMs = Number.parseInt(process.env.PERF_P95_MS ?? '800', 10);
 const query = process.env.PERF_QUERY ?? '备份策略';

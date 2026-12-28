@@ -149,57 +149,51 @@ pub async fn send_binary(
     .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
 }
 
-pub async fn image_models_json(
-    client: &Client,
-    base: &str,
-    api_key: &str,
-) -> Result<HttpResponsePayload, AppError> {
+pub async fn image_models_json(base: &str, api_key: &str) -> Result<HttpResponsePayload, AppError> {
     let url = media_models_endpoint(base)?;
     let authorization = auth_header(api_key)?;
     send_once(
-        client.get(url).header(AUTHORIZATION, authorization),
+        client_for(url.as_str())
+            .get(url)
+            .header(AUTHORIZATION, authorization),
         LLM_TIMEOUT,
         MAX_JSON_BYTES,
     )
     .await
 }
 
-pub async fn tts_models_json(
-    client: &Client,
-    base: &str,
-    api_key: &str,
-) -> Result<HttpResponsePayload, AppError> {
-    image_models_json(client, base, api_key).await
+pub async fn tts_models_json(base: &str, api_key: &str) -> Result<HttpResponsePayload, AppError> {
+    image_models_json(base, api_key).await
 }
 
 pub async fn image_generate_json(
-    client: &Client,
     base: &str,
     body: &str,
     api_key: &str,
     timeout_ms: u32,
 ) -> Result<HttpResponsePayload, AppError> {
-    let request = llm_post_request(client, image_generate_endpoint(base)?, body, api_key)?;
+    let request = llm_post_request(image_generate_endpoint(base)?, body, api_key)?;
     send_once(request, resolve_image_timeout(timeout_ms)?, MAX_MEDIA_BYTES).await
 }
 
 pub async fn tts_speech_json(
-    client: &Client,
     base: &str,
     body: &str,
     api_key: &str,
 ) -> Result<HttpBinaryPayload, AppError> {
-    let request = llm_post_request(client, tts_speech_endpoint(base)?, body, api_key)?;
+    let request = llm_post_request(tts_speech_endpoint(base)?, body, api_key)?;
     send_binary(request, MEDIA_TIMEOUT, MAX_MEDIA_BYTES).await
 }
 
 /// 下载服务返回的图片 URL：不附带 API Key，避免把密钥泄露给第三方 CDN。
-pub async fn image_fetch_binary(
-    client: &Client,
-    raw_url: &str,
-) -> Result<HttpBinaryPayload, AppError> {
+pub async fn image_fetch_binary(raw_url: &str) -> Result<HttpBinaryPayload, AppError> {
     let url = parse_media_url(raw_url)?;
-    send_binary(client.get(url), IMAGE_FETCH_TIMEOUT, MAX_MEDIA_BYTES).await
+    send_binary(
+        client_for(url.as_str()).get(url),
+        IMAGE_FETCH_TIMEOUT,
+        MAX_MEDIA_BYTES,
+    )
+    .await
 }
 
 pub async fn run_image_models(
@@ -209,7 +203,7 @@ pub async fn run_image_models(
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
-    let result = run_cancellable(registration, image_models_json(client(), base, api_key)).await;
+    let result = run_cancellable(registration, image_models_json(base, api_key)).await;
     state.finish(request_id);
     result
 }
@@ -225,7 +219,7 @@ pub async fn run_image_generate(
     let registration = state.register(request_id)?;
     let result = run_cancellable(
         registration,
-        image_generate_json(client(), base, body, api_key, timeout_ms),
+        image_generate_json(base, body, api_key, timeout_ms),
     )
     .await;
     state.finish(request_id);
@@ -238,7 +232,7 @@ pub async fn run_image_fetch(
     url: &str,
 ) -> Result<HttpBinaryPayload, AppError> {
     let registration = state.register(request_id)?;
-    let result = run_cancellable(registration, image_fetch_binary(client(), url)).await;
+    let result = run_cancellable(registration, image_fetch_binary(url)).await;
     state.finish(request_id);
     result
 }
@@ -250,7 +244,7 @@ pub async fn run_tts_models(
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
-    let result = run_cancellable(registration, tts_models_json(client(), base, api_key)).await;
+    let result = run_cancellable(registration, tts_models_json(base, api_key)).await;
     state.finish(request_id);
     result
 }
@@ -263,8 +257,7 @@ pub async fn run_tts_speech(
     api_key: &str,
 ) -> Result<HttpBinaryPayload, AppError> {
     let registration = state.register(request_id)?;
-    let result =
-        run_cancellable(registration, tts_speech_json(client(), base, body, api_key)).await;
+    let result = run_cancellable(registration, tts_speech_json(base, body, api_key)).await;
     state.finish(request_id);
     result
 }
