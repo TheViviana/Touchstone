@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-277 · 2026-12-28 · 仓库设置 · 仓库改为公开、核对许可证沿用 PolyForm Noncommercial 1.0.0、重跑 main CI 恢复全绿并记录 0.6.0 更新检查缺陷
+
+- 依据：负责人指示「把仓库设置成公开」「证书沿用 Ember2 的不允许商用许可证」；仓库公开后，原先记录的私有仓库更新限制与发布后 CI 账单阻断需复核并同步文档。
+- 改动文件：`docs/releases/0.6.0.md`（已知问题：私有仓库更新限制改为公开后的实测结果与 0.6.0「检查更新」缺陷说明；CI 账单阻断条目改为公开后重跑全绿；补充 CL-277 索引）；`docs/05-FAQ.md`（把「为什么点『检查更新』提示『网络连接失败：更新失败』？」改写为「为什么点『检查更新』会提示更新失败？」，分别说明 `HTTP_TRANSPORT` 与 `STATE_INVALID` 两种现象）；`docs/ChangeLog.md`（本条目）。未改代码、LICENSE、`package.json`、版本号、tag 与 Release 资产。
+- 验证命令与结果：`gh repo edit TheViviana/Touchstone --visibility public --accept-visibility-change-consequences` → `{"license":"NOASSERTION","private":false,"visibility":"public"}`；匿名 `curl -sL https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json` → HTTP 302（跟随重定向后解析出 `version 0.6.0`）；许可证核对 `diff` 比较 `Touchstone/LICENSE` 与 `Ember2/LICENSE` → 同为 PolyForm Noncommercial License 1.0.0，仅 `Required Notice` 定制为 `Copyright TheViviana (2026) — Touchstone / 砚` 及 Markdown 写法差异；`package.json` 已声明 `"license": "PolyForm-Noncommercial-1.0.0"`；`README.md` 已链接 `LICENSE`；`gh api repos/TheViviana/Ember2/contents/LICENSE` 远端同为 PolyForm Noncommercial 1.0.0 → 无需改 LICENSE；公开前扫描 `git grep` 凭据模式仅命中测试假值与反向断言，无 `.key/.pem/.env` 被跟踪；`/Users/zero` 出现在 5 个被跟踪文件（`docs/ChangeLog.md`、`docs/adr/0071-rag-retrieval-recall-and-citation-contract.md`、`docs/reviews/2026-12-24-audit.md`、`scripts/gates/release-package.test.mjs`、`tests/fixtures/rag2/corpus.lock.json`）；`gh run rerun 52190094324` → attempt 2 `success`：`dispatch`、`rag-regression-schema`、`quality`、`rust`、`e2e`、`e2e-desktop` 全部 success，`rag-regression-live` skipped（仅 `workflow_dispatch`/`schedule` 触发）；GUI 验收（`/Applications/Touchstone.app` 0.6.0，`omni_device_use`）：设置 → 诊断与维护 → 应用更新显示「当前版本：0.6.0」，点击「检查更新」→ `STATE_INVALID ｜ 操作状态已变化，请刷新后重试：更新失败`，展开详情「更新检查结果格式非法」，核对源码定位为 `src-tauri/src/updater.rs` 的 `UpdateCheckResult`、`src-tauri/src/rollback.rs` 的 `RollbackInfo`、`UpdateProgress` 的 `Option` 字段无 `skip_serializing_if` 序列化为 `null`，而 `src/adapters/tauri/updater.ts` 的 `isStringOrUndefined` / `parseProgress` 拒收 `null`；`pnpm format:check` → 通过；`pnpm gate:docs` → `docs: ok`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-277, archived 111)`；`pnpm release:check` → `release-check: ok (0.6.0)`。
+- 结论：仓库已公开、许可证与 Ember2 同为 PolyForm Noncommercial 1.0.0（沿用现有 LICENSE，无需改动）；公开后匿名更新端点可达、main CI 恢复全绿；但实测发现 0.6.0 应用内在“已是最新”场景因 `null` 字段解析失败而报 `STATE_INVALID`，属于 0.6.0 真实缺陷，当前固定包未修。
+- 遗留项：修复 0.6.0 更新检查/回滚信息/进度结果的 `null` 序列化与前端校验不兼容缺陷并补回归用例（需另行确认是否修复与出 0.6.1）；修复前升级走 GitHub Release 手动下载 dmg；`/Users/zero` 路径已随仓库公开可见。
+
 ### CL-276 · 2026-12-28 · 发布文档 · 修正 0.6.0 发布说明产物哈希（区分已发布资产与本地构建）、记录私有仓库更新限制与发布后 CI 账单阻断
 
 - 依据：负责人决定「仓库暂不公开」；核对 GitHub Release v0.6.0 资产与 `docs/releases/0.6.0.md` 时发现发布说明「构建产物与哈希」写的是本地签名构建（代码提交 `bf7aeaf`，dmg 10,693,405 B / SHA-256 `8b98a620…`），而用户实际下载的 Release 资产由 CI 从 tag `31fccf7` 构建（dmg 10,827,046 B / SHA-256 `696e72e9…`），按「发布记录数字必须来自真实发布产物」修正并如实记录私有仓库的影响。
