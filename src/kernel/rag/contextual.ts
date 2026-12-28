@@ -8,7 +8,7 @@ export type ContextualMode = 'off' | 'deterministic' | 'model';
 
 export const CONTEXTUAL_TEMPLATE_VERSION = 'ctx-v1';
 export const CONTEXT_MAX_CHARS = 60;
-export const DOC_LEAD_MAX_CHARS = 40;
+const DOC_LEAD_MAX_CHARS = 40;
 /** 单次模型调用携带的最大块数：避免整篇文档一次发送导致输出过长、条数不一致或超时。 */
 export const CONTEXT_BLOCKS_PER_CALL = 8;
 /** 单批失败后的最多尝试次数（首试 + 1 次重试）；仍失败则本篇余下块回退确定性上下文。 */

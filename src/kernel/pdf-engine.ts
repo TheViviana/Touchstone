@@ -7,7 +7,7 @@ export const MINERU_VERSION_MIN_MAJOR = 1;
 export const MINERU_VERSION_MAX_MAJOR = 4;
 export const MINERU_VERSION_RANGE_LABEL = `${MINERU_VERSION_MIN_MAJOR}.x–${MINERU_VERSION_MAX_MAJOR}.x`;
 
-export type MineruVersionState = 'supported' | 'too-old' | 'too-new' | 'unknown';
+type MineruVersionState = 'supported' | 'too-old' | 'too-new' | 'unknown';
 
 /** 从 `--version` 输出提取三段式版本号（缺失修订位补 0）；识别不出返回 null。 */
 export function parseMineruVersion(text: string): string | null {

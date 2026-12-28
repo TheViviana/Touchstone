@@ -1,4 +1,4 @@
-export type { Clock, IdGenerator, NoteIssue, NoteRepository, Workspace } from './workspace';
+export type { Clock, IdGenerator, NoteIssue, NoteRepository } from './workspace';
 export type { KeyValueStore } from './key-value';
 export type { ChatHistoryStore, ConceptRecordStore, MemoryRecordStore } from './assistant-records';
 export type { ChatStreamEvent, ResponseFormat, ToolCall, ToolSpec } from './assistant-model';
@@ -6,8 +6,6 @@ export type {
   AgentDraftProposal,
   AgentDraftResult,
   AgentToolEvent,
-  AgentToolStatus,
-  McpPort,
   ToolChatMessage,
   ToolChatPort,
   ToolChatRequest,
@@ -16,7 +14,6 @@ export type {
 export type {
   DbBackupEntry,
   DbRebuildResult,
-  DbRebuildSkipped,
   DatabaseBackups,
   DatabaseMaintenance,
   DbRecoveryInfo,
@@ -44,12 +41,8 @@ export type {
   Importer,
   ImporterRegistry,
   RetainedOriginal,
-  WrittenAttachment,
 } from './importer';
 export type {
-  PdfEngineAvailability,
-  PdfEngineBlock,
-  PdfEngineId,
   PdfEngineMode,
   PdfEngineResult,
   PdfEngineSelection,
@@ -75,10 +68,8 @@ export type {
   CitationLocator,
   CitationSearchHit,
   CitationSearchOptions,
-  CitationVerifyMatched,
   CitationVerifyRequest,
   CitationVerifyResult,
-  CitationVerifySentence,
   CitationSource,
   CitationStreamHandlers,
   CitationTarget,
@@ -106,7 +97,6 @@ export type {
   LoadedIndexData,
   ContextGeneratorPort,
   RagChatMessage,
-  RagChatOptions,
   RagChatPort,
   RerankPort,
   RetrievalOutcome,
@@ -131,7 +121,6 @@ export type {
   PromptPackStore,
   WritingModelPort,
   WritingModelRequest,
-  WritingModelResult,
 } from './writing';
 export type { PanoramaModelNote, PanoramaModelPort, PanoramaStore } from './panorama';
 export type {
@@ -144,7 +133,6 @@ export type {
   ImageTransport,
   MediaProbeResult,
   SpeechAudio,
-  SpeechHttpTransportResponse,
   SpeechPort,
   SpeechSynthesisRequest,
   SpeechTransport,
@@ -152,7 +140,6 @@ export type {
   SttTranscript,
   SttTranscriptionRequest,
   SttTransport,
-  SttTransportRequest,
 } from './media';
 
 export type { ClaimJudgePort, SelfCheckMode } from './answer-check';

@@ -92,8 +92,7 @@
 .coverage-ack__metric,
 .staging-diff__text,
 .staging-blocked,
-.empty-hint,
-.sidebar-issue {
+.empty-hint {
   overflow-wrap: anywhere;
 }
 

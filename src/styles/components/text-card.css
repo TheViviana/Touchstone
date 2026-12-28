@@ -55,15 +55,3 @@
   box-shadow: var(--specular);
   text-align: center;
 }
-
-/* ---------- 一级/内嵌卡片 ---------- */
-.inner-card {
-  padding: var(--inner-pad) var(--card-pad);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-inner);
-}
-
-.inner-card + .inner-card {
-  margin-top: 6px;
-}

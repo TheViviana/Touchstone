@@ -42,8 +42,6 @@ export const DEFAULT_CHAT_PREFERENCES: ChatPreferences = {
   historyCharLimit: 300,
 };
 
-export const DEFAULT_REFUSAL_RESPONSE = DEFAULT_CHAT_PREFERENCES.refusalResponse;
-
 const KEY = 'touchstone.chat.preferences';
 const MIN_TEMPERATURE = 0;
 const MAX_TEMPERATURE = 2;

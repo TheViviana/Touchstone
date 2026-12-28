@@ -1,5 +1,5 @@
 /** 语音朗读文本处理：按句/段边界切块，避免单次 TTS 请求超过接口文本上限。 */
-export const SPEECH_MAX_CHARS = 1200;
+const SPEECH_MAX_CHARS = 1200;
 
 /** 把任意长度的文本切成不超过 maxChars 的块；纯空白返回空数组。 */
 export function splitSpeechText(text: string, maxChars: number = SPEECH_MAX_CHARS): string[] {
