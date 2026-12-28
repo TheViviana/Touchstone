@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-296 · 2026-12-28 · 测试稳定化 · 点阵大纲 E2E 等待过渡稳定并记录 Rust 偶发观察（通过）
+
+- 依据：`e2e/reading.spec.ts`「文章右侧点阵大纲按标题生成，阅读态可跳转」曾在全量 `pnpm test:e2e` 出现 1 次失败（29 passed / 1 failed），单独重跑 3/3 与复跑全量 30 passed；故障窗口为 hover 热区后点阵轨道 `opacity` 仍在过渡、`.outline-dot` 仍处 `pointer-events: none`，直接点击存在竞态。另按 P2-4 记录两条曾偶发失败的 Rust 用例观察结果。
+- 改动文件：`e2e/reading.spec.ts`（hover 后先 `expect(rail).toHaveAttribute('data-visible', 'true')` 与 `expect(rail).toHaveCSS('opacity', '1')` 等展开与过渡稳定，再断言 `.outline-dot` 数量并点击；不 skip、不放宽断言）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec playwright test e2e/reading.spec.ts --repeat-each=10` → `60 passed (16.4s)`，退出码 0（6 个用例 × 10 次，未复现偶发）；`cd src-tauri && cargo test --locked` 连跑 3 次（不设 NO_PROXY）→ 每次 `356 passed; 0 failed`（耗时 6.20s / 5.86s / 5.92s，退出码均 0），`mineru::tests::probe_reports_version_or_reason` 与 `jobs::run::tests::run_program_kills_grandchildren_on_timeout` 3 次均 `ok`，未复现。
+- 结论：通过，点阵大纲用例改为等轨道展开/过渡完成后再交互，10 次重复全过，暂无需按 `docs/flaky.md` 登记；Rust 两条候选 3 次全过，未改动 `gate:flaky` 的 JS 匹配逻辑。
+- 遗留项：历史偶发（全量 E2E 1 次失败、Rust 两条历史各偶发）在本次重复与 3 次观察中均未复现，暂无稳定复现条件；若后续 CI 再次出现，按 `docs/flaky.md` 登记观察期并记录失败日志，仍不 skip。
+
 ### CL-295 · 2026-12-28 · RAG 口径 · `release:check` 增加金样题量一致性校验并补留出集说明（通过）
 
 - 依据：`docs/baselines/rag-regression-history.jsonl` 最新 passed 仍是 2026-12-26 的 v2 31 题（`items=31, scoreable=23`），而 `scripts/rag-regression.mjs` 已读取 v3 60 题（`items=60, scoreable=42`）；`scripts/release-check.mjs` 仅校验 retCov/引擎/豁免，旧口径历史会为 v3 60 题背书；`docs/08-RAG-REGRESSION.md` 缺少“S5–S8 同一金样迭代、无独立留出集”的说明。
