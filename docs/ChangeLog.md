@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-280 · 2026-12-28 · 发布构建 · 0.6.1 本地签名构建、产物哈希回填与 release:check:final 通过
+
+- 依据：`docs/07-RELEASE.md` 发布前检查要求发布说明由真实构建回填提交号、产物体积与 SHA-256；版本切分提交 `3a925ad6c441a0f9af926f35bf9f82d360274f51` 已推送。
+- 改动文件：`docs/releases/0.6.1.md`（回填构建提交 `3a925ad6c441a0f9af926f35bf9f82d360274f51`、本地签名构建 `Touchstone_0.6.1_aarch64.dmg` 字节数与 SHA-256、更新产物字节数与 SHA-256、bundle-size、验证记录；说明已发布 Release 资产待发布后补记）；`docs/ChangeLog.md`（本条目）。未改代码、依赖与版本号。
+- 验证命令与结果：`TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 由 `~/.tauri/touchstone.key` 与钥匙串 `touchstone-tauri-signing` 仅注入当前 shell（未落盘、未输出）；首次 `pnpm exec tauri build --target aarch64-apple-darwin` 在 `bundle_dmg.sh` 的 Finder AppleScript 阶段超时失败（`AppleEvent已超时 (-1712)`），改用 `CI=true pnpm exec tauri build --target aarch64-apple-darwin` 跳过 Finder 美化后退出 0，产出 `Touchstone_0.6.1_aarch64.dmg`（10,691,696 B），`shasum -a 256` → `fd49d9908e31c6bedade06d0b7ec742b8caa8193a76e7dcd647b4264344c85a7`；`Touchstone.app.tar.gz`（10,600,818 B，SHA-256 `da1d631caef87ef4d313df21bf2f975b2dba4edf81414588639d98bf650c83ca`）与 `Touchstone.app.tar.gz.sig`（428 B），解包核验 `CFBundleShortVersionString=0.6.1`；`pnpm gate:bundle-size` → `bundle-size: ok (js gzip 1391456 B, css gzip 25886 B)`；`pnpm format:check` 通过；`pnpm release:check:final`（先退出运行中的 0.6.0 实例 pid 8659）→ 启动探针 5/5 PASS，`release-check: ok (0.6.1)`。
+- 结论：通过，0.6.1 本地签名构建与发布说明回填完成，最终发布检查通过；0.6.0 发布资产与 tag 未改。
+- 遗留项：提交并推送回填提交、确认 main CI 全绿、打 tag `v0.6.1` 触发 `release.yml`、下载并校验 Release 资产后回填 0.6.1 已发布资产记录、安装 0.6.1 做真机 GUI 复验（当前版本、检查更新显示已是最新）。
+
 ### CL-279 · 2026-12-28 · 版本切分 · 0.6.1 补丁版本切换与发布说明初版
 
 - 依据：负责人指示「检查 CI 通过后，发布 0.6.1 补丁版用于在线更新与真机 GUI 复验」；CL-278 修复 0.6.0 更新检查 `null` 序列化缺陷；版本语义见 ADR 0070，发布流程见 `docs/07-RELEASE.md`。
