@@ -551,6 +551,7 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
         minScore,
         budgetChars: settings.budgetChars,
         mainHits: context.hits,
+        variantCount: variants.length,
       });
     }
     const elapsedMs = now() - started;

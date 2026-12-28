@@ -1,6 +1,6 @@
 import type { DiagnosticsService, SettingsService } from '@services';
 import { TRANSLATE_LANGUAGES, type TranslateLanguage } from '@kernel';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslateSettings } from '../reading/translate-settings';
 import { useChatPrefsForm } from './chat-prefs-form';
 import {
@@ -46,7 +46,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
     provider.id === 'omlx' ? 'oMLX API Key' : `${provider.label.replace(/（.*）/, '')} API Key`;
   const aiDisabled = settings !== undefined && key.status !== 'configured';
 
-  async function fetchModels(): Promise<void> {
+  const fetchModels = useCallback(async (): Promise<void> => {
     if (modelsBusy) return;
     if (!settings?.listLlmModels) {
       setModelsMessage('当前环境未提供模型发现接口，请检查应用装配');
@@ -77,7 +77,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
     } finally {
       setModelsBusy(false);
     }
-  }
+  }, [modelsBusy, settings, values, config]);
 
   const llmUrl = values?.llmUrl?.trim() ?? '';
   useEffect(() => {
@@ -85,9 +85,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
     if (fetchedForRef.current === `${llmUrl}|${key.status}`) return;
     fetchedForRef.current = `${llmUrl}|${key.status}`;
     void fetchModels();
-    // fetchModels 在每次渲染都会重建，这里只对服务地址或 Key 就绪状态变化触发自动发现。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings, llmUrl, key.status]);
+  }, [fetchModels, llmUrl, key.status]);
 
   async function probe(): Promise<void> {
     if (!diagnostics || probeBusy) return;

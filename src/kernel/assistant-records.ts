@@ -52,7 +52,7 @@ function readNotes(value: unknown): Record<string, string> {
   return notes;
 }
 
-export function emptyConceptNotes(): ConceptNotesState {
+function emptyConceptNotes(): ConceptNotesState {
   return { terms: [], notes: {} };
 }
 

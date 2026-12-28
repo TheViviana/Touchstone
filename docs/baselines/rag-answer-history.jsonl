@@ -16,3 +16,7 @@
 {"at":"2026-12-27T06:59:46.915Z","items":60,"correct":52,"accuracy":0.8333,"citationHitRate":0.7333,"accuracyThreshold":0.9,"citationThreshold":0.85,"misses":["F02","F04","F25","F27","F28","M03","M04","M13","B01","B07"],"status":"failed"}
 {"at":"2026-12-27T12:30:15.527Z","items":60,"correct":57,"accuracy":0.95,"citationHitRate":0.8667,"accuracyThreshold":0.9,"citationThreshold":0.85,"misses":["F04","M03","M12"],"status":"passed"}
 {"at":"2026-12-27T14:00:20.622Z","items":60,"correct":58,"accuracy":0.9667,"citationHitRate":0.8667,"accuracyThreshold":0.9,"citationThreshold":0.85,"misses":["M03","M12"],"status":"passed"}
+{"at":"2026-12-28T07:00:55.020Z","items":60,"correct":58,"accuracy":0.9667,"citationHitRate":0.9,"accuracyThreshold":0.9,"citationThreshold":0.85,"misses":["F27","M03","M11"],"status":"passed"}
+{"at":"2026-12-28T11:40:11.009Z","items":60,"correct":58,"accuracy":0.9667,"citationHitRate":0.8667,"accuracyThreshold":0.9,"citationThreshold":0.85,"misses":["F27","B01"],"status":"passed"}
+{"at":"2026-12-28T13:10:08.938Z","items":60,"correct":60,"accuracy":1,"citationHitRate":0.9667,"accuracyThreshold":0.9,"citationThreshold":0.85,"misses":[],"status":"passed"}
+{"at":"2026-12-28T14:41:46.005Z","items":60,"correct":60,"accuracy":1,"citationHitRate":0.9667,"accuracyThreshold":0.9,"citationThreshold":0.85,"misses":[],"status":"passed"}

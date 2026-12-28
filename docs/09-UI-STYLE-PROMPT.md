@@ -394,18 +394,7 @@ body {
 
 ### 5.2 内嵌卡（区块级，第二层，也是最后一层）
 
-```css
-.inner-card {
-  padding: var(--inner-pad) var(--card-pad);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-inner);
-}
-.inner-card + .inner-card {
-  margin-top: 6px;
-}
-```
-
+- 统一配方：`padding: var(--inner-pad) var(--card-pad); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-inner)`；相邻内嵌卡间距 6px（由各组件自有类名实现，不再提供通用 `.inner-card`）。
 - 用来承载：知识库统计小卡、拖放区（虚线特例）、待审核条目、差异面板、覆盖报告、保真基线、发布条、阅读区里的反链条目、大纲组、对话引用卡、任务浮层里的条目。
 - 内嵌卡里的标题 12/600，说明 11 `--text-tertiary`，内部行距 4–6。
 
@@ -629,7 +618,7 @@ body {
 - `on` 时覆盖 `--r-card: 20px`、`--r-inner: 14px`、`--gap: 8px`（关闭或 `prefers-reduced-transparency: reduce` 时恢复 `12/10/3px`），窗口成为悬浮大圆角玻璃板，缝隙露出动态背景。
 - 材质四条（ADR 0044）：**正面平整**（不铺任何渐变）、**厚重不轻盈**（模糊只柔化背景，深色不叠 `saturate`/`brightness`）、**厚度分层**、**一个状态**。
 - 窗口级面板（`.app-titlebar`、`.app-statusbar`、`.left-nav`、`.sidebar`、`.editor`、`.rail`、`.chat-sessions`、`.chat-main`、`.citation-inspector`、`.knowledge-view`、`.route-placeholder`、`.panorama-panel`、`.editor-modal__panel`）在 `on` 时只加 `border-color: var(--glass-border)`、`box-shadow: var(--glass-panel-shadow)`（顶缘光 + 内侧线 + 外缘发丝 + 接触影 + 短影）与 `backdrop-filter: var(--glass-panel-blur)`（浅色 `blur(24px) saturate(1.2)`，深色 `blur(26px)`）；不写 `background-image`，不用 `::after` 画亮边。
-- 面板内嵌卡片（`.inner-card`、`.stat`、`.settings-card`、`.rail-link`、`.concept`、`.import-dropzone`、`.staging-item`、`.staging-diff`、`.coverage-card`、`.coverage-block`、`.job-log__item`、`.chat-composer__input`、`.citation-inspector__item`、`.citation-card`、`.knowledge-stat`、`.knowledge-hit`、`.knowledge-doc-group`、`.knowledge-verify-result`、`.writing-panel`、`.panorama-*`）在 `on` 时只加 `--glass-inner-shadow`（顶缘一线光 + 外缘发丝）与 `backdrop-filter: var(--glass-inner-blur)`（浅色 12px、深色 13px）；不给小按钮、chip、角标加模糊。
+- 面板内嵌卡片（`.stat`、`.settings-card`、`.rail-link`、`.concept`、`.import-dropzone`、`.staging-item`、`.staging-diff`、`.coverage-card`、`.coverage-block`、`.job-log__item`、`.chat-composer__input`、`.citation-inspector__item`、`.citation-card`、`.knowledge-stat`、`.knowledge-hit`、`.knowledge-doc-group`、`.knowledge-verify-result`、`.writing-panel`、`.panorama-*`）在 `on` 时只加 `--glass-inner-shadow`（顶缘一线光 + 外缘发丝）与 `backdrop-filter: var(--glass-inner-blur)`（浅色 12px、深色 13px）；不给小按钮、chip、角标加模糊。
 - 浮层（设置模态、命令面板、任务菜单、模型菜单、暂存编辑弹窗、Outline 提示）用 `background: var(--pop-bg); backdrop-filter: var(--pop-blur)`（浅色 `blur(22px)`，深色 `blur(24px)`）并统一 `--glass-pop-shadow`（更长上浮）；遮罩统一 `var(--glass-scrim)`。
 - 一个状态：`--glass-state` / `--glass-state-rim` / `--glass-state-edge` 统一悬停、选中、展开的薄玻璃；主色只表达当前选中，带主色边/底的选中项只补顶缘光，避免第二道外圈。输入框是浅玻璃槽（`--glass-control` + 顶缘光），焦点仍由主色边承担；默认按钮是浅玻璃控件，`aria-pressed` 的图标按钮保留主色底。
 - 动态背景组件、配色与运动不换：继续使用 Crucible 流体画布；只把 `.liquid-backdrop .fluid-backdrop` 的 CSS 模糊降到 `filter: blur(1px) saturate(1.18); transform: scale(1.03)`，由窗口的局部磨砂承担景深对比；关闭材质时不挂载、零 GPU 开销。

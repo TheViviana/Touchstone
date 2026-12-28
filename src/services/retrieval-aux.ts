@@ -2,8 +2,22 @@ import { scoreAuxiliaryCandidates, selectAuxiliaryHits } from '@kernel';
 import type { AuxiliaryHitCandidate, FusedHit, RagChunk, RagHit } from '@kernel';
 import type { KeywordIndexPort } from '@ports';
 
-/** 辅助上下文单独预算上限：不超过 settings.budgetChars，也不超过该合理上限。 */
-const AUX_BUDGET_CHARS = 3600;
+/** 辅助上下文单独预算上限（ADR 0077）：不超过 settings.budgetChars，也不超过该合理上限。 */
+export const AUX_BUDGET_CHARS = 5400;
+/** 多面问法每个额外查询变体追加的辅助预算（ADR 0078）。 */
+export const AUX_ASPECT_BUDGET_CHARS = 800;
+/** 多面问法辅助预算硬上限（ADR 0078）。 */
+export const AUX_BUDGET_MAX_CHARS = 7000;
+
+/**
+ * 辅助上下文有效预算（ADR 0078）：单面问法保持 min(budgetChars, 5400)；
+ * 多面问法按变体数每个额外变体追加 800 字，最多 7000 字，用于覆盖各子面的证据块。
+ */
+export function auxiliaryBudgetChars(budgetChars: number, variantCount: number): number {
+  const base = Math.min(budgetChars, AUX_BUDGET_CHARS);
+  const extra = Math.max(0, Math.max(1, variantCount) - 1) * AUX_ASPECT_BUDGET_CHARS;
+  return Math.min(base + extra, AUX_BUDGET_MAX_CHARS);
+}
 
 export interface AuxiliaryRankState {
   queryTokens: readonly string[];
@@ -28,7 +42,12 @@ export interface AuxiliaryBuildInput {
   minScore: number;
   budgetChars: number;
   mainHits: readonly RagHit[];
+  /** 查询计划产生的变体总数（含主查询）；>1 时按 ADR 0078 扩展辅助预算。 */
+  variantCount?: number;
 }
+
+const REASON_QUERY = /(?<!为)(?:为什么|为何|原因)|\bwhy\b/i;
+const METHOD_QUERY = /(?:方式|方法|办法|途径)/;
 
 /**
  * 构造辅助上下文块（ADR 0072）：候选池内用快排现有分数，池外同文档块按同口径补算真实分数；
@@ -75,7 +94,10 @@ export function buildAuxiliaryHits(input: AuxiliaryBuildInput): RagHit[] {
     byDoc: input.byDoc,
     candidates,
     minScore: input.minScore,
-    budgetChars: Math.min(input.budgetChars, AUX_BUDGET_CHARS),
+    budgetChars: auxiliaryBudgetChars(input.budgetChars, input.variantCount ?? 1),
     usedChars: 0,
+    fallbackSections: (input.variantCount ?? 1) > 1,
+    reasonIntent: REASON_QUERY.test(input.primaryQuery),
+    methodIntent: METHOD_QUERY.test(input.primaryQuery),
   });
 }

@@ -4,7 +4,7 @@ import type { PrefStorage } from './prefs';
 
 const KEY = 'touchstone.rag.topn';
 const DIRECTORY_TAG_KEY = 'touchstone.rag.directoryTagMode';
-export const RAG_PREFS_CHANGED = 'touchstone:rag-prefs-changed';
+const RAG_PREFS_CHANGED = 'touchstone:rag-prefs-changed';
 export type DirectoryTagMode = 'leaf' | 'full';
 export const DEFAULT_RAG_TOPK = 8;
 export const MIN_RAG_TOPK = 1;

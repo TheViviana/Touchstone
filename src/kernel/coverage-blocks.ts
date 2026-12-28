@@ -58,7 +58,7 @@ export interface BlockAudit {
 }
 
 /** 引擎块与 Markdown 的字符容差；低于它说明正文被截断，必须写进报告。 */
-export const BLOCK_CHARS_MIN_RATIO = 0.999;
+const BLOCK_CHARS_MIN_RATIO = 0.999;
 
 const AUDIT_METRICS: readonly CoverageMetric[] = [
   'headings',
