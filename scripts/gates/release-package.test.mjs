@@ -131,11 +131,11 @@ test('sha256 与 SHA256SUMS 格式、排序与路径校验', () => {
   assert.equal(lines.length, 2);
   assert.ok(lines[0].startsWith(`${hashB}  reports/release/`));
   assert.ok(lines[1].startsWith(`${hashA}  src-tauri/`));
-  assert.throws(() => formatSha256Sums([{ path: '/Users/zero/x.dmg', sha256: hashA }]));
+  assert.throws(() => formatSha256Sums([{ path: '/Users/alice/x.dmg', sha256: hashA }]));
   assert.throws(() => formatSha256Sums([{ path: 'a.dmg', sha256: 'xyz' }]));
   assert.throws(() => assertSafeRelativePath('/tmp/a', 'x'));
-  assert.throws(() => assertSafeRelativePath('/Users/zero/a', 'x'));
-  assert.throws(() => assertNoLeak({ path: '/Users/zero/secret' }, 'manifest'));
+  assert.throws(() => assertSafeRelativePath('/Users/alice/a', 'x'));
+  assert.throws(() => assertNoLeak({ path: '/Users/alice/secret' }, 'manifest'));
 });
 
 test('Playwright 结果校验：要求 expected > 0 且 unexpected/skipped/flaky 均为 0', () => {
@@ -317,7 +317,7 @@ test('manifest 结构完整且不含绝对路径/用户名泄漏', () => {
       generatedAt: '2026-12-27T00:00:00.000Z',
       artifacts: {
         dmg: {
-          path: '/Users/zero/Touchstone.dmg',
+          path: '/Users/alice/Touchstone.dmg',
           bytes: 123,
           sha256: 'a'.repeat(64),
         },

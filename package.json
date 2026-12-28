@@ -34,6 +34,7 @@
     "gate:deps": "node scripts/gates/deps.mjs",
     "gate:versions": "node scripts/gates/versions.mjs",
     "gate:file-size": "node scripts/gates/file-size.mjs",
+    "gate:paths": "node scripts/gates/paths.mjs",
     "gate:docs": "node scripts/gates/docs.mjs",
     "gate:license": "node scripts/gates/license.mjs",
     "gate:adr": "node scripts/gates/adr.mjs",

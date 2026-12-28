@@ -54,6 +54,7 @@ pnpm test:rag-regression    # RAG 60 题（v3）离线结构回归
 pnpm test:answer-eval       # RAG 答案级评测（离线 schema；--live 指向内置 gold 桥 8014）
 pnpm test:e2e               # Playwright E2E（视觉快照在本机跑，CI 跳过）
 pnpm gate:test-count        # 用例数守恒
+pnpm gate:paths             # 禁止跟踪文件残留个人机器路径（/Users/<name>、/home/<name>）
 pnpm gate:baseline          # Prompt 第七节与 docs/baselines 一致性
 pnpm gate:coverage-delta    # 覆盖率棘轮
 pnpm gate:reg              # REG 映射表与测试标记一致
