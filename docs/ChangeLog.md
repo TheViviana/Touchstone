@@ -32,6 +32,22 @@
 
 ## 四、记录（倒序）
 
+### CL-303 · 2026-12-29 · 导入质量 · PDF 无规则线表格结构化重建（通过）
+
+- 依据：M7 PDF 导入质量收口遗留项——逐字排版无规则线表格按行展开，无法核对表头/数据行/单元格与跨页续表；ADR 0011 规定规则线优先、列对齐次之并输出 GFM，ADR 0082 记录本次算法与限制。
+- 改动文件：`src/adapters/importers/pdf-table.ts`（新增纯函数 `lineColumnsTable`/`normalizeTableCellText`：行列聚类过滤、条带切分、表头定位与多行表头、记录切分、跨页 orphan 续行、单元格折行合并与日期/路径连字符拼接、多列长句拒绝、精确 `covered` 行集合防吞字）；`src/adapters/importers/pdf-table.test.ts`（新增 7 个单测）；`src/adapters/importers/pdf-layout.ts`（接入 `lineColumnsTable(plainLines)`，规则线仍优先；按 `covered` 集合判断表格归属）；`docs/adr/0082-pdf-column-aligned-table-reconstruction.md` 与 `docs/adr/README.md`（ADR 0082 登记）；`docs/02-MODULES.md`（登记 `pdf-table.ts`）；`docs/benchmarks/pdf-engine-ab.md`（CL-303 数值）；`Plan.md`（M7 表格重建完成）；`Prompt.md` 第七节与第 560 行表格判据、第 827 行模块清单；`docs/baselines/coverage.json`（CL-303 实测与基线）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm format`、`pnpm lint`、`pnpm typecheck` 退出码 0；`pnpm test:unit` → `277 files / 1907 tests passed` 退出码 0；`pnpm test:coverage` → 98.47% 行 / 96.67% 语句 / 96.99% 函数 / 89.86% 分支（`pdf-table.ts` 95.12% 行 / 79.36% 分支 / 100% 函数）退出码 0；`pnpm gate:file-size`、`gate:deps`、`gate:adr`、`gate:changelog`、`gate:baseline`、`gate:coverage-delta`、`gate:docs`、`gate:test-count`、`gate:reg`、`gate:paths` 退出码 0；`pnpm test:import` → `13 pass / 0 fail` 退出码 0；样本验收 `node /tmp/touchstone-reflow-probe/acceptance.mjs ...` → 输出 99236 字符、页标记 120、非空白 93031、T1 0、T2 54、T4 0、T3 5/8；`pnpm bench:pdf --engine builtin ...` → `verdict=reference`、`chars 89084/89059`（0.9997）、`tables 32/32`、`tableRows 186/186`、`tableCells 642/642`、`headings 184/184`、`paragraphReflow {intraPairs:1076, brokenPairs:30, rate:0.0279}`；归一化内容字符比对相对表格化前 `missing=0, added=14`（转义符）。
+- 结论：通过，无规则线表格重建为 GFM，样本表格 32/32、行 186/186、单元格 642/642 对齐，正文无丢字；局限为列交叠/超宽/超 12 列/多列长句表格不自动重建、合并单元格写首列、表格内链接只记限制。
+- 遗留项：① 表格后紧邻的说明段若与表同行几何落入单元格（样本 P118 一处）按单元格内文本处理，后续可评估表格后正文边界识别；② 跨页表格续表列序变化时可能拆成独立记录；③ 本次改动待提交推送并核验 CI。
+
+### CL-302 · 2026-12-29 · 导入质量 · PDF 多栏误判收口与遗留项复核（通过）
+
+- 依据：M7 PDF 导入收口遗留项——样本 p26→27 跨页续接、T3 剩余页复核、MinerU 对照。
+- 改动文件：`src/adapters/importers/pdf-reflow.ts`（多栏判定补栏宽上界 75%，标题/代码块不参与列证据，全宽正文不再误判为独立栏）；`src/adapters/importers/pdf-reflow.test.ts`（新增全宽正文+窄表格列混排与跨页续接回归用例）；`docs/adr/0081-pdf-import-reflow-and-cross-page-continuation.md`（§6 记录）；`docs/benchmarks/pdf-engine-ab.md`（CL-302 记录与 MinerU 本地解析阻塞说明）；`Plan.md`（M7 登记 PDF 导入质量收口与表格结构化识别未做）；`Prompt.md` 第七节与 `docs/baselines/coverage.json`（测试数与语句覆盖率基线同步）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm format`、`pnpm lint`、`pnpm typecheck` 退出码 0；`pnpm test:unit` → `276 files / 1900 tests passed` 退出码 0；`pnpm test:coverage` → 98.45% 行 / 96.69% 语句 / 96.92% 函数 / 89.98% 分支 退出码 0；`pnpm test:import` → `13 pass / 0 fail` 退出码 0；样本验收 `node /tmp/touchstone-reflow-probe/acceptance.mjs ...` → 输出 97720 字符、页标记 120、非空白 91753、T1 0、T2 54、T4 0、T3 已续接 5/8（p26→27 生效，剩余 p2→3/p3→4 目录、p113→114 表格）；`pnpm gate:file-size`、`gate:deps`、`gate:adr`、`gate:changelog`、`gate:baseline`、`gate:coverage-delta`、`gate:docs`、`gate:test-count`、`gate:reg`、`gate:paths` 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0；`pnpm test:e2e` → 30 passed 退出码 0；MinerU 本地对照尝试：`mineru-kit 4.4.6` 本地 `standard/ocr` 解析 120 页样本约 10 分钟无进展（CPU 归零、Metal 等待），终止退出码 143，未产出结果。
+- 结论：通过，p26→27 真实跨页断段已修复，T3 剩余均为目录/表格非正文；MinerU 本地对照因环境挂起未取得数值，未伪造。
+- 遗留项：① PDF 逐字排版表格的结构化重建未做（规则线/列对齐既有能力不变，样本表格页仍按行展开）；② p27 一处 16% 右缘缺口正文单行未合并，属 15% 容差边界；③ MinerU 本地解析挂起待排查；④ 新改动待提交推送并核验 CI。
+
 ### CL-301 · 2026-12-29 · 导入质量 · PDF 基准增加段内折行切断率常驻指标（轮次三，通过）
 
 - 依据：任务《修复 PDF 导入的折行误切与跨页断段（导入质量 · M7 收口项）》第 4 节轮次三与第 6 节度量算法（记录值，不加阈值，不改 `Prompt.md` 第七节数字）；`docs/benchmarks/pdf-engine-ab.md` §五/§六。

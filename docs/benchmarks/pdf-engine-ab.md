@@ -151,3 +151,7 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
   - 归档：`docs/benchmarks/results/2026-12-26-mineru-ai-principles.json`、`docs/benchmarks/results/2026-12-26-mineru-ai-agent-concepts.json`。判定：两份新样本 MinerU 均 `fail`，耗时未超 10 分钟可用性门槛；MinerU 4.4.6 在更广真实样本上仍有阅读顺序/内容覆盖缺口与表格抽取差异，**默认 `builtin` 继续不变**。本轮补充的是真实样本覆盖，不等于上游已发布“新块类型”样本；后续上游变更仍按本节口径单独补样。
 
 - 2026-12-29（CL-301，轮次三）：`scripts/bench-pdf.mjs` 增加 `metrics.paragraphReflow`（段内折行切断率，记录值、不加阈值、不改第六节硬门槛与 `Prompt.md` 第七节）。在 120 页真实样本 `deepseek-harness` 上以 `pnpm bench:pdf --engine builtin --samples <仓库外临时目录> --sample sample.pdf` 实测：`intraPairs=1076`、`brokenPairs=31`、`rate=0.0288`（2.88%）；同一几何口径对照轮次一修改前输出为 `brokenPairs=131`、`rate=0.1217`（12.17%）。MinerU 侧本轮未重跑，下次执行 `--engine both` 时按同一字段写入结果。
+
+- 2026-12-29（CL-302，遗留收口）：多栏判定补 75% 栏宽上界并排除标题/代码列证据，样本 p26→27 恢复行内续接（T3 已续接 5/8，剩余 3 页为目录/表格非正文），p26 表格恢复按行输出；`paragraphReflow` 保持 `intraPairs=1076, brokenPairs=31, rate=0.0288`（该指标统计段内几何行对，不变）。本机 MinerU 4.4.6 本地 `standard/ocr` 解析 120 页样本约 10 分钟无进展（CPU 归零、Metal 等待）后终止，未产出对照结果，不记录数值。
+
+- 2026-12-29（CL-303，表格结构化重建）：`pdf-table.ts` 接入 `pdf-layout.ts` 后，同一 120 页真实样本 `pnpm bench:pdf --engine builtin` 实测：`verdict=reference`、`chars source/output=89084/89059`（ratio 0.9997）、`tables 32/32`、`tableRows 186/186`、`tableCells 642/642`、`headings 184/184`、`paragraphReflow {intraPairs:1076, brokenPairs:30, rate:0.0279}`；归一化内容字符比对相对表格化前 `missing=0, added=14`（转义符）；样本验收输出 99236 字符、页标记 120、T1 0、T2 54、T4 0、T3 5/8。

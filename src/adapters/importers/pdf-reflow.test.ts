@@ -346,6 +346,29 @@ test('代码块独立成块：不并入段落、不走目录/列表正则，也�
   );
 });
 
+test('全宽正文与窄表格列混排不误判多栏，页末正文跨页续接', () => {
+  const page1 = [
+    line('表格第一列', 700, { x: 50, right: 80 }),
+    line('表格第二列内容', 700, { x: 250, right: 120 }),
+    line('表格第三列', 700, { x: 400, right: 90 }),
+    line('表格第一列续行', 680, { x: 50, right: 80 }),
+    line('表格第二列续行', 680, { x: 250, right: 120 }),
+    line('上面这段全宽正文写到一半', 300, { x: 50, right: 480 }),
+  ];
+  const page2 = [line('下一页把句子写完。', 760, { x: 50, right: 200 })];
+  const markdown = reflowPages([
+    { pageNumber: 1, lines: page1 },
+    { pageNumber: 2, lines: page2 },
+  ]);
+
+  // 保持 y 顺序（表格行优先），不会把全宽正文夹进第一列后把第二列甩到页末。
+  expect(markdown.indexOf('表格第一列')).toBeLessThan(markdown.indexOf('表格第二列内容'));
+  expect(markdown.indexOf('表格第二列内容')).toBeLessThan(
+    markdown.indexOf('上面这段全宽正文写到一半'),
+  );
+  expect(markdown).toContain('上面这段全宽正文写到一半<!-- page: 2 -->下一页把句子写完。');
+});
+
 test('窄表格列不当作多列正文，页末冒号段落在下一页首行续接', () => {
   const page1: ReflowLine[] = [
     line('左栏说明文字排满整行宽度', 700, { right: 500 }),

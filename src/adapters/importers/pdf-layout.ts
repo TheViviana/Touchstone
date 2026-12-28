@@ -3,6 +3,7 @@ import { countText, zeroCounts } from '@kernel';
 import type { DecorationCandidate } from './pdf-paragraph';
 import { detectPageDecorations } from './pdf-paragraph';
 import { fenceCodeBlock, locateCodeBlocks } from './pdf-code';
+import { lineColumnsTable } from './pdf-table';
 import type { ReflowLine, ReflowPage } from './pdf-reflow';
 import { reflowPages } from './pdf-reflow';
 
@@ -71,6 +72,8 @@ interface TableBlock {
   grid: string[][];
   columns: number;
   confidence: 'rules' | 'columns';
+  /** 按列对齐重建的表格用精确行集合判断归属；规则线表格仍按 bbox。 */
+  covered?: ReadonlySet<string>;
 }
 
 const MIN_PAGE_CHARS = 20;
@@ -264,17 +267,6 @@ function buildGrid(items: readonly PdfTextItem[]): { grid: string[][]; columns: 
   return { grid, columns: columnCenters.length };
 }
 
-function bboxOf(items: readonly PdfTextItem[]): TableBlock['bbox'] {
-  const xs = items.flatMap((item) => [item.x, item.x + item.width]);
-  const ys = items.map((item) => item.y);
-  return {
-    x1: Math.min(...xs),
-    y1: Math.min(...ys),
-    x2: Math.max(...xs),
-    y2: Math.max(...ys),
-  };
-}
-
 function rulesTable(page: PdfPageLayout): TableBlock | null {
   const horizontal = horizontalSegments(page.rules);
   const vertical = verticalSegments(page.rules);
@@ -307,34 +299,6 @@ function rulesTable(page: PdfPageLayout): TableBlock | null {
   const built = buildGrid(items);
   if (!built) return null;
   return { bbox: box, grid: built.grid, columns: built.columns, confidence: 'rules' };
-}
-
-/** 列对齐证据：连续 ≥3 行、每行 ≥2 格、格内文字短，且每行格数稳定。 */
-function columnsTable(page: PdfPageLayout): TableBlock | null {
-  const items = page.items.filter((item) => item.text.trim() !== '');
-  if (items.length === 0) return null;
-  const built = buildGrid(items);
-  if (!built) return null;
-  // 正文按字排版时每个字符都可能成为一列；列数过多不可能是表格。
-  if (built.columns < 2 || built.columns > 12) return null;
-  if (built.grid.length < 3) return null;
-
-  const populated = built.grid.map((row) => row.filter((cell) => cell.trim() !== '').length);
-  const counts = new Map<number, number>();
-  for (const count of populated) {
-    if (count >= 2) counts.set(count, (counts.get(count) ?? 0) + 1);
-  }
-  const modal = [...counts.entries()].sort((left, right) => right[1] - left[1])[0];
-  // 真表格的每行格数稳定；正文的"格"会参差不齐。
-  if (!modal || modal[1] < 3) return null;
-  const filledRows = populated.filter((count) => count >= 2).length;
-  if (filledRows < Math.ceil(built.grid.length * 0.6)) return null;
-
-  const cells = built.grid.flat().filter((cell) => cell.trim() !== '');
-  if (cells.length < 6) return null;
-  const averageLength = cells.reduce((total, cell) => total + cell.length, 0) / cells.length;
-  if (averageLength > 24) return null;
-  return { bbox: bboxOf(items), grid: built.grid, columns: built.columns, confidence: 'columns' };
 }
 
 /** 多列长文本：没有任何结构证据时不能假装"没有表格"。 */
@@ -381,6 +345,11 @@ function inside(bbox: TableBlock['bbox'], item: PdfTextItem): boolean {
   return item.x >= bbox.x1 - 2 && item.x <= bbox.x2 + 2 && y >= bbox.y1 - 2 && y <= bbox.y2 + 2;
 }
 
+function inTable(block: TableBlock, line: Line): boolean {
+  if (block.covered) return block.covered.has(`${line.y.toFixed(1)}|${line.x.toFixed(1)}`);
+  return inside(block.bbox, line.items[0]!);
+}
+
 /** 链接文字在 PDF 里常被拆成逐字文本项；按同一目标合并成一条链接，避免一条注释被算成十几个链接。 */
 interface TextRun {
   text: string;
@@ -419,6 +388,7 @@ function lineMarkdown(items: readonly PdfTextItem[]): string {
 /** 单页排版：标题按字号层级、表格按识别结果重建，正文按行输出。 */
 function detectTables(
   page: PdfPageInput,
+  lines: readonly Line[],
   state: {
     warnings: string[];
     limitations: CoverageLimitation[];
@@ -430,9 +400,17 @@ function detectTables(
   if (fromRules) {
     tables.push(fromRules);
   } else {
-    const fromColumns = columnsTable(page.layout);
-    if (fromColumns) {
-      tables.push(fromColumns);
+    // 逐字文本项经 `groupLines` 后行文本带人工空格；表格单元格直接拼回原字符，避免命令/符号被拆开。
+    const plainLines = lines.map((line) => ({
+      ...line,
+      text: line.items
+        .map((item) => item.text)
+        .join('')
+        .trim(),
+    }));
+    const fromColumns = lineColumnsTable(plainLines);
+    if (fromColumns.length > 0) {
+      tables.push(...fromColumns);
       state.warnings.push(`第 ${page.pageNumber} 页表格按列对齐重建（无规则线）`);
       state.limitations.push({ metric: 'tables', detail: 'PDF 表格按列对齐重建，置信度中等' });
     } else if (multiColumnText(page.layout)) {
@@ -472,7 +450,7 @@ function buildPageEntries(
     (line) =>
       !levels.has(lineKey(line)) &&
       !decorations.has(line) &&
-      !tables.some((block) => inside(block.bbox, line.items[0]!)),
+      !tables.some((block) => inTable(block, line)),
   );
   for (const [index, line] of lines.entries()) {
     const code = codeAt.get(index);
@@ -491,7 +469,7 @@ function buildPageEntries(
       }
       continue;
     }
-    const table = tables.find((block) => inside(block.bbox, line.items[0]!));
+    const table = tables.find((block) => inTable(block, line));
     if (table) {
       if (!rendered.has(table)) {
         rendered.add(table);
@@ -551,7 +529,7 @@ export function buildPdfMarkdown(
   for (const [index, page] of pages.entries()) {
     const lines = pageLines[index]!;
     const visibleChars = lines.reduce((total, line) => total + countText(line.text), 0);
-    const tables = detectTables(page, { warnings, limitations, unreachable });
+    const tables = detectTables(page, lines, { warnings, limitations, unreachable });
     const entries = buildPageEntries(lines, levels, tables, decorations, baseline);
     // 被跳过的空页/装饰页不能计入源侧，否则源侧会凭空多出链接、图片与表格。
     if (visibleChars < MIN_PAGE_CHARS && entries.length === 0) continue;
@@ -564,8 +542,7 @@ export function buildPdfMarkdown(
     source.images += page.layout.images;
     if (page.layout.images > 0) imagePages.push(page.pageNumber);
     source.headings += lines.filter(
-      (line) =>
-        levels.has(lineKey(line)) && !tables.some((block) => inside(block.bbox, line.items[0]!)),
+      (line) => levels.has(lineKey(line)) && !tables.some((block) => inTable(block, line)),
     ).length;
     // 表格的源侧计数来自同一套识别结果：源侧与输出侧必须同口径才能比较。
     for (const block of tables) {

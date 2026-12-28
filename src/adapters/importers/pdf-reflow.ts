@@ -148,17 +148,24 @@ interface PageColumns {
   columnRightOf: (line: ReflowLine) => number;
 }
 
+/** 多栏正文的单栏宽度应占内容宽度的 20%～75%；全宽正文段落不算独立一栏。 */
+const MULTI_COLUMN_MIN_WIDTH_RATIO = 0.2;
+const MULTI_COLUMN_MAX_WIDTH_RATIO = 0.75;
+
 function layoutPageLines(lines: readonly ReflowLine[]): PageColumns {
-  // 先把行按 x 粗聚类判断是不是真多列：单列里居中的页码、缩进段落与窄表格列
-  // 不应被当成独立一栏而打乱 y 顺序。
+  // 先把行按 x 粗聚类判断是不是真多列：单列里居中的页码、缩进段落、窄表格列
+  // 与全宽正文段落都不应被当成独立一栏而打乱 y 顺序（表格行按 y 保持行优先）。
   const bodyLines = lines.filter((line) => line.table === undefined);
   const contentWidth =
     bodyLines.length === 0
       ? 0
       : Math.max(...bodyLines.map((line) => line.right)) -
         Math.min(...bodyLines.map((line) => line.x));
+  const columnLines = bodyLines.filter(
+    (line) => line.level === null && line.codeBlock === undefined,
+  );
   const xClusters: { x: number; count: number; maxWidth: number }[] = [];
-  for (const line of bodyLines) {
+  for (const line of columnLines) {
     const width = Math.abs(line.right - line.x);
     const cluster = xClusters.find((entry) => Math.abs(entry.x - line.x) <= 48);
     if (cluster) {
@@ -169,8 +176,12 @@ function layoutPageLines(lines: readonly ReflowLine[]): PageColumns {
     }
   }
   const multiColumn =
-    xClusters.filter((entry) => entry.count >= 2 && entry.maxWidth >= contentWidth * 0.2).length >=
-    2;
+    xClusters.filter(
+      (entry) =>
+        entry.count >= 2 &&
+        entry.maxWidth >= contentWidth * MULTI_COLUMN_MIN_WIDTH_RATIO &&
+        entry.maxWidth <= contentWidth * MULTI_COLUMN_MAX_WIDTH_RATIO,
+    ).length >= 2;
   const ordered = [...lines].sort((left, right) =>
     multiColumn && Math.abs(left.x - right.x) > 16
       ? left.x - right.x || right.y - left.y

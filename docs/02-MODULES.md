@@ -106,7 +106,7 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退�
 - 测试金字塔（ADR 0069）：kernel 纯函数由 `tests/property/` 的 `fast-check@5.0.1` 固定 seed 属性测试兜底；服务层测试以行为/契约断言为准，不保留只断言私有 mock 调用次数/顺序的冗余用例；P0-1 十类坏输入/故障由 `pnpm test:fault-injection`（`scripts/test-fault-injection.mjs`）统一汇总；Linux 真实二进制桌面 E2E 固定 6 个会话 / 20 项断言（`scripts/e2e-desktop/`），`--list` 可离线查看清单。
 - 门禁覆盖：`pnpm gate:deps`、`gate:ipc`（Tauri 命令注册与前端调用一致）、`gate:adr`、`gate:changelog`、`gate:flaky`、`gate:test-count`；错误码帮助锚点与排障文档第十节由 `scripts/gates/error-help.test.mjs`（`pnpm test:gates`）校验（T4 · E3）。
 - T4 新增公开纯函数模块：`src/kernel/health-report.ts`（诊断页体检总览模型）、`src/kernel/onboarding.ts`（首次配置向导判定）；浏览器预览内存设置适配器 `src/adapters/memory/{config,secrets}.ts` 仅在显式开启 `memorySettings` 时由组合根注入，默认预览不注入设置服务。
-- PDF 内置导入器模块拆分：`src/adapters/importers/pdf-paragraph.ts`（段落续接几何判定、页眉页脚识别与句末标点判断的纯函数，供 `pdf-reflow.ts` 与 `pdf-layout.ts` 复用；ADR 0081）与 `src/adapters/importers/pdf-code.ts`（等宽代码行判定、连续代码块聚类与围栏生成纯函数，供 `pdf-layout.ts` 与 `pdf-reflow.ts` 复用）。二者仍属 adapters 层，不新增跨层依赖；`pdf-layout.ts` 与 `pdf-reflow.ts` 保持单文件 ≤ 600 行。
+- PDF 内置导入器模块拆分：`src/adapters/importers/pdf-paragraph.ts`（段落续接几何判定、页眉页脚识别与句末标点判断的纯函数，供 `pdf-reflow.ts` 与 `pdf-layout.ts` 复用；ADR 0081）与 `src/adapters/importers/pdf-code.ts`（等宽代码行判定、连续代码块聚类与围栏生成纯函数，供 `pdf-layout.ts` 与 `pdf-reflow.ts` 复用）、`src/adapters/importers/pdf-table.ts`（无规则线逐字排版表格的列聚类、记录切分、单元格折行合并与跨页续行纯函数，供 `pdf-layout.ts` 调用；ADR 0082）。三者仍属 adapters 层，不新增跨层依赖；`pdf-layout.ts` 与 `pdf-reflow.ts` 保持单文件 ≤ 600 行。
 - 跨来源软换行合并：`src/kernel/markdown/soft-wrap.ts`（`mergeSoftWraps` 纯函数，保留硬换行、列表/引用/标题/表格/围栏/缩进块与代码块；Markdown 原生导入与 HTML/EPUB 经 `markdown-convert.ts` 共用，经 `src/kernel/markdown/index.ts` 导出，kernel 零 IO）。
 - 适配器测试优先使用临时目录与假 HTTP 服务，不访问真实端口。
 - 新增不可逆决策时，在 `docs/adr/` 补一份 ADR，并更新本文的依赖矩阵或禁令。
