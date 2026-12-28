@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-289 · 2026-12-28 · CI 治理 · 恢复主干 CI：并发组加事件维度并移除无 runner 的定时触发（通过）
+
+- 依据：2026-12-28 定时 run `52267502382`（`schedule`，09:35:59Z 起 queued）占住 concurrency group `ci-refs/heads/main`，push run `52322129236`（HEAD `c937588`）pending 约 24 分钟且 0 个 job；`gh api repos/TheViviana/Touchstone/actions/runners` 返回 `total_count=0`，仓库尚无 `[self-hosted, rag-regression]` runner；`docs/06-TESTING.md` 六之三与 `docs/08-RAG-REGRESSION.md` §十 live 证据口径需同步。
+- 改动文件：`.github/workflows/ci.yml`（删除 `on.schedule` 每周一 cron；`concurrency.group` 改为 `ci-${{ github.ref }}-${{ github.event_name }}`，`cancel-in-progress` 仍只对 PR 为 true；注释说明手动触发不得堵住 push；`rag-regression-live` 的 `if` 收紧为仅 `github.event_name == 'workflow_dispatch'`，注释写明注册 `rag-regression` runner 后再恢复定时）；`docs/06-TESTING.md`（六之三触发条件去掉“定时”；六之二补 live 检索回归手动/本机口径与并发组事件维度）；`docs/07-RELEASE.md`（§二发布前检查补 live 检索回归手动口径）；`docs/08-RAG-REGRESSION.md`（§九、§十同步 live 回归手动触发与不设定时任务）；`docs/ChangeLog.md`（本条目）。未改其它 job 逻辑、未改产品代码。
+- 验证命令与结果：`gh run cancel 52267502382` → `HTTP 403: Resource not accessible by integration`（当前 `gh` 凭据无 Actions 写权限，未能取消；需用户在 GitHub Actions 页面手动 Cancel，否则旧定时 run 仍占用旧并发组 `ci-refs/heads/main`，推送后新 run 仍会按新 group 排队）；`gh run list --limit 5` → `52267502382 queued 5h54m41s`、`52322129236 pending 24m2s`；`pnpm test:gates` → `tests 198 / pass 198 / fail 0`，退出码 0；`node scripts/trigger-matrix.mjs --full` → `trigger-matrix: 没有改动文件，无需重跑`，退出码 0；`pnpm test:contract`、`pnpm gate:docs`、`pnpm gate:changelog`、`pnpm format:check` → 退出码 0（见本批次提交前门禁实跑）。
+- 结论：通过，并发组已按事件隔离且无 runner 的定时触发器移除，文档口径统一为 live 检索回归手动或本机执行；新 workflow 需 push 后由 GitHub 创建 run 才能观察 jobs。
+- 遗留项：① `gh run cancel 52267502382` 因凭据缺 Actions 写权限返回 403，需用户在 GitHub 手动取消该 queued 定时 run；② 本任务不 push，`gh run view <新 run>` 待推送后验证；③ 注册标签为 `rag-regression` 的 self-hosted runner 后再恢复 `schedule` 定时触发。
+
 ### CL-288 · 2026-12-28 · RAG 精度 · S8 引用块支撑度校准与方式追问章节开头窗口（通过）
 
 - 依据：`Prompt.md` 6.4/第七节、ADR 0080 与 S7 遗留；S7 3 轮答案均 `60/60`、引用命中 `29/30`（miss `F08`）、块级支撑 `27/30`（weak `F13,F29`）。诊断确认 `F13` 期望文档 `handling-comments.md` 已引用但同文档选块只按检索分选中主块 `572f4cb9bd24dca3`（ord 8，分数 0.5931），未选含金样原句的辅助块 `5357e17da6283e3d`（ord 1，0.5865）；`F29` 主命中 `speed.md` 主块 `341614bfa8bb000d` 为章节开头（ord 0），辅助首块取相邻 `f122b73eeab7ce86`（ord 1），金样证据块 `fcd610258484d613`（ord 2）因次块跨章节选择与预算占用未进上下文；`F08` 期望英文目录页 `toc.md` 块 `4ceeac64683ade37`（候选分 0.3895）未进 top8，且与原始正文优先、参考类文档排除规则冲突。
