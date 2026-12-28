@@ -299,6 +299,8 @@ A/B（fact 30 题，默认档 fast）：
 
 汇总：最差/均值答案 `1.0/1.0`；分型最差 `fact 1.0 / multi 1.0 / bait 1.0 / refuse 1.0`；引用命中 `0.9667（29/30，miss F08）`、块级支撑 `0.9667（29/30，weak 无；F08 为文档未命中不计 weak）`；3 轮 `unstable=[]`（`unstableRate=0`）；历史基线已追加真实 `passed` 行（`accuracy:1`、`citationHitRate:0.9667`、`misses:[]`）。相对 S7：`F13/F29` 块级支撑由 weak 转为 true，块级支撑 `27/30 → 29/30`，citationHit 保持 `29/30`，3 轮答案保持 `60/60`。结论：**S8 通过**；`F08` 仍为已知英文目录页口径残留，未做特判。
 
+**基线与泛化口径（如实补注）**：S5–S8 是在同一套 60 题金样上迭代调参，当前没有独立留出集；`0.9667`/`1.0000` 等数字是同一金样上的成绩，不代表跨语料泛化。后续应建立冻结的 holdout 题集（≥20–30 题）再对外报泛化准确率；本注不改动任何历史跑分数字。另：`docs/baselines/rag-regression-history.jsonl` 最新 `passed` 条目仍是 v2 31 题口径（`items=31, scoreable=23`），与 v3 60 题（`items=60, scoreable=42`）不一致，`release:check` 日常告警、`--release` 以 `RAG_HISTORY_STALE` 阻断，需按 §十 命令在有本机模型与 gold 语料的环境重跑 60 题 live 更新历史（不得伪造记录）。
+
 ## 六、演进
 
 - 新增题目必须同时给出期望文档、答案键与 `evidence`；先跑 `test:rag-gold` 再入基线。
@@ -428,12 +430,12 @@ A/B（fact 30 题，默认档 fast）：
 ### 步骤
 
 ```bash
-# 1. 起桥（默认 8011，刻意避开生产桥 8010）；输出会打印文档数、块数、模式与嵌入模型
+# 1. 起内置桥（默认 8011，刻意避开生产桥 8010）；输出会打印文档数、块数、模式与嵌入模型
 #    0.95 门槛需要 cross-encoder 重排：传入 --rerank-model bge-reranker-v2-m3，且 --llm-url 指向提供 /v1/rerank 的端点；
 #    不传时走默认 RRF（2026-12-26 在 120 篇 / 2741 块历史语料上实测仅 0.4348，不能当作达标证据）。
 pnpm rag:bridge --workspace <工作区根目录> --rerank-model bge-reranker-v2-m3
 
-# 2. RAG 60 题 v3（fact 30 / multi 12 / bait 8 / refuse 10）live 检索回归：证据按引擎与提交号写入历史
+# 2. RAG 60 题 v3（fact 30 / multi 12 / bait 8 / refuse 10）live 检索回归：内置桥默认 8011，显式 --engine builtin，证据按引擎与提交号写入历史
 TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 \
   TOUCHSTONE_COMMIT=$(git rev-parse --short HEAD) \
   node scripts/rag-regression.mjs --live --engine builtin

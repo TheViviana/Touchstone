@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-295 · 2026-12-28 · RAG 口径 · `release:check` 增加金样题量一致性校验并补留出集说明（通过）
+
+- 依据：`docs/baselines/rag-regression-history.jsonl` 最新 passed 仍是 2026-12-26 的 v2 31 题（`items=31, scoreable=23`），而 `scripts/rag-regression.mjs` 已读取 v3 60 题（`items=60, scoreable=42`）；`scripts/release-check.mjs` 仅校验 retCov/引擎/豁免，旧口径历史会为 v3 60 题背书；`docs/08-RAG-REGRESSION.md` 缺少“S5–S8 同一金样迭代、无独立留出集”的说明。
+- 改动文件：`scripts/gates/rag-history.mjs`（新增 `goldCounts(gold)` 统计总题数与 fact+multi 可计分题数；新增 `goldHistoryConsistency(history, counts)` 对最近一次 passed 的 `items`/`scoreable` 与当前 gold 比对，不匹配返回带 `RAG_HISTORY_STALE` 的问题；无通过记录或无 gold 时不重复报错）；`scripts/release-check.mjs`（读取 `tests/fixtures/rag2/gold_set_v3.json` 并调用一致性校验：日常口径打印 `release-check: WARN RAG_HISTORY_STALE ...` 不阻断，`--release` 口径加入 problems 输出 `RELEASE_CHECK RAG_HISTORY_STALE ...` 并退出 1）；`scripts/gates/rag-history.test.mjs`（新增 2 条回归：`goldCounts` 计数口径、31/23 对 60/42 标记陈旧而 60/42 通过、无历史/无 gold 不误报）；`docs/08-RAG-REGRESSION.md`（§五末尾补「基线与泛化口径」：S5–S8 同一 60 题金样迭代、当前无独立留出集、0.9667/1.0000 不代表跨语料泛化、后续建 ≥20–30 题冻结 holdout；并注明当前检索历史仍为 31 题口径会触发 `RAG_HISTORY_STALE`；§十 live 命令注释明确内置桥默认 8011、`--engine builtin`）；`Plan.md` 的 M7 遗留项「建立独立留出集/盲测题」已在 CL-291 加入，本批次复核保留；`docs/ChangeLog.md`（本条目）。未改阈值/金样/语料/判分脚本，未伪造历史行。
+- 验证命令与结果：`node --test scripts/gates/rag-history.test.mjs` → `tests 16 / pass 16 / fail 0`；`pnpm release:check` → 打印两条 `release-check: WARN RAG_HISTORY_STALE ... items=31 与当前 gold 60 不一致` / `scoreable=23 与当前 gold 42 不一致`，随后 `release-check: ok (0.6.1)`，退出码 0；`node scripts/release-check.mjs --release` → stderr 输出 `RELEASE_CHECK RAG_HISTORY_STALE ...` 两条，退出码 1；`pnpm test:gates && pnpm test:contract && pnpm gate:baseline` 退出码 0（见本批次提交前门禁实跑）。
+- 结论：通过，旧 31 题 live 历史在发布口径会被 `RAG_HISTORY_STALE` 拦截，日常口径仅告警；留出集与泛化边界已如实写明，历史跑分数字未改。
+- 遗留项：本机 `lsof -iTCP:8011` 无监听、`127.0.0.1:11434/v1/models` 无响应，未执行 60 题 live 回归；需在有本机模型与 gold 语料的环境执行 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 node scripts/rag-regression.mjs --live --engine builtin`，把 `docs/baselines/rag-regression-history.jsonl` 更新为 60 题口径（`items=60, scoreable=42`）后 `release:check --release` 才会消除该阻断项；独立留出集/盲测题待用户排期。
+
 ### CL-294 · 2026-12-28 · 界面卫生 · 移除 3 处生产代码 `eslint-disable`（通过）
 
 - 依据：`src/ui/settings/ModelsPanel.tsx:89`、`src/ui/backdrop/LiquidBackdrop.tsx:23`、`src/ui/WorkspaceView.tsx:148` 使用 `react-hooks/exhaustive-deps` disable 绕过依赖检查；P2-2 要求以等价写法真正满足规则并删除注释，且不改变界面行为与视觉效果。
