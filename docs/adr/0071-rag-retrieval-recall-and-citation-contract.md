@@ -1,6 +1,6 @@
 # ADR 0071 · RAG 默认档召回与引用命中收口：词项扩展、快排权重与引用契约
 
-- 状态：已实施（指标未达标，双语原版口径待用户拍板）
+- 状态：已实施（S4 已达标收口：答案满足率 0.9667、引用命中率 0.8667、fact hit@8 0.9667，见 ADR 0073；F08 双语目录页口径保留为已知金样项）
 - 日期：2026-12-27
 - 关联：ADR 0056、ADR 0057、ADR 0067、ADR 0069；`docs/08-RAG-REGRESSION.md` 第五、七节；`docs/reviews/2026-12-26-rag-accuracy-review.md`；`docs/reviews/2026-12-27-p1-4b-rerank-runtime-spike.md`
 
