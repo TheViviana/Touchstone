@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-297 · 2026-12-28 · 收尾验证 · 全量 Rust/JS/覆盖率/E2E 验证通过（通过）
+
+- 依据：完成 P0-1、P0-2、P1-1、P1-2、P2-1、P2-2、P2-3、P2-4 八个批次后的收尾验证（见任务第四节验收清单），同时兑现 CL-294 遗留的 E2E 视觉快照验证。
+- 改动文件：`docs/ChangeLog.md`（仅本条目，无代码变更）。
+- 验证命令与结果：`cd src-tauri && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked`（不设 `NO_PROXY`）→ fmt/clippy 退出码 0，`356 passed; 0 failed`；`pnpm format && pnpm lint && pnpm typecheck` → 全部退出码 0 且工作区仍干净；`pnpm test:unit` → `274 files / 1870 tests passed`；`pnpm test:coverage && pnpm gate:coverage-delta` → `coverage-delta: ok (lines 98.43%, baseline 98.43%)`；`pnpm test:gates` → `tests 203 / pass 203 / fail 0`；`pnpm test:contract` → `tests 16 / pass 16 / fail 0`；`pnpm test:import`、`pnpm test:rag-regression`（`offline schema ok (60 items)`）、`pnpm test:answer-eval`（`offline schema ok (60 items)`）、`pnpm test:rag-gold`（`ok（60 题；fact=30 multi=12 bait=8 refuse=10；内容校验 跳过）`）全部退出码 0；`NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,4182 pnpm check` → `[check] all steps passed`，退出码 0（Rust 356 passed、JS 覆盖率与全部门禁通过）；`pnpm test:e2e` → `30 passed (10.6s)`，退出码 0（含点阵大纲用例，视觉快照无差异）；`pnpm gate:paths` → `paths: ok`；`pnpm release:check` → 打印两条 `release-check: WARN RAG_HISTORY_STALE ...` 后 `release-check: ok (0.6.1)`，退出码 0；`git status --porcelain` 为空。
+- 结论：通过，本任务八批次提交与最终验证全绿；未 push、未打 tag、未触发 GitHub Actions。
+- 遗留项：① `gh run cancel 52267502382` 因当前 `gh` 凭据缺 Actions 写权限返回 403，需用户在 GitHub Actions 页面手动取消该 queued 定时 run；② 推送后需确认 `gh run list` 中新 CI run 各 job 正常启动；③ 有模型与 gold 语料的环境执行 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 node scripts/rag-regression.mjs --live --engine builtin` 更新 60 题 live 历史；④ 建立冻结的 holdout 题集（≥20–30 题）、`ragContextual='model'` 10 万块基准、ADR 0067 重排拍板；⑤ Rust 两条历史偶发用例本次 3 次全过未复现。
+
 ### CL-296 · 2026-12-28 · 测试稳定化 · 点阵大纲 E2E 等待过渡稳定并记录 Rust 偶发观察（通过）
 
 - 依据：`e2e/reading.spec.ts`「文章右侧点阵大纲按标题生成，阅读态可跳转」曾在全量 `pnpm test:e2e` 出现 1 次失败（29 passed / 1 failed），单独重跑 3/3 与复跑全量 30 passed；故障窗口为 hover 热区后点阵轨道 `opacity` 仍在过渡、`.outline-dot` 仍处 `pointer-events: none`，直接点击存在竞态。另按 P2-4 记录两条曾偶发失败的 Rust 用例观察结果。
