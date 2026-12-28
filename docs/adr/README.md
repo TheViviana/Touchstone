@@ -1,6 +1,6 @@
 # ADR 索引
 
-> 决策记录按编号排列；状态以各文件头部为准，正文在实现变化后以文末「修订」节为准。新增 ADR 顺延编号（下一位 0077），并在本表登记。
+> 决策记录按编号排列；状态以各文件头部为准，正文在实现变化后以文末「修订」节为准。新增 ADR 顺延编号（下一位 0081），并在本表登记。
 
 | 编号                                                                    | 标题                                                                               | 状态                                     |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------- |
@@ -80,6 +80,10 @@
 | [ADR 0074](./0074-data-trust-and-recovery.md)                           | 数据库自动对账修复、备份恢复与损坏重建（T2）                                       | 已实施                                   |
 | [ADR 0075](./0075-updater-signing-and-release-automation.md)            | 应用内更新、ad-hoc 签名与发布自动化：更新器、回滚、latest.json、取证脱敏（T3）     | 已实施                                   |
 | [ADR 0076](./0076-onboarding-health-overview-and-error-self-service.md) | 首次配置向导、诊断页体检总览与错误自助（T4）                                       | 已实施                                   |
+| [ADR 0077](./0077-rag-auxiliary-context-expansion.md)                   | RAG 快排辅助上下文多块扩展与章节多样（S5）                                         | 已实施                                   |
+| [ADR 0078](./0078-rag-multi-aspect-aux-budget-and-wording.md)           | RAG 多面问法辅助预算、预算兜底与关键表述稳态（S6）                                 | 已实施                                   |
+| [ADR 0079](./0079-rag-answer-self-check-and-citation-calibration.md)    | RAG 生成侧稳定性、答案覆盖自检与引用来源校准（S7）                                 | 已实施                                   |
+| [ADR 0080](./0080-rag-citation-support-and-opening-window.md)           | RAG 引用块支撑度校准与方式追问章节开头窗口（S8）                                   | 已实施                                   |
 
 ## 已被修订取代的条款
 
@@ -94,4 +98,4 @@
 - ADR 0043：正面渐变高光边、`saturate`/`brightness` 提色模糊与各状态独立高光由 ADR 0044 修订为「边缘收口 + 厚度分层 + 单一状态」（CL-160）。
 - ADR 0024：概念解释存 `touchstone.concepts.v1.<noteId>` 由 ADR 0048 修订为工作区 `concepts/<note-id>.json`，旧键一次性迁移（CL-180）。
 - ADR 0061：第 3 条「自动修复留给后续阶段」由 ADR 0074 落地——启动对账与写路径增量在 `integrity_check` 之前收敛派生行，`integrity_check` 本身仍只读不修、口径不变（CL-262）。
-- ADR 0070：第 2 条与遗留项「不生成 `latest.json`、不接 updater、不新增 Release workflow、不做签名」由 ADR 0075 修订为接入更新器与 ad-hoc `-` 签名、生成 `latest.json`、新增 tag/手动触发的 release 工作流（仍不买证书、不做公证、不做 Windows/Linux 包）；下一位 ADR 编号 0077（CL-263）。
+- ADR 0070：第 2 条与遗留项「不生成 `latest.json`、不接 updater、不新增 Release workflow、不做签名」由 ADR 0075 修订为接入更新器与 ad-hoc `-` 签名、生成 `latest.json`、新增 tag/手动触发的 release 工作流（仍不买证书、不做公证、不做 Windows/Linux 包）；下一位 ADR 编号 0078（CL-263）；ADR 0079 后下一位为 0080，ADR 0080 后下一位为 0081。
