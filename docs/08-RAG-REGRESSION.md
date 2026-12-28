@@ -34,8 +34,8 @@ node scripts/rag-gold-bridge.mjs --corpus "/path/to/markdown" --chat-model "<mod
 # 3. 离线计分（不重新生成）：分题型、引用、稳定性，写报告与历史
 node scripts/rag-gold-score.mjs --tag s0
 
-# 4. 外部 RAG2 旧桥的答案级评测（历史口径，保留）
-pnpm test:answer-eval --live
+# 4. 答案级评测：指向内置 gold 桥（默认 8014）即可，不再需要外部 RAG2 桥 8010
+TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval --live
 ```
 
 阈值在 `config/quality-gates.json`：`items=60`、`retrievalMin=0.95`、`answerMin=0.90`、`citationHitMin=0.85`、`stabilityRuns=3`。报告写入 `reports/rag-gold/<tag>-report.json`（不入库）；每次计分向 `docs/baselines/rag-answer-history.jsonl` 追加一行，取**最差一轮**，避免用最好一轮背书。
@@ -334,7 +334,7 @@ A/B（fact 30 题，默认档 fast）：
 
 ## 十、内置引擎（builtin）live 证据清单
 
-默认引擎是 `builtin`（ADR 0045），它跑在应用进程内，没有 HTTP 端点；`pnpm test:rag-regression --live` 与 `pnpm perf:rag` 都靠 `POST /search` 取结果。`scripts/rag-builtin-bridge.mjs`（`pnpm rag:bridge`）就是补这一段：它用 Vite `ssrLoadModule` 加载真实的切块、BM25、嵌入、向量索引与 `createRetrievalService`，把 `<workspace>/custom-documents` 建成内存索引后暴露与旧桥一致的只读接口，不写任何索引文件。
+默认引擎是 `builtin`（ADR 0045），它跑在应用进程内，没有 HTTP 端点；`pnpm test:rag-regression --live` 与 `pnpm perf:rag` 都靠 `POST /search` 取结果。`scripts/rag-builtin-bridge.mjs`（`pnpm rag:bridge`）就是补这一段：它用 Vite `ssrLoadModule` 加载真实的切块、BM25、嵌入、向量索引与 `createRetrievalService`，把 `<workspace>/custom-documents` 建成内存索引后暴露旧桥兼容的只读接口（`/health`、`/docs`、`POST /search`、`POST /reload`），不写任何索引文件。隔离烟雾同样使用该内置桥的 `--no-embed` 模式，不再依赖 RAG2 工具目录或 Python。
 
 ### 前置
 

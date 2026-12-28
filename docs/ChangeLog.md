@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-284 · 2026-12-28 · 内置化 · 隔离烟雾迁移到内置桥并移除 RAG2 工具目录依赖
+
+- 依据：负责人要求将依赖外部桥 8010 或 RAG2 工具目录的脚本纳入项目、保留 oMLX 软件与模型，以便安全删除本机 RAG2/AnythingLLM/桥配置；`ADR 0045`（默认内置引擎）与 `ADR 0066`（内置只读桥）。
+- 改动文件：`scripts/rag-builtin-bridge.mjs`（新增只读 `GET /docs`、内存重建 `POST /reload`；`/health` 增加 `strategy: "builtin"`、`drift: false`、`docs: N` 字段；帮助与 404 提示同步）；`scripts/test-smoke-isolated.mjs`（重写为纯内置桥 + 临时工作区 + 固定 `8011`/BM25，验证初始重建、发布重载、检索、撤回与基线保留；不再读取 `TOUCHSTONE_RAG_TOOLS` 并拒绝指向 8010 的 `TOUCHSTONE_RAG_URL`）；`scripts/smoke/README.md`、`docs/06-TESTING.md`、`docs/08-RAG-REGRESSION.md`、`docs/10-TROUBLESHOOTING.md`（说明内置桥接口、隔离烟雾零外部依赖，答案级 live 评测指向内置 gold 桥 8014 而非旧外部桥 8010）。
+- 验证命令与结果：`pnpm test:smoke:isolated` → `smoke: mode=bm25 / drift=false / search_hits=1 / withdraw_ok=true / smoke: ok`；`pnpm format && pnpm lint && pnpm typecheck` → 退出码 0；`pnpm test:gates` → 198 passed；`pnpm gate:docs`（8.1–8.4 交付缺失 0）、`pnpm gate:file-size`、`pnpm gate:changelog` 全部通过。
+- 结论：项目中的隔离烟雾、live 检索取证与答案级评测都有内置实现或内置桥可用，不再需要本机 RAG2/AnythingLLM/Python/oMLX（oMLX 仅作为可选模型端点）；可安全删除本机 RAG2、AnythingLLM、桥脚本与对应 LaunchAgent，保留 oMLX 软件/模型与按需的 Markdown gold 语料。
+- 遗留项：外部 RAG2 `external` 过渡模式仍保留为可选配置，仅主动切到该模式或手动把 live 脚本指向已删除的 8010 时才需要外部桥。
+
 ### CL-283 · 2026-12-28 · 清理与文档清洗 · 移除未使用样式/冗余导出、归档旧 ChangeLog 与精简历史文档
 
 - 依据：负责人要求「修复本地以及云端的废弃代码、多余代码并对文档进行数据清洗，清理文档历史遗留，只保留重要内容。先处理本地，然后云端对齐」；`docs/00-INDEX.md` 只保留当前有效文档、CL 归档只保留编号索引；`AGENTS.md` 门禁与 ChangeLog 规则。
