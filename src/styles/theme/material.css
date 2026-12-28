@@ -66,9 +66,8 @@ html[data-material='on'] .chat-main {
 }
 
 /* 面板内嵌卡片：比面板更实一层，只补顶缘一线光与外缘发丝，不铺面渐变。 */
-html[data-material='on'] .inner-card,
 html[data-material='on'] .stat,
-html[data-material='on'] .settings-card:not(.settings-card--note),
+html[data-material='on'] .settings-card,
 html[data-material='on'] .settings-editor-preview,
 html[data-material='on'] .rail-link,
 html[data-material='on'] .concept,

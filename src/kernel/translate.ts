@@ -117,7 +117,7 @@ export interface TranslateChunk {
 }
 
 /** 译文对齐映射的当前版本；结构变更时递增，旧版本解析返回 null。 */
-export const TRANSLATION_ALIGNMENT_VERSION = 1;
+const TRANSLATION_ALIGNMENT_VERSION = 1;
 
 /** 笔记 id 与 `library/<note-id>.md` 同一口径；只允许安全文件名片段。 */
 const SAFE_TRANSLATION_NOTE_ID = /^[A-Za-z0-9._-]+$/;

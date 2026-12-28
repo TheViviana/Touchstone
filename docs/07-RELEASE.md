@@ -7,7 +7,7 @@
   - `0.x`：允许破坏性变更；只要存在 breaking 提交，目标发布说明/草稿文本必须包含 `### 破坏性变更` 章节标注（原因来自 `BREAKING CHANGE: <原因>` 正文或标题 `!` 标记），没有破坏性提交不要求该章节。
   - `>=1.0.0`：严格 SemVer。breaking 必须升主版本；`feat` 至少升次版本（允许主版本升级覆盖）；`fix`/`perf`/`refactor` 至少升补丁版本；仅 `docs`/`test`/`chore`/`build`/`ci` 不强制类型递增，但版本必须严格大于上一版本。
   - 非 SemVer 或版本倒退一律报错，由 `scripts/release/policy.mjs` 纯函数判定并进入打包 manifest 的 `versionPolicy`。
-- 里程碑对应：`0.6.x`（当前版本：0.5.x 收口后的功能、检索质量、数据可信、发布工程与旅程缝合版本，见 `docs/releases/0.6.0.md`）；`0.5.x` 为历史维护版本（见 `docs/releases/0.5.0.md`）。`1.0.0` 仍待后续功能补齐与真机验收通过后再发布。早期版本发布说明已随历史文档清理移除。
+- 里程碑对应：当前版本 `0.6.1`（`0.6.0` 交付内置 RAG 默认档、检索质量、数据可信、发布工程与旅程缝合，见 `docs/releases/0.6.0.md`；补丁版 `0.6.1` 修复检查更新解析缺陷，见 `docs/releases/0.6.1.md`）；`0.5.x` 为历史维护版本（见 `docs/releases/0.5.0.md`）。`1.0.0` 仍待后续功能补齐与真机验收通过后再发布。早期版本发布说明已随历史文档清理移除。
 - 版本号写在四处：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 的 `[package].version`，以及 `docs/releases/<version>.md`（发布说明按版本号存在）。发布前必须一致，`pnpm gate:versions` 校验同源（不一致报 `TAURI_VERSION_MISMATCH` / `CARGO_VERSION_MISMATCH` / `RELEASE_NOTES_MISSING`），`pnpm release:check:final` 再复核一次。`Cargo.toml` 的版本决定 `CARGO_PKG_VERSION`，也就是 `app_info` 与数据库 `settings.app_version` 对外报的值。
 
 ### 发布说明草稿
@@ -33,7 +33,8 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 
 - [ ] `pnpm check` 全绿（含 `gate:baseline` 对规格基线、体积与用例数的一致性比对）
 - [ ] JS 覆盖率不低于基线；Rust 行覆盖率不低于 `docs/baselines/rust-coverage.json`（`release:check` 缺覆盖率产物时会告警，`--release` 口径直接阻断）
-- [ ] 31 题回归结构通过；有真实服务时 `pnpm test:rag-regression --live` 达到阈值
+- [ ] RAG 60 题 v3（fact 30 / multi 12 / bait 8 / refuse 10）回归结构通过；有真实服务时 `pnpm test:rag-regression --live` 达到阈值
+- [ ] live 检索回归当前通过 `workflow_dispatch` 手动或本机执行；仓库注册标签为 `rag-regression` 的 self-hosted runner 后再恢复定时触发
 - [ ] `docs/ChangeLog.md` 有本版本条目
 - [ ] 性能实测留证：`pnpm perf:corpus && pnpm perf:foundation && pnpm perf:check`，最新结果写入 `docs/benchmarks/results/<date>-perf-foundation.json` 且四项均在 `config/quality-gates.json` 的 `perf` 预算内；超预算必须如实记录并另立任务处理（ADR 0066）
 - [ ] `docs/releases/<version>.md` 写好发布说明（含提交号、验证命令、产物体积与 SHA-256）；发布说明由人工从草稿确认写入，不由打包脚本代写
@@ -99,12 +100,12 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 1. 前置校验：tag 必须以 `v` 开头且等于 `package.json` 版本；`docs/releases/<version>.md` 必须存在；`pnpm gate:versions` 必须通过；tag 必须指向当前 `HEAD`。随后检查 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，缺失时明确失败并提示到仓库 Actions Secrets 配置。
 2. 在 `macos-15` 上安装 pnpm/Node/Rust（`aarch64-apple-darwin`），执行 `pnpm install --frozen-lockfile` 与 `pnpm exec tauri build --target aarch64-apple-darwin`，产出 `.dmg`、`Touchstone.app.tar.gz` 与 `.sig`；产物缺失立即失败。
 3. 调用 `node scripts/release/latest-json.mjs --version <version> --artifact <Touchstone.app.tar.gz> --sig <.sig> --notes-file docs/releases/<version>.md --tag <tag> --out release-assets/latest.json` 生成 `latest.json`（仅 `darwin-aarch64`，含 `version`/`notes`/`pub_date`/`platforms["darwin-aarch64"] = { signature, url }`；缺签名、非法版本、绝对路径泄漏一律失败，不写占位签名），并用 `shasum -a 256` 生成 `release-assets/SHA256SUMS.txt`。
-4. 用 `GH_TOKEN`（`GITHUB_TOKEN`，`permissions: contents: write`）执行 `gh release create/upload`，上传 `.dmg`、`Touchstone.app.tar.gz`、`.sig`、`latest.json`、`SHA256SUMS.txt`；`dry_run=true` 时跳过上传。并发锁 `release-<ref>` 防止重复发布。
+4. 用 `GH_TOKEN`（`GITHUB_TOKEN`，`permissions: contents: write`）在 Release 不存在时执行 `gh release create`，上传 `.dmg`、`Touchstone.app.tar.gz`、`.sig`、`latest.json`、`SHA256SUMS.txt`；若该 tag 的 Release 已存在则直接报错退出（“已发布资产不可覆盖，请 bump 版本并使用新 tag”），不再用 `--clobber` 覆盖已发布资产，避免 `docs/releases` 记录的哈希静默失效；`dry_run=true` 时跳过上传。并发锁 `release-<ref>` 防止重复发布。
 5. 客户端 `plugins.updater.endpoints` 固定指向 `https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json`；应用内「检查更新」读取该清单并校验 minisign 签名后下载安装。
 
 **完整发布流程**：生成密钥并替换 `pubkey` → 配置 GitHub Secrets → 确认四处版本号与 `docs/releases/<version>.md` 一致（人工写入，不由脚本代写）→ 打 tag `v<version>` 并推送 → 观察 `release` workflow 全绿 → 安装上一版应用，在设置「诊断与维护 → 检查更新」验证发现新版本、下载进度、签名校验与「重启并更新」→ 验证 `latest.json` 与 `SHA256SUMS.txt` 可下载且签名匹配。
 
-**失败回退与风险**：工作流失败时先修复构建/密钥/版本问题再重新触发；不要用覆盖 tag 的方式偷偷重发。若必须重打 tag 或删除 GitHub Release：已下载 `latest.json` 的客户端可能缓存旧清单，删除/重发期间更新检查会短暂失败；重打 tag 需同步删除旧 Release 与旧 tag 并重新推送，且发布说明与提交号必须一致。尚未真实触发过本工作流（需要 tag 与真实 Secrets），首次真实发布前须按上述流程真机验收。
+**失败回退与风险**：工作流失败时先修复构建/密钥/版本问题再重新触发；已存在 Release 时工作流会拒绝覆盖，不要用覆盖 tag 的方式偷偷重发。若必须重打 tag 或删除 GitHub Release：先手动删除旧 Release（工作流不再自动覆盖），已下载 `latest.json` 的客户端可能缓存旧清单，删除/重发期间更新检查会短暂失败；重打 tag 需同步删除旧 Release 与旧 tag 并重新推送，且发布说明与提交号必须一致。该工作流已用于 `v0.6.0` 与 `v0.6.1` 正式发布；后续发布仍须按上述流程完成真机验收。
 
 ## 四、升级与回滚
 

@@ -30,7 +30,7 @@
 - 缺陷修复必须先补能复现的回归用例（`docs/06-TESTING.md §二`）；禁止 `test.skip/only/fixme/todo/fails` 长期滞留（`pnpm gate:flaky`，登记见 `docs/flaky.md`）。
 - 版本号四处一致（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`docs/releases/<version>.md`），由 `pnpm gate:versions` 校验；版本语义（ADR 0070）：`0.x` 允许 breaking 但发布说明/草稿必须有「破坏性变更」章节，`>=1.0.0` 严格 SemVer，非 SemVer/倒退报错。
 - 数据格式版本只追加迁移；旧版本遇新库必须 `DB_MIGRATION_FAILED` 明确拒绝且不得写库（数据库只读守卫返回既有错误码，旧二进制无法回补该拒绝逻辑）。
-- 发布工程（ADR 0070）：当前仅 macOS 单平台，`pnpm release:package` 不在 `pnpm check` 常跑链路，生成 `reports/release/<version>-<时间戳>/` 证据包（真实执行检查/E2E/构建，不伪造证据）；不生成 `latest.json`/更新清单、不签名公证、不写 Windows/Linux 包、不新增 GitHub Release workflow 或 tag，且不得自动修改 `docs/releases/<version>.md`。
+- 发布工程（ADR 0070 修订、ADR 0075）：当前仅 macOS 单平台，`pnpm release:package` 不在 `pnpm check` 常跑链路，生成 `reports/release/<version>-<时间戳>/` 证据包（真实执行检查/E2E/构建，不伪造证据）；发布走 GitHub Releases + `latest.json` + minisign 更新签名（`release.yml` 仅在 tag `v*` 或手动 `workflow_dispatch` 触发，不签名公证、不写 Windows/Linux 包）；不得自动修改 `docs/releases/<version>.md`。
 - 发布证据使用 `pnpm test:e2e` 的 `reports/e2e-results.json` 与（若有）Linux CI 桌面端 `summary.json`；本机缺 Linux 真实桌面证据时 `releaseReady=false` 是诚实结果，不得用 `--list` 或静态校验冒充通过。
 - 每次改动在 `docs/ChangeLog.md` 记一条（编号连续倒序，含依据/改动文件/验证命令与结果/结论/遗留项），由 `pnpm gate:changelog` 校验。
 - 不可逆或跨层决策先立 ADR，并在 `docs/adr/README.md` 建索引（`pnpm gate:adr`）。
@@ -43,17 +43,18 @@
 ```bash
 export PATH="/opt/homebrew/bin:$PATH"   # macOS 本机
 pnpm check                  # 全量（web 全部步骤 + Rust）；CI quality 跑 node scripts/check.mjs --ci
-pnpm check:full             # 同 check，但在本地补跑覆盖率与棘轮（等价 CI quality 的 Web 部分）
+pnpm check:full             # 同 check，但在本地补跑覆盖率、棘轮与启动探针（`node scripts/check.mjs --coverage --probe`，需已构建 debug 二进制）
 pnpm test:unit              # Vitest 全量单测
 pnpm test:coverage          # 带覆盖率阈值
 pnpm test:gates             # scripts/gates/*.test.mjs
 pnpm test:fault-injection   # P0-1 十类坏输入/故障注入套件（Rust 锚点逐类汇总）
 pnpm test:contract          # tests/contract/*.test.mjs
 pnpm test:import            # 导入夹具与金样
-pnpm test:rag-regression    # RAG 31 题离线结构回归
-pnpm test:answer-eval       # RAG 答案级评测（离线 schema；--live 需 8010）
+pnpm test:rag-regression    # RAG 60 题（v3）离线结构回归
+pnpm test:answer-eval       # RAG 答案级评测（离线 schema；--live 指向内置 gold 桥 8014）
 pnpm test:e2e               # Playwright E2E（视觉快照在本机跑，CI 跳过）
 pnpm gate:test-count        # 用例数守恒
+pnpm gate:paths             # 禁止跟踪文件残留个人机器路径（/Users/<name>、/home/<name>）
 pnpm gate:baseline          # Prompt 第七节与 docs/baselines 一致性
 pnpm gate:coverage-delta    # 覆盖率棘轮
 pnpm gate:reg              # REG 映射表与测试标记一致

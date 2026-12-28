@@ -7,7 +7,7 @@ import { writeOnboardingPref } from '../settings/prefs';
 import { keyStatusLabel, useSecretKey } from '../settings/useSecretKey';
 
 /** oMLX 默认服务地址：与配置端口 / model-providers 的默认值保持一致，不在这里另改默认。 */
-export const DEFAULT_ONBOARDING_LLM_URL = 'http://127.0.0.1:8000';
+const DEFAULT_ONBOARDING_LLM_URL = 'http://127.0.0.1:8000';
 
 type Step = 1 | 2 | 3;
 type ProbeStatus = 'idle' | 'testing' | 'ok' | 'fail';
