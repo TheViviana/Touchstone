@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-294 · 2026-12-28 · 界面卫生 · 移除 3 处生产代码 `eslint-disable`（通过）
+
+- 依据：`src/ui/settings/ModelsPanel.tsx:89`、`src/ui/backdrop/LiquidBackdrop.tsx:23`、`src/ui/WorkspaceView.tsx:148` 使用 `react-hooks/exhaustive-deps` disable 绕过依赖检查；P2-2 要求以等价写法真正满足规则并删除注释，且不改变界面行为与视觉效果。
+- 改动文件：`src/ui/backdrop/LiquidBackdrop.tsx`（新增 `themeRef` 每次渲染同步 `theme`，挂载/启停 effect 读取 `themeRef.current`，依赖仍只有 `[enabled]`，主题切换继续由独立 effect 更新，避免反复 attach/detach）；`src/ui/settings/ModelsPanel.tsx`（`fetchModels` 改为 `useCallback`，依赖 `[modelsBusy, settings, values, config]`；自动发现 effect 依赖改为 `[fetchModels, llmUrl, key.status]`，原 `fetchedForRef` 去重键保留）；`src/services/workspace-store.ts`（抽出导出纯函数 `searchWorkspaceSnapshot({ notes, active, query })`，`store.search()` 与界面共用同一实现）；`src/services/index.ts`（导出 `searchWorkspaceSnapshot`）；`src/ui/WorkspaceView.tsx`（`useMemo` 显式传入 `{ notes, active, query }` 三项作缓存键并调用 `searchWorkspaceSnapshot`，依赖 `[snapshot.notes, snapshot.active, snapshot.query]`；删除 disable 注释）；`docs/ChangeLog.md`（本条目）。未改界面结构、样式、文案或交互。
+- 验证命令与结果：`pnpm exec eslint src/ui/WorkspaceView.tsx src/ui/settings/ModelsPanel.tsx src/ui/backdrop/LiquidBackdrop.tsx src/services/workspace-store.ts src/services/index.ts` → 0 error / 0 warning，退出码 0；`rg "eslint-disable" src`（仅 `*.ts`/`*.tsx`）→ 0 命中；`pnpm typecheck` → 退出码 0；`pnpm exec vitest run src/services/workspace-store.test.ts src/ui/WorkspaceView.test.tsx src/ui/settings/preferences.test.tsx src/ui/settings/assistant-panels.test.tsx src/ui/settings/media-panels.test.tsx src/ui/backdrop/LiquidBackdrop.test.tsx` → 79 tests 全部通过；`pnpm lint` → 0 warning，退出码 0。
+- 结论：通过，3 处 disable 已删除且 `exhaustive-deps` 无需豁免；`searchWorkspaceSnapshot` 让 store 与界面共享同一检索实现，行为保持一致。
+- 遗留项：`pnpm test:e2e` 视觉快照对比在最终验证批次统一执行并记录结果；若快照有差异将在该条补充。
+
 ### CL-293 · 2026-12-28 · 发布工程 · `release.yml` 禁止覆盖已发布资产并统一 checkout 版本（通过）
 
 - 依据：`.github/workflows/release.yml` 在 Release 已存在分支执行 `gh release upload "$TAG" release-assets/* --clobber`，重复发布时会静默替换已发布资产，导致 `docs/releases` 记录的 SHA-256 失效并绕过版本唯一约束；同文件 `actions/checkout@v4` 与 `ci.yml` 的 `@v7` 不一致。

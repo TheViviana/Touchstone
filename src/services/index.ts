@@ -3,7 +3,11 @@ export { createWindowService } from './window-service';
 export type { FileDropHandlers, FileDropSubscribe, FilePicker } from '@ports';
 // 任务队列契约同理：界面只读 list，不直接依赖 ports 模块。
 export type { JobKind, JobQueue, JobRecord, JobStatus } from '@ports';
-export { createWorkspaceStore, noPublishedRecords } from './workspace-store';
+export {
+  createWorkspaceStore,
+  noPublishedRecords,
+  searchWorkspaceSnapshot,
+} from './workspace-store';
 export type { WorkspaceSnapshot, WorkspaceStore } from './workspace-store';
 export { createImportService } from './import-service';
 export type { ImportService } from './import-service';
