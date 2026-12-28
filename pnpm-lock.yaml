@@ -208,8 +208,8 @@ importers:
         specifier: ^6.44.5
         version: 6.44.5
       '@likecoin/epub-ts':
-        specifier: ^0.7.4
-        version: 0.7.4(linkedom@0.18.15)
+        specifier: ^0.7.5
+        version: 0.7.5(linkedom@0.18.15)
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -746,8 +746,8 @@ packages:
   '@lezer/markdown@1.8.3':
     resolution: {integrity: sha512-rI5BN6IpWmigtUPwvWvFck8/nptMhyYshEKCnyponMu8B+lBlt1d9rMbwHm4ejS+wd1fwd6P7hgAWZirfZ1lYg==}
 
-  '@likecoin/epub-ts@0.7.4':
-    resolution: {integrity: sha512-CYSTx9O1NKAe6iJqcULaCSbWQwgai3wmakl0/EreSwCh8QzRRHOYBjMuifqSjbami+uKDONJvXQg1Mhv3WP9/Q==}
+  '@likecoin/epub-ts@0.7.5':
+    resolution: {integrity: sha512-eFn3LmVgPdyMZdtFVNan7qMdKYf3lytzIgtye8qSBQiHiRIeLxDY3tai/9vpFz2ES/GtXVB8z+ZdkCgRWgKRbw==}
     peerDependencies:
       linkedom: '>=0.16.0'
     peerDependenciesMeta:
@@ -2706,7 +2706,7 @@ snapshots:
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
 
-  '@likecoin/epub-ts@0.7.4(linkedom@0.18.15)':
+  '@likecoin/epub-ts@0.7.5(linkedom@0.18.15)':
     dependencies:
       jszip: 3.10.2
     optionalDependencies:
