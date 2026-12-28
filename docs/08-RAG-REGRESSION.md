@@ -219,6 +219,86 @@ A/B（fact 30 题，默认档 fast）：
 - 相对 S3：`F04` 答案与引用均由 fail 变为 pass（检索 F04 rank 2 带来英文原版 `test -d $f` 上下文，fact 由 29/30→30/30）；`M03/M12` 仍因跨章节远距离块未进上下文 miss；`F16` 引用 3 轮均命中（rank 4→1），但 `F13/F29` 引用由 S3 命中转为 miss，`F30/F08` 仍 miss，引用命中率仍过线，属排序变化后的引用选择波动。
 - 3 轮并集答案 miss：`M03,M12`；引用 miss：`F08,F13,F29,F30`。`rag-gold-score --tag s4 --min-runs 3` 退出码 0，真实追加 `status=passed` 历史行，保留之前 S3 `passed` 与 S2 `failed` 历史行。
 
+### 5.5 S5 辅助上下文多块扩展与章节多样（CL-285）
+
+诊断：S4 的剩余错题不是 top8 文档缺失：`M03` 的 `git archive`、`M12` 的 `内建命令/which cd` 与 `.`/`..` 解释、`F13` 的 `handling-comments.md #1`、`F30` 的 `comments.md #1`、`F29` 的 `speed.md #2` 所在文档均已进入 top8，但旧辅助上下文每篇至多补 1 块（`FAST_MAX_PER_DOC=1` 主命中之外再 1 块）、独立预算 3600 字按主命中顺序耗尽，导致跨章节块或排位靠后的主文档补不到块；`F08` 为英文目录页口径项，继续不特判。
+
+只读离线诊断（缓存向量，对 60 题复跑默认快排并查 `answer_keys` 的上下文键覆盖，非 live）：S4 基线 45/50 非拒答题键覆盖通过（未覆盖 `F30,M03,M12,B01,B06`）；S5 后 46/50（未覆盖 `F30,M03,B01,B06`），`M12` 覆盖由 0.5→1.0，`F13` 期望块进入上下文；主检索 hits 未改，`s5-retrieval` 与 S4 相同（`fact hit@8=0.9667（29/30）`、MRR `0.6475`、miss `F08`）。A/B 中「每篇 2 块 + 不改 3600 预算 / 纯按分数全局取块 / 按子查询逐面补块」分别因无法覆盖 M12/F30、挤掉 F02 相邻块、有害噪声而拒绝（ADR 0077 §2）。
+
+实现：`src/kernel/rag/context.ts` `selectAuxiliaryHits` 每篇至多补 2 块：首块保持同章节相邻 ordinal 优先/否则同文档最高分，次块优先未覆盖章节最高分（无则剩余最高分）；文档按首块候选分从高到低排序后两轮轮转分配预算，输出仍按主命中顺序稳定排列并按 `chunk_id` 去重、只取 `mainHits` 覆盖文档。`src/services/retrieval-aux.ts` 独立预算上限 `AUX_BUDGET_CHARS` 3600 → 5400（有效值 `min(settings.budgetChars, 5400)`）。`FAST_WEIGHTS`/`FAST_FLOOR`/`FAST_MAX_PER_DOC=1`/切块参数/默认档/金样/语料/判分脚本/阈值均未改。测试：新增 `src/kernel/rag/aux-context.test.ts`（REG-036，3 用例）与 `src/services/retrieval-search.test.ts`（REG-034 更新为 `a1,a2,b1` 与预算内 `a1,a2`）、`src/kernel/rag/contextual.test.ts` 预算优先级用例更新为 `b1`。
+
+3 轮答案/引用（默认档、温度 0、`Qwen3.5-9B-OptiQ-4bit`，`--tag s5`，报告 `reports/rag-gold/s5-report.json`）：
+
+| 轮次 | 总准确率        | fact   | multi  | bait | refuse | 引用命中（文档级） | 引用支撑（诊断） | 答案 miss | 引用 miss   |
+| ---- | --------------- | ------ | ------ | ---- | ------ | ------------------ | ---------------- | --------- | ----------- |
+| 1    | 0.9667（58/60） | 0.9667 | 0.9167 | 1.00 | 1.00   | 0.9000（27/30）    | 0.8333（25/30）  | F27,M03   | F08,F13,F30 |
+| 2    | 0.9667（58/60） | 1.0000 | 0.8333 | 1.00 | 1.00   | 0.9000（27/30）    | 0.8333（25/30）  | M03,M11   | F08,F13,F30 |
+| 3    | 0.9667（58/60） | 1.0000 | 0.8333 | 1.00 | 1.00   | 0.9000（27/30）    | 0.8333（25/30）  | M03,M11   | F08,F13,F30 |
+
+- 3 轮最差：答案 `0.9667`、引用 `0.9000`、块级支撑 `0.8333`，分题型最差 `fact 0.9667 / multi 0.8333 / bait 1.0 / refuse 1.0`，`unstable=[F27,M11]`；全部门槛通过（答案 ≥0.9、引用 ≥0.85、multi ≥0.8、fact ≥0.85、refuse 1.0）。`rag-gold-score --tag s5 --min-runs 3` 退出码 0，真实追加 `status=passed` 历史行，保留此前 S4/S3/S2 历史行。
+- 相对 S4：`M12` 3 轮全部由 fail 变 pass（gold 键「内建」与「当前目录/父目录」满足）；`F29` 引用 3 轮由 fail 变 pass（`speed.md #2` 块进入上下文）；引用命中 `26/30 → 27/30`（`0.8667 → 0.9000`）。`M03` 仍 3 轮 fail（archive 块仍未入上下文）；`F27` run1 与 `M11` run2/3 出现语义正确但未匹配金样同义词组的措辞性 miss（F27“冲突风险”未命中「更容易合并/冲突更少」组，M11“丢弃”未命中「销毁/覆盖/危险/丢失」组），故总准确率最差与 S4 持平、`unstable` 由 `[]` 变 `[F27,M11]`、fact 最差 `1.0 → 0.9667`。S5 如实记为部分通过，不通过改金样/放宽判据隐藏。
+- 遗留：`M03` 归 `git archive` 块在入选文档内排序靠后（05 文档第 4 个章节候选、C-Git 文档第 8 个候选），2 块/5400 预算仍无法纳入；`F27/M11` 为词面级波动；`F08/F13/F30` 引用仍 miss（`F13` 期望块已在上下文但模型仍引 `standard.md/comments.md`；`F30` 期望块未进上下文）。
+
+### 5.6 S6 多面问法辅助预算、预算兜底与关键表述稳态（CL-286）
+
+诊断：S5 剩余错题集中在两类可复用问题：`M03` 的 `git archive` 块位于已入选 `05-分布式-Git.md #69`，但多面问法（主查询 + 2 个子查询）共用单面预算，且 `05` 文档次块预选（构建号块）放不下时直接被跳过，未尝试同文档未覆盖章节中更短且能放下的归档块；`F27/M11` 语义正确但用“便于评审/降低风险/丢弃”等弱化改写，未保留原文核心收益/风险后果；`F30` 的 `comments.md #1` 因单面 5400 预算按首块分轮转排位靠后被截断。`F13` 期望 `handling-comments.md #1` 已在上下文，模型仍选择 `standard.md/comments.md`，属引用选择波动；`F08` 仍是英文目录页口径项，不特判。
+
+只读离线诊断（缓存向量，复跑默认快排并检查上下文键覆盖，非 live）：S5 基线 47/57 非拒答键覆盖通过（未覆盖 `M03,B01,B06`）；多面预算按变体数扩展至 7000 并在次块预选放不下时做同文档未覆盖章节兜底后，48/57（未覆盖 `B01,B06` 两道诱饵题），`M03` 覆盖 0.5→1.0，`M12/F02/F13/F29/F30` 既有覆盖保持；替换次块/全局按分取块的 A/B 仍会回归 `M12/F02`，拒绝（ADR 0078 §2）。
+
+实现：`src/services/retrieval-aux.ts` 导出 `auxiliaryBudgetChars(budgetChars, variantCount)`：单面预算仍为 `min(budgetChars, 5400)`，多面按查询变体数每增加 1 个变体追加 800 字并封顶 7000；`src/kernel/rag/context.ts` `selectAuxiliaryHits` 仅在多面问法（`variantCount>1`）且次块预选放不下剩余预算时，于同文档未覆盖章节内按候选分取第一个能放下的块，仍每篇至多 2 块、不取同章节高分块、按主命中顺序稳定去重；`src/services/retrieval-search.ts` 传入 `variantCount: variants.length`；`src/services/retrieval-service.ts` 在提示词规则 3 补充英文资料核心收益/风险后果直译要求，规则 5/6 补齐多源/双语原句分别标注编号要求，规则 7 收窄是非问法纠偏（假设/示例/输出题禁止先答“不对”，须逐字保留原文示例结果行），新增规则 8 要求英文比较级与核心收益/风险直译原词收束；引用提取支持将答案中的 Markdown 来源链接按本次上下文路径归并进 `citations` 并按 `chunk_id` 去重。主检索 `hits`、`FAST_*`、切块参数、默认档、金样、语料、判分脚本与阈值均未改。测试：`aux-context.test.ts`（REG-036，4 用例，新增多面预算兜底且不取同章节高分块、单面不触发兜底）、`retrieval-aux.test.ts`（REG-037，预算公式单测）、`retrieval-service-citations.test.ts`（新增 Markdown 来源链接归并去重用例），原有 REG-034、默认提示词约束与 contextual 用例保持通过。
+
+检索复核（`--tag s6-retrieval`）：overall/fact hit@8 `0.9667（29/30）`、MRR `0.6475`、miss 仅 `F08`，与 S4/S5 一致。
+
+答案级 3 轮 live（`--tag s6 --run 1/2/3 --limit 60`，`rag-gold-score.mjs --tag s6 --min-runs 3`）：
+
+| 轮次 | 答案  | 答案 miss | 引用命中 | 引用 miss       |
+| ---- | ----- | --------- | -------- | --------------- |
+| run1 | 60/60 | 无        | 26/30    | F08,F13,F29,F30 |
+| run2 | 58/60 | F27,B01   | 26/30    | F08,F13,F29,F30 |
+| run3 | 58/60 | F27,B01   | 26/30    | F08,F13,F29,F30 |
+
+汇总：最差/均值答案 `0.9667（58/60）`/`0.9778`；分型最差 `fact 0.9667 / multi 1.0 / bait 0.875 / refuse 1.0`；引用命中 `0.8667（26/30）`、块级支撑 `0.8333（25/30，weak F27）`；3 轮 `unstable=[F27,B01]`（`unstableRate=0.0333`）；历史基线 `docs/baselines/rag-answer-history.jsonl` 已追加真实 `passed` 行。相对 S5：`M03/M11/M12` 在 S6 3 轮全过、多面题型 `0.8333→1.0`、均值 `0.9667→0.9778` 且出现单轮 60/60；但最差仍 `58/60`，citation 由 `0.9000` 降为 `0.8667`（`F05` 3 轮命中、`F29` 3 轮未命中，仍 ≥0.85 门槛）。`F27` run2/3 只引最后一块并称“资料中未提及具体原因”（上下文应含原因块，属模型漏读/波动）；`B01` 语义正确但写成“并未说会永久删除/重写提交历史”，未命中严格键词组；`F08/F13/F29/F30` 为引用文档口径/模型选择遗留。结论：**S6 部分通过**，多面证据覆盖与均值提升，3 轮最差与 S5 持平，仍不能宣称达到 60/60。
+
+### 5.7 S7 生成侧稳定性、答案覆盖自检与引用来源校准（CL-287）
+
+诊断：S6 剩余错题中，`F27` 的唯一命中文档 `small-cls.md` 主块是 `Keep related test code`，辅助块只抽到同章节相邻块与 `Why Write Small CLs?` 小节尾部 rollback 段，真正给出“Reviewed more quickly / Easier to merge”的 `1e09f9ac`、`ed11566e` 未进上下文；`B01` 语义正确但用“并未说会永久删除/重写提交历史”未命中严格键词；`F13/F29/F30` 期望文档块已在上下文但模型显式引用了邻近文档。`F08` 仍是英文目录页口径项，不特判。
+
+方案（ADR 0079）：只对原因追问（`为什么/为何/原因/why`）在存在同文档非主章节、标题含原因词、至少两块且最高分高于其他候选时，按 ordinal 取该原因小节开头两块并优先分配预算（60 题中仅 `F27` 上下文变化）；提示词规则 1 要求通读全部编号块、规则 7 禁止用“未说/未提及”代替直接否定、新增规则 9 做答案覆盖与引用来源自检；引用侧新增 kernel 纯函数引用校准，保留显式 `[n]` 与 Markdown 链接引用，再按检索分为未引用文档补至多 4 个高相关原始正文来源（排除 `00-*`/`index/README/toc`/导读/总索引/目录/指南，每篇至多 1 块、按 `chunk_id` 去重）。实验过的全局章节开头（60 题中 50 题上下文变化）、纯词面 overlap 校准（双语覆盖不足）与直接返回全部上下文（噪声过大）均拒绝；主检索 `hits`、`FAST_*`、切块参数、默认档、金样、语料、判分脚本与阈值均未改。
+
+测试：`src/kernel/rag/citation-calibration.test.ts`（REG-038，4 用例）、`src/kernel/rag/aux-context.test.ts`（REG-036，5 用例，新增原因小节开头优先与预算优先）、`src/services/retrieval-service-citations.test.ts`（5 用例，新增校准来源补齐/排除导读/限量），`src/services/retrieval-service.test.ts` 默认提示词用例同步预期引用数；`pnpm test:unit` 274 文件 / 1857 声明用例 / 运行时 1867，覆盖率行 98.43% / 语句 96.64% / 函数 96.88% / 分支 89.89%。
+
+检索复核（`--tag s7-retrieval`）：overall/fact hit@8 `0.9667（29/30）`、MRR `0.6475`、miss 仅 `F08`，与 S4/S5/S6 一致。
+
+答案级 3 轮 live（`--tag s7 --run 1/2/3 --limit 60`，`rag-gold-score.mjs --tag s7 --min-runs 3`）：
+
+| 轮次 | 答案  | 答案 miss | 引用命中 | 引用 miss | 块级支撑 |
+| ---- | ----- | --------- | -------- | --------- | -------- |
+| run1 | 60/60 | 无        | 29/30    | F08       | 27/30    |
+| run2 | 60/60 | 无        | 29/30    | F08       | 27/30    |
+| run3 | 60/60 | 无        | 29/30    | F08       | 27/30    |
+
+汇总：最差/均值答案 `1.0/1.0`；分型最差 `fact 1.0 / multi 1.0 / bait 1.0 / refuse 1.0`；引用命中 `0.9667（29/30）`、块级支撑 `0.9000（27/30，weak F13,F29）`；3 轮 `unstable=[]`（`unstableRate=0`）；历史基线已追加真实 `passed` 行（`accuracy:1`、`citationHitRate:0.9667`、`misses:[]`）。相对 S6：`F27/B01` 三轮全过，`F05/F13/F29/F30` 引用命中补齐，citation `26/30 → 29/30`、块级支撑 `25/30 → 27/30`、最差 `58/60 → 60/60`。结论：**S7 通过**；`F08` 为已知英文目录页口径残留，`F13/F29` 块级支撑在严格键词口径下仍 weak。
+
+### 5.8 S8 引用块支撑度校准与方式追问章节开头窗口（CL-288）
+
+诊断：S7 3 轮答案均 `60/60`、引用命中 `29/30`（miss `F08`）、块级支撑 `27/30`（weak `F13,F29`）。`F13` 期望文档 `handling-comments.md` 已引用，金样原句在辅助块 `5357e17da6283e3d`（ord 1），但引用校准只按文档最高检索分选中主块 `572f4cb9bd24dca3`（ord 8，分数 0.5931 > 0.5865）导致支撑词缺失；`F29` 主命中 `speed.md` 主块 `341614bfa8bb000d` 为章节 `Why Should Code Reviews Be Fast?` 开头（ord 0），辅助首块取相邻 `f122b73eeab7ce86`（ord 1），金样证据块 `fcd610258484d613`（ord 2，含原句 “Most complaints about the code review process are actually resolved by making the process faster.”）因次块跨章节选择与预算占用未进上下文；`F08` 期望 `05-Twelve-Factor/更新稿-英文/toc.md` 块 `4ceeac64683ade37` 候选分仅 0.3895（top8 末位 0.4463），且该文档为英文目录页，与“原始正文优先”、参考类文档排除规则冲突，属于口径残留。
+
+方案（ADR 0080）：`citation-calibration` 同文档候选在保留文档按最高检索分排序、每篇 1 块/最多 4 块与参考类/已有引用排除的前提下，传入答案 `supportText` 后按与答案词项唯一交集数降序、再按检索分与 `chunk_id` 稳定排序择优；`aux-select` 新增 `methodIntent`，方式/方法追问（`方式/方法/办法/途径`）且主命中是某章节首个块、该章节至少三块、第二块延续候选分不低于相邻块时，按 ordinal 取该章节开头后续两块并优先分配预算（60 题中仅 `F29` 上下文变化，`+fcd61025`、预算挤出 `standard.md` 次块）；提示词、主检索 `hits`、`FAST_*`、切块参数、默认档、金样、语料、判分脚本与阈值均未改。被拒方向：全局章节开头窗口（17/60 上下文变化）、扩大到 `怎么/为什么` 无强相关约束（影响 `M12/R03`）、引用 `toc.md` 特判。
+
+测试：`src/kernel/rag/citation-calibration.test.ts`（REG-038，5 用例，新增同文档按答案支撑择优）、`src/kernel/rag/aux-context.test.ts`（REG-036/REG-039，6 用例，新增方式追问章节开头窗口与预算优先）、`src/services/retrieval-service-citations.test.ts`（6 用例，新增校准同文档择优）；`pnpm test:unit` 274 文件 / 1860 声明用例 / 运行时 1870，覆盖率行 98.43% / 语句 96.65% / 函数 96.88% / 分支 89.90%。
+
+检索复核（`--tag s8-retrieval`）：overall/fact hit@8 `0.9667（29/30）`、MRR `0.6475`、miss 仅 `F08`，与 S4～S7 一致。
+
+答案级 3 轮 live（`--tag s8 --run 1/2/3 --limit 60`，`rag-gold-score.mjs --tag s8 --min-runs 3`）：
+
+| 轮次 | 答案  | 答案 miss | 引用命中 | 引用 miss | 块级支撑         |
+| ---- | ----- | --------- | -------- | --------- | ---------------- |
+| run1 | 60/60 | 无        | 29/30    | F08       | 29/30（weak 无） |
+| run2 | 60/60 | 无        | 29/30    | F08       | 29/30（weak 无） |
+| run3 | 60/60 | 无        | 29/30    | F08       | 29/30（weak 无） |
+
+汇总：最差/均值答案 `1.0/1.0`；分型最差 `fact 1.0 / multi 1.0 / bait 1.0 / refuse 1.0`；引用命中 `0.9667（29/30，miss F08）`、块级支撑 `0.9667（29/30，weak 无；F08 为文档未命中不计 weak）`；3 轮 `unstable=[]`（`unstableRate=0`）；历史基线已追加真实 `passed` 行（`accuracy:1`、`citationHitRate:0.9667`、`misses:[]`）。相对 S7：`F13/F29` 块级支撑由 weak 转为 true，块级支撑 `27/30 → 29/30`，citationHit 保持 `29/30`，3 轮答案保持 `60/60`。结论：**S8 通过**；`F08` 仍为已知英文目录页口径残留，未做特判。
+
 ## 六、演进
 
 - 新增题目必须同时给出期望文档、答案键与 `evidence`；先跑 `test:rag-gold` 再入基线。
@@ -227,43 +307,47 @@ A/B（fact 30 题，默认档 fast）：
 
 ## 七、产品级回归（M1 起）
 
-| 编号    | 场景                                              | 测试                                           |
-| ------- | ------------------------------------------------- | ---------------------------------------------- |
-| REG-001 | 新建笔记后编辑并保存                              | `src/services/workspace-store.test.ts`         |
-| REG-002 | 外部修改后保存进入冲突，强制覆盖恢复              | 同上                                           |
-| REG-003 | 搜索匹配正文且保持打开笔记                        | 同上                                           |
-| REG-004 | 切换笔记前保存未保存修改                          | 同上                                           |
-| REG-005 | 重新加载磁盘版本并清除冲突                        | 同上                                           |
-| REG-006 | 状态修改可保存                                    | 同上                                           |
-| REG-007 | 读取失败进入错误态                                | 同上                                           |
-| REG-008 | 打开不存在笔记不改变状态                          | 同上                                           |
-| REG-009 | 创建/覆盖失败保留错误信息                         | 同上                                           |
-| REG-010 | 冲突时另存副本                                    | 同上                                           |
-| REG-011 | 保存后新建 store 重新加载内容一致                 | 同上                                           |
-| REG-012 | 外部修改且无本地改动时自动重载                    | 同上                                           |
-| REG-013 | 外部修改且本地有改动时进入冲突                    | 同上                                           |
-| REG-014 | 自身保存不触发外部冲突                            | 同上                                           |
-| REG-015 | 切换笔记时停止上一个监听                          | 同上                                           |
-| REG-016 | 自动保存默认去抖 1200ms                           | `src/ui/editor/useAutosave.test.ts`            |
-| REG-017 | 文件监听默认轮询 1500ms                           | `src/adapters/tauri/file-watcher.test.ts`      |
-| REG-018 | 点阵大纲只收顶层标题，与 mdast 同口径             | `src/kernel/outline.test.ts`                   |
-| REG-019 | 翻译段落分块、围栏与 URL 不送模型、单块重试       | `src/kernel/translate.test.ts`                 |
-| REG-020 | 发布阶段结果只属于持锁事务                        | `src/services/publish-pipeline.test.ts`        |
-| REG-021 | 短文不可滚动保留点阵点击高亮                      | `src/ui/reading/ArticleOutline.test.tsx`       |
-| REG-022 | 新建笔记生成手写保真基线并回填                    | `src/services/workspace-store.test.ts`         |
-| REG-023 | 基线生成失败不新建笔记并给出原因                  | `src/services/workspace-store.test.ts`         |
-| REG-024 | 对话草稿只进 staging 且需用户确认                 | `src/services/tool-loop.test.ts`               |
-| REG-025 | 不配 `rankMode` 时默认走快排                      | `src/services/retrieval-search.test.ts`        |
-| REG-026 | 快排分数 0..1，低于地板弃答                       | 同上                                           |
-| REG-027 | 同文档配额优先（每文档先占 1 位，位子没满再回填） | 同上                                           |
-| REG-028 | 标题/章节进 BM25 倒排                             | `src/kernel/rag/rag-core.test.ts`              |
-| REG-029 | 未重排命中不塞进上下文                            | `src/services/retrieval-search.test.ts`        |
-| REG-030 | 引用门禁文档级、块级支撑单列                      | `tests/contract/rag-answer-eval.test.mjs`      |
-| REG-031 | 标识符/URL/版本词项扩展与 CJK 二元组              | `src/kernel/rag/rag-core.test.ts`              |
-| REG-032 | 标识符查询召回代码块且标题/章节覆盖用扩展词       | `src/services/retrieval-search.test.ts`        |
-| REG-033 | 非空零块文档回退切块且偏移/哈希/确定性正确        | `src/kernel/rag/rag-core.test.ts`              |
-| REG-034 | 辅助上下文只来自入选文档且不改 hits 文档级语义    | `src/services/retrieval-search.test.ts`        |
-| REG-035 | 跨脚本候选可召回且不改同语言候选相对顺序          | `src/services/retrieval-search-script.test.ts` |
+| 编号    | 场景                                                                    | 测试                                           |
+| ------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
+| REG-001 | 新建笔记后编辑并保存                                                    | `src/services/workspace-store.test.ts`         |
+| REG-002 | 外部修改后保存进入冲突，强制覆盖恢复                                    | 同上                                           |
+| REG-003 | 搜索匹配正文且保持打开笔记                                              | 同上                                           |
+| REG-004 | 切换笔记前保存未保存修改                                                | 同上                                           |
+| REG-005 | 重新加载磁盘版本并清除冲突                                              | 同上                                           |
+| REG-006 | 状态修改可保存                                                          | 同上                                           |
+| REG-007 | 读取失败进入错误态                                                      | 同上                                           |
+| REG-008 | 打开不存在笔记不改变状态                                                | 同上                                           |
+| REG-009 | 创建/覆盖失败保留错误信息                                               | 同上                                           |
+| REG-010 | 冲突时另存副本                                                          | 同上                                           |
+| REG-011 | 保存后新建 store 重新加载内容一致                                       | 同上                                           |
+| REG-012 | 外部修改且无本地改动时自动重载                                          | 同上                                           |
+| REG-013 | 外部修改且本地有改动时进入冲突                                          | 同上                                           |
+| REG-014 | 自身保存不触发外部冲突                                                  | 同上                                           |
+| REG-015 | 切换笔记时停止上一个监听                                                | 同上                                           |
+| REG-016 | 自动保存默认去抖 1200ms                                                 | `src/ui/editor/useAutosave.test.ts`            |
+| REG-017 | 文件监听默认轮询 1500ms                                                 | `src/adapters/tauri/file-watcher.test.ts`      |
+| REG-018 | 点阵大纲只收顶层标题，与 mdast 同口径                                   | `src/kernel/outline.test.ts`                   |
+| REG-019 | 翻译段落分块、围栏与 URL 不送模型、单块重试                             | `src/kernel/translate.test.ts`                 |
+| REG-020 | 发布阶段结果只属于持锁事务                                              | `src/services/publish-pipeline.test.ts`        |
+| REG-021 | 短文不可滚动保留点阵点击高亮                                            | `src/ui/reading/ArticleOutline.test.tsx`       |
+| REG-022 | 新建笔记生成手写保真基线并回填                                          | `src/services/workspace-store.test.ts`         |
+| REG-023 | 基线生成失败不新建笔记并给出原因                                        | `src/services/workspace-store.test.ts`         |
+| REG-024 | 对话草稿只进 staging 且需用户确认                                       | `src/services/tool-loop.test.ts`               |
+| REG-025 | 不配 `rankMode` 时默认走快排                                            | `src/services/retrieval-search.test.ts`        |
+| REG-026 | 快排分数 0..1，低于地板弃答                                             | 同上                                           |
+| REG-027 | 同文档配额优先（每文档先占 1 位，位子没满再回填）                       | 同上                                           |
+| REG-028 | 标题/章节进 BM25 倒排                                                   | `src/kernel/rag/rag-core.test.ts`              |
+| REG-029 | 未重排命中不塞进上下文                                                  | `src/services/retrieval-search.test.ts`        |
+| REG-030 | 引用门禁文档级、块级支撑单列                                            | `tests/contract/rag-answer-eval.test.mjs`      |
+| REG-031 | 标识符/URL/版本词项扩展与 CJK 二元组                                    | `src/kernel/rag/rag-core.test.ts`              |
+| REG-032 | 标识符查询召回代码块且标题/章节覆盖用扩展词                             | `src/services/retrieval-search.test.ts`        |
+| REG-033 | 非空零块文档回退切块且偏移/哈希/确定性正确                              | `src/kernel/rag/rag-core.test.ts`              |
+| REG-034 | 辅助上下文只来自入选文档且不改 hits 文档级语义                          | `src/services/retrieval-search.test.ts`        |
+| REG-035 | 跨脚本候选可召回且不改同语言候选相对顺序                                | `src/services/retrieval-search-script.test.ts` |
+| REG-036 | 辅助上下文每篇至多两块、次块章节多样、预算轮转/兜底与原因小节开头优先   | `src/kernel/rag/aux-context.test.ts`           |
+| REG-037 | 多面问法辅助预算随变体数递增并封顶                                      | `src/services/retrieval-aux.test.ts`           |
+| REG-038 | 引用校准只补高相关原始正文并排除导读索引/已有引用，同文档按答案支撑择优 | `src/kernel/rag/citation-calibration.test.ts`  |
+| REG-039 | 方式追问主命中为章节开头时取同章节后续窗口并优先预算                    | `src/kernel/rag/aux-context.test.ts`           |
 
 | 编号      | 场景                                                 | 测试                                |
 | --------- | ---------------------------------------------------- | ----------------------------------- |

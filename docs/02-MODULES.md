@@ -48,7 +48,7 @@ ui ──→ services ──→ ports ──→ kernel
           ─▶ PublishLog（唯一发布态真源）+ PublishVerifier（失败回滚保持旧版）
           ─▶ 内置检索/问答（ADR 0045）──▶ CitationLocator 按 noteId 回跳笔记
 
-RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退）/BM25（含标题/章节与检索词项扩展 `tokenizeForSearch`）/脚本判定与跨脚本归一（`detectScript`/`isCrossScript`，ADR 0073）/RRF/预算 → adapters 嵌入与向量库 → Rust `rag_index_*` 原子索引；快排 topK 主命中之外由 `retrieval-aux` 从入选文档补 1 块辅助上下文（`RetrievalOutcome.auxiliary_hits`，ADR 0072），仅用于回答与引用映射、不计入文档级命中；
+RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退）/BM25（含标题/章节与检索词项扩展 `tokenizeForSearch`）/脚本判定与跨脚本归一（`detectScript`/`isCrossScript`，ADR 0073）/RRF/预算 → adapters 嵌入与向量库 → Rust `rag_index_*` 原子索引；快排 topK 主命中之外由 `retrieval-aux` 从入选文档补至多 2 块辅助上下文（`RetrievalOutcome.auxiliary_hits`，首块相邻优先、次块章节多样且预算兜底，原因追问优先取高相关原因小节开头两块；方式/方法追问且主命中是章节开头时取同章节后续两块并优先预算，单面独立预算 ≤ min(budgetChars, 5400)、多面按变体数扩展至 ≤7000 字，ADR 0072/0077/0078/0079/0080），仅用于回答与引用映射、不计入文档级命中；生成后引用在显式编号与 Markdown 来源链接之外，由 kernel 引用校准补入至多 4 个未引用的高相关原始正文来源（排除导读/索引/概览与已有引用文档、按文档去重；同文档候选优先选与答案词项重叠更高的块，ADR 0079/0080）；
           `rag_engine='external'` 仅在过渡期保留旧 8010 HTTP 桥；WebView 不出网，嵌入/重排经 `llm_embed`/`llm_rerank`。
 ```
 
