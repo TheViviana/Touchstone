@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-278 · 2026-12-28 · 更新与回滚 · 修复更新检查/回滚信息/进度结果空字段序列化为 null 导致前端解析失败（STATE_INVALID）
+
+- 依据：CL-277 实测 0.6.0 应用内「检查更新」在“当前已是最新版本”时报 `STATE_INVALID ｜ 操作状态已变化，请刷新后重试：更新失败`（详情「更新检查结果格式非法」）；`docs/06-TESTING.md §二` 要求缺陷修复先补可复现回归用例；`src-tauri/src/error.rs` 的 `AppError.detail` 已有 `#[serde(skip_serializing_if = "Option::is_none")]` 先例。
+- 改动文件：`src-tauri/src/updater.rs`（`UpdateCheckResult` 的 `version`/`notes`/`published_at`、`UpdateProgress` 的 `total`/`percent` 加 `#[serde(skip_serializing_if = "Option::is_none")]`）；`src-tauri/src/rollback.rs`（`RollbackInfo` 的 `version`/`rolled_back_to`/`failure_reason` 同）；`src-tauri/src/updater/tests.rs`（新增 `update_check_result_omits_none_fields_on_the_wire`、`update_progress_omits_unknown_total_and_percent_on_the_wire`）；`src-tauri/src/rollback/tests.rs`（新增 `rollback_info_omits_none_fields_on_the_wire`）；`docs/releases/0.6.0.md`、`docs/05-FAQ.md`（同步缺陷已在 main 修复、0.6.0 固定包未修复）；`docs/ChangeLog.md`（本条目）。前端解析契约未改，仍拒收 `null`。
+- 验证命令与结果：修复前 `cd src-tauri && cargo test --locked update_check_result_omits_none_fields_on_the_wire` → FAILED，断言差异 `left` 含 `"notes": Null, "publishedAt": Null, "version": Null`，退出码 101（成功复现）；修复后 `cargo test --locked omits_none_fields_on_the_wire` → `2 passed; 0 failed`；`cargo fmt --check` 通过；`cargo clippy --locked --all-targets -- -D warnings` 通过；`cargo test --locked` → `355 passed; 0 failed`（首次全量并行运行 `jobs::run::tests::run_program_kills_grandchildren_on_timeout` 失败，单独复跑 3/3 通过、全量重跑通过，与本改动无关）。
+- 结论：通过，根因修复并由 Rust 序列化回归用例锁定；0.6.0 已发布资产未变，需下一补丁版本才能让在线更新与安装包获得修复。
+- 遗留项：是否发布 0.6.1 待负责人决定；发布前需按发布流程切版本号、构建并回填 `docs/releases/0.6.1.md`；0.6.0 用户升级前仍走 GitHub Release 手动下载 dmg。
+
 ### CL-277 · 2026-12-28 · 仓库设置 · 仓库改为公开、核对许可证沿用 PolyForm Noncommercial 1.0.0、重跑 main CI 恢复全绿并记录 0.6.0 更新检查缺陷
 
 - 依据：负责人指示「把仓库设置成公开」「证书沿用 Ember2 的不允许商用许可证」；仓库公开后，原先记录的私有仓库更新限制与发布后 CI 账单阻断需复核并同步文档。

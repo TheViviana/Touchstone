@@ -12,8 +12,11 @@ use tauri::{AppHandle, Manager};
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCheckResult {
     pub available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub published_at: Option<String>,
     pub current_version: String,
 }
@@ -22,7 +25,9 @@ pub struct UpdateCheckResult {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProgress {
     pub downloaded: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub percent: Option<f64>,
 }
 

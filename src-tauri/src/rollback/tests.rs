@@ -468,3 +468,30 @@ fn corrupt_state_file_is_treated_as_first_run() {
     assert!(outcome.first_run);
     assert_eq!(outcome.attempts, 0);
 }
+
+#[test]
+fn rollback_info_omits_none_fields_on_the_wire() {
+    // 回归 CL-278：前端 parseRollbackInfo 拒收 null；无备份/无回滚记录时只允许出现 available
+    // 等实际有值的字段，否则有备份也会被静默当成「暂无可回滚的上一版本应用包」。
+    let empty = RollbackInfo {
+        available: false,
+        version: None,
+        rolled_back_to: None,
+        failure_reason: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&empty).expect("serialize"),
+        serde_json::json!({ "available": false })
+    );
+
+    let rolled_back = RollbackInfo {
+        available: true,
+        version: Some("0.6.0".into()),
+        rolled_back_to: Some("0.6.0".into()),
+        failure_reason: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&rolled_back).expect("serialize"),
+        serde_json::json!({ "available": true, "version": "0.6.0", "rolledBackTo": "0.6.0" })
+    );
+}

@@ -129,4 +129,4 @@ RAG2 桥、oMLX 与可选解析引擎 MinerU。RAG2 桥异常会同时提示索�
 分两种情况：
 
 - **提示 `HTTP_TRANSPORT ｜ 网络连接失败：更新失败`**：0.6.0 发布时仓库为私有，GitHub Release 的 `latest.json` 与更新包不支持匿名下载，应用内更新请求 `https://github.com/TheViviana/Touchstone/releases/latest/download/latest.json` 会得到 HTTP 404。仓库已于 2026-12-28 改为公开，匿名访问已恢复；若仍看到此错误，请检查本机网络或代理是否拦截了 `github.com` 与 `objects.githubusercontent.com`。
-- **提示 `STATE_INVALID ｜ 操作状态已变化，请刷新后重试：更新失败`（展开详情为「更新检查结果格式非法」）**：这是 0.6.0 的缺陷。Rust 侧更新检查、回滚信息与进度结果里的空字段会序列化为 `null`，前端校验只接受字段缺省或正确类型；在“当前已是最新版本”时 `version`、`notes`、`publishedAt` 均为 `null`，解析必然失败（存在备份时也可能导致回滚入口不显示）。修复与回归用例在后续版本处理；在此之前升级请到 GitHub Release 页面手动下载 `Touchstone_0.6.0_aarch64.dmg` 覆盖安装（会保留工作区与配置）。
+- **提示 `STATE_INVALID ｜ 操作状态已变化，请刷新后重试：更新失败`（展开详情为「更新检查结果格式非法」）**：这是 0.6.0 的缺陷。Rust 侧更新检查、回滚信息与进度结果里的空字段会序列化为 `null`，前端校验只接受字段缺省或正确类型；在“当前已是最新版本”时 `version`、`notes`、`publishedAt` 均为 `null`，解析必然失败（存在备份时也可能导致回滚入口不显示）。该缺陷已在 `main` 修复并补回归用例（CL-278），将随下一补丁版本发布；0.6.0 固定包未修复，在此之前升级请到 GitHub Release 页面手动下载 `Touchstone_0.6.0_aarch64.dmg` 覆盖安装（会保留工作区与配置）。
