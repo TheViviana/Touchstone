@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-281 · 2026-12-28 · 发布验收 · v0.6.1 补丁版正式发布、资产校验与发布记录回填
+
+- 依据：负责人指示「检查 CI 通过后，发布 0.6.1 补丁版用于在线更新与真机 GUI 复验」；`docs/07-RELEASE.md` 第三节 GitHub Release 自动发布流程；发布说明回填阶段已通过 `pnpm release:check:final`（干净工作区复跑：启动探针 5/5 PASS，`release-check: ok (0.6.1)`）。
+- 改动文件：`docs/releases/0.6.1.md`（回填已发布 Release 资产字节数/SHA-256、签名校验与匿名可达结果，补充说明 `latest.json` 的 notes 为发布时内容）；`docs/05-FAQ.md`、`docs/releases/0.6.0.md`（把「待下一补丁版本修复」更新为 0.6.1 已修复并发布，0.6.0 用户需手动安装 0.6.1 一次）；`docs/ChangeLog.md`（本条目）。未改代码、版本号与已发布资产。
+- 验证命令与结果：修复提交 `e5184e1` 的 `ci.yml` run `52199918683` success；版本切分提交 `3a925ad` 的 `ci.yml` run `52200945340` success；回填提交 `b5dee023822224b8b7743211ea5021c719d46b8b` 的 `ci.yml` run `52201944554` success（`dispatch`/`quality`/`rust`/`e2e`/`e2e-desktop`/`rag-regression-schema` success，`rag-regression-live` skipped）；打 tag `v0.6.1` 并推送 → `release.yml` run `52203009057` success（`release-macos`），`gh release view v0.6.1` → 非草稿、5 个资产（`Touchstone_0.6.1_aarch64.dmg` 10,830,799 B、`Touchstone.app.tar.gz` 10,738,791 B、`Touchstone.app.tar.gz.sig` 428 B、`latest.json` 5,618 B、`SHA256SUMS.txt` 353 B）；`gh release download v0.6.1` + `shasum -a 256 -c SHA256SUMS.txt` → 4 项 `OK`；`latest.json` 校验 `version=0.6.1`、`url=.../releases/download/v0.6.1/Touchstone.app.tar.gz`、`signature` 与 `.sig` 一致、`notes` 不含 `/Users/`；用配置公钥做 Minisign 校验 → keyid `4d10bb47aaa3d909` 匹配、Ed25519（BLAKE2b-512 预哈希）`verify=true`；匿名 `curl -sSL .../releases/latest/download/latest.json` → HTTP 200，解析 `version=0.6.1`；安装 Release dmg 到 `/Applications/Touchstone.app` → `CFBundleShortVersionString=0.6.1`、`Signature=adhoc`、`du -sh` 28M。
+- 结论：通过，v0.6.1 已正式发布且 Release 资产、哈希、签名、匿名更新端点与安装均验证通过；0.6.0 固定包保持未修，0.6.1 修复后的安装包已就位。
+- 遗留项：真机 GUI 点击复验（设置→诊断与维护→当前版本 0.6.1、点击「检查更新」显示已是最新）因本机 macOS 控制台处于锁定状态（`IOConsoleLocked=true`，`omni_device_use` 两次绑定超时）尚未完成，已启动的 `/Applications/Touchstone.app` 进程存活但图形界面不可操作，待解锁后补验并记入下一条 ChangeLog。
+
 ### CL-280 · 2026-12-28 · 发布构建 · 0.6.1 本地签名构建、产物哈希回填与 release:check:final 通过
 
 - 依据：`docs/07-RELEASE.md` 发布前检查要求发布说明由真实构建回填提交号、产物体积与 SHA-256；版本切分提交 `3a925ad6c441a0f9af926f35bf9f82d360274f51` 已推送。
