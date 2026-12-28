@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-282 · 2026-12-28 · 真机验收 · Touchstone 0.6.1 设置页与「检查更新」真机 GUI 复验通过
+
+- 依据：负责人「已解锁屏幕，请继续真机验证」；关闭 CL-281 的真机 GUI 验收遗留项，验证官方 Release 安装的 0.6.1 在设置「诊断与维护 → 应用更新」正确显示版本且点击「检查更新」不再报 `STATE_INVALID ｜ 更新检查结果格式非法`。
+- 改动文件：`docs/ChangeLog.md`（本条目）；截图证据写入未入库目录 `reports/gui-acceptance-v0.6.1/01-update-check-latest.png`（`reports/` 不入库）。未改代码、版本号与发布资产。
+- 验证命令与结果：`ioreg` 确认 `IOConsoleLocked=false`；完成认证的 `/Applications/Touchstone.app` 为 `CFBundleShortVersionString=0.6.1`；用 `omni_device_use` 绑定 `/Applications/Touchstone.app` 启动 0.6.1 并打开设置 → 诊断与维护：体检总览正常显示（整体「需要留意」、六项体检）且「应用更新」显示「当前版本：0.6.1」；点击「检查更新」→ 按钮短暂显示「检查中…」后恢复为「检查更新」，下方显示「当前已是最新版本。」，无错误横幅、无 `STATE_INVALID`；应用日志新增 `砚启动 v0.6.1 工作区 /Users/zero/Documents/Touchstone Vault`，启动后无新增 `ERROR` 行（日志中仅保留 0.6.0 时期 22:36 的历史 ERROR 两条）；进程 pid 23724 存活；截图见 `reports/gui-acceptance-v0.6.1/01-update-check-latest.png`。
+- 结论：通过，0.6.1 真机 GUI 复验通过：应用内「检查更新」在已是最新版本场景正常工作，CL-278 缺陷修复在正式发布包上验证闭环。
+- 遗留项：无。
+
 ### CL-281 · 2026-12-28 · 发布验收 · v0.6.1 补丁版正式发布、资产校验与发布记录回填
 
 - 依据：负责人指示「检查 CI 通过后，发布 0.6.1 补丁版用于在线更新与真机 GUI 复验」；`docs/07-RELEASE.md` 第三节 GitHub Release 自动发布流程；发布说明回填阶段已通过 `pnpm release:check:final`（干净工作区复跑：启动探针 5/5 PASS，`release-check: ok (0.6.1)`）。
