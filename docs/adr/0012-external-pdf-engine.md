@@ -1,6 +1,6 @@
 # ADR 0012 · PDF 解析引擎：内置兜底 + 可选外部 MinerU（进程隔离）
 
-- 状态：实施中（2026-12-22；落地清单第 1–5 步基本完成、真实引擎已跑通；默认仍为 `builtin`，`pnpm bench:pdf` 与可分发样本待补）
+- 状态：已实施（MinerU 1.x–4.x 适配、`bench:pdf` 与样本已落地，见 CL-207；默认仍为 `builtin`，A/B 未达标前不切默认）
 - 日期：2026-12-22
 - 关联：`Prompt.md` 4.1、6.3、6.7、第七节；`Plan.md` M2 验收；`docs/adr/0011-import-gate-recoverable.md`；`docs/benchmarks/pdf-engine-ab.md`
 

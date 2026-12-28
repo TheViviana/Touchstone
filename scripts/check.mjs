@@ -26,6 +26,7 @@ const webSteps = [
   ['gate:deps', ['pnpm', 'gate:deps']],
   ['gate:file-size', ['pnpm', 'gate:file-size']],
   ['gate:docs', ['pnpm', 'gate:docs']],
+  ['gate:paths', ['pnpm', 'gate:paths']],
   ['gate:license', ['pnpm', 'gate:license']],
   ['gate:adr', ['pnpm', 'gate:adr']],
   ['gate:changelog', ['pnpm', 'gate:changelog']],

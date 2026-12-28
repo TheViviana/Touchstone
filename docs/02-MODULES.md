@@ -16,7 +16,7 @@
 非层位置：
 
 - `src/main.tsx`：唯一入口，只做宿主探测与挂载，调用 `compose.ts` 的 `composeApp`。
-- `src/compose.ts` 与 `src/compose-{import,rag,assist}.ts`：组合根，唯一允许同时 import `adapters`、`services`、`ui` 的位置。`compose.ts` 只负责顺序与共享状态（配置 → 仓储 → 导入 → 工作区 → 检索与发布 → 外围服务），三条链路各自一个文件：`compose-import`（原件留存/导入器/暂存/保真基线/附件）、`compose-rag`（检索、问答、发布与索引维护）、`compose-assist`（设置、翻译、写作、媒体、诊断、全景）。
+- `src/compose.ts` 与 `src/compose-{import,rag,assist,media}.ts`：组合根，唯一允许同时 import `adapters`、`services`、`ui` 的位置。`main.tsx` 仅入口（宿主探测与挂载），调用 `compose.ts` 的 `composeApp`；`compose.ts` 只负责顺序与共享状态（配置 → 仓储 → 导入 → 工作区 → 检索与发布 → 外围服务），四条链路各自一个文件：`compose-import`（原件留存/导入器/暂存/保真基线/附件）、`compose-rag`（检索、问答、发布与索引维护）、`compose-assist`（设置、翻译、写作、诊断、全景）、`compose-media`（图像生成、语音合成、语音转写服务装配）。
 - `src/test/`：测试夹具与 setup，不受层规则约束。
 - `src-tauri/`：Rust 宿主，独立依赖图，由 `gate:deps` 的 Rust 规则约束。
 
@@ -29,14 +29,15 @@ ui ──→ services ──→ ports ──→ kernel
  ├──→ theme            │
  └──→ kernel      adapters ──→ ports / kernel
                      ▲
-             main.tsx（组合根）
+             compose.ts / compose-*.ts（组合根）
 ```
 
 架构图（六层依赖 + 发布链路 + RAG 交互，文字版）：
 
 ```text
-                 ┌──────────────────────────── main.tsx（组合根）────────────────────────────┐
-                 │ 组装 adapters → services → ui，注入 store / pipeline / translate / theme  │
+                 ┌────────────────── compose.ts / compose-*.ts（组合根）───────────────────┐
+                 │ composeApp 依序装配 adapters → services → ui，注入 store/pipeline/translate/theme │
+                 │ main.tsx 仅入口：宿主探测与挂载，调用 composeApp                                   │
                  └────────────────────────────────────────────────────────────────────────────┘
    ui (React) ──store/pipeline──▶ services ──ports──▶ ports(接口) ◀──实现── adapters
         │                            │                     │                    │
@@ -48,7 +49,7 @@ ui ──→ services ──→ ports ──→ kernel
           ─▶ PublishLog（唯一发布态真源）+ PublishVerifier（失败回滚保持旧版）
           ─▶ 内置检索/问答（ADR 0045）──▶ CitationLocator 按 noteId 回跳笔记
 
-RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退）/BM25（含标题/章节与检索词项扩展 `tokenizeForSearch`）/脚本判定与跨脚本归一（`detectScript`/`isCrossScript`，ADR 0073）/RRF/预算 → adapters 嵌入与向量库 → Rust `rag_index_*` 原子索引；快排 topK 主命中之外由 `retrieval-aux` 从入选文档补 1 块辅助上下文（`RetrievalOutcome.auxiliary_hits`，ADR 0072），仅用于回答与引用映射、不计入文档级命中；
+RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退）/BM25（含标题/章节与检索词项扩展 `tokenizeForSearch`）/脚本判定与跨脚本归一（`detectScript`/`isCrossScript`，ADR 0073）/RRF/预算 → adapters 嵌入与向量库 → Rust `rag_index_*` 原子索引；快排 topK 主命中之外由 `retrieval-aux` 从入选文档补至多 2 块辅助上下文（`RetrievalOutcome.auxiliary_hits`，首块相邻优先、次块章节多样且预算兜底，原因追问优先取高相关原因小节开头两块；方式/方法追问且主命中是章节开头时取同章节后续两块并优先预算，单面独立预算 ≤ min(budgetChars, 5400)、多面按变体数扩展至 ≤7000 字，ADR 0072/0077/0078/0079/0080），仅用于回答与引用映射、不计入文档级命中；生成后引用在显式编号与 Markdown 来源链接之外，由 kernel 引用校准补入至多 4 个未引用的高相关原始正文来源（排除导读/索引/概览与已有引用文档、按文档去重；同文档候选优先选与答案词项重叠更高的块，ADR 0079/0080）；
           `rag_engine='external'` 仅在过渡期保留旧 8010 HTTP 桥；WebView 不出网，嵌入/重排经 `llm_embed`/`llm_rerank`。
 ```
 
@@ -79,7 +80,7 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退�
 10. **命令层只认命令上下文**：Rust 命令不得直接读配置/环境变量或解析工作区根，只能注入 `State<'_, AppState>` 取 `state.workspace()` 与 `state.config()`（ADR 0058）；错误构造只能使用 `ErrorCode` 枚举，禁止 `AppError::new("...")` 字符串码字面量（ADR 0059，`gate:ipc` 校验 TS 生成表同步）；诊断包出口 `diagnostics_export` 是唯一允许写系统日志目录的命令，内容按白名单脱敏且不含笔记正文/prompt（ADR 0060）；只读完整性对账模块 `integrity` 归属 Rust 服务侧（`db` / `rag_index` / `workspace` 之上，与 kernel 无关），只依赖 `db` / `rag_index` / `fs_ops` 边界内的只读能力，仅由命令层 `commands/maintenance.rs::integrity_check` 调用，禁止被 `ui` 直接 import（ADR 0061）。数据库自动修复与恢复分属 `db/sync.rs`（写路径增量 `sync_path` 与启动 `reconcile`，幂等收敛 `notes`/`note_versions`，不删除磁盘缺失行）、`db/backup.rs`（`state-*.db` 轮转 5 份、`list_backups`、`restore_backup` 前备份与校验回滚）与 `db/recovery.rs`（`DB_CORRUPT` 隔离为 `corrupt-*.db` 后从 Markdown 重建，前向不兼容/只读/忙不隔离），由 `AppState::init` 在 `integrity_check` 之前自动执行（ADR 0074）；对应 IPC 命令 `db_list_backups` / `db_restore_backup` / `db_recovery_status`（T2 时为 73 条命令、41 个错误码；T3/ADR 0075 新增 6 条 `updater_*` 命令后共 79 条命令、仍为 41 个错误码），前端仍经 `DiagnosticsService` 访问（诊断页 `DiagnosticsBackups` 区块），`ui` 不直接 `invoke`。
 11. **`img-src` 的 http(s) 例外**：CSP 的 `img-src` 放行 `https:` 与 `http:`，只为笔记正文里指向远端图片的 `<img>` 能显示（导入 HTML/PDF 时保留原图地址）；这是唯一放宽的取源指令，`connect-src` / `script-src` / `object-src` / `frame-ancestors` 仍为最小集。允许集合由 `tests/config/tauri-config.test.ts` 锁定，增删必须同时改本节与测试。
 
-12. **应用更新与回滚（ADR 0075）**：`src/ports/updater.ts` 定义 `UpdaterPort`（`currentVersion` / `check` / `downloadAndInstall` / `relaunch` / `markReady` / `rollbackInfo` / `rollback`）；`src/adapters/tauri/updater.ts` 经 Rust IPC 命令封装并逐字段校验返回值，`src/adapters/memory/updater.ts` 提供内存与不可用回退；`src/services/updater-service.ts` 编排检查→下载（不自动重启）→用户显式 `relaunch`，错误映射为既有 `ErrorCode`（网络/签名/磁盘/权限），不新增错误码；`src/ui/settings/UpdatePanel.tsx` 只读服务与 `prefs.ts`（`touchstone.update.startupCheck` 默认关），`ui` 不直接 `invoke`。Rust 侧 `src-tauri/src/updater.rs`（插件命令胶水、错误映射、启动守卫）、`src-tauri/src/rollback.rs`（`<appData>/rollback/` 单份备份、`launch-state.json` 连续 3 次失败回滚、手动回滚）与 `src-tauri/src/commands/updater.rs`（`updater_check` / `updater_download_install` / `updater_relaunch` / `updater_mark_ready` / `updater_rollback_info` / `updater_rollback`）由 `lib.rs` 在日志插件之后注册 `tauri-plugin-updater`/`tauri-plugin-process`；能力仅追加 `updater:default`、`process:allow-restart`；`tauri.conf.json` 配 GitHub Releases `latest.json` 端点、占位公钥与 ad-hoc 签名 `-`、`createUpdaterArtifacts`。发布侧脚本 `scripts/release/sanitize.mjs`、`scripts/release/ci-evidence.mjs`、`scripts/release/latest-json.mjs`、`scripts/rollback-app.mjs` 与 `.github/workflows/release.yml` 不进入六层运行时代码。
+12. **应用更新与回滚（ADR 0075）**：`src/ports/updater.ts` 定义 `UpdaterPort`（`currentVersion` / `check` / `downloadAndInstall` / `relaunch` / `markReady` / `rollbackInfo` / `rollback`）；`src/adapters/tauri/updater.ts` 经 Rust IPC 命令封装并逐字段校验返回值，`src/adapters/memory/updater.ts` 提供内存与不可用回退；`src/services/updater-service.ts` 编排检查→下载（不自动重启）→用户显式 `relaunch`，错误映射为既有 `ErrorCode`（网络/签名/磁盘/权限），不新增错误码；`src/ui/settings/UpdatePanel.tsx` 只读服务与 `prefs.ts`（`touchstone.update.startupCheck` 默认关），`ui` 不直接 `invoke`。Rust 侧 `src-tauri/src/updater.rs`（插件命令胶水、错误映射、启动守卫）、`src-tauri/src/rollback.rs`（`<appData>/rollback/` 单份备份、`launch-state.json` 连续 3 次失败回滚、手动回滚）与 `src-tauri/src/commands/updater.rs`（`updater_check` / `updater_download_install` / `updater_relaunch` / `updater_mark_ready` / `updater_rollback_info` / `updater_rollback`）由 `lib.rs` 在日志插件之后注册 `tauri-plugin-updater`/`tauri-plugin-process`；能力仅追加 `updater:default`、`process:allow-restart`；`tauri.conf.json` 配 GitHub Releases `latest.json` 端点、已配置 minisign 公钥与 ad-hoc 签名 `-`、`createUpdaterArtifacts`。发布侧脚本 `scripts/release/sanitize.mjs`、`scripts/release/ci-evidence.mjs`、`scripts/release/latest-json.mjs`、`scripts/rollback-app.mjs` 与 `.github/workflows/release.yml` 不进入六层运行时代码。
 
 ## 四、强制方式
 

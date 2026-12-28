@@ -477,8 +477,8 @@ test('标识符查询能召回代码块，标题与章节覆盖使用扩展词�
   expect((await coverage.search('ls_remote')).hits[0]?.doc).toBe('其他.md');
 });
 
-// REG-034：辅助上下文只来自主命中已覆盖文档，不改变 hits 的 topK 文档语义。
-test('快排辅助上下文：同章节相邻优先/跨章节取最高分、只来自入选文档且受预算约束', async () => {
+// REG-034：辅助上下文只来自主命中已覆盖文档，不改变 hits 的 topK 文档语义；ADR 0077 起每篇至多 2 块。
+test('快排辅助上下文：同章节相邻优先、次块章节多样、只来自入选文档且受预算约束', async () => {
   const makeChunk = (
     id: string,
     docId: string,
@@ -548,7 +548,7 @@ test('快排辅助上下文：同章节相邻优先/跨章节取最高分、只�
   const hitDocs = new Set(full.hits.map((hit) => hit.doc));
   expect(hitDocs).toEqual(new Set(['备份.md', '恢复.md']));
   const auxiliary = full.auxiliary_hits ?? [];
-  expect(new Set(auxiliary.map((hit) => hit.chunk_id))).toEqual(new Set(['a1', 'b1']));
+  expect(new Set(auxiliary.map((hit) => hit.chunk_id))).toEqual(new Set(['a1', 'a2', 'b1']));
   expect(auxiliary.every((hit) => hitDocs.has(hit.doc))).toBe(true);
   expect(auxiliary.every((hit) => (hit.score ?? 0) >= FAST_FLOOR)).toBe(true);
   expect(new Set(auxiliary.map((hit) => hit.chunk_id)).size).toBe(auxiliary.length);
@@ -560,6 +560,6 @@ test('快排辅助上下文：同章节相邻优先/跨章节取最高分、只�
   const tight = await serviceFor(150).search('备份 恢复');
   expect(tight.hits.map((hit) => hit.doc)).toEqual(full.hits.map((hit) => hit.doc));
   const tightAux = tight.auxiliary_hits ?? [];
-  expect(tightAux.map((hit) => hit.chunk_id)).toEqual([auxiliary[0]!.chunk_id]);
+  expect(tightAux.map((hit) => hit.chunk_id)).toEqual(['a1', 'a2']);
   expect(tightAux.reduce((sum, hit) => sum + hit.text.length, 0)).toBeLessThanOrEqual(150);
 });

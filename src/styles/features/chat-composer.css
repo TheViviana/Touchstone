@@ -159,11 +159,6 @@
   white-space: nowrap;
 }
 
-.chat-composer__hint {
-  color: var(--text-tertiary);
-  font-size: var(--fs-11);
-}
-
 .citation-inspector {
   display: flex;
   flex-direction: column;
