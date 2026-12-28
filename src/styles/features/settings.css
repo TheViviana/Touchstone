@@ -205,11 +205,6 @@ html[data-material='on'] .settings-modal {
   background: var(--glass-card-bg);
 }
 
-.settings-card--note {
-  border-style: dashed;
-  background: transparent;
-}
-
 .settings-card__head {
   display: flex;
   flex-direction: column;

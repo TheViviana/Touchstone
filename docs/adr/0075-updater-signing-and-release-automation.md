@@ -52,3 +52,4 @@
 - 未做 Apple 开发者签名与公证，首次打开仍需右键/解除隔离；只构建 macOS aarch64，不提供 Intel / Windows / Linux 包。
 - 自动回滚在真实已安装 `/Applications` 路径与无写权限场景无法在本机自动化验证：已用临时 `.app` 结构单测替换、失败保留原包、启动 3 次阈值与脚本 dry-run，真实环境仍需后续真机验收。
 - beta/stable 双通道未实现，仅保留 `latest.json` 单平台字段扩展空间。
+- `gh release upload --clobber` 曾在重复发布时覆盖旧资产的说明：原发布步骤在 Release 已存在时用 `gh release upload "$TAG" release-assets/* --clobber` 覆盖同名资产，会让已发布产物的 SHA-256 与用户已下载/已记录的版本静默变化，也绕过「版本号唯一」约束；现改为 `gh release view` 命中即失败并提示先手动删除 Release 或使用新版本号，不再覆盖已发布资产（CL-293）。

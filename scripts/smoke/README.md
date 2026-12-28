@@ -1,47 +1,24 @@
-# 隔离烟雾
+# 隔离烟雾（内置引擎）
 
-`scripts/test-smoke-isolated.mjs` 在**临时目录 + 端口 8011** 上验证发布链路的外部契约：
-写文档 → 重建索引 → `/reload` → `/health` 无漂移 → `/search` 命中 → 删除文档 → `/reload` → `/docs` 消失。
+`pnpm test:smoke:isolated` 在临时工作区上启动内置检索引擎的只读 HTTP 桥（固定 `127.0.0.1:8011`、固定 `--no-embed` BM25），验证：
 
-## 为什么必须隔离
+1. 初始重建：`/health` 返回 `drift=false`、`mode=bm25`、文档数正确；`/docs` 能列出基线文档。
+2. 发布新文档：写入临时 `custom-documents` 后 `POST /reload`，`/docs` 出现新文档且 `/search` 命中。
+3. 撤回文档：删除新文档后 `POST /reload`，`/docs` 不再包含它、检索归零，基线文档仍可命中。
 
-- 生产桥在 8010、生产索引在 RAG2 的 `output/tools/bridge_chunks.jsonl`；任何写入都会污染真实知识库。
-- 脚本的文档目录、索引、章节索引、清单、审计与反馈文件全部落在 `mkdtemp` 出来的临时目录，
-  桥的端口固定 8011；`TOUCHSTONE_RAG_URL` 指向 8010 时脚本直接拒绝运行。
-- 结束时关闭桥进程并删除临时目录，退出码只反映链路是否通过。
+不依赖 RAG2、AnythingLLM、Python、oMLX 或生产 8010：只使用临时目录与临时端口 8011，进程退出后端口关闭，不会读写真实工作区或生产 `custom-documents`。脚本拒绝 `TOUCHSTONE_RAG_URL` 指向 8010，也不再接受 `TOUCHSTONE_RAG_TOOLS`。
 
-## 依赖
-
-| 依赖                 | 说明                                                                              |
-| -------------------- | --------------------------------------------------------------------------------- |
-| Python 3 + RAG2 工具 | 必须显式设置 `TOUCHSTONE_RAG_TOOLS`，目录需含 `index_build.py` 与 `rag_bridge.py` |
-| oMLX（可选）         | 可用时生成带向量的索引；不可用时降级为 BM25                                       |
-
-环境变量：
-
-- `TOUCHSTONE_RAG_TOOLS`：RAG2 工具目录，必填（不再内置个人机器路径）。
-- `TOUCHSTONE_PYTHON`：Python 解释器，默认 `python3`。
-- `TOUCHSTONE_LLM_URL`：oMLX 地址，默认 `http://127.0.0.1:8000/v1`，只用于探测。
-- `OMLX_API_KEY`：探测请求携带的密钥，默认 `0000`。
-
-## 两种模式
-
-- `mode=embed`：`index_build.py` 正常向量化，索引与生产同构。
-- `mode=bm25`：`index_build.py --no-embed` 只打印统计不写文件，因此脚本自建一份最小 JSONL
-  （按空行切段，字段与 RAG2 兼容），只保证桥的 `reload/health/docs/search` 链路可跑；
-  它不替代 RAG2 的切块与章节索引，命中结果不能用于评估检索质量。
-
-报告里必须写明本次实际用了哪种模式。
-
-## 期望输出
+## 预期输出
 
 ```text
-smoke: mode=embed
+smoke: mode=bm25
 smoke: drift=false
 smoke: search_hits=1
 smoke: withdraw_ok=true
 smoke: ok
 ```
 
-任一步失败打印 `smoke: <原因>` 并以非零码退出；桥的 stderr 带 `[bridge]` 前缀透传，
-便于区分"脚本断言失败"与"桥自身启动失败"。
+## 相关
+
+- 内置桥本体：`scripts/rag-builtin-bridge.mjs`（`pnpm rag:bridge`，真实工作区 live 取证；默认 8011）
+- 测试分层与 CI 兜底：`docs/06-TESTING.md`（CI 仍用 `tests/wiring/isolated-smoke.test.ts` 的假桥版本）

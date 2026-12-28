@@ -233,12 +233,6 @@
   color: var(--accent-ink);
 }
 
-.empty-card__title {
-  margin: 0;
-  font-size: var(--fs-13);
-  font-weight: 600;
-}
-
 .empty-card__hint {
   max-width: 30ch;
   margin: 0;

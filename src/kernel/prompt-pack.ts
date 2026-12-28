@@ -6,7 +6,7 @@
  */
 import { TouchstoneError } from './errors';
 
-export const PROMPT_PACK_VERSION = 1;
+const PROMPT_PACK_VERSION = 1;
 
 export interface PromptPack {
   readonly id: string;

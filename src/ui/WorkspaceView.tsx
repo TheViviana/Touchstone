@@ -15,6 +15,7 @@ import {
   parseMarkdownDocument,
   resolveWikiNote,
 } from '@kernel';
+import { searchWorkspaceSnapshot } from '@services';
 import type {
   CleanService,
   ConceptNotesService,
@@ -144,9 +145,13 @@ export function WorkspaceView({
   );
   // 统计与检索只依赖快照：每次渲染重算会把整份笔记的计数摊到每个 keystroke 上。
   const searched = useMemo(
-    () => store.search(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- search 读取 store 快照的 notes/active/query
-    [store, snapshot.notes, snapshot.active, snapshot.query],
+    () =>
+      searchWorkspaceSnapshot({
+        notes: snapshot.notes,
+        active: snapshot.active,
+        query: snapshot.query,
+      }),
+    [snapshot.notes, snapshot.active, snapshot.query],
   );
   const notes = tagFilter
     ? searched.filter(

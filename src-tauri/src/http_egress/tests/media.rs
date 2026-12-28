@@ -87,15 +87,13 @@ fn image_models_gets_bearer_and_preserves_error_status() {
         "401 Unauthorized",
         r#"{"error":"bad key"}"#,
     ));
-    let payload = block_on(image_models_json(client(), &base, "sk-image")).unwrap();
+    let payload = block_on(image_models_json(&base, "sk-image")).unwrap();
     let request = handle.join().unwrap();
     assert!(request.starts_with("GET /v1/models "));
     assert!(request.contains("Bearer sk-image"));
     assert_eq!(payload.status, 401);
     assert_eq!(
-        block_on(tts_models_json(client(), &base, "  "))
-            .unwrap_err()
-            .code,
+        block_on(tts_models_json(&base, "  ")).unwrap_err().code,
         "LLM_AUTH_FAILED"
     );
 }
@@ -107,7 +105,6 @@ fn image_generate_posts_body_with_bearer_and_maps_errors() {
         r#"{"data":[{"b64_json":"Zm9v"}]}"#,
     ));
     let payload = block_on(image_generate_json(
-        client(),
         &base,
         r#"{"prompt":"cat","n":1}"#,
         "sk-image",
@@ -122,31 +119,18 @@ fn image_generate_posts_body_with_bearer_and_maps_errors() {
     assert!(payload.body.contains("b64_json"));
 
     let (base, handle) = serve_raw(leaked_json_response("507 Insufficient Storage", "{}"));
-    let payload = block_on(image_generate_json(
-        client(),
-        &base,
-        "{}",
-        "sk-image",
-        10_000,
-    ))
-    .unwrap();
+    let payload = block_on(image_generate_json(&base, "{}", "sk-image", 10_000)).unwrap();
     handle.join().unwrap();
     assert_eq!(payload.status, 507);
 
     assert_eq!(
-        block_on(image_generate_json(
-            client(),
-            &base,
-            "not-json",
-            "sk-image",
-            10_000
-        ))
-        .unwrap_err()
-        .code,
+        block_on(image_generate_json(&base, "not-json", "sk-image", 10_000))
+            .unwrap_err()
+            .code,
         "HTTP_REQUEST_INVALID"
     );
     assert_eq!(
-        block_on(image_generate_json(client(), &base, "{}", "sk-image", 100))
+        block_on(image_generate_json(&base, "{}", "sk-image", 100))
             .unwrap_err()
             .code,
         "CONFIG_INVALID"
@@ -159,7 +143,6 @@ fn tts_speech_returns_binary_payload_with_content_type() {
     let leaked: &'static [u8] = Box::leak(response.into_boxed_slice());
     let (base, handle) = serve_raw(leaked);
     let payload = block_on(tts_speech_json(
-        client(),
         &base,
         r#"{"model":"tts-1","input":"你好"}"#,
         "sk-tts",
@@ -179,14 +162,14 @@ fn image_fetch_gets_url_without_leaking_api_key() {
     let leaked: &'static [u8] = Box::leak(response.into_boxed_slice());
     let (base, handle) = serve_raw(leaked);
     let url = format!("{base}/files/a.png?sig=abc");
-    let payload = block_on(image_fetch_binary(client(), &url)).unwrap();
+    let payload = block_on(image_fetch_binary(&url)).unwrap();
     let request = handle.join().unwrap();
     assert!(request.starts_with("GET /files/a.png?sig=abc "));
     assert!(!request.contains("Authorization"));
     assert_eq!(payload.content_type, "image/png");
     assert_eq!(payload.body_base64, "CQgH");
     assert_eq!(
-        block_on(image_fetch_binary(client(), "ftp://bad/a.png"))
+        block_on(image_fetch_binary("ftp://bad/a.png"))
             .unwrap_err()
             .code,
         "HTTP_ENDPOINT_REJECTED"
@@ -199,7 +182,7 @@ fn media_send_rejects_oversize_binary_and_maps_transport_errors() {
     let leaked: &'static [u8] = Box::leak(response.into_boxed_slice());
     let (base, handle) = serve_raw(leaked);
     let error = block_on(send_binary(
-        client().get(format!("{base}/big")),
+        client_for(&base).get(format!("{base}/big")),
         Duration::from_secs(2),
         4,
     ))
@@ -208,7 +191,7 @@ fn media_send_rejects_oversize_binary_and_maps_transport_errors() {
     assert_eq!(error.code, "HTTP_RESPONSE_TOO_LARGE");
 
     let error = block_on(send_binary(
-        client().get("http://127.0.0.1:1/never"),
+        client_for("http://127.0.0.1:1/never").get("http://127.0.0.1:1/never"),
         Duration::from_millis(300),
         1024,
     ))

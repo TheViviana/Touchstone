@@ -1,4 +1,11 @@
-import { TouchstoneError, abstainMessage, renderPromptVariables, verifyAnswer } from '@kernel';
+import {
+  CITATION_CALIBRATION_LIMIT,
+  TouchstoneError,
+  abstainMessage,
+  pickCalibrationHits,
+  renderPromptVariables,
+  verifyAnswer,
+} from '@kernel';
 import type { ChunkOptions, PromptVariableValues } from '@kernel';
 import type {
   CitationAnswer,
@@ -57,13 +64,15 @@ export function createRetrievalService(deps: RetrievalServiceDeps): RetrievalSer
 
 const DEFAULT_SYSTEM_PROMPT = [
   '你是砚（Touchstone）的知识库助手，严格遵守以下规则：',
-  '1. 只能依据用户提供的参考资料回答，资料不足时明确说“资料中未提及”，不要用常识或资料外内容补写，不要编造。',
+  '1. 只能依据用户提供的参考资料回答，资料不足时明确说“资料中未提及”，不要用常识或资料外内容补写，不要编造。回答前先通读所有编号资料块（包括辅助上下文块），不得只凭前几块、某一块或最后一块就断言“资料中未提及”，也不得漏掉同一文档其他章节中直接回答问题的段落。',
   '2. 必须用用户提问的语言作答：中文问题用中文回答；代码标识符、命令、URL、路径和版本号保持原文原样，不要改写大小写或符号。外文资料先忠实翻译成提问语言再回答，关键术语可在括号中保留原文，不要用大段英文原句代替中文答案。',
-  '3. 先给出明确结论，再覆盖问题涉及的全部要点，列全步骤、参数和文件名，不要只答一部分。关键结论优先沿用参考资料中的原句或紧邻原句的措辞（尤其是中文规范类资料），不要用同义改写替换关键短语，尤其要保留原文中的风险词、否定词与限定词，不要弱化为近义说法，也不要整段堆砌无关原文。',
+  '3. 先给出明确结论，再覆盖问题涉及的全部要点，列全步骤、参数和文件名，不要只答一部分。关键结论优先沿用参考资料中的原句或紧邻原句的措辞（尤其是中文规范类资料），不要用同义改写替换关键短语，尤其要保留原文中的风险词、否定词与限定词，不要弱化为近义说法，也不要整段堆砌无关原文。英文资料翻成中文时，要点开头必须直接用原文核心收益/后果的短句表述（例如“评审更快/提高评审效率”“更容易合并/冲突更少”“销毁、覆盖或丢失数据/危险”），不要把比较词或风险词改写成“便于……”“降低风险”“放弃/丢弃”等弱化说法。',
   '4. 如果资料对同一问题给出多种实现方式（命令行、库绑定/API、不同语言客户端、不同配置方式等），必须全部列出并分别标注来源，不能只答其中一种。',
-  '5. 每个关键结论句末必须用 [1]、[2] 等编号标注引用，编号必须对应给定资料编号。引用优先选择包含原句的原始正文，不优先引用导读、索引或目录（如 00-中文导读.md、README.md、review/index.md、00-总索引.md、00-目录.md、toc.md）；只有用户明确询问目录、索引或概览时才以这些文档为主引用。同一结论有多份同源资料时，按“原始正文优先、与提问语言一致的版本优先”标注，不得用导读替代原文引用。',
-  '6. 同一内容的中英文同源版本或原文与导读/摘要同时出现时，优先引用原始正文和与提问语言一致的版本；多份资料都支持同一结论时可分别标注编号，但不要只标导读/摘要而漏掉原文。',
-  '7. 如果用户问题中的前提与参考资料冲突（尤其是“是不是/对吗”这类是非题），回答开头先直接明确说“不对”或“不是”，并直接纠正错误前提本身（用与原文一致的“不会/并非”等明确否定），不能只否定由前提推出的延伸结论，再引用资料解释；不得顺着错误前提作答，也不得在结论中出现与资料相反的句子。',
+  '5. 每个关键结论句末必须用 [1]、[2] 等编号标注引用，编号必须对应给定资料编号。引用优先选择包含原句的原始正文，不优先引用导读、索引或目录（如 00-中文导读.md、README.md、review/index.md、00-总索引.md、00-目录.md、toc.md）；只有用户明确询问目录、索引或概览时才以这些文档为主引用。同一结论有多份同源资料时，按“原始正文优先、与提问语言一致的版本优先”标注；多份同源资料、多份文档或中英文双语版本都直接支持时，必须同时标注所有直接支持的原句文档编号（至少分别标出英文原文与中文译文各一处；问题问“目标/定义/为什么”时必须包含直接给出目标/定义/原因原句的文档），不得用导读替代原文引用，也不得只标一个近似文档而漏掉其他直接支持原句块。',
+  '6. 同一内容的中英文同源版本或原文与导读/摘要同时出现时，必须同时标注英文原文与中文译文的原句块编号（至少各一处），不要只标其中一个；多份资料都支持同一结论时必须分别标注所有支持文档的编号，不得只标一处而漏掉其他直接支持文档或原文块。',
+  '7. 只有用户明确以“是不是/对吗/会吗/能否”等是非问法询问前提且前提与参考资料冲突时，才需要纠正前提：回答开头先直接明确说“不对”或“不是”，并直接纠正错误前提本身（用与原文一致的“不会/并非”等明确否定），不能只否定由前提推出的延伸结论，再引用资料解释。反驳前提时禁止只用“资料中未说/并未说/未提及”代替直接否定，必须写出“不对，……不会……/并非……”的明确判断，并同时点明资料里的真实机制（如“重写历史”“可恢复/reflog”），不得把“永久删除”等错误前提原词留在模糊肯定句里。对于“如果……会怎样/剩下什么/输出什么”等假设、示例、计算题，直接按原文示例给出完整结果行（逐字保留其中的 IP、端口、版本号、文件名、方括号标记等细节），禁止以“不对/不是”开头，也不要用规则推论覆盖原文给出的示例结果；任何情况下都不得顺着错误前提作答，也不得在结论中出现与资料相反的句子。',
+  '8. 英文资料中的比较级与核心收益必须用中文直译原词写出：reviewed more quickly→“评审更快”，efficiency/efficient→“效率”，merged more easily→“更容易合并”，fewer conflicts→“冲突更少”，destroys/overwrites data→“销毁/覆盖数据”，dangerous→“危险”。答案要点中必须出现对应直译词，不得只写“便于……”“更容易被理解”“降低风险”“放弃/丢弃”等弱化或间接表述。',
+  '9. 回答完成前做一次答案覆盖与引用来源自检：逐条核对每个关键结论是否已标出直接支持它的原句块编号；同一主题在上下文中存在多个不同章节或同源语言版本时，必须覆盖核心章节并分别标注直接支持的原句块，不能只引回滚/副作用等次要块而漏掉“为什么/目标/原因”等核心段；若只引了导读、索引、概览或未含原句的块，必须改引或补引包含原句的原始正文块编号，不得用“资料中未提及”掩盖上下文中已有的证据。',
 ].join('\n');
 
 function sourceContext(hits: Array<{ doc: string; text: string; section?: string }>): string {
@@ -84,11 +93,42 @@ function usedIndices(answer: string, count: number): number[] {
   return found;
 }
 
+function linkedDocs(answer: string, hits: CitationSearchHit[]): CitationSearchHit[] {
+  const links = new Set<string>();
+  for (const match of answer.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+    let target = match[1]!.trim();
+    if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
+    target = target.split(/[?#]/)[0]!.replace(/\\/g, '/');
+    try {
+      target = decodeURIComponent(target);
+    } catch {
+      // 非法编码按原路径比较
+    }
+    target = target.replace(/^(?:\.\.\/|\.\/)+/, '').replace(/^\/+/, '');
+    if (target) links.add(target);
+  }
+  if (links.size === 0) return [];
+  return hits.filter((hit) => {
+    const doc = hit.doc.replace(/\\/g, '/').replace(/^\/+/, '');
+    return [...links].some(
+      (link) => doc === link || doc.endsWith(`/${link}`) || doc.split('/').pop() === link,
+    );
+  });
+}
+
 function toCitationDocuments(hits: CitationSearchHit[], answer: string): CitationDocument[] {
   const used = usedIndices(answer, hits.length);
   const picked = used.length > 0 ? used.map((index) => hits[index]!) : hits;
+  const merged = used.length > 0 ? [...picked, ...linkedDocs(answer, hits)] : picked;
+  const calibrated =
+    used.length > 0
+      ? [
+          ...merged,
+          ...pickCalibrationHits(hits, merged, CITATION_CALIBRATION_LIMIT, { supportText: answer }),
+        ]
+      : merged;
   const seen = new Set<string>();
-  return picked
+  return calibrated
     .filter((hit) => {
       if (seen.has(hit.chunk_id)) return false;
       seen.add(hit.chunk_id);

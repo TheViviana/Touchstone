@@ -118,7 +118,6 @@ pub fn build_stt_multipart(model: &str, filename: &str, media_type: &str, audio:
 }
 
 pub async fn stt_transcribe_json(
-    client: &Client,
     base: &str,
     api_key: &str,
     model: &str,
@@ -148,7 +147,7 @@ pub async fn stt_transcribe_json(
     let url = stt_transcriptions_endpoint(base)?;
     let authorization = auth_header(api_key)?;
     let body = build_stt_multipart(model, filename, media_type, audio);
-    let request = client
+    let request = client_for(url.as_str())
         .post(url)
         .header(AUTHORIZATION, authorization)
         .header(
@@ -178,7 +177,6 @@ pub async fn run_stt_transcribe(
     let result = run_cancellable(
         registration,
         stt_transcribe_json(
-            client(),
             upload.base,
             upload.api_key,
             upload.model,

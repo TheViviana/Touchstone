@@ -113,6 +113,20 @@ function blankNote(deps: WorkspaceDeps): Note {
   };
 }
 
+/**
+ * 按快照搜索笔记：未保存的 active（标题/状态/结论/正文）要立即参与列表筛选，不能等落盘后再刷左侧。
+ * 同时供 `store.search()` 与界面 `useMemo` 显式传快照缓存复用，避免把闭包读取藏进依赖推断。
+ */
+export function searchWorkspaceSnapshot(
+  snapshot: Pick<WorkspaceSnapshot, 'notes' | 'active' | 'query'>,
+): Note[] {
+  const active = snapshot.active;
+  const notes = active
+    ? snapshot.notes.map((note) => (note.id === active.id ? active : note))
+    : snapshot.notes;
+  return searchNotes(notes, snapshot.query);
+}
+
 export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
   let snapshot: WorkspaceSnapshot = {
     status: 'loading',
@@ -520,12 +534,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     reloadActive,
 
     search() {
-      // 未保存的 active（标题/状态/结论/正文）要立即参与列表筛选，不能等落盘后再刷左侧。
-      const active = snapshot.active;
-      const notes = active
-        ? snapshot.notes.map((note) => (note.id === active.id ? active : note))
-        : snapshot.notes;
-      return searchNotes(notes, snapshot.query);
+      return searchWorkspaceSnapshot(snapshot);
     },
   };
 }
