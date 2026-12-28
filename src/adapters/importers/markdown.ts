@@ -1,4 +1,4 @@
-import { TouchstoneError, countMarkdown } from '@kernel';
+import { TouchstoneError, countMarkdown, mergeSoftWraps } from '@kernel';
 import type { Importer } from '@ports';
 
 const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/;
@@ -110,7 +110,7 @@ export function createMarkdownImporter(deps: {
       if (!raw.trim()) {
         throw new TouchstoneError('IMPORT_NO_TEXT', `Markdown 正文为空：${input.path}`);
       }
-      const markdown = normalizeMarkdown(raw);
+      const markdown = mergeSoftWraps(normalizeMarkdown(raw));
       return {
         title: markdownTitle(markdown, fallbackTitle(input.originalPath || input.path)),
         markdown,

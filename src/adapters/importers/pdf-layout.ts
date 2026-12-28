@@ -1,7 +1,10 @@
 import type { CoverageCounts, CoverageLimitation, UnmeasuredMetric } from '@kernel';
 import { countText, zeroCounts } from '@kernel';
-import type { ReflowLine, ReflowState } from './pdf-reflow';
-import { createReflowState, reflowPageLines } from './pdf-reflow';
+import type { DecorationCandidate } from './pdf-paragraph';
+import { detectPageDecorations } from './pdf-paragraph';
+import { fenceCodeBlock, locateCodeBlocks } from './pdf-code';
+import type { ReflowLine, ReflowPage } from './pdf-reflow';
+import { reflowPages } from './pdf-reflow';
 
 export interface PdfTextItem {
   text: string;
@@ -9,6 +12,9 @@ export interface PdfTextItem {
   y: number;
   width: number;
   height: number;
+  /** pdfjs 的字体标识与样式族名，供代码行等宽/字号聚类使用。 */
+  fontName?: string;
+  fontFamily?: string;
   /** 命中 `Link` 注释时的目标地址。 */
   link: string | null;
 }
@@ -450,17 +456,41 @@ function detectTables(
   return tables;
 }
 
-/** 单页排版：先按行给出分类所需的几何信息，再交给 `pdf-reflow` 做标题/目录/正文重排。 */
-function renderPage(
-  page: PdfPageInput,
+/** 单页行数据：先按行给出分类所需的几何信息，再交给 `pdf-reflow` 做标题/目录/正文重排。 */
+function buildPageEntries(
+  lines: readonly Line[],
   levels: Map<string, number>,
   tables: readonly TableBlock[],
-  reflow: ReflowState,
-): string {
-  const lines = groupLines(page.layout.items);
+  decorations: ReadonlySet<DecorationCandidate>,
+  baseline: number,
+): ReflowLine[] {
   const entries: ReflowLine[] = [];
   const rendered = new Set<TableBlock>();
-  for (const line of lines) {
+  const codeAt = locateCodeBlocks(
+    lines,
+    baseline,
+    (line) =>
+      !levels.has(lineKey(line)) &&
+      !decorations.has(line) &&
+      !tables.some((block) => inside(block.bbox, line.items[0]!)),
+  );
+  for (const [index, line] of lines.entries()) {
+    const code = codeAt.get(index);
+    if (code) {
+      if (code.start) {
+        entries.push({
+          text: '',
+          markdown: '',
+          level: null,
+          x: code.block.x,
+          y: code.block.y,
+          right: code.block.right,
+          size: code.block.size,
+          codeBlock: fenceCodeBlock(code.block.code),
+        });
+      }
+      continue;
+    }
     const table = tables.find((block) => inside(block.bbox, line.items[0]!));
     if (table) {
       if (!rendered.has(table)) {
@@ -490,9 +520,10 @@ function renderPage(
       y: line.y,
       right: line.right,
       size: line.size,
+      pageDecoration: decorations.has(line),
     });
   }
-  return reflowPageLines(entries, reflow);
+  return entries;
 }
 
 type CoverageMetricKey = 'tables' | 'images';
@@ -507,22 +538,23 @@ export function buildPdfMarkdown(
   const emptyPages = options.emptyPages ?? [];
   if (emptyPages.length > 0) warnings.push(`${emptyPages.length} 页无文本层，已跳过`);
 
-  const allLines = pages.flatMap((page) => groupLines(page.layout.items));
+  const pageLines = pages.map((page) => groupLines(page.layout.items));
+  const allLines = pageLines.flat();
   const baseline = baselineSize(pages);
   const levels = headingLevels(allLines, baseline);
+  const decorations = detectPageDecorations(pageLines);
 
   const source = zeroCounts();
-  const sections: string[] = [];
   const imagePages: number[] = [];
-  const reflow = createReflowState();
+  const reflowPagesInput: ReflowPage[] = [];
 
-  for (const page of pages) {
-    const lines = groupLines(page.layout.items);
+  for (const [index, page] of pages.entries()) {
+    const lines = pageLines[index]!;
     const visibleChars = lines.reduce((total, line) => total + countText(line.text), 0);
     const tables = detectTables(page, { warnings, limitations, unreachable });
-    const rendered = renderPage(page, levels, tables, reflow);
+    const entries = buildPageEntries(lines, levels, tables, decorations, baseline);
     // 被跳过的空页/装饰页不能计入源侧，否则源侧会凭空多出链接、图片与表格。
-    if (visibleChars < MIN_PAGE_CHARS && rendered === '') continue;
+    if (visibleChars < MIN_PAGE_CHARS && entries.length === 0) continue;
 
     source.chars += visibleChars;
     source.links += lines.reduce(
@@ -541,7 +573,7 @@ export function buildPdfMarkdown(
       source.tableRows += Math.max(0, block.grid.length - 1);
       source.tableCells += block.grid.length * block.columns;
     }
-    sections.push(`<!-- page: ${page.pageNumber} -->\n${rendered}`);
+    reflowPagesInput.push({ pageNumber: page.pageNumber, lines: entries });
   }
 
   if (imagePages.length > 0) {
@@ -557,7 +589,7 @@ export function buildPdfMarkdown(
 
   const titleLine = allLines.find((line) => levels.has(lineKey(line))) ?? allLines[0];
   return {
-    markdown: `${sections.join('\n\n')}\n`,
+    markdown: `${reflowPages(reflowPagesInput)}\n`,
     source,
     title: titleLine?.text ?? '',
     warnings,

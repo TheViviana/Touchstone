@@ -69,7 +69,8 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
         "tableCells": { "source": 54, "output": 54 },
         "headings": { "source": 9, "output": 9 },
         "images": { "source": 4, "output": 4, "unmeasured": false },
-        "orderMatch": true
+        "orderMatch": true,
+        "paragraphReflow": { "intraPairs": 1076, "brokenPairs": 31, "rate": 0.0288 }
       },
       "verdict": "pass",
       "warnings": [],
@@ -83,6 +84,8 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 ```
 
 失败样本必须留在 `failures` 并写原因，不允许从结果里删除。
+
+`paragraphReflow`（段内折行切断率，记录值、不作门槛，不参与 `judge`）：`scripts/bench-pdf.mjs` 独立按 `pdf.ts` 的 `textItem` 映射与 `pdf-layout.ts` 的 `groupLines` 复刻分行（不改写业务口径），基线字号取非空白字符数最多的字号；逐页按 y 降序取相邻行对，排除标题行（字号 ≥ 基线 × 1.15 且长度 ≤ 80 字符），段内行对要求 `|dx| ≤ max(0.3 × size, 3)` 且 `dy / size ≤ 2.05`；上一行不以 `[。！？；：.!?;:,，、）)」』”’"\]】》→…]` 结尾、且输出任意一行没有同时包含上一行去空白末 10 字与下一行去空白首 10 字时记为 `brokenPairs`，`intraPairs` 为段内行对总数，`rate = brokenPairs / intraPairs`（4 位小数，无行对时为 0）。
 
 ## 六、判定
 
@@ -98,6 +101,7 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 
 - 单文件耗时、峰值内存、模型档位（pipeline/VLM/flash）、OCR 页数。
 - 单文件超过 10 分钟或崩溃 → 视为该引擎不可用该样本，`auto` 回退内置并写 warning。
+- 段内折行切断率 `paragraphReflow`（`intraPairs` / `brokenPairs` / `rate`）：只记录，不加阈值、不改变 `Prompt.md` 第七节或本文件第六节门槛。
 
 `paragraphOrder` 的实现口径（`scripts/bench-pdf.mjs`，2026-12-23 起）：两个引擎的分行宽度不同（内置按视觉行断段、MinerU 合并整块），逐段指纹无法对齐，因此改为在 NFKC 归一化、去空白标点的全文上按 24 字切片（步长 8）计算两项——`coverage` 是基线切片在候选文本中的命中率（内容是否丢失），`inOrder` 是命中切片的候选位置做最长不减子序列后的有序率（顺序是否被打乱）；`coverage ≥ 0.95` 且 `inOrder ≥ 0.98` 才算 `orderMatch=true`，没有任何命中时记 `null` 判 `needs-confirmation`，不允许用少量样本点抬成 `pass`。
 
@@ -145,3 +149,5 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
   - `ai-principles-whitepaper-15p.pdf`（15 页）：内置 0.565s / 7801 字符 / 1 表（12 行、26 格）/ 55 标题 / 1 图；MinerU 4.4.6 101.5s / 7709 字符（内置输出的 98.8%）/ 0 表 / 76 标题 / 0 图；`paragraphOrder` coverage 0.9264、inOrder 0.9752 → `verdict=fail`（顺序两项均未达 §六 门槛，且表格数 0 < 内置 1）。
   - `ai-agent-concepts-17p.pdf`（17 页，内置报告 2 页无文本层）：内置 1.006s / 8053 字符 / 表格不可测 / 2 标题 / 2 图；MinerU 4.4.6 193.4s / 8593 字符（内置输出的 106.7%）/ 4 表 / 8 标题 / 0 图；`paragraphOrder` coverage 0.7522、inOrder 0.9785 → `verdict=fail`（覆盖未达 §六 门槛）。
   - 归档：`docs/benchmarks/results/2026-12-26-mineru-ai-principles.json`、`docs/benchmarks/results/2026-12-26-mineru-ai-agent-concepts.json`。判定：两份新样本 MinerU 均 `fail`，耗时未超 10 分钟可用性门槛；MinerU 4.4.6 在更广真实样本上仍有阅读顺序/内容覆盖缺口与表格抽取差异，**默认 `builtin` 继续不变**。本轮补充的是真实样本覆盖，不等于上游已发布“新块类型”样本；后续上游变更仍按本节口径单独补样。
+
+- 2026-12-29（CL-301，轮次三）：`scripts/bench-pdf.mjs` 增加 `metrics.paragraphReflow`（段内折行切断率，记录值、不加阈值、不改第六节硬门槛与 `Prompt.md` 第七节）。在 120 页真实样本 `deepseek-harness` 上以 `pnpm bench:pdf --engine builtin --samples <仓库外临时目录> --sample sample.pdf` 实测：`intraPairs=1076`、`brokenPairs=31`、`rate=0.0288`（2.88%）；同一几何口径对照轮次一修改前输出为 `brokenPairs=131`、`rate=0.1217`（12.17%）。MinerU 侧本轮未重跑，下次执行 `--engine both` 时按同一字段写入结果。

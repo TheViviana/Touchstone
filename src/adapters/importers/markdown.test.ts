@@ -76,3 +76,15 @@ test('空正文报 IMPORT_NO_TEXT，读取失败报 IMPORT_PARSE_FAILED', async 
     }).import({ path: 'inbox/originals/abc.md', sha256: 'sha', originalPath: '/tmp/a.md' }),
   ).rejects.toMatchObject({ code: 'IMPORT_PARSE_FAILED' });
 });
+
+test('Markdown 导入合并段落软换行，围栏代码块、列表与硬换行保持原样', async () => {
+  const raw =
+    '段落第一行\n段落第二行\n\n- 列表一\n- 列表二\n\n```js\nconst a = 1\nconst b = 2\n```\n\n硬换行第一行  \n硬换行第二行\n';
+  const result = await createMarkdownImporter({
+    readText: async () => raw,
+  }).import({ path: 'inbox/originals/a.md', sha256: 'sha', originalPath: '/tmp/a.md' });
+
+  expect(result.markdown).toBe(
+    '段落第一行段落第二行\n\n- 列表一\n- 列表二\n\n```js\nconst a = 1\nconst b = 2\n```\n\n硬换行第一行  \n硬换行第二行\n',
+  );
+});

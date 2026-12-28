@@ -174,3 +174,50 @@ test('无文本层页记警告并跳过，不产出空页块', () => {
   expect(result.markdown).not.toContain('<!-- page: 1 -->');
   expect(result.warnings).toEqual(['1 页无文本层，已跳过']);
 });
+
+function mono(text: string, x: number, y: number, size = 9): PdfTextItem {
+  return {
+    text,
+    x,
+    y,
+    width: text.length * size * 0.6,
+    height: size,
+    fontName: 'F1',
+    fontFamily: 'monospace',
+    link: null,
+  };
+}
+
+test('PDF 代码块：连续等宽小字号行输出围栏代码块，保留缩进，不按列表符号处理', () => {
+  const result = buildPdfMarkdown([
+    page(1, [
+      item(
+        '正文第一段足够长，用来把基线字号稳定在十二号，这样代码行的小字号才会被当成独立代码块而不是标题。',
+        72,
+        720,
+        12,
+      ),
+      item(
+        '正文第二段同样足够长，保证十二号字在全文里占绝对多数字符，不会被代码行抢走基线。',
+        72,
+        700,
+        12,
+      ),
+      mono('- id: skill', 54, 660),
+      mono('name: @deepseek-ai/dsh-skill', 64.8, 646, 9),
+      mono('- id: timer', 54, 632, 9),
+      item(
+        '代码之后的正文段落仍然保持正常重排，并且有足够多的字符来维持十二号基线不发生变化。',
+        72,
+        580,
+        12,
+      ),
+    ]),
+  ]);
+
+  expect(result.markdown).toContain(
+    '```\n- id: skill\n  name: @deepseek-ai/dsh-skill\n- id: timer\n```',
+  );
+  expect(result.markdown).toContain('代码之后的正文段落仍然保持正常重排');
+  expect(result.markdown).not.toContain('- - id: skill');
+});

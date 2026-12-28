@@ -220,3 +220,20 @@ test('章节读取失败映射为 IMPORT_PARSE_FAILED', async () => {
     }).import({ path: 'a.epub', sha256: 'sha', originalPath: 'a.epub' }),
   ).rejects.toMatchObject({ code: 'IMPORT_PARSE_FAILED' });
 });
+
+test('EPUB 导入合并章节段落软换行，保留 <br> 与代码块', async () => {
+  const result = await createEpubImporter({
+    readBytes: async () => new Uint8Array(),
+    openBook: async () =>
+      fakeBook(
+        '<html><body><h1>第一章</h1><p>第一行内容\n第二行内容</p>' +
+          '<p>line one\nline two</p><p>硬换行前<br>硬换行后</p>' +
+          '<pre><code>x = 1\ny = 2</code></pre></body></html>',
+      ),
+  }).import({ path: 'a.epub', sha256: 'sha', originalPath: 'a.epub' });
+
+  expect(result.markdown).toContain('## 第一章\n\n第一行内容 第二行内容');
+  expect(result.markdown).toContain('line one line two');
+  expect(result.markdown).toContain('硬换行前  \n硬换行后');
+  expect(result.markdown).toContain('```\nx = 1\ny = 2\n```');
+});
