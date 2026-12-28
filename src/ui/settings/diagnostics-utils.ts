@@ -7,7 +7,7 @@ export const HEALTH_LABEL: Record<HealthState, string> = {
   off: '未启用',
 };
 
-export const MODULE_KIND_LABEL: Record<string, string> = {
+const MODULE_KIND_LABEL: Record<string, string> = {
   importer: '导入器',
   cleaner: '清洗器',
   translator: '翻译器',

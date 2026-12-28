@@ -1,5 +1,5 @@
+use super::rag_json;
 use super::tests::{block_on, serve_raw};
-use super::{client, rag_json};
 
 #[test]
 fn redirects_are_not_followed_by_the_shared_client() {
@@ -14,7 +14,7 @@ fn redirects_are_not_followed_by_the_shared_client() {
     );
     let (origin, handle) = serve_raw(Box::leak(redirect.into_bytes().into_boxed_slice()));
 
-    let payload = block_on(rag_json(client(), &origin, "/health", None)).expect("302 应原样返回");
+    let payload = block_on(rag_json(&origin, "/health", None)).expect("302 应原样返回");
     handle.join().unwrap();
     assert_eq!(payload.status, 302);
     assert_eq!(payload.body, "{}");

@@ -6,19 +6,18 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: '0 2 * * 1'
 
 permissions:
   contents: read
 
-# 同一分支连推时取消旧运行：PR 取最新提交，main 上的 push 保留（发布核对需要完整历史）。
+# 同一分支同一事件连推时取消旧运行：PR 取最新提交，main 上的 push 保留（发布核对需要完整历史）。
+# 并发组带事件维度：手动触发（workflow_dispatch）不得堵住 push 的并发组。
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # PR 按改动文件经触发矩阵强制分派 quality / rust / e2e / e2e-desktop；push、定时与手动触发跑全量。
+  # PR 按改动文件经触发矩阵强制分派 quality / rust / e2e / e2e-desktop；push 与手动触发跑全量。
   dispatch:
     name: dispatch
     runs-on: ubuntu-latest
@@ -74,11 +73,12 @@ jobs:
       - run: node scripts/rag-regression.mjs --offline
 
   # 质量回归依赖本机服务，只能在装好服务、模型与 gold 数据的 self-hosted runner 上跑；
-  # 每周一 02:00 UTC 与手动触发。证据必须带引擎与提交号，并以 artifact 形式随构建保留，
-  # 不能只在注释里假定 runner 会自己提交历史。
+  # 仓库尚未注册标签为 rag-regression 的 runner 前只保留手动触发（workflow_dispatch），
+  # 不设定时任务，避免每周定时 run 永久排队占住并发组；注册 runner 后再恢复定时触发。
+  # 证据必须带引擎与提交号，并以 artifact 形式随构建保留，不能只在注释里假定 runner 会自己提交历史。
   rag-regression-live:
     name: rag-regression-live
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, rag-regression]
     steps:
       - uses: actions/checkout@v7

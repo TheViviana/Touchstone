@@ -43,7 +43,7 @@ const messageId = () => `msg-${crypto.randomUUID()}`;
 type ChatHistoryTurn = { role: 'user' | 'assistant'; content: string };
 
 /** 取当前会话最近 6 条有效消息作为追问历史；错误、空回答与流式占位不送桥。 */
-export function conversationHistory(messages: readonly ChatMessage[]): ChatHistoryTurn[] {
+function conversationHistory(messages: readonly ChatMessage[]): ChatHistoryTurn[] {
   const turns: ChatHistoryTurn[] = [];
   for (const message of messages) {
     if (message.role === 'user') {

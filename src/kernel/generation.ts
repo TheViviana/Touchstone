@@ -6,7 +6,7 @@ import { TouchstoneError } from './errors';
 import { promptPackPath } from './prompt-pack';
 import { tokenCountEstimate, wordCount } from './publish';
 
-export const GENERATION_RECORD_VERSION = 1;
+const GENERATION_RECORD_VERSION = 1;
 
 export interface GenerationRecord {
   readonly version: typeof GENERATION_RECORD_VERSION;

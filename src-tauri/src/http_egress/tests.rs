@@ -279,29 +279,28 @@ fn translate_endpoint_builds_fixed_google_and_mymemory_urls() {
 
 #[test]
 fn body_validation_rejects_invalid_json_oversize_and_get_body() {
-    let client = client();
     let base = "http://127.0.0.1:1";
     assert_eq!(
-        block_on(rag_json(client, base, "/search", Some("not json")))
+        block_on(rag_json(base, "/search", Some("not json")))
             .unwrap_err()
             .code,
         "HTTP_REQUEST_INVALID"
     );
     let oversize = format!("{{\"q\":\"{}\"}}", "a".repeat(MAX_REQUEST_BODY_BYTES));
     assert_eq!(
-        block_on(rag_json(client, base, "/search", Some(&oversize)))
+        block_on(rag_json(base, "/search", Some(&oversize)))
             .unwrap_err()
             .code,
         "HTTP_REQUEST_TOO_LARGE"
     );
     assert_eq!(
-        block_on(rag_json(client, base, "/health", Some("{}")))
+        block_on(rag_json(base, "/health", Some("{}")))
             .unwrap_err()
             .code,
         "HTTP_REQUEST_INVALID"
     );
     assert_eq!(
-        block_on(llm_json(client, base, "not json", "sk-test"))
+        block_on(llm_json(base, "not json", "sk-test"))
             .unwrap_err()
             .code,
         "HTTP_REQUEST_INVALID"
@@ -329,7 +328,7 @@ fn event_json_frames_carry_type_and_fields() {
 #[test]
 fn rag_json_round_trips_get_and_post_and_preserves_headers() {
     let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"chunks":1}"#));
-    let payload = block_on(rag_json(client(), &base, "/health", None)).unwrap();
+    let payload = block_on(rag_json(&base, "/health", None)).unwrap();
     let request = handle.join().unwrap();
     assert!(request.starts_with("GET /health HTTP/1.1"), "{request}");
     assert_eq!(payload.status, 200);
@@ -338,7 +337,6 @@ fn rag_json_round_trips_get_and_post_and_preserves_headers() {
 
     let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"hits":[]}"#));
     let payload = block_on(rag_json(
-        client(),
         &base,
         "/search",
         Some(r#"{"query":"hi","topn":1}"#),
@@ -361,7 +359,6 @@ fn non_2xx_status_is_preserved_for_ts_error_mapping() {
         r#"{"error":"no"}"#,
     ));
     let payload = block_on(llm_json(
-        client(),
         &base,
         r#"{"model":"default","messages":[],"stream":false}"#,
         "sk-test",
@@ -379,13 +376,7 @@ fn non_2xx_status_is_preserved_for_ts_error_mapping() {
 #[test]
 fn llm_requests_carry_bearer_header_and_reject_blank_or_invalid_key() {
     let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"ok":true}"#));
-    let payload = block_on(llm_json(
-        client(),
-        &base,
-        r#"{"messages":[]}"#,
-        "  sk-live  ",
-    ))
-    .unwrap();
+    let payload = block_on(llm_json(&base, r#"{"messages":[]}"#, "  sk-live  ")).unwrap();
     let request = handle.join().unwrap().to_lowercase();
     assert!(
         request.contains("authorization: bearer sk-live"),
@@ -394,7 +385,7 @@ fn llm_requests_carry_bearer_header_and_reject_blank_or_invalid_key() {
     assert_eq!(payload.status, 200);
 
     for key in ["", "   ", "bad\r\nkey"] {
-        let error = block_on(llm_json(client(), &base, "{}", key)).unwrap_err();
+        let error = block_on(llm_json(&base, "{}", key)).unwrap_err();
         assert_eq!(error.code, "LLM_AUTH_FAILED");
     }
 }
@@ -402,7 +393,7 @@ fn llm_requests_carry_bearer_header_and_reject_blank_or_invalid_key() {
 #[test]
 fn send_once_enforces_response_size_limit() {
     let (base, handle) = serve_raw(leaked_json_response("200 OK", "0123456789abcdef"));
-    let request = rag_request(client(), &base, "/reload", None).unwrap();
+    let request = rag_request(&base, "/reload", None).unwrap();
     let error = block_on(send_once(request, Duration::from_secs(2), 4)).unwrap_err();
     handle.join().unwrap();
     assert_eq!(error.code, "HTTP_RESPONSE_TOO_LARGE");
@@ -414,7 +405,7 @@ fn send_once_times_out_when_server_stalls() {
         thread::sleep(Duration::from_millis(250));
         let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
     });
-    let request = rag_request(client(), &base, "/health", None).unwrap();
+    let request = rag_request(&base, "/health", None).unwrap();
     let error = block_on(send_once(request, Duration::from_millis(50), 1024)).unwrap_err();
     handle.join().unwrap();
     assert_eq!(error.code, "HTTP_TIMEOUT");
@@ -434,7 +425,6 @@ fn stream_request_forwards_headers_and_raw_chunks() {
     });
     let mut parts = Vec::new();
     block_on(rag_ask_stream(
-        client(),
         &base,
         r#"{"query":"hi","stream":true}"#,
         |part| {
@@ -469,7 +459,7 @@ fn stream_request_rejects_oversize_and_propagates_emit_errors() {
             b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n0123456789",
         );
     });
-    let request = client().get(format!("{base}/stream"));
+    let request = client_for(&base).get(format!("{base}/stream"));
     let error = block_on(stream_request(request, Duration::from_secs(2), 4, |_| {
         Ok(())
     }))
@@ -482,7 +472,7 @@ fn stream_request_rejects_oversize_and_propagates_emit_errors() {
             b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\nchunk",
         );
     });
-    let request = client().get(format!("{base}/stream"));
+    let request = client_for(&base).get(format!("{base}/stream"));
     let error = block_on(stream_request(
         request,
         Duration::from_secs(2),
@@ -506,7 +496,7 @@ fn stream_request_times_out_when_chunks_stall() {
         let _ = stream.flush();
         thread::sleep(Duration::from_millis(250));
     });
-    let request = client().get(format!("{base}/stream"));
+    let request = client_for(&base).get(format!("{base}/stream"));
     let error = block_on(stream_request(
         request,
         Duration::from_millis(50),
@@ -545,7 +535,7 @@ fn run_cancellable_returns_value_and_aborts_inflight_stream() {
         canceller_state.cancel("req-5").unwrap();
     });
     let future = async move {
-        let request = client().get(format!("{base}/stream"));
+        let request = client_for(&base).get(format!("{base}/stream"));
         stream_request(request, Duration::from_secs(2), 1024, |_| Ok(())).await
     };
     let error = block_on(run_cancellable(registration, future)).unwrap_err();
@@ -563,7 +553,7 @@ mod stt;
 #[test]
 fn llm_models_requests_get_with_bearer_and_maps_non_2xx() {
     let (base, handle) = serve_raw(leaked_json_response("200 OK", r#"{"data":[{"id":"m1"}]}"#));
-    let payload = block_on(llm_models_json(client(), &base, "sk-live")).unwrap();
+    let payload = block_on(llm_models_json(&base, "sk-live")).unwrap();
     let request = handle.join().unwrap().to_lowercase();
     assert!(request.starts_with("get /v1/models http/1.1"), "{request}");
     assert!(
@@ -573,12 +563,12 @@ fn llm_models_requests_get_with_bearer_and_maps_non_2xx() {
     assert_eq!(payload.status, 200);
 
     let (base, handle) = serve_raw(leaked_json_response("401 Unauthorized", "{}"));
-    let payload = block_on(llm_models_json(client(), &base, "sk-live")).unwrap();
+    let payload = block_on(llm_models_json(&base, "sk-live")).unwrap();
     handle.join().unwrap();
     assert_eq!(payload.status, 401);
 
     assert_eq!(
-        block_on(llm_models_json(client(), "http://127.0.0.1:1", "  "))
+        block_on(llm_models_json("http://127.0.0.1:1", "  "))
             .unwrap_err()
             .code,
         "LLM_AUTH_FAILED"

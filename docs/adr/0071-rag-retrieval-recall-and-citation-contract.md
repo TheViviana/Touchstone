@@ -1,6 +1,6 @@
 # ADR 0071 · RAG 默认档召回与引用命中收口：词项扩展、快排权重与引用契约
 
-- 状态：已实施（指标未达标，双语原版口径待用户拍板）
+- 状态：已实施（S4 已达标收口：答案满足率 0.9667、引用命中率 0.8667、fact hit@8 0.9667，见 ADR 0073；F08 双语目录页口径保留为已知金样项）
 - 日期：2026-12-27
 - 关联：ADR 0056、ADR 0057、ADR 0067、ADR 0069；`docs/08-RAG-REGRESSION.md` 第五、七节；`docs/reviews/2026-12-26-rag-accuracy-review.md`；`docs/reviews/2026-12-27-p1-4b-rerank-runtime-spike.md`
 
@@ -69,7 +69,7 @@ S1 基线（单轮）：fact hit@8 = 0.7333（22/30，miss `F02,F04,F08,F09,F13,
 检索命令均为：
 
 ```bash
-node scripts/rag-gold-retrieval.mjs --corpus "/Users/zero/Downloads/Crucible/开发基础知识库/01-完整Markdown知识库" --rank-mode fast --tag <tag>
+node scripts/rag-gold-retrieval.mjs --corpus "$TOUCHSTONE_GOLD_CORPUS" --rank-mode fast --tag <tag>
 ```
 
 | 方案                                                                 | fact hit@8          | MRR        | miss                            | 结论                            |
@@ -93,7 +93,7 @@ node scripts/rag-gold-retrieval.mjs --corpus "/Users/zero/Downloads/Crucible/开
 命令（均真实执行，内置引擎、默认档、温度 0、`Qwen3.5-9B-OptiQ-4bit`）：
 
 ```bash
-node scripts/rag-gold-run.mjs --corpus "/Users/zero/Downloads/Crucible/开发基础知识库/01-完整Markdown知识库" \
+node scripts/rag-gold-run.mjs --corpus "$TOUCHSTONE_GOLD_CORPUS" \
   --chat-model "Qwen3.5-9B-OptiQ-4bit" --tag s2 --run <1|2|3> --limit 60
 node scripts/rag-gold-score.mjs --tag s2 --min-runs 3
 ```

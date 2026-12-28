@@ -37,15 +37,6 @@
   box-shadow: var(--shadow-control);
 }
 
-.seg--block {
-  display: flex;
-  width: 100%;
-}
-
-.seg--block .seg__btn {
-  flex: 1;
-}
-
 .seg--verdict .seg__btn[data-verdict='supported'][aria-pressed='true'] {
   color: var(--success);
 }

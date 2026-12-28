@@ -428,8 +428,11 @@ where
 #[serde(rename_all = "camelCase")]
 pub struct RollbackInfo {
     pub available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rolled_back_to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_reason: Option<String>,
 }
 

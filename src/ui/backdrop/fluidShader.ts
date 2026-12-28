@@ -127,7 +127,7 @@ export const FRAG = [
 
 // 背景是低频噪声，不需要满分辨率渲染；限制总像素可显著降低每帧片元开销。
 // 业务页背景处在多层玻璃之下，可以再低一档。
-export const MAX_PIXELS = 1_600_000;
+const MAX_PIXELS = 1_600_000;
 
 export const PIXEL_CAP: Record<Variant, number> = {
   cover: MAX_PIXELS,

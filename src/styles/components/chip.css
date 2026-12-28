@@ -1,4 +1,4 @@
-/* ---------- chip / pill ---------- */
+/* ---------- chip ---------- */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -30,65 +30,6 @@
 .tag-filter .chip[aria-pressed='true'] {
   background: var(--accent-2-soft, var(--accent-soft));
   color: var(--accent-2-ink, var(--accent-ink));
-}
-
-.chip--index {
-  justify-content: center;
-  width: 22px;
-  padding: 0;
-  border-color: transparent;
-  border-radius: var(--r-xs);
-  background: var(--surface-3);
-  color: var(--text-secondary);
-}
-
-.chip--index[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 18px;
-  min-width: 18px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-11);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-.pill--muted {
-  background: var(--surface-3);
-  color: var(--text-tertiary);
-}
-
-.pill--accent {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.pill--ok {
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.pill--warn {
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.pill--err {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.pill--count {
-  height: 16px;
-  min-width: 16px;
-  padding: 0 5px;
 }
 
 .status-locked {

@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { TouchstoneError } from './errors';
 
-export const NOTE_STATUSES = ['draft', 'cleaned', 'reviewed', 'published', 'withdrawn'] as const;
-export const VERDICTS = ['supported', 'refuted', 'open'] as const;
-export const SOURCE_KINDS = ['pdf', 'html', 'epub', 'markdown', 'manual'] as const;
-export const CLEANING_MODES = ['fidelity', 'clean'] as const;
+const NOTE_STATUSES = ['draft', 'cleaned', 'reviewed', 'published', 'withdrawn'] as const;
+const VERDICTS = ['supported', 'refuted', 'open'] as const;
+const SOURCE_KINDS = ['pdf', 'html', 'epub', 'markdown', 'manual'] as const;
+const CLEANING_MODES = ['fidelity', 'clean'] as const;
 
 export type NoteStatus = (typeof NOTE_STATUSES)[number];
 export type Verdict = (typeof VERDICTS)[number];
@@ -44,7 +44,7 @@ const ragSchema = z
  * frontmatter 的唯一契约：全字段必填、枚举受限、不接受的字段直接报错。
  * `cleaning.report` / `cleaning.coverage` 为 null 表示"尚未测量"，不以 0 冒充。
  */
-export const noteMetaSchema = z
+const noteMetaSchema = z
   .object({
     id: z.string().min(1),
     title: z.string(),

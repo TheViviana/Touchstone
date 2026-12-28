@@ -5,7 +5,8 @@
  * 而 `scripts/rag-regression.mjs --live` 与 `scripts/perf-rag.mjs` 都是对着
  * `POST ${TOUCHSTONE_RAG_URL}/search` 取证，导致 builtin 的 live 证据无法生成。
  * 本脚本用 src 下的真实模块在 Node 里把工作区 `custom-documents` 建成内存索引，
- * 对外暴露与旧 RAG2 桥一致的 `/search`，让上面两个脚本指向它跑出真实证据。
+ * 对外暴露旧桥兼容的只读接口（`/health`、`/docs`、`POST /search`、`POST /reload`），
+ * 让 live 检索取证与隔离烟雾都指向它跑出真实证据，不再需要本机 RAG2 桥。
  *
  * ADR 0066 起另支持 `--index-dir <path>` 直接只读加载预建索引三件套
  * （`manifest.json` / `chunks.jsonl` / `vectors.bin`，与 `--workspace`/`--docs-dir` 互斥），
@@ -64,7 +65,8 @@ function usage() {
     '',
     '内置检索引擎（ADR 0045，rag_engine=builtin）的只读 HTTP 桥：',
     '加载 src 下真实模块把 <workspace>/<docs-dir>/*.json 建成内存索引，',
-    '对外暴露与旧 RAG2 桥一致的 POST /search，供 rag-regression.mjs / perf-rag.mjs 取证。',
+    '对外暴露旧桥兼容只读接口（/health、/docs、POST /search、POST /reload），',
+    '供 rag-regression.mjs / perf-rag.mjs / test-live.mjs 与隔离烟雾取证。',
     '',
     '选项：',
     `  --port <n>          监听端口，默认 ${DEFAULT_PORT}（刻意避开生产桥 8010）`,
@@ -84,7 +86,9 @@ function usage() {
     '',
     '接口：',
     '  POST /search  {"query":"备份","topn":8} → {"hits":[{doc,chunk_id,text,score}]}',
-    '  GET  /health  → {"ok":true,"engine":"builtin","chunks":N,"dim":D,"mode":"vector+bm25"|"bm25","source":"index"|"docs","embed":"synthetic"|"endpoint"}',
+    '  GET  /docs    → {"docs":[{docId,noteId,title}]}',
+    '  POST /reload  → 重新读取文档/索引目录并在内存中重建，返回 {"reloaded":true, ...health}',
+    '  GET  /health  → {"ok":true,"engine":"builtin","strategy":"builtin","drift":false,"docs":N,"chunks":N,"dim":D,"mode":"vector+bm25"|"bm25","source":"index"|"docs","embed":"synthetic"|"endpoint"}',
     '',
     '示例（离线 BM25 取证）：',
     '  node scripts/rag-builtin-bridge.mjs --no-embed --workspace /tmp/ws',
@@ -343,13 +347,28 @@ async function handle(req, res, state) {
       sendJson(res, 200, state.health());
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/docs') {
+      sendJson(res, 200, {
+        docs: state.docs.map((doc) => ({
+          docId: doc.docId,
+          noteId: doc.noteId,
+          title: doc.title,
+        })),
+      });
+      return;
+    }
     if (req.method === 'POST' && url.pathname === '/search') {
       const { query, topn } = parseSearchRequest(await readBody(req));
       sendJson(res, 200, { hits: await searchHits(state, query, topn) });
       return;
     }
+    if (req.method === 'POST' && url.pathname === '/reload') {
+      await state.reload();
+      sendJson(res, 200, { reloaded: true, ...state.health() });
+      return;
+    }
     sendJson(res, 404, {
-      error: `未知路径：${req.method} ${url.pathname}（只支持 GET /health 与 POST /search）`,
+      error: `未知路径：${req.method} ${url.pathname}（只支持 GET /health、GET /docs、POST /search、POST /reload）`,
     });
   } catch (error) {
     if (error instanceof BadRequest) {
@@ -383,17 +402,15 @@ function listen(server, port) {
   });
 }
 
-async function serve(options, modules) {
+async function createState(options, modules) {
   let docs = [];
   let chunks = [];
   let source = 'docs';
-  let docCount;
   let loaded = null;
   if (options.indexDir) {
     loaded = await readIndexDir(options.indexDir, modules);
     chunks = loaded.chunks;
     source = 'index';
-    docCount = loaded.manifest.docCount;
   } else {
     const loadedDocs = await readDocuments(options.docsDir);
     docs = loadedDocs.docs;
@@ -414,7 +431,6 @@ async function serve(options, modules) {
         }),
       );
     }
-    docCount = docs.length;
     if (chunks.length === 0) {
       throw new Error(
         `没有可索引的块：${options.docsDir} 下文档 ${docs.length} 篇（检查 pageContent 是否有正文）`,
@@ -489,9 +505,19 @@ async function serve(options, modules) {
       });
     }
   }
+  state.docs = options.indexDir
+    ? (loaded?.manifest.docs ?? []).map((doc) => ({
+        docId: doc.docId,
+        noteId: doc.noteId,
+        title: doc.title,
+      }))
+    : docs;
   state.health = () => ({
     ok: true,
     engine: 'builtin',
+    strategy: 'builtin',
+    drift: false,
+    docs: state.docs.length,
     chunks: chunks.length,
     dim: state.dim,
     mode: state.mode,
@@ -500,7 +526,16 @@ async function serve(options, modules) {
     model: state.model,
     rerank: options.rerankModel ?? null,
   });
+  const reload = async () => {
+    Object.assign(state, await createState(options, modules), { reload });
+  };
+  state.reload = reload;
+  return state;
+}
 
+async function serve(options, modules) {
+  const state = await createState(options, modules);
+  const initial = state.health();
   const server = createHttpServer((req, res) => {
     handle(req, res, state).catch((error) => {
       process.stderr.write(`rag-builtin-bridge: 未捕获的请求错误：${errorText(error)}\n`);
@@ -515,8 +550,8 @@ async function serve(options, modules) {
     : `文档目录 ${options.docsDir}`;
   process.stdout.write(
     `rag-builtin-bridge: 监听 http://127.0.0.1:${options.port} ｜ ${sourceLabel} ｜ ` +
-      `文档 ${docCount} ｜ 块 ${chunks.length} ｜ 模式 ${state.mode} ｜ 源 ${state.source} ｜ ` +
-      `嵌入方式 ${state.embed} ｜ 嵌入模型 ${modelLabel} ｜ 重排 ${options.rerankModel ?? '未启用'}\n`,
+      `文档 ${initial.docs} ｜ 块 ${initial.chunks} ｜ 模式 ${initial.mode} ｜ 源 ${initial.source} ｜ ` +
+      `嵌入方式 ${initial.embed} ｜ 嵌入模型 ${modelLabel} ｜ 重排 ${options.rerankModel ?? '未启用'}\n`,
   );
 
   let stopping = false;
