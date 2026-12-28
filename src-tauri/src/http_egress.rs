@@ -2,7 +2,7 @@ use crate::error::{AppError, ErrorCode};
 use futures_util::future::{AbortRegistration, Abortable};
 use futures_util::StreamExt;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
-use reqwest::{Client, Method, RequestBuilder, Url};
+use reqwest::{Method, RequestBuilder, Url};
 use serde::Serialize;
 use std::future::Future;
 use std::time::{Duration, Instant};
@@ -74,7 +74,9 @@ impl TranslateProvider {
 }
 
 mod client;
-pub use client::client;
+pub use client::client_for;
+#[cfg(test)]
+pub use client::is_loopback_url;
 
 fn parse_http_url(raw: &str) -> Result<Url, AppError> {
     let url = Url::parse(raw).map_err(|_| {
@@ -296,12 +298,7 @@ pub async fn send_once(
     .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
 }
 
-fn rag_request(
-    client: &Client,
-    base: &str,
-    path: &str,
-    body: Option<&str>,
-) -> Result<RequestBuilder, AppError> {
+fn rag_request(base: &str, path: &str, body: Option<&str>) -> Result<RequestBuilder, AppError> {
     let url = rag_endpoint(base, path)?;
     let method = rag_method(path)?;
     let payload = validate_json_body(body)?;
@@ -311,7 +308,7 @@ fn rag_request(
             "GET 请求不接受请求体",
         ));
     }
-    let request = client.request(method, url);
+    let request = client_for(url.as_str()).request(method, url);
     Ok(match payload {
         Some(text) => request
             .header(CONTENT_TYPE, "application/json")
@@ -321,12 +318,11 @@ fn rag_request(
 }
 
 pub async fn rag_json(
-    client: &Client,
     base: &str,
     path: &str,
     body: Option<&str>,
 ) -> Result<HttpResponsePayload, AppError> {
-    let request = rag_request(client, base, path, body)?;
+    let request = rag_request(base, path, body)?;
     send_once(request, RAG_TIMEOUT, MAX_JSON_BYTES).await
 }
 
@@ -347,52 +343,44 @@ fn auth_header(api_key: &str) -> Result<reqwest::header::HeaderValue, AppError> 
     })
 }
 
-fn llm_models_request(
-    client: &Client,
-    base: &str,
-    api_key: &str,
-) -> Result<RequestBuilder, AppError> {
+fn llm_models_request(base: &str, api_key: &str) -> Result<RequestBuilder, AppError> {
     let url = llm_models_endpoint(base)?;
     let authorization = auth_header(api_key)?;
-    Ok(client.get(url).header(AUTHORIZATION, authorization))
+    Ok(client_for(url.as_str())
+        .get(url)
+        .header(AUTHORIZATION, authorization))
 }
 
-fn llm_request(
-    client: &Client,
-    base: &str,
-    body: &str,
-    api_key: &str,
-) -> Result<RequestBuilder, AppError> {
-    llm_post_request(client, llm_endpoint(base)?, body, api_key)
+fn llm_request(base: &str, body: &str, api_key: &str) -> Result<RequestBuilder, AppError> {
+    llm_post_request(llm_endpoint(base)?, body, api_key)
 }
 
 pub async fn llm_json(
-    client: &Client,
     base: &str,
     body: &str,
     api_key: &str,
 ) -> Result<HttpResponsePayload, AppError> {
-    let request = llm_request(client, base, body, api_key)?;
+    let request = llm_request(base, body, api_key)?;
     send_once(request, LLM_TIMEOUT, MAX_JSON_BYTES).await
 }
 
-pub async fn llm_models_json(
-    client: &Client,
-    base: &str,
-    api_key: &str,
-) -> Result<HttpResponsePayload, AppError> {
-    let request = llm_models_request(client, base, api_key)?;
+pub async fn llm_models_json(base: &str, api_key: &str) -> Result<HttpResponsePayload, AppError> {
+    let request = llm_models_request(base, api_key)?;
     send_once(request, LLM_TIMEOUT, MAX_JSON_BYTES).await
 }
 
 pub async fn translate_json(
-    client: &Client,
     provider: TranslateProvider,
     text: &str,
     target_lang: &str,
 ) -> Result<HttpResponsePayload, AppError> {
     let url = translate_endpoint(provider, text, target_lang)?;
-    send_once(client.get(url), TRANSLATE_TIMEOUT, MAX_JSON_BYTES).await
+    send_once(
+        client_for(url.as_str()).get(url),
+        TRANSLATE_TIMEOUT,
+        MAX_JSON_BYTES,
+    )
+    .await
 }
 
 /// 流式请求：先发 `Headers`，再按网络分片原样转发，整段读取超时按「空闲超时」计。
@@ -442,30 +430,19 @@ where
     Ok(())
 }
 
-pub async fn rag_ask_stream<F>(
-    client: &Client,
-    base: &str,
-    body: &str,
-    emit: F,
-) -> Result<(), AppError>
+pub async fn rag_ask_stream<F>(base: &str, body: &str, emit: F) -> Result<(), AppError>
 where
     F: FnMut(StreamPart) -> Result<(), AppError>,
 {
-    let request = rag_request(client, base, "/ask", Some(body))?;
+    let request = rag_request(base, "/ask", Some(body))?;
     stream_request(request, RAG_STREAM_TIMEOUT, MAX_STREAM_BYTES, emit).await
 }
 
-pub async fn llm_stream<F>(
-    client: &Client,
-    base: &str,
-    body: &str,
-    api_key: &str,
-    emit: F,
-) -> Result<(), AppError>
+pub async fn llm_stream<F>(base: &str, body: &str, api_key: &str, emit: F) -> Result<(), AppError>
 where
     F: FnMut(StreamPart) -> Result<(), AppError>,
 {
-    let request = llm_request(client, base, body, api_key)?;
+    let request = llm_request(base, body, api_key)?;
     stream_request(request, LLM_STREAM_TIMEOUT, MAX_STREAM_BYTES, emit).await
 }
 
@@ -479,7 +456,7 @@ pub async fn run_rag_json(
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
     let started = Instant::now();
-    let result = run_cancellable(registration, rag_json(client(), base, path, body)).await;
+    let result = run_cancellable(registration, rag_json(base, path, body)).await;
     extra::log_http_outcome("rag", started, &result);
     state.finish(request_id);
     result
@@ -494,7 +471,7 @@ pub async fn run_llm_json(
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
     let started = Instant::now();
-    let result = run_cancellable(registration, llm_json(client(), base, body, api_key)).await;
+    let result = run_cancellable(registration, llm_json(base, body, api_key)).await;
     extra::log_http_outcome("llm", started, &result);
     state.finish(request_id);
     result
@@ -508,7 +485,7 @@ pub async fn run_llm_models(
 ) -> Result<HttpResponsePayload, AppError> {
     let registration = state.register(request_id)?;
     let started = Instant::now();
-    let result = run_cancellable(registration, llm_models_json(client(), base, api_key)).await;
+    let result = run_cancellable(registration, llm_models_json(base, api_key)).await;
     extra::log_http_outcome("llm_models", started, &result);
     state.finish(request_id);
     result
@@ -524,11 +501,7 @@ pub async fn run_translate(
     let provider = TranslateProvider::parse(provider)?;
     let registration = state.register(request_id)?;
     let started = Instant::now();
-    let result = run_cancellable(
-        registration,
-        translate_json(client(), provider, text, target_lang),
-    )
-    .await;
+    let result = run_cancellable(registration, translate_json(provider, text, target_lang)).await;
     extra::log_http_outcome("translate", started, &result);
     state.finish(request_id);
     result
@@ -546,7 +519,7 @@ where
 {
     let registration = state.register(request_id)?;
     let started = Instant::now();
-    let result = run_cancellable(registration, rag_ask_stream(client(), base, body, emit)).await;
+    let result = run_cancellable(registration, rag_ask_stream(base, body, emit)).await;
     if let Err(error) = &result {
         let elapsed = started.elapsed().as_millis();
         let code = error.code.as_str();
@@ -568,11 +541,7 @@ where
     F: FnMut(StreamPart) -> Result<(), AppError>,
 {
     let registration = state.register(request_id)?;
-    let result = run_cancellable(
-        registration,
-        llm_stream(client(), base, body, api_key, emit),
-    )
-    .await;
+    let result = run_cancellable(registration, llm_stream(base, body, api_key, emit)).await;
     state.finish(request_id);
     result
 }

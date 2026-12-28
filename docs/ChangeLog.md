@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-290 · 2026-12-28 · Rust HTTP 出口 · 回环地址绕过系统代理，修复本机 `pnpm check` 的两例失败（通过）
+
+- 依据：本机 macOS 系统代理 `127.0.0.1:1082`（例外含 `localhost` 不含 `127.0.0.1`）；不设 `NO_PROXY` 跑 `cd src-tauri && cargo test --locked` 时 `http_egress::tests::extra::transport_errors_map_to_transport_and_timeout` 与 `http_egress::tests::media::media_send_rejects_oversize_binary_and_maps_transport_errors` 对关闭端口 `127.0.0.1:1` 的请求拿到代理 `503` 而失败；ADR 0028 原 `Client::builder()` 未处理代理。
+- 改动文件：`src-tauri/src/http_egress/client.rs`（新增纯函数 `is_loopback_url`：`127.0.0.1`/`::1`/`localhost` 大小写与端口/路径不敏感，非法 URL 返回 false；新增 `client_for(url)`：回环 URL 用 `.no_proxy()` 客户端、非回环沿用系统代理，两个 `Client` 各用 `OnceLock` 缓存，均保留 10s 连接超时与 `redirect::Policy::none()`；移除原 `client()`）；`src-tauri/src/http_egress.rs`（`rag_request` / `rag_json` / `llm_models_request` / `llm_request` / `llm_json` / `llm_models_json` / `translate_json` / `rag_ask_stream` / `llm_stream` 去掉 `client` 参数，按构造出的请求 URL 内部调用 `client_for`；`run_*` 去掉 `client()` 传参；`is_loopback_url` 仅在 `#[cfg(test)]` 重导出）；`src-tauri/src/http_egress/extra.rs`、`media.rs`、`stt.rs`（`llm_post_request` 与各 `*_json` / `image_fetch_binary` / `stt_transcribe_json` 同步去掉 `client` 参数并按 URL 选择客户端）；`src-tauri/src/http_egress/tests.rs`、`tests/{extra,media,stt}.rs`、`redirect_tests.rs`（调用点同步，需求外的断言未改；`tests/extra.rs` 新增 `loopback_urls_are_detected_for_proxy_bypass`，覆盖 5 个正例与 4 个反例）；`docs/adr/0028-http-egress-in-rust.md`（文末追加「修订 · 2026-12-28 · 回环地址绕过系统代理」）；`docs/10-TROUBLESHOOTING.md`（§五补系统代理下回环请求已显式绕过、不再需要 `NO_PROXY` 的排障行）；`docs/ChangeLog.md`（本条目）。未改白名单/重定向/超时/上限语义与前端。
+- 验证命令与结果：修复前 `cd src-tauri && cargo test --locked transport_errors_map_to_transport_and_timeout` → `FAILED`，返回 `HttpResponsePayload { status: 503, content_type: "", body: "" }`，退出码 101；新测试先红（`is_loopback_url not found`）后绿；修复后（不设 `NO_PROXY`）`cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked` → `test result: ok. 356 passed; 0 failed`，退出码 0；`NO_PROXY=127.0.0.1,localhost cargo test --locked` → 同样 `356 passed; 0 failed`，退出码 0；`pnpm lint && pnpm typecheck` → 退出码 0；本批次 commit 前全部门禁（format:check / lint / typecheck / gate:versions / gate:deps / gate:file-size / gate:docs / gate:adr / gate:changelog / gate:flaky / gate:ipc / gate:reg / gate:test-count / gate:baseline）退出码 0。
+- 结论：通过，回环目标的 Rust HTTP 请求不再经过系统代理，既有两条闭端口回归用例在未设置 `NO_PROXY` 的本机代理环境下直接通过；远端目标仍保留系统代理行为；Rust 测试 355 → 356（新增 1 条纯函数用例）。
+- 遗留项：无。
+
 ### CL-289 · 2026-12-28 · CI 治理 · 恢复主干 CI：并发组加事件维度并移除无 runner 的定时触发（通过）
 
 - 依据：2026-12-28 定时 run `52267502382`（`schedule`，09:35:59Z 起 queued）占住 concurrency group `ci-refs/heads/main`，push run `52322129236`（HEAD `c937588`）pending 约 24 分钟且 0 个 job；`gh api repos/TheViviana/Touchstone/actions/runners` 返回 `total_count=0`，仓库尚无 `[self-hosted, rag-regression]` runner；`docs/06-TESTING.md` 六之三与 `docs/08-RAG-REGRESSION.md` §十 live 证据口径需同步。
