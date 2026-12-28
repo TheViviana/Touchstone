@@ -194,7 +194,14 @@ test('release.yml：只在 tag v* 或手动触发时发布，校验版本并上�
   assert.match(yaml, /gate:versions/);
   assert.match(yaml, /aarch64-apple-darwin/);
   assert.match(yaml, /scripts\/release\/latest-json\.mjs/);
-  assert.match(yaml, /gh release (create|upload)/);
+  assert.match(yaml, /gh release create "\$TAG"/);
+  // 已存在的 Release 必须直接失败，禁止 --clobber 覆盖已发布资产（重复发布事故回归）
+  assert.doesNotMatch(yaml, /--clobber/);
+  assert.doesNotMatch(yaml, /gh release upload/);
+  assert.match(yaml, /gh release view "\$TAG"/);
+  assert.match(yaml, /已发布资产不可覆盖/);
+  assert.match(yaml, /bump 版本并使用新 tag/);
+  assert.match(yaml, /actions\/checkout@v7/);
   assert.match(yaml, /secrets\.TAURI_SIGNING_PRIVATE_KEY/);
   assert.match(yaml, /secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD/);
   assert.match(yaml, /缺少|配置 GitHub Secrets|configure/i);

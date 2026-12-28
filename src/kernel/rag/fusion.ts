@@ -18,7 +18,7 @@ export interface FusedHit {
   sourceScores: Partial<Record<FusionSource, number>>;
 }
 
-export const RRF_K = 60;
+const RRF_K = 60;
 
 /**
  * Reciprocal Rank Fusion：每个来源只按名次计分（与原始分数量纲无关），

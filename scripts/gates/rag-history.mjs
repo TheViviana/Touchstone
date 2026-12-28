@@ -60,6 +60,35 @@ function historyEntryPassed(entry = {}) {
   return Number(entry.retCov) >= Number(entry.threshold ?? 0.95);
 }
 
+/** 当前 gold 集的题量与可计分题数（只有 fact + multi 进入检索覆盖计分）。 */
+export function goldCounts(gold = {}) {
+  const items = Array.isArray(gold?.items) ? gold.items : [];
+  const scoreable = items.filter((item) => item.type === 'fact' || item.type === 'multi').length;
+  return { items: items.length, scoreable };
+}
+
+/**
+ * 历史证据与新金样题量一致性：最近一次 passed 条目的 items/scoreable 必须与当前 gold 一致，
+ * 否则旧口径（如 v2 31 题）不能为 v3 60 题背书。返回的问题带 RAG_HISTORY_STALE 便于日志检索。
+ */
+export function goldHistoryConsistency(history = [], counts = {}) {
+  const passed = latestPassed(history);
+  const expectedItems = Number(counts?.items ?? 0);
+  if (!passed || !(expectedItems > 0)) return { stale: false, problems: [] };
+  const problems = [];
+  if (Number(passed.items) !== expectedItems) {
+    problems.push(
+      `RAG_HISTORY_STALE 最近一次通过的 RAG 回归 items=${passed.items ?? 'n/a'} 与当前 gold ${expectedItems} 不一致`,
+    );
+  }
+  if (Number(passed.scoreable) !== Number(counts?.scoreable)) {
+    problems.push(
+      `RAG_HISTORY_STALE 最近一次通过的 RAG 回归 scoreable=${passed.scoreable ?? 'n/a'} 与当前 gold ${counts?.scoreable ?? 'n/a'} 不一致`,
+    );
+  }
+  return { stale: problems.length > 0, problems };
+}
+
 export function latestPassed(history = []) {
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const entry = history[index] ?? {};

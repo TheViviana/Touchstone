@@ -54,12 +54,6 @@
   margin: 12px;
 }
 
-.toolbar__group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .toolbar__sep {
   flex: none;
   width: 1px;

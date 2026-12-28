@@ -332,3 +332,72 @@ fn open_app_bundle_spawns_open_without_panicking() {
     // 不存在的路径：spawn 本身成功（open 进程随后自行退出），覆盖函数调用路径。
     let _ = open_app_bundle(Path::new("/nonexistent/Touchstone.app"));
 }
+
+#[test]
+fn update_check_result_omits_none_fields_on_the_wire() {
+    // 回归 CL-278：Rust 的 None 若序列化成 null，前端 parseUpdateInfo（只接受字段缺省或字符串）
+    // 会报 STATE_INVALID「更新检查结果格式非法」；无新版本与有更新两条路径都不允许出现 null 字段。
+    let latest = check_result_from(None, "0.6.0");
+    assert_eq!(
+        serde_json::to_value(&latest).expect("serialize"),
+        serde_json::json!({ "available": false, "currentVersion": "0.6.0" })
+    );
+
+    let available = check_result_from(
+        Some(UpdateMeta {
+            version: "0.6.1".into(),
+            body: Some("修复说明".into()),
+            date_unix: Some(0),
+            current_version: "0.6.0".into(),
+        }),
+        "0.6.0",
+    );
+    assert_eq!(
+        serde_json::to_value(&available).expect("serialize"),
+        serde_json::json!({
+            "available": true,
+            "version": "0.6.1",
+            "notes": "修复说明",
+            "publishedAt": "1970-01-01T00:00:00+00:00",
+            "currentVersion": "0.6.0"
+        })
+    );
+
+    let no_body = check_result_from(
+        Some(UpdateMeta {
+            version: "0.6.1".into(),
+            body: None,
+            date_unix: None,
+            current_version: "0.6.0".into(),
+        }),
+        "0.6.0",
+    );
+    let no_body_json = serde_json::to_value(&no_body).expect("serialize");
+    assert!(no_body_json.get("notes").is_none());
+    assert!(no_body_json.get("publishedAt").is_none());
+    assert_eq!(no_body_json["version"], "0.6.1");
+}
+
+#[test]
+fn update_progress_omits_unknown_total_and_percent_on_the_wire() {
+    // 回归 CL-278：前端 parseProgress 拒收 null，未知总大小/百分比时不应下发 null 字段。
+    let unknown = UpdateProgress {
+        downloaded: 10,
+        total: None,
+        percent: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&unknown).expect("serialize"),
+        serde_json::json!({ "downloaded": 10 })
+    );
+
+    let known = UpdateProgress {
+        downloaded: 10,
+        total: Some(200),
+        percent: Some(5.0),
+    };
+    assert_eq!(
+        serde_json::to_value(&known).expect("serialize"),
+        serde_json::json!({ "downloaded": 10, "total": 200, "percent": 5.0 })
+    );
+}

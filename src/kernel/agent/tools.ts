@@ -19,11 +19,11 @@ export const AGENT_MAX_TOOL_CALLS = 6;
 /** 回填给模型的单条工具结果最大字符数，超出截断并附截断标记。 */
 export const AGENT_RESULT_MAX_CHARS = 4000;
 /** 模型给出的参数串上限，防止超大参数占满上下文。 */
-export const AGENT_ARGS_MAX_CHARS = 4000;
+const AGENT_ARGS_MAX_CHARS = 4000;
 /** 草稿正文上限。 */
-export const AGENT_PROPOSE_MAX_CHARS = 20000;
+const AGENT_PROPOSE_MAX_CHARS = 20000;
 /** 读取片段单次上限。 */
-export const AGENT_PASSAGE_MAX_CHARS = 2000;
+const AGENT_PASSAGE_MAX_CHARS = 2000;
 
 export interface AgentToolDefinition {
   name: AgentToolName;

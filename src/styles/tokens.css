@@ -447,12 +447,7 @@ html[data-scrolling='true'] ::-webkit-scrollbar-thumb {
   border: 0;
 }
 
-.numeric,
 code,
-.score-value,
-.job-time,
-.job-attempts,
-.statusbar,
 .stat {
   font-variant-numeric: tabular-nums lining-nums;
 }

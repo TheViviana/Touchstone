@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   answerHistoryEntry,
   answerReleaseVerdict,
+  goldCounts,
+  goldHistoryConsistency,
   historyEntry,
   latestPassed,
   releaseVerdict,
@@ -317,4 +319,61 @@ test('答案级评测发布判定：失败无豁免阻断，有有效豁免放�
   };
   assert.deepEqual(answerReleaseVerdict([legacy]).problems, []);
   assert.equal(answerReleaseVerdict([], { final: true }).problems.length, 1);
+});
+
+test('金样题量：items 为总题数，scoreable 只计 fact + multi', () => {
+  const gold = {
+    items: [
+      { type: 'fact' },
+      { type: 'fact' },
+      { type: 'multi' },
+      { type: 'bait' },
+      { type: 'refuse' },
+    ],
+  };
+  assert.deepEqual(goldCounts(gold), { items: 5, scoreable: 3 });
+  assert.deepEqual(goldCounts({}), { items: 0, scoreable: 0 });
+});
+
+test('历史最近 passed 与当前金样题量不一致标记 RAG_HISTORY_STALE', () => {
+  const staleRows = [
+    historyEntry({
+      at: 'v2',
+      retCov: 0.9565,
+      items: 31,
+      scoreable: 23,
+      threshold: 0.95,
+      misses: [],
+    }),
+  ];
+  const stale = goldHistoryConsistency(staleRows, { items: 60, scoreable: 42 });
+  assert.equal(stale.stale, true);
+  assert.equal(stale.problems.length, 2);
+  assert.match(stale.problems[0], /RAG_HISTORY_STALE/);
+  assert.match(stale.problems[0], /items=31.*60/);
+  assert.match(stale.problems[1], /scoreable=23.*42/);
+
+  const currentRows = [
+    historyEntry({
+      at: 'v3',
+      retCov: 0.9667,
+      items: 60,
+      scoreable: 42,
+      threshold: 0.95,
+      misses: [],
+    }),
+  ];
+  assert.deepEqual(goldHistoryConsistency(currentRows, { items: 60, scoreable: 42 }), {
+    stale: false,
+    problems: [],
+  });
+  // 没有通过记录或没有金样时由 releaseVerdict 处理缺证据，不重复报陈旧。
+  assert.deepEqual(goldHistoryConsistency([], { items: 60, scoreable: 42 }), {
+    stale: false,
+    problems: [],
+  });
+  assert.deepEqual(goldHistoryConsistency(staleRows, { items: 0, scoreable: 0 }), {
+    stale: false,
+    problems: [],
+  });
 });

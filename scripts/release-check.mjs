@@ -1,6 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { answerReleaseVerdict, releaseVerdict } from './gates/rag-history.mjs';
+import {
+  answerReleaseVerdict,
+  goldCounts,
+  goldHistoryConsistency,
+  releaseVerdict,
+} from './gates/rag-history.mjs';
 import { coverageGuard } from './gates/baseline.mjs';
 import { releaseNoteProblems } from './gates/release-notes.mjs';
 
@@ -68,6 +73,17 @@ for (const [label, relative, judge, expectedEngine] of [
   const verdict = judge(history, { final, expectedEngine });
   for (const warning of verdict.warnings ?? []) {
     process.stdout.write(`release-check: WARN ${label} ${warning}\n`);
+  }
+  if (label === 'RAG 回归') {
+    // 历史 passed 条目必须与当前金样题量一致：旧 v2 31 题不能为 v3 60 题背书。
+    const stale = goldHistoryConsistency(
+      history,
+      goldCounts(readJson('tests/fixtures/rag2/gold_set_v3.json')),
+    );
+    for (const problem of stale.problems) {
+      if (final) problems.push(problem);
+      else process.stdout.write(`release-check: WARN ${problem}\n`);
+    }
   }
   for (const item of verdict.waived) {
     const metric =

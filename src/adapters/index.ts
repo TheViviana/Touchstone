@@ -24,7 +24,6 @@ export {
   normalizeMineruTier,
   normalizePdfEngineMode,
 } from './tauri/pdf-engines';
-export type { PdfEngineBootstrap, PdfEngineStatus } from './tauri/pdf-engines';
 export { LEGACY_ENDPOINTS, resolveServiceEndpoints } from './tauri/app-config';
 export { createMemoryConfigStore } from './memory/config';
 export { createMemorySecretStore } from './memory/secrets';
@@ -43,46 +42,31 @@ export {
 } from './tauri/diagnostics';
 export { createMemoryDatabaseMaintenance } from './memory/database';
 export { createTauriHttpFetch } from './tauri/http-bridge';
-export type { TauriHttpBridgeOptions } from './tauri/http-bridge';
 export { createMemoryNoteRepository } from './memory/note-repository';
 export { createMemoryImportStore } from './memory/import-store';
-export type { MemoryImportStore, MemoryImportStoreOptions } from './memory/import-store';
 export { createMemoryJobQueue } from './memory/jobs';
-export type { MemoryJobQueueOptions } from './memory/jobs';
 export { createMemoryPublishLock } from './memory/publish-lock';
 export { createMemoryTranslationStore } from './memory/translation-store';
 export { createTauriTranslationStore } from './tauri/translation-store';
 export { createMemoryGenerationStore, createMemoryPromptPackStore } from './memory/writing-store';
-export type { MemoryGenerationStore } from './memory/writing-store';
 export { createTauriGenerationStore, createTauriPromptPackStore } from './tauri/writing-store';
 export { createMemoryPublishStorage } from './memory/publish-storage';
-export { createMarkdownImporter, MARKDOWN_PARSER, normalizeMarkdown } from './importers/markdown';
+export { createMarkdownImporter } from './importers/markdown';
 export { cleanMarkdown, createMarkdownCleaner } from './cleaners/markdown-clean';
-export { createHtmlImporter, HTML_PARSER } from './importers/html';
-export { createEpubImporter, EPUB_PARSER, openEpub } from './importers/epub';
-export type { EpubBook, EpubChapter, OpenEpub } from './importers/epub';
+export { createHtmlImporter } from './importers/html';
+export { createEpubImporter, openEpub } from './importers/epub';
+export type { EpubBook } from './importers/epub';
 export { createPdfImporter, PDF_PARSER } from './importers/pdf';
 export { createBuiltinPdfEngine } from './importers/pdf-builtin-engine';
 export { createImporterRegistry } from './importers/registry';
 export { createTauriVectorIndex, RAG_STAGING_DIR } from './tauri/rag-index';
 export { createMemoryVectorIndex, createEmptyVectorStatus } from './memory/rag-index';
 export { createOpenAiEmbedding } from './rag/builtin/embedding';
-export type { OpenAiEmbeddingOptions } from './rag/builtin/embedding';
 export { createOpenAiRerank } from './rag/builtin/rerank';
-export type { OpenAiRerankOptions } from './rag/builtin/rerank';
 export { createKernelKeywordIndex } from './rag/builtin/keyword';
 export { createRag2Adapter } from './rag/rag2';
-export type {
-  Rag2Adapter,
-  Rag2Options,
-  RagAnswer,
-  RagCitation,
-  RagHealth,
-  RagHit,
-  FetchLike,
-} from './rag/rag2';
+export type { FetchLike, RagHit } from './rag/rag2';
 export { createRagMaintenance } from './rag/maintenance';
-export type { MaintenanceBridge, MaintenanceBuild, RagMaintenanceOptions } from './rag/maintenance';
 export { createOmlxAdapter } from './llm/omlx';
 export { createOmlxToolChat } from './llm/tool-chat';
 export { createOmlxContextGenerator } from './llm/context-model';
@@ -104,13 +88,9 @@ export {
   createFetchSttTransport,
 } from './http/media';
 export type { ChatMessage, ChatOptions, ChatResult, OmlxAdapter, OmlxOptions } from './llm/omlx';
-export type { OmlxToolChatSource } from './llm/tool-chat';
 export { createTranslateChat } from './llm/translate-chat';
 export { createOmlxWritingModel } from './llm/writing-model';
-export type { TranslateChatOptions } from './llm/translate-chat';
 export {
-  GOOGLE_CHUNK_CHARS,
-  MYMEMORY_CHUNK_CHARS,
   createOnlineTranslate,
   langCode,
   myMemoryLangpair,
@@ -119,19 +99,11 @@ export {
   planSegments,
   splitChunks,
 } from './translate/online';
-export type { OnlineTranslateOptions, PlannedSegment } from './translate/online';
 export {
   PUBLISH_DESCRIPTION,
   PUBLISH_DOC_AUTHOR,
-  PUBLISH_DOC_SOURCE,
   createAnythingLlmPublisher,
   publishDocument,
-} from './publishers/anythingllm';
-export type {
-  AnythingLlmDocument,
-  AnythingLlmOptions,
-  AnythingLlmPublisher,
-  PublishDocumentInput,
 } from './publishers/anythingllm';
 export { createTauriPanoramaStore } from './tauri/panorama-store';
 export { createMemoryPanoramaStore } from './memory/panorama-store';
@@ -148,6 +120,6 @@ export {
 export { createOmlxPanoramaModel } from './llm/panorama-model';
 export { createTauriExternalOpener } from './tauri/external-link';
 export { createTauriUpdater } from './tauri/updater';
-export type { ProgressChannel, ProgressChannelFactory } from './tauri/updater';
+export type { ProgressChannel } from './tauri/updater';
 export { createMemoryUpdater, createUnavailableUpdater } from './memory/updater';
 export type { MemoryUpdaterOptions } from './memory/updater';

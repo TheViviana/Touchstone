@@ -50,6 +50,10 @@ test('文章右侧点阵大纲按标题生成，阅读态可跳转', async ({ pa
   const zone = page.locator('.read-main .outline-zone');
   await expect(zone).toBeAttached();
   await zone.hover();
+  // hover 后等点阵轨道展开并完成 opacity 过渡，避免点到仍处 pointer-events:none 的点。
+  const rail = zone.locator('.outline-rail');
+  await expect(rail).toHaveAttribute('data-visible', 'true');
+  await expect(rail).toHaveCSS('opacity', '1');
   await expect(zone.locator('.outline-dot')).toHaveCount(2);
 
   const deploy = zone.getByRole('button', { name: '二级标题：部署' });

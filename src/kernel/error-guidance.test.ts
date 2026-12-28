@@ -48,5 +48,5 @@ test('详情脱敏把主目录前缀替换为 <home>，保留相对信息', () =
   );
   expect(redactHomePath('/home/bob/file.txt')).toBe('<home>/file.txt');
   expect(redactHomePath('无路径文本')).toBe('无路径文本');
-  expect(redactHomePath('/Users/a 与 /Users/b')).toBe('<home> 与 <home>');
+  expect(redactHomePath('/Users/alice 与 /Users/bob')).toBe('<home> 与 <home>');
 });

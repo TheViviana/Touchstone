@@ -3,7 +3,7 @@ import { TouchstoneError, countMarkdown, removedBlocksFrom, toTouchstoneError } 
 import type { ImportResult, PdfEngineResult, PdfEngineSelection, PdfParseEngine } from '@ports';
 
 /** auto 档质量护栏：MinerU 正文少于内置的 80% 时判为识别缩水，回退内置。 */
-export const MINERU_MIN_CHAR_RATIO = 0.8;
+const MINERU_MIN_CHAR_RATIO = 0.8;
 /** 内置对照正文太短（空页/纯扫描件）时没有比较意义，不做质量回退。 */
 const MIN_REFERENCE_CHARS = 80;
 export const PDF_ENGINE_TIMEOUT_MS = 1_800_000;

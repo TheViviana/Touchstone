@@ -1,288 +1,201 @@
 #!/usr/bin/env node
 /**
- * 隔离烟雾：临时目录 + 端口 8011 上跑通「重建 → 重载 → 校验 → 检索 → 撤回」。
+ * 隔离烟雾：在临时工作区 + 固定端口 8011 上，用内置引擎的只读 HTTP 桥跑通
+ * 「重建 → 重载 → 校验 → 检索 → 撤回」。
  *
- * 硬约束（R8）：生产桥 8010 与生产 chunks 文件零写入；桥的索引、章节、审计与反馈路径
- * 全部指到本次临时目录。oMLX 可用时用 RAG2 的 index_build 生成带向量的索引，
- * 不可用时降级为 BM25（脚本自建最小 JSONL），并在输出里写明实际模式。
+ * 不依赖 RAG2、AnythingLLM、Python 或 oMLX：固定 `--no-embed`（BM25），
+ * 只读临时目录，不触碰生产 8010 与真实工作区。
  */
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const PORT = 8011;
-const PROD_PORT = 8010;
 const HOST = '127.0.0.1';
-const TOOLS = process.env.TOUCHSTONE_RAG_TOOLS ?? '';
-const PYTHON = process.env.TOUCHSTONE_PYTHON ?? 'python3';
-const LLM_URL = (process.env.TOUCHSTONE_LLM_URL ?? 'http://127.0.0.1:8000/v1').replace(/\/$/, '');
-
-const BASE_TITLE = '砚/烟雾/隔离烟雾.md';
-const NEW_TITLE = '砚/烟雾/隔离烟雾新增.md';
-const QUERY = '备份策略';
-
-function fail(message) {
-  process.stderr.write(`smoke: ${message}\n`);
-  process.exitCode = 1;
-}
+const PORT = 8011;
+const BRIDGE = fileURLToPath(new URL('./rag-builtin-bridge.mjs', import.meta.url));
+const BASE_TITLE = '每日备份策略';
+const BASE_QUERY = 'BACKUP-POLICY-ALPHA';
+const NEW_TITLE = '星舰发射窗口';
+const NEW_QUERY = 'ZEPHYR-9';
+const BASE_DOC = {
+  id: 'smoke-base',
+  title: BASE_TITLE,
+  url: 'touchstone://note/smoke-base',
+  pageContent: `${BASE_QUERY}：生产数据库每天全量备份一次，并保留最近三十天的快照以便恢复。`,
+};
+const NEW_DOC = {
+  id: 'smoke-new',
+  title: NEW_TITLE,
+  url: 'touchstone://note/smoke-new',
+  pageContent: `${NEW_QUERY}：星舰发射窗口定在周四凌晨，推进剂加注在倒计时四十分钟开始。`,
+};
 
 function assertIsolated() {
   const configured = process.env.TOUCHSTONE_RAG_URL ?? '';
-  if (configured.includes(`:${PROD_PORT}`)) {
-    throw new Error(`TOUCHSTONE_RAG_URL 指向生产端口 ${PROD_PORT}，隔离烟雾拒绝运行`);
+  if (configured.includes(':8010')) {
+    throw new Error(`隔离烟雾拒绝连接生产桥 8010（当前 TOUCHSTONE_RAG_URL=${configured}）`);
   }
-  if (!TOOLS.trim()) {
-    throw new Error(
-      '未配置 TOUCHSTONE_RAG_TOOLS：请指向 RAG2 工具目录（需含 index_build.py 与 rag_bridge.py）',
-    );
-  }
-  if (!existsSync(join(TOOLS, 'index_build.py')) || !existsSync(join(TOOLS, 'rag_bridge.py'))) {
-    throw new Error(`RAG2 工具目录缺少 index_build.py / rag_bridge.py：${TOOLS}`);
+  if ((process.env.TOUCHSTONE_RAG_TOOLS ?? '') !== '') {
+    throw new Error('隔离烟雾已完全内置，不再接受 TOUCHSTONE_RAG_TOOLS；请移除该环境变量后重试');
   }
 }
 
-function docOf(title, body) {
+function docPath(dir, name) {
+  return join(dir, `${name}.json`);
+}
+
+function writeDoc(dir, name, doc) {
+  writeFileSync(docPath(dir, name), JSON.stringify(doc), 'utf8');
+}
+
+function startBridge(workspace) {
+  const child = spawn(
+    process.execPath,
+    [BRIDGE, '--workspace', workspace, '--port', String(PORT), '--no-embed'],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+  const exited = new Promise((resolve) => {
+    child.once('exit', (code, signal) => resolve({ code, signal }));
+  });
   return {
-    id: `kb-smoke-${title.length}`,
-    url: 'touchstone://note/note-smoke',
-    title,
-    docAuthor: 'Touchstone',
-    description: '由砚发布的已审核笔记',
-    docSource: 'touchstone:v1',
-    chunkSource: '',
-    published: '2026/12/23 09:00:00',
-    wordCount: body.length,
-    token_count_estimate: Math.ceil(body.length * 1.4),
-    pageContent: body,
+    child,
+    exited,
+    stderr: () => stderr,
+    stop: async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      child.kill('SIGTERM');
+      const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+      await exited;
+      clearTimeout(timer);
+    },
   };
 }
 
-const BASE_BODY =
-  '# 隔离烟雾\n\n砚 Touchstone 的隔离烟雾文档。\n\n## 备份策略\n\n每周日全量备份，保留四周。\n';
-const NEW_BODY = '# 隔离烟雾新增\n\n## 增量备份\n\n每日增量备份，保留七天。\n';
-
-function writeDocs(docsDir, names) {
-  mkdirSync(docsDir, { recursive: true });
-  const entries = [
-    ['smoke-base.json', BASE_TITLE, BASE_BODY],
-    ['smoke-new.json', NEW_TITLE, NEW_BODY],
-  ];
-  for (const [file, title, body] of entries) {
-    const path = join(docsDir, file);
-    if (names.includes(file))
-      writeFileSync(path, `${JSON.stringify(docOf(title, body), null, 2)}\n`);
-    else if (existsSync(path)) unlinkSync(path);
-  }
-}
-
-/** BM25 降级：index_build 的 --no-embed 只打印统计不写文件，这里自建最小 JSONL。 */
-function writeBm25Index(outFile, sectionsOut, docs) {
-  const rows = docs.flatMap((doc) => {
-    const paragraphs = doc.pageContent.split(/\n{2,}/).filter((part) => part.trim());
-    return paragraphs.map((text, index) => ({
-      id: `${doc.title}#${index}`,
-      title: doc.title,
-      docSource: '',
-      chunkSource: `${doc.title}#${index}`,
-      text: text.trim(),
-      section: text.trim().startsWith('#')
-        ? text
-            .trim()
-            .split('\n')[0]
-            .replace(/^#+\s*/, '')
-        : '',
-      chunk_index: index,
-    }));
-  });
-  writeFileSync(outFile, rows.map((row) => JSON.stringify(row)).join('\n') + '\n');
-  writeFileSync(sectionsOut, '');
-}
-
-function buildIndex({ docsDir, outFile, sectionsOut, manifestFile, mode }) {
-  const docs = [docOf(BASE_TITLE, BASE_BODY)];
-  if (existsSync(join(docsDir, 'smoke-new.json'))) docs.push(docOf(NEW_TITLE, NEW_BODY));
-  if (mode === 'bm25') {
-    writeBm25Index(outFile, sectionsOut, docs);
-    writeFileSync(
-      manifestFile,
-      `${JSON.stringify({ version: 'smoke-bm25', chunks: docs.length }, null, 2)}\n`,
-    );
-    return;
-  }
-  const run = spawnSync(
-    PYTHON,
-    [
-      join(TOOLS, 'index_build.py'),
-      '--docs-dir',
-      docsDir,
-      '--out',
-      outFile,
-      '--sections-out',
-      sectionsOut,
-      '--manifest',
-      manifestFile,
-      '--no-incremental',
-    ],
-    { encoding: 'utf8' },
-  );
-  if (run.status !== 0) {
-    throw new Error(`index_build 失败（exit ${run.status}）：${(run.stderr ?? '').trim()}`);
-  }
-}
-
-async function probeLlm() {
-  try {
-    const response = await fetch(`${LLM_URL}/models`, {
-      headers: { authorization: `Bearer ${process.env.OMLX_API_KEY ?? '0000'}` },
-      signal: AbortSignal.timeout(2000),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-function request(path, init = {}) {
-  return fetch(`http://${HOST}:${PORT}${path}`, {
+async function requestJson(path, init) {
+  const response = await fetch(`http://${HOST}:${PORT}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...init.headers },
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(15000),
   });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(
+      `${init?.method ?? 'GET'} ${path} 返回 ${response.status}：${JSON.stringify(body)}`,
+    );
+  }
+  return body;
 }
 
-async function waitForBridge(timeoutMs = 60_000) {
-  const deadline = Date.now() + timeoutMs;
+async function waitForHealth(bridge) {
+  const deadline = Date.now() + 60000;
+  let lastError;
   while (Date.now() < deadline) {
-    try {
-      const response = await request('/health');
-      if (response.ok) return;
-    } catch {
-      // 端口还没起来，继续等。
+    if (bridge.child.exitCode !== null) {
+      throw new Error(`内置桥提前退出（code=${bridge.child.exitCode}）：${bridge.stderr()}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    try {
+      return await requestJson('/health');
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
   }
-  throw new Error(`桥在 ${timeoutMs}ms 内没有就绪：${HOST}:${PORT}`);
-}
-
-async function reload() {
-  const response = await request('/reload', { method: 'POST' });
-  const payload = await response.json();
-  if (!response.ok || payload.reloaded !== true) {
-    throw new Error(`/reload 失败：${JSON.stringify(payload)}`);
-  }
-}
-
-async function health() {
-  const payload = await (await request('/health')).json();
-  if (typeof payload.drift !== 'boolean') throw new Error('/health 缺少 drift');
-  return payload;
+  throw new Error(
+    `等待内置桥就绪超时：${lastError instanceof Error ? lastError.message : lastError}`,
+  );
 }
 
 async function search(query) {
-  const response = await request('/search', {
-    method: 'POST',
-    body: JSON.stringify({ query, topn: 5 }),
-  });
-  const payload = await response.json();
-  return Array.isArray(payload.hits) ? payload.hits : [];
+  return (
+    await requestJson('/search', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query, topn: 8 }),
+    })
+  ).hits;
 }
 
-async function docs() {
-  const payload = await (await request('/docs')).json();
-  return Array.isArray(payload.docs) ? payload.docs : [];
-}
+async function run(root) {
+  const docsDir = join(root, 'custom-documents');
+  mkdirSync(docsDir);
+  writeDoc(docsDir, 'smoke-base', BASE_DOC);
 
-async function stopBridge(child) {
-  if (!child || child.exitCode !== null) return;
-  child.kill('SIGTERM');
-  const exited = await Promise.race([
-    new Promise((resolve) => child.once('exit', () => resolve(true))),
-    new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
-  ]);
-  if (!exited) child.kill('SIGKILL');
+  const bridge = startBridge(root);
+  try {
+    const initial = await waitForHealth(bridge);
+    if (initial.drift !== false)
+      throw new Error(`初始 drift 应为 false：${JSON.stringify(initial)}`);
+    if (initial.docs !== 1) throw new Error(`初始文档数应为 1：${JSON.stringify(initial)}`);
+    if (initial.mode !== 'bm25')
+      throw new Error(`隔离烟雾应为 bm25 模式：${JSON.stringify(initial)}`);
+    const initialDocs = await requestJson('/docs');
+    if (!initialDocs.docs?.some((doc) => doc.title === BASE_TITLE)) {
+      throw new Error(`/docs 缺少基线文档：${JSON.stringify(initialDocs)}`);
+    }
+
+    // 发布新文档 → 重载 → 校验清单与检索
+    writeDoc(docsDir, 'smoke-new', NEW_DOC);
+    const reloaded = await requestJson('/reload', { method: 'POST' });
+    if (reloaded.reloaded !== true || reloaded.drift !== false || reloaded.docs !== 2) {
+      throw new Error(`重载结果不符合预期：${JSON.stringify(reloaded)}`);
+    }
+    const publishedDocs = await requestJson('/docs');
+    if (!publishedDocs.docs?.some((doc) => doc.title === NEW_TITLE)) {
+      throw new Error(`重载后 /docs 缺少新文档：${JSON.stringify(publishedDocs)}`);
+    }
+    const hits = await search(BASE_QUERY);
+    if (hits.length < 1 || hits[0].doc !== BASE_TITLE) {
+      throw new Error(`基线检索命中异常：${JSON.stringify(hits)}`);
+    }
+    const newHits = await search(NEW_QUERY);
+    if (newHits.length < 1 || newHits[0].doc !== NEW_TITLE) {
+      throw new Error(`新文档检索命中异常：${JSON.stringify(newHits)}`);
+    }
+
+    // 撤回新文档 → 重载 → 校验清单、检索与基线仍可用
+    unlinkSync(docPath(docsDir, 'smoke-new'));
+    const withdrawn = await requestJson('/reload', { method: 'POST' });
+    if (withdrawn.reloaded !== true || withdrawn.drift !== false || withdrawn.docs !== 1) {
+      throw new Error(`撤回重载结果不符合预期：${JSON.stringify(withdrawn)}`);
+    }
+    const afterDocs = await requestJson('/docs');
+    if (afterDocs.docs?.some((doc) => doc.title === NEW_TITLE)) {
+      throw new Error(`撤回后 /docs 仍包含新文档：${JSON.stringify(afterDocs)}`);
+    }
+    if ((await search(NEW_QUERY)).length !== 0) {
+      throw new Error('撤回后新文档仍可被检索');
+    }
+    if ((await search(BASE_QUERY)).length < 1) {
+      throw new Error('撤回后基线文档检索不可用');
+    }
+    return { mode: initial.mode, drift: false, search_hits: hits.length, withdraw_ok: true };
+  } finally {
+    await bridge.stop();
+  }
 }
 
 async function main() {
   assertIsolated();
-
   const root = mkdtempSync(join(tmpdir(), 'touchstone-smoke-'));
-  const docsDir = join(root, 'docs');
-  const outFile = join(root, 'chunks.jsonl');
-  const sectionsOut = join(root, 'sections.jsonl');
-  const manifestFile = join(root, 'chunks.jsonl.manifest.json');
-  let bridge = null;
-
   try {
-    const mode = (await probeLlm()) ? 'embed' : 'bm25';
-    writeDocs(docsDir, ['smoke-base.json']);
-    buildIndex({ docsDir, outFile, sectionsOut, manifestFile, mode });
-
-    bridge = spawn(
-      PYTHON,
-      [
-        join(TOOLS, 'rag_bridge.py'),
-        '--port',
-        String(PORT),
-        '--chunks',
-        outFile,
-        '--bm25-cov-min',
-        '0',
-        '--bm25-rel',
-        '0',
-        '--vec-min-score',
-        '0',
-        '--vec-min-score-zh',
-        '0',
-      ],
-      {
-        env: {
-          ...process.env,
-          BRIDGE_SECTIONS_PATH: sectionsOut,
-          BRIDGE_AUDIT_PATH: join(root, 'ask_audit.jsonl'),
-          BRIDGE_FEEDBACK_PATH: join(root, 'ask_feedback.jsonl'),
-        },
-        stdio: ['ignore', 'ignore', 'pipe'],
-      },
-    );
-    bridge.stderr.on('data', (chunk) => process.stderr.write(`[bridge] ${chunk}`));
-
-    await waitForBridge();
-    await reload();
-    const initial = await health();
-    if (initial.drift) throw new Error('初始索引已漂移');
-
-    writeDocs(docsDir, ['smoke-base.json', 'smoke-new.json']);
-    buildIndex({ docsDir, outFile, sectionsOut, manifestFile, mode });
-    await reload();
-    const afterPublish = await health();
-    if (afterPublish.drift) throw new Error('发布后 /health.drift=true');
-    const hits = await search(QUERY);
-    if (hits.length < 1) throw new Error(`/search 无命中：${QUERY}`);
-    const listed = await docs();
-    if (!listed.some((doc) => doc.title === NEW_TITLE)) {
-      throw new Error(`/docs 缺少新文档：${NEW_TITLE}`);
-    }
-
-    writeDocs(docsDir, ['smoke-base.json']);
-    buildIndex({ docsDir, outFile, sectionsOut, manifestFile, mode });
-    await reload();
-    const afterWithdraw = await docs();
-    const withdrawOk = !afterWithdraw.some((doc) => doc.title === NEW_TITLE);
-    if (!withdrawOk) throw new Error(`撤回后 /docs 仍有：${NEW_TITLE}`);
-
-    process.stdout.write(`smoke: mode=${mode}\n`);
-    process.stdout.write(`smoke: drift=${afterPublish.drift}\n`);
-    process.stdout.write(`smoke: search_hits=${hits.length}\n`);
-    process.stdout.write(`smoke: withdraw_ok=${withdrawOk}\n`);
-    process.stdout.write('smoke: ok\n');
+    const result = await run(root);
+    console.log(`smoke: mode=${result.mode}`);
+    console.log(`smoke: drift=${result.drift}`);
+    console.log(`smoke: search_hits=${result.search_hits}`);
+    console.log(`smoke: withdraw_ok=${result.withdraw_ok}`);
+    console.log('smoke: ok');
   } finally {
-    await stopBridge(bridge);
     rmSync(root, { recursive: true, force: true });
   }
 }
 
 main().catch((error) => {
-  fail(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+  console.error(`smoke: 失败：${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
 });
