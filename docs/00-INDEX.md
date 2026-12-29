@@ -41,6 +41,7 @@
 | [reviews/2026-12-24-audit.md](./reviews/2026-12-24-audit.md)                                           | 全量审计与整改（关键证据型评审）                  |
 | [reviews/2026-12-26-rag-accuracy-review.md](./reviews/2026-12-26-rag-accuracy-review.md)               | RAG 准确率诊断与决策（关键证据型评审）            |
 | [reviews/2026-12-27-p1-4b-rerank-runtime-spike.md](./reviews/2026-12-27-p1-4b-rerank-runtime-spike.md) | P1-4b 本地重排运行时候选评估与 go/no-go 建议      |
+| [reviews/2026-12-29-full-audit.md](./reviews/2026-12-29-full-audit.md)                                 | 全量工程化审查与整改（关键证据型评审）            |
 | [baselines/](./baselines/)                                                                             | JS/Rust 覆盖率基线、CSS 行数基线、RAG 历史        |
 | [backlog/windows-deferred.md](./backlog/windows-deferred.md)                                           | Windows 后置问题登记（`\\?\` 前缀、DiskFull 112） |
 | [reviews/](./reviews/)                                                                                 | 当前评审与审计记录                                |

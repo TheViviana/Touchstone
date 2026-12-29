@@ -71,3 +71,9 @@ Rust 探测 MinerU 版本，TS 支持 1.x–4.x 并给出手动升级提示；�
 - 云同步、协作（非目标）、自主改稿 Agent（违背「审核后发布、不覆盖原文」）。
 - 本轮不做的派生优化：嵌入/重排脱敏、MCP 写工具、模型 NER 升默认、`response_format` 之外的自定义推理参数。
 - 本地重排运行时：ADR 0067 spike 建议 no-go，默认保持 `rag_rerank=false`、`rankMode='fast'`，待用户拍板。
+
+## 五、后续待办（2026-12-29 全量审查）
+
+- `theme` 层收敛：`src/theme/index.ts` 仍为 `export {};` 占位层，主题令牌实际在 `src/ui/settings/preferences.ts` 与 `src/styles/tokens.css`；按六层依赖收敛为独立端口/服务需单独立 ADR，尚未排期。
+- 发布证据刷新：`test:rag-regression --live`、答案级评测 3 轮与 `perf:foundation` 需在最终提交重跑，当前 `release:check --release` 与 `perf:check` 会如实阻断（`docs/reviews/2026-12-29-full-audit.md` F1）。
+- GitHub 仓库设置中开启 Dependabot 告警（需管理员手动操作，F13）。

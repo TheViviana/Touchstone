@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-329 · 2026-12-29 · 文档治理 · 补全量审查评审记录并登记后续待办（通过）
+
+- 依据：全量审查结论（`pnpm check` 全绿但发布证据链未闭环、3 处文档语义漂移、2 项健壮性缺口、1 项测试时序风险）只散落在聊天与 ChangeLog，缺少 `docs/reviews/` 评审留痕；评审 F1/F12/F13 需要可追踪的待办入口。
+- 改动文件：`docs/reviews/2026-12-29-full-audit.md`（新建：审查时 HEAD `8c6f011` 实测基线表、F1～F13 发现与处置对照、工程化五维评估、遗留与后续）、`docs/00-INDEX.md`（reviews 表登记本条评审记录）、`docs/11-FOLLOWUP-OPTIMIZATION.md`（新增「五、后续待办（2026-12-29 全量审查）」：theme 占位层收敛、发布证据刷新、Dependabot 告警开启）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec prettier --write docs/00-INDEX.md docs/11-FOLLOWUP-OPTIMIZATION.md docs/reviews/2026-12-29-full-audit.md` → 通过 退出码 0；`pnpm gate:docs` → `docs: ok` 退出码 0（含评审登记校验）；`pnpm gate:baseline` → `baseline: ok (覆盖率基线 98.48%/89.92%、Rust 85.6685%、用例 1922 个）` 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0。
+- 结论：通过，本轮全量审查可追溯，未闭环的发版证据与需人工处理的 Dependabot 告警均有明确登记。
+- 遗留项：F1 发布证据重跑、F12 theme 层收敛、F13 Dependabot 告警开启（均已列入评审遗留与 docs/11）。
+
 ### CL-328 · 2026-12-29 · 测试稳定性 · ArticleOutline 三个时序用例改确定性 rAF 队列驱动（通过）
 
 - 依据：评审 F10 / 既有遗留项：`src/ui/reading/ArticleOutline.test.tsx` 的「滚轮与滚动监听安全降级」「REG-021 阅读态不足一屏点击高亮」「阅读态可滚动按阅读线高亮」3 个用例用 `setTimeout` 驱动 rAF 并 `await tick(60ms)`，慢机存在偶发时序波动（此前曾导致覆盖率门禁抖动）。
