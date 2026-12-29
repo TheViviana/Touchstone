@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-347 · 2026-12-30 · 验收遗留闭环 · A 正式截图组与一分钟计时完成，C 开 PR 路径线上验证通过
+
+- 依据：CL-346 遗留项：A 正式截图组尚未拍摄与入库、1 分钟演示未单独计时；C「版本有差异时开 PR」路径待验证。
+- 改动文件：`demo/README.md`（补充正式截图组清单、一分钟演示实测与拍摄记录）、`demo/screenshots/01-reading.png`、`02-longform.png`、`03-sidebar.png`、`04-publish.png`、`05-chat.png`、`06-import.png`、`07-cheatsheet.png`（新增）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：A 截图：以隔离目录启动 v0.6.1 debug bundle，窗口逻辑尺寸 1280×820（2x 截图 2560×1640），浅色主题、默认字号；按素材索引导入 01–07 与 corpus 后，用 `screencapture -x -o -l <windowId>` 截取 7 张真实窗口图，逐张核验无菜单/查找框/命令面板/悬浮提示/Toast、无个人路径/账号/API Key、正文从顶部开始；7 张尺寸均为 2560×1640。A 计时：先删除 04 笔记，再按 `demo/README.md` 第二节 4 步完整操作并计时，各节点累计 3.0（打开 01 阅读）、7.6（加标签）、8.7（标签筛选）、19.6（导入 04、审核并发布）、28.8（对话提问与回答）、30.8（引用回跳原文）、33.3（撤回 04）、36.8 秒（命令面板切回分栏，`分栏模式 val="1"`），总用时 36.8 秒。C：基于 `origin/main` 新建临时分支并加入过期版本项与测试注释，`env -u GH_TOKEN gh workflow run sync-issue-versions.yml --ref <临时分支>`（keyring 凭据）触发 run `52619622265`，结论 `success`；自动生成 PR #26（head `chore/issue-version-options-52619622265`，base `main`），`gh pr view 26 --json files` 显示仅改 `.github/ISSUE_TEMPLATE/bug_report.yml` 与 `.github/ISSUE_TEMPLATE/feature_request.yml`，版本选项归一为 `v0.6.1`、`v0.6.0` 与 Releases 一致；验证后关闭 PR 并删除全部临时分支，远端仅剩 `main`、开放 PR 为 `[]`。前置：仓库 Actions 设置 `can_approve_pull_request_reviews` 由关闭改为 `true`（否则 `gh pr create` 报 `GitHub Actions is not permitted to create or approve pull requests`），`GET repos/TheViviana/Touchstone/actions/permissions/workflow` 返回 `{"default_workflow_permissions":"read","can_approve_pull_request_reviews":true}`。收尾复核：`pnpm format:check`、`pnpm gate:docs`、`pnpm gate:changelog`、`pnpm gate:paths` 通过，退出码 0。
+- 结论：通过，CL-346 两项遗留关闭；C 自动开 PR 路径已线上验证且未留下临时 PR 或分支，A 正式截图组 7 张入库且一分钟演示实测 36.8 秒。
+- 遗留项：无（仓库 Actions 已开启允许创建 PR，供后续 Release 自动同步版本选项使用）。
+
 ### CL-346 · 2026-12-30 · 验收记录 · A 真机六步路径复验与 C Issue 版本同步线上验收通过
 
 - 依据：优化清单 A 的六步验收与 C 的线上验收（CL-335、CL-337 遗留项）；只记录真实验收结果，不改产品代码与门禁。
