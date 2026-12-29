@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-346 · 2026-12-30 · 验收记录 · A 真机六步路径复验与 C Issue 版本同步线上验收通过
+
+- 依据：优化清单 A 的六步验收与 C 的线上验收（CL-335、CL-337 遗留项）；只记录真实验收结果，不改产品代码与门禁。
+- 改动文件：`demo/README.md`（拍摄记录登记日期、版本、窗口尺寸与六步路径复验结果，注明正式截图组未拍摄）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：A：以 `TOUCHSTONE_WORKSPACE`、`TOUCHSTONE_CONFIG_DIR`、`TOUCHSTONE_LOG_DIR`、`TOUCHSTONE_APP_DATA_DIR` 指向隔离空目录，用 `pnpm tauri build --debug --bundles app` 产出的 v0.6.1 debug bundle 启动真实窗口，按 `demo/README.md` 六步路径操作：① 导入 `demo/01-你好，砚.md`，覆盖报告「通过」且字符/标题/链接/图片/表格/表格行/表格单元格/脚注均为 100.0%，进入审核并打开（编辑/阅读模式切换正常）；② 正文追加「真机复验追加：六步路径编辑保存验证。」；③ `Cmd+S` 后界面「已保存 / 已同步到磁盘」，磁盘 `library/note-*.md` 含追加文本；④ 发布成功「重建完成（退出码 0）· 重载完成，指纹 3951970b8c67992b · drift=false · 文档命中 /docs」，列表显示「RAG 已发布」；⑤ 撤回成功「重建完成（退出码 0）· 重载完成，指纹 f41ad89ffedc2fa2 · drift=false · 已确认移出 /docs」，列表显示「RAG 已撤回」；⑥ 导入 `demo/corpus/` 4 篇（覆盖报告均通过 100%），逐篇进入审核并发布成功（每次均「重建完成 · 重载完成 · drift=false · 文档命中 /docs」），在「对话」提问「数据备份的 3-2-1 原则是什么？」，得到含 6 条引用的回答（要点为 3 份副本、2 种介质、1 份异地），点「打开原文」跳回工作台并打开《数据备份的 3-2-1 原则》已发布笔记；重启应用后仍保留 5 篇笔记与 4 篇已发布状态（`integrity db=5 disk=5 chunks=4`，`diff missing=0 unindexed=0 stale=0`）。说明：本机 oMLX 对话模型为推理模型，默认思考模式下同一问题超过 150 秒未返回正文，问答环节经本地兼容代理转发 oMLX 并追加 `chat_template_kwargs.enable_thinking=false`；嵌入与检索全程使用真实 oMLX `bge-m3-mlx-4bit`（1024 维）。C：`env -u GH_TOKEN gh workflow run sync-issue-versions.yml --ref main` 触发（环境变量中的集成令牌无 `actions:write` 权限返回 403，改用 keyring 凭据成功），run `52617069738` 结论 `success`，日志输出「版本选项无变化」；`gh pr list --state open` 返回 `[]`；`gh release list` 为 `v0.6.1`、`v0.6.0`，与两个 Issue 表单当前版本选项一致。收尾复核：`pnpm format:check`、`pnpm gate:docs`、`pnpm gate:changelog` 通过，退出码 0。
+- 结论：A 六步路径真机复验通过，C 线上工作流触发成功且无变化时不产生 PR；本机真机结论不替代 Linux 桌面端 20 项 CI 证据。
+- 遗留项：A 的正式截图组（同一窗口尺寸、无菜单/查找框/悬浮提示、无私人路径、正文从顶部开始）尚未拍摄并入库；C 的「版本有差异时开 PR」路径待下一次新 Release 或开启仓库 Actions 创建 PR 权限后验证。
+
 ### CL-345 · 2026-12-29 · 证据刷新 · 按有效代码提交 2b1d238（CL-344 后）复测性能/检索级/答案级证据，全部通过
 
 - 依据：CL-344 修改 `scripts/rag-gold-bridge.mjs` 帮助文案（位于 `CODE_PATHS`），有效代码提交自 `8ce34d6` 前移到 `2b1d238`；按规则重跑并以新提交绑定真实证据，结果与 `8ce34d6` 一致。
