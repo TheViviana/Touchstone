@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-328 · 2026-12-29 · 测试稳定性 · ArticleOutline 三个时序用例改确定性 rAF 队列驱动（通过）
+
+- 依据：评审 F10 / 既有遗留项：`src/ui/reading/ArticleOutline.test.tsx` 的「滚轮与滚动监听安全降级」「REG-021 阅读态不足一屏点击高亮」「阅读态可滚动按阅读线高亮」3 个用例用 `setTimeout` 驱动 rAF 并 `await tick(60ms)`，慢机存在偶发时序波动（此前曾导致覆盖率门禁抖动）。
+- 改动文件：`src/ui/reading/ArticleOutline.test.tsx`（新增 `setupFrames()`：`vi.useFakeTimers()` + `vi.spyOn(window,'requestAnimationFrame')` 把回调推入数组，`flush()`/`advanceRetry()` 在 `act()` 内手动执行 rAF 回调与 160ms 重试定时器；`afterEach` 统一 `useRealTimers()` + `restoreAllMocks()`；3 个用例改为 `frames.flush()` / `fireEvent` 驱动并补齐 unmount 清理，移除 `setTimeout` 等待与 `tick` 辅助，用例数保持 9 个）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：连续 3 轮 `pnpm exec vitest run src/ui/reading/ArticleOutline.test.tsx src/ui/WorkspaceView.test.tsx` → 3 轮全部通过 退出码 0；`pnpm test:coverage` → `All files 96.69% 语句 / 89.92% 分支 / 97.04% 函数 / 98.48% 行` 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0；`pnpm test:e2e` → `30 passed` 退出码 0。
+- 结论：通过，大纲测试不再依赖真实定时器等待，输出确定；覆盖率与基线持平。
+- 遗留项：无。
+
 ### CL-327 · 2026-12-29 · 前端性能 · 标签筛选用笔记对象缓存正文内联标签，避免每次渲染重扫全文（通过）
 
 - 依据：全量审查 P3-10 / 评审 F9（`docs/reviews/2026-12-29-full-audit.md`）：`src/ui/WorkspaceView.tsx` 的 `tagFilter` 过滤在任何渲染（含编辑区每次按键）都对全部笔记正文执行 `extractInlineTags`，长 PDF 笔记 + 标签筛选同时使用时存在卡顿风险。

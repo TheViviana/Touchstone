@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { parseArticleOutline, parseMarkdownDocument } from '@kernel';
 import { MarkdownView } from '../markdown/MarkdownView';
 import { ArticleOutline } from './ArticleOutline';
@@ -9,6 +9,40 @@ import { ArticleOutline } from './ArticleOutline';
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** 确定性驱动：接管 rAF 由测试手动 flush，用假定时器推进组件内 160ms 重试，
+ *  不再依赖 setTimeout 等待，消除慢机上的时序偶发波动。 */
+function setupFrames() {
+  vi.useFakeTimers();
+  const frames: FrameRequestCallback[] = [];
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+  return {
+    flush() {
+      act(() => {
+        for (const callback of frames.splice(0)) callback(0);
+      });
+    },
+    advanceRetry() {
+      act(() => {
+        vi.advanceTimersByTime(160);
+      });
+    },
+    restore() {
+      raf.mockRestore();
+      cancel.mockRestore();
+      vi.useRealTimers();
+    },
+  };
+}
 
 test('每个标题一个点，悬停显示级别与标题，点击跳转阅读标题', async () => {
   const host = document.createElement('div');
@@ -102,35 +136,34 @@ test('单个标题与缺失滚动容器时热区滚轮、点击都安全', async
   );
 });
 
-test('宿主缺失或编辑模式缺少行坐标时滚轮与滚动监听安全降级', async () => {
-  const raf = vi
-    .spyOn(window, 'requestAnimationFrame')
-    .mockImplementation((callback: FrameRequestCallback) => {
-      setTimeout(() => callback(performance.now()), 0);
-      return 1;
-    });
-  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
-
+test('宿主缺失或编辑模式缺少行坐标时滚轮与滚动监听安全降级', () => {
+  const frames = setupFrames();
   const hostRef = createRef<HTMLElement>();
   const items = parseArticleOutline('# 总览\n\n## 部署');
-  const { container, rerender } = render(
+  const { container, rerender, unmount } = render(
     <ArticleOutline items={items} mode="edit" hostRef={hostRef} />,
   );
   const zone = container.querySelector<HTMLElement>('.outline-zone');
   if (zone === null) throw new Error('缺少热区');
   fireEvent.wheel(zone, { deltaY: 40 });
-  await tick();
+  frames.flush();
 
   const host = document.createElement('div');
   host.innerHTML = '<h1 data-heading-id="a">总览</h1><h2 data-heading-id="b">部署</h2>';
   hostRef.current = host;
   rerender(<ArticleOutline items={items} mode="edit" hostRef={hostRef} getLineTop={() => null} />);
-  await tick();
+  frames.flush();
   fireEvent.scroll(host);
-  await tick();
+  frames.flush();
+  // 160ms 重试定时器与 window resize 监听同样只排队 rAF，手动推进验证安全。
+  frames.advanceRetry();
+  frames.flush();
+  fireEvent(window, new Event('resize'));
+  frames.flush();
 
   expect(screen.getByRole('navigation', { name: '文章大纲' })).toBeInTheDocument();
-  raf.mockRestore();
+  unmount();
+  frames.restore();
 });
 
 test('没有标题时不渲染点阵', () => {
@@ -139,16 +172,8 @@ test('没有标题时不渲染点阵', () => {
   expect(container.querySelector('.outline-zone')).toBeNull();
 });
 
-test('REG-021 阅读态内容不足一屏时，点击高亮不会被滚动重算覆盖', async () => {
-  // jsdom 的 rAF 不会自行回调，落到宏任务才能跑到滚动重算那一步。
-  const raf = vi
-    .spyOn(window, 'requestAnimationFrame')
-    .mockImplementation((callback: FrameRequestCallback) => {
-      setTimeout(() => callback(performance.now()), 0);
-      return 1;
-    });
-  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
-
+test('REG-021 阅读态内容不足一屏时，点击高亮不会被滚动重算覆盖', () => {
+  const frames = setupFrames();
   const host = document.createElement('div');
   host.innerHTML = '<h1 data-heading-id="a">总览</h1><h2 data-heading-id="b">部署</h2>';
   document.body.append(host);
@@ -157,32 +182,29 @@ test('REG-021 阅读态内容不足一屏时，点击高亮不会被滚动重算
   const items = parseArticleOutline('# 总览\n\n## 部署');
 
   render(<ArticleOutline items={items} mode="read" hostRef={hostRef} />);
-  await tick();
+  frames.flush();
 
   // jsdom 里 scrollHeight 与 clientHeight 都是 0，等价于真实浏览器的「内容不足一屏」：
   // 此时重算必须让位给点击意图，否则点第一个标题会被算成第二个。
-  await userEvent.click(screen.getByRole('button', { name: '一级标题：总览' }));
+  fireEvent.click(screen.getByRole('button', { name: '一级标题：总览' }));
+  expect(screen.getByRole('button', { name: '一级标题：总览' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
   fireEvent.scroll(host);
-  await tick();
+  frames.flush();
 
   expect(screen.getByRole('button', { name: '一级标题：总览' })).toHaveAttribute(
     'aria-current',
     'location',
   );
 
-  raf.mockRestore();
+  frames.restore();
   host.remove();
 });
 
-test('阅读态可滚动时按阅读线把当前章节标为高亮', async () => {
-  const raf = vi
-    .spyOn(window, 'requestAnimationFrame')
-    .mockImplementation((callback: FrameRequestCallback) => {
-      setTimeout(() => callback(performance.now()), 0);
-      return 1;
-    });
-  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
-
+test('阅读态可滚动时按阅读线把当前章节标为高亮', () => {
+  const frames = setupFrames();
   const host = document.createElement('div');
   host.innerHTML = '<h1 data-heading-id="a">总览</h1><h2 data-heading-id="b">部署</h2>';
   // 有可滚动余量时才走「最后一个越过阅读线的标题」这条计算路径。
@@ -194,16 +216,20 @@ test('阅读态可滚动时按阅读线把当前章节标为高亮', async () =>
   const items = parseArticleOutline('# 总览\n\n## 部署');
 
   render(<ArticleOutline items={items} mode="read" hostRef={hostRef} />);
-  await tick();
+  frames.flush();
+  expect(screen.getByRole('button', { name: '二级标题：部署' })).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
   fireEvent.scroll(host);
-  await tick();
+  frames.flush();
 
   expect(screen.getByRole('button', { name: '二级标题：部署' })).toHaveAttribute(
     'aria-current',
     'location',
   );
 
-  raf.mockRestore();
+  frames.restore();
   host.remove();
 });
 
