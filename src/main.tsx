@@ -42,8 +42,8 @@ const memorySettings = (window as unknown as SourceWindow).__TOUCHSTONE_MEMORY_S
 // 组合根只负责宿主探测与挂载；装配细节全部在 compose.ts，由测试直接调用工厂覆盖两条分支。
 // 诊断导出仅桌面端可用：浏览器预览无宿主，不传则降级 UI 不展示导出入口。
 const onExportDiagnostics = isTauri
-  ? (): void => {
-      void invoke('diagnostics_export').catch(() => undefined);
+  ? async (): Promise<void> => {
+      await invoke('diagnostics_export');
     }
   : undefined;
 

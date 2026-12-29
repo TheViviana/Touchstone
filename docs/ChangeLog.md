@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-324 · 2026-12-29 · 前端健壮性 · 崩溃降级页导出诊断包给出进度与成功/失败反馈（通过）
+
+- 依据：全量审查 P3-9：`src/main.tsx` 的 `onExportDiagnostics` 用 `void invoke('diagnostics_export').catch(() => undefined)` 吞掉异常，`CrashFallback` 的「导出诊断包」按钮无进度、无成功/失败提示，失败时用户只看到点了没反应。
+- 改动文件：`src/ui/shell/AppErrorBoundary.tsx`（`CrashFallback` 增加导出中禁用按钮与「正在导出…」文案、`role="status" aria-live="polite"` 结果区，成功显示「已导出诊断包」，失败显示「导出失败：<原因>」并经 `redactHomePath` 脱敏、空错误兜底「未知错误」）、`src/main.tsx`（改为 `async` 直接 `await invoke('diagnostics_export')`，异常交回组件提示）、`src/ui/shell/AppErrorBoundary.test.tsx`（新增 3 个用例：导出中禁用与成功后启用、失败原因脱敏、空错误文本兜底）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/ui/shell/AppErrorBoundary.test.tsx` → `7 passed` 退出码 0；`pnpm test:coverage` → `All files 96.69% 语句 / 89.92% 分支 / 97.04% 函数 / 98.48% 行` 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0；`pnpm test:e2e` → `30 passed` 退出码 0。
+- 结论：通过，崩溃降级页导出诊断包不再静默失败，成功与失败均有可见反馈且不泄漏本机路径。
+- 遗留项：无。
+
 ### CL-323 · 2026-12-29 · 前端健壮性 · 强制覆盖/另存副本写盘期间的新编辑与切页不再被旧快照覆盖（通过）
 
 - 依据：全量审查 P3-8：`persist()` 已有修订号保护与并发用例，但同文件的 `overwrite()` 与 `saveCopy()` 写盘 await 后才 `set({ active })`，写盘期间继续输入会用调用瞬间快照覆盖新编辑（数据丢失）；期间切到别的笔记还会把 `active`/`savedHash` 顶成旧笔记，污染新笔记的冲突基线。

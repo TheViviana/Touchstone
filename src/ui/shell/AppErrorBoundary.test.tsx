@@ -66,6 +66,82 @@ test('未传 onExportDiagnostics 时降级 UI 不展示导出按钮', () => {
   spy.mockRestore();
 });
 
+test('导出诊断包期间禁用按钮并提示进度，成功后展示结果', async () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  let finish: (() => void) | undefined;
+  const onExport = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const user = userEvent.setup();
+
+  render(
+    <AppErrorBoundary onExportDiagnostics={onExport}>
+      <Bomb message="渲染炸了" />
+    </AppErrorBoundary>,
+  );
+
+  await user.click(screen.getByRole('button', { name: /导出诊断包/ }));
+  expect(screen.getByRole('button', { name: /正在导出/ })).toBeDisabled();
+  expect(screen.getByTestId('app-crash-export')).toHaveTextContent('正在导出诊断包…');
+
+  finish?.();
+  await vi.waitFor(() =>
+    expect(screen.getByTestId('app-crash-export')).toHaveTextContent('已导出诊断包'),
+  );
+  expect(screen.getByRole('button', { name: /导出诊断包/ })).toBeEnabled();
+
+  spy.mockRestore();
+});
+
+test('导出诊断包失败时展示脱敏后的可读原因', async () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const onExport = vi.fn(async () => {
+    throw new Error('写入 /Users/alice/diag 失败');
+  });
+  const user = userEvent.setup();
+
+  render(
+    <AppErrorBoundary onExportDiagnostics={onExport}>
+      <Bomb message="渲染炸了" />
+    </AppErrorBoundary>,
+  );
+
+  await user.click(screen.getByRole('button', { name: /导出诊断包/ }));
+  await vi.waitFor(() =>
+    expect(screen.getByTestId('app-crash-export')).toHaveTextContent(
+      '导出失败：写入 <home>/diag 失败',
+    ),
+  );
+  expect(screen.queryByText(/Users\/alice/)).toBeNull();
+  expect(screen.getByRole('button', { name: /导出诊断包/ })).toBeEnabled();
+
+  spy.mockRestore();
+});
+
+test('导出诊断包失败且没有错误文本时给出兜底原因', async () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const onExport = vi.fn(async () => {
+    throw '';
+  });
+  const user = userEvent.setup();
+
+  render(
+    <AppErrorBoundary onExportDiagnostics={onExport}>
+      <Bomb message="渲染炸了" />
+    </AppErrorBoundary>,
+  );
+
+  await user.click(screen.getByRole('button', { name: /导出诊断包/ }));
+  await vi.waitFor(() =>
+    expect(screen.getByTestId('app-crash-export')).toHaveTextContent('导出失败：未知错误'),
+  );
+
+  spy.mockRestore();
+});
+
 test('未传 onReload 时点击重新加载触发 window.location.reload', async () => {
   const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const reloadSpy = vi.fn();
