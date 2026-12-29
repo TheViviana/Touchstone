@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkAdrFile, checkAdrIndex } from './adr.mjs';
+import { checkAdrFile, checkAdrIndex, checkAdrNextNumberHint } from './adr.mjs';
 
 const VALID = `# ADR 0001 · 测试条目
 
@@ -62,5 +62,52 @@ test('索引状态与文件头状态不一致时被拦截', () => {
   assert.deepEqual(
     violations.map((item) => item.rule),
     ['ADR_INDEX_STATUS_MISMATCH'],
+  );
+});
+
+const INDEX_WITH_HINT = (hint) => `# ADR 索引
+
+> 新增 ADR 顺延编号（下一位 ${hint}），并在本表登记。
+
+| 编号 | 标题 | 状态 |
+| ---- | ---- | ---- |
+| [ADR 0001](./0001-test.md) | 测试条目 | 已接受 |
+`;
+
+test('下一位编号提示与实际连续编号一致时通过', () => {
+  assert.deepEqual(checkAdrNextNumberHint([1, 2, 3], INDEX_WITH_HINT('0004')), []);
+});
+
+test('下一位编号提示过期时被拦截', () => {
+  const violations = checkAdrNextNumberHint([1, 2, 3], INDEX_WITH_HINT('0003'));
+  assert.deepEqual(
+    violations.map((item) => item.rule),
+    ['ADR_NEXT_HINT_STALE'],
+  );
+  assert.match(violations[0].detail, /0003.*0004/);
+});
+
+test('README 缺少下一位编号提示时被拦截', () => {
+  const violations = checkAdrNextNumberHint([1, 2], INDEX);
+  assert.deepEqual(
+    violations.map((item) => item.rule),
+    ['ADR_NEXT_HINT_MISSING'],
+  );
+});
+
+test('编号存在缺口时报 GAP 且期望下一位指向缺口', () => {
+  const violations = checkAdrNextNumberHint([1, 3], INDEX_WITH_HINT('0004'));
+  const rules = violations.map((item) => item.rule);
+  assert.ok(rules.includes('ADR_NUMBER_GAP'), `expected GAP, got ${rules.join(',')}`);
+  assert.ok(rules.includes('ADR_NEXT_HINT_STALE'), `expected STALE, got ${rules.join(',')}`);
+  assert.ok(violations.some((v) => v.rule === 'ADR_NUMBER_GAP' && v.detail.includes('0002')));
+});
+
+test('无任何 ADR 时期望下一位为 0001', () => {
+  assert.deepEqual(checkAdrNextNumberHint([], INDEX_WITH_HINT('0001')), []);
+  const violations = checkAdrNextNumberHint([], INDEX_WITH_HINT('0002'));
+  assert.deepEqual(
+    violations.map((item) => item.rule),
+    ['ADR_NEXT_HINT_STALE'],
   );
 });

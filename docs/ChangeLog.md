@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-318 · 2026-12-29 · 文档治理 · ADR README 顶部「下一位」编号提示过期，gate:adr 新增校验（通过）
+
+- 依据：复核发现 `docs/adr/README.md` 顶部 blockquote 写「新增 ADR 顺延编号（下一位 0082）」已过期——ADR 0082 已存在，仓库共 82 篇连续编号 0001–0082，下一位应为 0083（文末历史备注已正确写「0082 后下一位为 0083」，但顶部提示未同步）；`scripts/gates/adr.mjs` 只校验文件头（标题/状态/日期）与索引表覆盖和状态一致，不校验「下一位」提示，故提示漂移无人拦截。
+- 改动文件：`scripts/gates/adr.mjs`（新增导出 `checkAdrNextNumberHint(numbers, indexText)`：解析已有编号，期望下一位=最小未使用正整数（连续即 max+1，有缺口则指向缺口）；用 `/（下一位\s*(\d{4})）/` 只匹配顶部括号提示，不误中文末历史备注；提示缺失报 `ADR_NEXT_HINT_MISSING`、不一致报 `ADR_NEXT_HINT_STALE`、编号不连续报 `ADR_NUMBER_GAP`；接入主流程 violations）、`scripts/gates/adr.test.mjs`（新增 5 个用例：提示正确通过、提示过期拦截、提示缺失拦截、编号缺口报 GAP 且期望下一位指向缺口、空库期望 0001）、`docs/adr/README.md`（顶部提示「下一位 0082」→「下一位 0083」）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node --test scripts/gates/adr.test.mjs` → `tests 10 / pass 10 / fail 0` 退出码 0；`node scripts/gates/adr.mjs`（修正前）→ `ADR_NEXT_HINT_STALE 提示 0082 ≠ 实际下一位 0083` 退出码 1（证明门禁抓到真 bug）；修正后 → `adr: ok (82 docs)` 退出码 0；`node --test scripts/gates/*.test.mjs` → `tests 236 / pass 236 / fail 0` 退出码 0。
+- 结论：通过，ADR README 顶部「下一位」编号提示与实际一致，且 `gate:adr` 后续会拦截该提示漂移与编号跳号。
+- 遗留项：无。
+
 ### CL-317 · 2026-12-29 · 前端健壮性 · 完成崩溃降级页样式与错误码/路径脱敏展示（通过）
 
 - 依据：复核 CL-308 的顶层 ErrorBoundary 仍有收尾缺口——`CrashFallback` 使用 `.app-crash-fallback`/`.app-crash-actions` 但仓库没有任何对应样式（降级页无样式）；直接展示 `error.message`，未按错误码统一映射人话文案，也未脱敏本机主目录路径。

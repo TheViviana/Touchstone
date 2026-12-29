@@ -59,6 +59,39 @@ export function checkAdrIndex(files, indexText) {
   return violations;
 }
 
+/**
+ * 校验 README 顶部「下一位 NNNN」提示与实际 ADR 编号一致。
+ * 期望下一位 = 最小未使用正整数（连续时即 max+1；有缺口时指向缺口，避免掩盖跳号）。
+ * 编号不连续时额外报 ADR_NUMBER_GAP，守住「顺延编号」不变量。
+ */
+export function checkAdrNextNumberHint(numbers, indexText) {
+  const violations = [];
+  const set = new Set(numbers.filter((n) => Number.isInteger(n)));
+  const sorted = [...set].sort((a, b) => a - b);
+  const max = sorted.length ? sorted[sorted.length - 1] : 0;
+
+  for (let n = 1; n <= max; n++) {
+    if (!set.has(n)) {
+      violations.push({ rule: 'ADR_NUMBER_GAP', detail: String(n).padStart(4, '0') });
+    }
+  }
+
+  let expected = 1;
+  while (set.has(expected)) expected++;
+  const expectedStr = String(expected).padStart(4, '0');
+
+  const hintMatch = /（下一位\s*(\d{4})）/.exec(indexText);
+  if (!hintMatch) {
+    violations.push({ rule: 'ADR_NEXT_HINT_MISSING', detail: `期望下一位 ${expectedStr}` });
+  } else if (hintMatch[1] !== expectedStr) {
+    violations.push({
+      rule: 'ADR_NEXT_HINT_STALE',
+      detail: `提示 ${hintMatch[1]} ≠ 实际下一位 ${expectedStr}`,
+    });
+  }
+  return violations;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = join(process.cwd(), 'docs/adr');
   const names = existsSync(dir)
@@ -66,9 +99,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     : [];
   const files = names.map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') }));
   const indexText = readFileSync(join(dir, 'README.md'), 'utf8');
+  const numbers = files
+    .map((file) => {
+      const match = /^(\d{4})-/.exec(file.name);
+      return match ? parseInt(match[1], 10) : NaN;
+    })
+    .filter((n) => Number.isInteger(n));
   const violations = [
     ...files.flatMap((file) => checkAdrFile(file.name, file.text)),
     ...checkAdrIndex(files, indexText),
+    ...checkAdrNextNumberHint(numbers, indexText),
   ];
   if (violations.length > 0) {
     for (const item of violations) process.stderr.write(`${item.rule} ${item.detail}\n`);
