@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-341 · 2026-12-29 · 证据闭环 · 装配 oMLX 重排模型重跑 60 题检索级 live 达标（40/42 = 0.9524），发布门禁转绿
+
+- 依据：CL-331/CL-333 遗留的发布阻断：60 题检索级在无重排时仅 `retCov=0.881`，`release-check --release` 因旧 v2 `passed` 行过期阻断；oMLX 服务端实际支持 `/v1/rerank`（OpenAPI 存在该路由，此前 404 是未安装 `SequenceClassification`/reranker 模型）。
+- 改动文件：`docs/baselines/rag-regression-history.jsonl`（追加 `at=2026-12-29T12:09:01.261Z`、`retCov=0.9524`、`items=60`、`scoreable=42`、`threshold=0.95`、`misses=["F04","M05"]`、`engine=builtin`、`commit=c9bce0687e2cf3851ff8e7c0f97d6f49c6895001`、`status=passed`；先前 `failed` 行与豁免原样保留）、`docs/08-RAG-REGRESSION.md`（基线与泛化注记补重排模型、临时鉴权代理与 passed 结果）、`docs/reviews/2026-12-29-full-audit.md`（F1 行/第五部分/遗留项改为已闭环、标题编号范围更新）、`docs/11-FOLLOWUP-OPTIMIZATION.md`（发布证据刷新待办收口并记可选后续）、`docs/ChangeLog.md`（本条目）。环境侧（不入库）：经 oMLX `POST /admin/api/hf/download` 装入 `YCF-AI/bge-reranker-v2-m3-fp16-MLX` 到 `~/.omlx/models`，`POST /admin/api/reload` 后 `/v1/models` 出现 `bge-reranker-v2-m3-fp16-MLX`（`model_type=reranker`）；`/tmp/ts-rerank-proxy.mjs` 在 8015 为 oMLX `/v1/rerank` 补 `Authorization: Bearer`（产品适配器不带鉴权头）。
+- 验证命令与结果：`curl /v1/rerank`（模型 `bge-reranker-v2-m3-fp16-MLX`）→ `200`、`results` 含 `index/relevance_score`；gold 桥带 `--rerank-url http://127.0.0.1:8015 --rerank-model bge-reranker-v2-m3-fp16-MLX --rerank-cap 80 --rerank-timeout-ms 120000` 启动 8011；试跑 42 题（只读，不写历史）→ `retCov=0.9524`、miss `F04,M05`、耗时 146.6s；正式 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 node scripts/rag-regression.mjs --live --engine builtin` → `engine=builtin retCov=0.9524 (40/42) threshold=0.95` 退出码 0 并追加 `passed` 行；`node scripts/release-check.mjs` → `release-check: ok (0.6.1)` 退出码 0；`node scripts/release-check.mjs --release` → `release-check: ok (0.6.1)` 退出码 0（0 问题）；`pnpm perf:check` → `PASS 4/4` 退出码 0；`pnpm gate:coverage-delta` → `ok (lines 98.48%, baseline 98.48%)` 退出码 0；`pnpm probe:launch` 首次 4/5（`src-tauri/target/debug/touchstone` 为 05:05 旧构建，未嵌入当前前端 → 缺 `IPC 就绪：config_load`），执行 `pnpm probe:launch:build` 重建后 **5/5 PASS** 退出码 0；`pnpm release:check:final` → `release-check: ok (0.6.1)` 退出码 0。
+- 结论：通过，发布阻断全部解除：有效代码提交 `c9bce06` 上答案级 3 轮、性能 4/4、检索级 60 题（重排）三类 live/基线证据齐全，`release:check --release` 与 `perf:check` 均绿；未改产品默认（`rag_rerank=false`）与任何源码/阈值/金样。
+- 遗留项：可选后续——`createOpenAiRerank` 不发 `Authorization` 头，若未来出厂启用需鉴权的外部重排端点需补鉴权配置；重排运行时 go/no-go 仍按 ADR 0067。
+
 ### CL-340 · 2026-12-29 · 证据刷新 · 按新有效代码提交 c9bce06 重跑答案级 3 轮 live 并通过（检索级仍待 rerank 环境）
 
 - 依据：CL-335～CL-337 推进有效代码提交至 `c9bce06` 后，答案级 live 证据仍绑定 `8f6d862`；按规则在当前有效代码提交上重跑真实证据（不得沿用旧提交背书）。

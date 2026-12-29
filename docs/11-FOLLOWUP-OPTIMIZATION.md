@@ -75,5 +75,5 @@ Rust 探测 MinerU 版本，TS 支持 1.x–4.x 并给出手动升级提示；�
 ## 五、后续待办（2026-12-29 全量审查）
 
 - `theme` 层收敛：`src/theme/index.ts` 仍为 `export {};` 占位层，主题令牌实际在 `src/ui/settings/preferences.ts` 与 `src/styles/tokens.css`；按六层依赖收敛为独立端口/服务需单独立 ADR，尚未排期。
-- 发布证据刷新：答案级 live 3 轮与 `perf:foundation` 已于 2026-12-29 刷新并通过，并在用户提交推进有效代码至 `c9bce06` 后复测对齐（CL-331/CL-332/CL-339/CL-340，`perf:check` 转绿）；检索级 60 题因本机 oMLX 无 `/v1/rerank` 端点实测 `retCov=0.881` 如实记 `failed`（已按维护者授权补五字段限时豁免至 2027-01-25，到期自动阻断），仍需在提供 `bge-reranker-v2-m3` `/v1/rerank` 的环境重跑以取得 `passed` 行，`release:check --release` 目前仍因旧 `passed` 行过期阻断（`docs/reviews/2026-12-29-full-audit.md` F1）。
+- 发布证据刷新：已全部闭环（CL-331/CL-332/CL-339/CL-340/CL-341）——答案级 3 轮与性能基线绑定有效代码 `c9bce06`；检索级 60 题在装配 oMLX 重排模型 `bge-reranker-v2-m3-fp16-MLX` 后 `retCov=0.9524 (40/42)` `passed`，`release:check --release` 通过（`docs/reviews/2026-12-29-full-audit.md` F1）。可选后续：`createOpenAiRerank` 适配器目前不发 `Authorization` 头，若未来出厂启用需鉴权的外部重排端点需补鉴权（产品默认仍 `rag_rerank=false`，ADR 0067 no-go 结论不变）。
 - Dependabot 告警已于 2026-12-29 启用（CL-338，当前 open alerts 0）；`dependabot_security_updates` 自动修复 PR 仍关闭，如需开启另行处理。
