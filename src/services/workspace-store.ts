@@ -483,6 +483,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     async saveCopy() {
       const active = snapshot.active;
       if (!active) return;
+      const startRevision = revision;
       const now = deps.clock.now();
       const copy: Note = {
         ...clone(active),
@@ -503,15 +504,34 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       };
       try {
         const result = await deps.repository.write(copy);
-        savedHash = result.hash;
-        set({
-          active: copy,
-          notes: [copy, ...snapshot.notes],
-          dirty: false,
-          conflict: false,
-          message: '已另存副本',
-          error: null,
-        });
+        const current = snapshot.active;
+        // 写盘期间可能切到别的笔记或继续编辑：只有仍停在被复制的原笔记时才切到副本，
+        // 否则不能把用户新打开的笔记顶掉；写盘期间的新编辑同样要带入副本并保持未保存。
+        const stillSource = current !== null && current.id === active.id;
+        const editedDuringWrite = stillSource && revision !== startRevision;
+        if (stillSource) {
+          savedHash = result.hash;
+          set({
+            active: editedDuringWrite
+              ? {
+                  ...clone(current),
+                  id: copy.id,
+                  title: `${current.title}（副本）`,
+                  createdAt: copy.createdAt,
+                  updatedAt: copy.updatedAt,
+                  summary: undefined,
+                  rag: { ...copy.rag },
+                }
+              : copy,
+            notes: [copy, ...snapshot.notes],
+            dirty: editedDuringWrite,
+            conflict: false,
+            message: editedDuringWrite ? '已另存副本，写盘期间的新编辑尚未保存' : '已另存副本',
+            error: null,
+          });
+        } else {
+          set({ notes: [copy, ...snapshot.notes], message: '已另存副本', error: null });
+        }
         await startWatching(copy.id);
       } catch (error) {
         set({ error: toTouchstoneError(error).message, message: '另存副本失败' });
@@ -521,17 +541,23 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     async overwrite() {
       const active = snapshot.active;
       if (!active) return;
+      const startRevision = revision;
       const next = { ...clone(active), updatedAt: deps.clock.now() };
       try {
         writing = true;
         const result = await deps.repository.write(next);
-        savedHash = result.hash;
+        const current = snapshot.active;
+        // 写盘期间可能切走或继续编辑：磁盘已落为 next，但 active 与 savedHash 不能被旧快照覆盖。
+        const stillActive = current !== null && current.id === next.id;
+        const editedDuringWrite = stillActive && revision !== startRevision;
+        if (stillActive) savedHash = result.hash;
         set({
-          active: next,
+          ...(stillActive && !editedDuringWrite
+            ? { active: next, dirty: false, conflict: false, message: '已强制覆盖' }
+            : stillActive
+              ? { dirty: true, conflict: false, message: '已强制覆盖，写盘期间的新编辑尚未保存' }
+              : { message: '已强制覆盖' }),
           notes: snapshot.notes.map((note) => (note.id === next.id ? next : note)),
-          dirty: false,
-          conflict: false,
-          message: '已强制覆盖',
           error: null,
         });
       } catch (error) {

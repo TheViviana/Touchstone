@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-323 · 2026-12-29 · 前端健壮性 · 强制覆盖/另存副本写盘期间的新编辑与切页不再被旧快照覆盖（通过）
+
+- 依据：全量审查 P3-8：`persist()` 已有修订号保护与并发用例，但同文件的 `overwrite()` 与 `saveCopy()` 写盘 await 后才 `set({ active })`，写盘期间继续输入会用调用瞬间快照覆盖新编辑（数据丢失）；期间切到别的笔记还会把 `active`/`savedHash` 顶成旧笔记，污染新笔记的冲突基线。
+- 改动文件：`src/services/workspace-store.ts`（`overwrite`/`saveCopy` 写盘前捕获 `startRevision`；写后仅仍停留在原笔记时更新 `active`/`savedHash`：无新编辑维持切换与清 `dirty`，有新编辑保留当前正文并把副本/已落盘版本同步进 `notes` 且维持 `dirty: true`；已切走时只登记副本或同步列表，不顶掉当前 `active` 与 `savedHash`）、`src/services/workspace-store.concurrent.test.ts`（新增 `deferredRepository` 辅助与 4 个回归用例：强制覆盖期间新编辑保留、强制覆盖期间切页不顶掉、另存副本期间新编辑带入副本、另存副本期间切页不顶掉）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/services/workspace-store.concurrent.test.ts` → `10 passed` 退出码 0；`pnpm test:coverage` → `All files 96.69% 语句 / 89.92% 分支 / 97.04% 函数 / 98.48% 行`，`280` 测试文件全部通过 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0。
+- 结论：通过，覆盖与另存副本的写盘窗口内新编辑不再被旧快照吞掉，切页也不再被写盘回包改回旧笔记或污染新笔记的哈希基线。
+- 遗留项：无。
+
 ### CL-322 · 2026-12-29 · 界面文案 · 模型面板说明与壳层注释对齐现状（通过）
 
 - 依据：全量审查 P2-6：`src/ui/settings/ModelsPanel.tsx` 卡片说明仍写「与手动填写模型名」，但对话模型已是纯 `<select>` 下拉（`docs/04-USER-GUIDE.md` 与 FAQ 均写「不再提供手工输入」）；`src/styles/layout/shell.css` 顶部注释仍写「6px 缝」，与 `tokens.css` 的 `--gap: 3px` 不一致。
