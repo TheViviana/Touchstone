@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-322 · 2026-12-29 · 界面文案 · 模型面板说明与壳层注释对齐现状（通过）
+
+- 依据：全量审查 P2-6：`src/ui/settings/ModelsPanel.tsx` 卡片说明仍写「与手动填写模型名」，但对话模型已是纯 `<select>` 下拉（`docs/04-USER-GUIDE.md` 与 FAQ 均写「不再提供手工输入」）；`src/styles/layout/shell.css` 顶部注释仍写「6px 缝」，与 `tokens.css` 的 `--gap: 3px` 不一致。
+- 改动文件：`src/ui/settings/ModelsPanel.tsx`（说明文案改为「支持本地服务与其他 OpenAI 兼容 API，模型从服务端列表下拉选择（不再手填）」）、`src/styles/layout/shell.css`（文件头注释「6px 缝」改为「3px 缝」）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm check` → `[check] all steps passed` 退出码 0（含 lint/typecheck/单测 280 文件 1931 用例/门禁 242 用例/build/Rust 358 用例）；`pnpm test:e2e` → `30 passed` 退出码 0。
+- 结论：通过，设置页说明与下拉选择实现、壳层注释与令牌一致。
+- 遗留项：无。
+
 ### CL-321 · 2026-12-29 · 文档治理 · 界面规范 3px 缝、设置 12 组与基准历史口径对齐（通过）
 
 - 依据：全量审查 P2-4/P2-5/P2-7：`docs/09-UI-STYLE-PROMPT.md` 顶部一句话、数速查表、硬规则 1、令牌示例 `--gap: 6px` 与同文档 §材质/验收清单的 3px 自相矛盾，实际 `src/styles/tokens.css` 为 `--gap: 3px`（ADR 0019 v0.5 已记录 6px→3px）；`docs/05-FAQ.md` 仍写设置窗口「六组」且「保存后重启生效」与 `docs/04-USER-GUIDE.md` §十.5 冲突，实际 `SettingsDialog.tsx` 有 12 组；`docs/benchmarks/rag-builtin.md` 的「31 items」未标注为 v2 历史口径。

@@ -112,8 +112,8 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
         <div className="settings-card__head">
           <h3 className="settings-card__title">模型服务与对话模型</h3>
           <p className="settings-card__desc">
-            像 AnythingLLM 一样先选提供商，再自动列出模型；支持本地服务、其他 OpenAI 兼容 API
-            与手动填写模型名。
+            像 AnythingLLM 一样先选提供商，再自动列出模型；支持本地服务与其他 OpenAI 兼容
+            API，模型从服务端列表下拉选择（不再手填）。
           </p>
         </div>
         {settings && values ? (
