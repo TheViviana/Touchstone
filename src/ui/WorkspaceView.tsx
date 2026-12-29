@@ -311,9 +311,19 @@ export function WorkspaceView({
       <main className="editor" aria-label="编辑区">
         {snapshot.status === 'loading' && <p className="empty-hint">正在读取工作区…</p>}
         {snapshot.error && (
-          <p className="error-banner" role="alert">
-            {snapshot.error}
-          </p>
+          <div className="error-banner" role="alert">
+            <span>{snapshot.error}</span>
+            {snapshot.message === '删除失败' && snapshot.retryDeleteId && (
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid="retry-delete-cleanup"
+                onClick={() => void store.remove(snapshot.retryDeleteId ?? '')}
+              >
+                重试删除清理
+              </button>
+            )}
+          </div>
         )}
         {active ? (
           <>

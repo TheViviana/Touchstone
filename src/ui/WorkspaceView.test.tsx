@@ -151,6 +151,7 @@ function fakeStore(snapshot: Partial<WorkspaceSnapshot> = {}) {
     conflict: false,
     message: '已保存',
     error: null,
+    retryDeleteId: null,
     issues: [],
     ...snapshot,
   };
@@ -444,6 +445,16 @@ test('顶部栏按钮：视图模式、大纲、保存与删除确认', async ()
   await userEvent.click(screen.getByTestId('delete-note'));
   await userEvent.click(screen.getByTestId('delete-confirm-yes'));
   expect(store.remove).toHaveBeenCalledWith('n1');
+
+  const failing = fakeStore({
+    error: '删除未完成，笔记仍保留：索引重建失败；确认知识库索引可用后点击「重试删除清理」',
+    message: '删除失败',
+    retryDeleteId: 'n1',
+  });
+  const retryView = renderView(failing.store);
+  await userEvent.click(screen.getByRole('button', { name: '重试删除清理' }));
+  expect(failing.store.remove).toHaveBeenCalledWith('n1');
+  retryView.unmount();
 });
 
 test('快捷键 Mod-S 保存、Mod-K 切换命令面板', () => {

@@ -272,7 +272,9 @@ export async function buildRagStack(input: RagStackInput) {
     await syncIndex();
   };
   if (fs && !externalRag) {
-    await reconcileBuiltinIndex().catch(() => undefined);
+    await reconcileBuiltinIndex().catch((error: unknown) => {
+      console.warn('[rag] 启动索引对账失败，索引残留将在下次同步/重试时收敛：', error);
+    });
   }
 
   // 问答：默认内置检索 + 引用；external 过渡期走旧桥 `/ask`。

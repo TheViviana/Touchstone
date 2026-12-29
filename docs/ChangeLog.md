@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-313 · 2026-12-29 · 数据安全 · 删除清理失败态可操作重试与启动索引对账告警（通过）
+
+- 依据：全量审查 P1-4「删除清理链非原子、失败态无引导」——`note-lifecycle.ts` 在 `publisher.purge` 已删除 `custom-documents`/publish-log 后若 `syncIndex` 抛错，会中止后续 `purgeNote` 与 `repository.remove`，笔记仍在但界面只显示「删除失败」，用户不知道如何恢复；`compose-rag.ts` 启动索引对账 `reconcileBuiltinIndex` 失败被 `.catch(() => undefined)` 静默吞掉。选定取向：保留 fail-closed（不先删笔记，避免删除后索引仍命中已删内容），补齐可操作错误文案与「重试删除清理」入口（清理链路幂等），并让启动对账失败可见。
+- 改动文件：`src/services/workspace-store.ts`（`WorkspaceSnapshot` 新增 `retryDeleteId`；`remove` 开始时清空；清理/移入回收站失败时错误文案改为「删除未完成，笔记仍保留：…；确认知识库索引可用后点击『重试删除清理』（重试幂等）」，并记录 `retryDeleteId`；成功时清空）、`src/ui/WorkspaceView.tsx`（错误横幅在 `message === '删除失败'` 且存在 `retryDeleteId` 时渲染「重试删除清理」按钮，点击重新调用 `store.remove`，复用现有 `.error-banner` 与 `.button` 样式不新增 CSS）、`src/compose-rag.ts`（启动索引对账失败改为 `console.warn` 记录，不再静默）、`src/services/workspace-store.test.ts`（扩展现有用例：首次清理失败断言错误含重试提示与 `retryDeleteId`，再次调用删除幂等成功并清空状态；因文件触及 600 行上限，将 9 个删除相关用例拆到旁置 `src/services/workspace-store-delete.test.ts`，不改阈值/白名单）、`src/services/workspace-store-delete.test.ts`（新增：承接原删除用例并含清理失败重试用例）、`src/ui/WorkspaceView.test.tsx`（扩展现有用例：清理失败快照渲染「重试删除清理」按钮并触发 `store.remove`）、`Prompt.md` 第七节单元测试行（文件数 279→280，用例声明 1914 与运行时 1924 不变）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/services/workspace-store.test.ts src/services/workspace-store-delete.test.ts src/ui/WorkspaceView.test.tsx` → `3 files / 46 tests passed` 退出码 0；`pnpm typecheck` → 退出码 0；`pnpm test:unit` → `279 文件 / 1924 用例 passed` 退出码 0（拆分前全量）；`pnpm gate:file-size` → `file-size: ok` 退出码 0；`pnpm gate:baseline` → `baseline: ok（…用例 1914 个）` 退出码 0；`pnpm gate:test-count` → `test-count: ok (runtime 1924, source 1914, files 280, each 5)` 退出码 0。
+- 结论：通过，删除清理失败时笔记不丢且界面给出明确原因与可操作的「重试删除清理」入口（重试幂等）；启动索引对账失败不再静默吞掉。
+- 遗留项：`reconcileBuiltinIndex` 失败路径仅改为告警日志，未新增单独单测（依赖真实 mock 索引损坏场景，后续可补）；删除成功后 RAG 索引即时一致，若索引长期不可用仍依赖修复后重试或下次启动对账收敛。
+
 ### CL-312 · 2026-12-29 · 依赖治理 · gate:deps 封堵跨层深导入与裸 Node 内置模块两道绕过（通过）
 
 - 依据：全量审查指出 P1-6「gate:deps 实测能绕过」——① services 相对导入 `../kernel/rag/rag-core` 跨层但只判目标层是否在 `ALLOWED`（services 允许依赖 kernel），不校验是否经过目标层 `index.ts` 公开出口，深相对导入绕过层契约被放行；② `EXTERNAL_DENY` 只拦 `node:` 前缀（`node:fs`），kernel/ports/services/ui 裸写 `import fs from 'fs'` 不被拦。违反 AGENTS.md「只有各层 index.ts 是公开出口」与「kernel 零 IO；services 只认 kernel + ports；组件不直接读文件」。当前代码无违规，但规则守不住。

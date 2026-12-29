@@ -20,6 +20,8 @@ export interface WorkspaceSnapshot {
   conflict: boolean;
   message: string;
   error: string | null;
+  /** 删除清理失败后可重试删除的笔记 id；仅 `message === '删除失败'` 时由界面展示重试入口。 */
+  retryDeleteId: string | null;
   issues: NoteIssue[];
 }
 
@@ -137,6 +139,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     conflict: false,
     message: '正在读取工作区…',
     error: null,
+    retryDeleteId: null,
     issues: [],
   };
   let savedHash: string | undefined;
@@ -401,6 +404,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           ? snapshot.active
           : snapshot.notes.find((note) => note.id === id);
       if (!target) return false;
+      set({ retryDeleteId: null });
       let records: readonly Pick<PublishRecord, 'noteId' | 'status'>[];
       try {
         records = await deps.publishRecords();
@@ -452,6 +456,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         set({
           notes: snapshot.notes.filter((note) => note.id !== id),
           ...(wasActive ? { active: null, dirty: false, conflict: false } : {}),
+          retryDeleteId: null,
           message: withdrew
             ? lifecycle
               ? '已撤回发布并删除，RAG 记录与索引已清理'
@@ -463,7 +468,12 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         });
         return true;
       } catch (error) {
-        set({ error: toTouchstoneError(error).message, message: '删除失败' });
+        const mapped = toTouchstoneError(error);
+        set({
+          error: `删除未完成，笔记仍保留：${mapped.message}；确认知识库索引可用后点击「重试删除清理」（重试幂等）`,
+          message: '删除失败',
+          retryDeleteId: id,
+        });
         return false;
       }
     },
