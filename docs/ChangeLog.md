@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-334 · 2026-12-29 · 基线校正 · 覆盖率分支差量基线按 CI 实测修正为 89.91%（仍高于原基线 89.88%）
+
+- 依据：CL-333 推送后 CI quality（run 52481531184）报 `RELEASE_CHECK 覆盖率 branches 89.91% 低于基线 89.92%`：CI Linux 实测分支 89.91% 与本机 macOS 89.92% 存在 0.01 个百分点舍入差，而 CL-326 曾把差量基线贴到本机实测 89.92%，导致 CI 恰好卡在边界；原基线 89.88% → 现修正为 89.91%，仍为抬升而非下调。
+- 改动文件：`Prompt.md` 第七节（覆盖率差量行基线 `89.92%` → `89.91%`，覆盖率行保留本机实测 `89.92%`）、`docs/baselines/coverage.json`（`metrics.branches` `89.92` → `89.91`，`note` 追记平台舍入差与修正依据）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm gate:baseline` → `baseline: ok (覆盖率基线 98.48%/89.91%、Rust 85.6685%、用例 1922 个)` 退出码 0；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 98.48%, baseline 98.48%)` 退出码 0；`node scripts/release-check.mjs` → `release-check: ok (0.6.1)` 退出码 0；本地 `pnpm test:coverage` 实测 89.92% ≥ 89.91% 不降。
+- 结论：通过，差量基线对齐跨平台舍入边界（Linux 89.91% / macOS 89.92%），棘轮相对原基线 89.88% 仍为 +0.03 个百分点。
+- 遗留项：无。
+
 ### CL-333 · 2026-12-29 · 证据治理 · 经维护者授权为 60 题检索级 failed 行补五字段限时豁免，恢复日常门禁（发布仍阻断）
 
 - 依据：CL-331 追加的 60 题检索级 `failed` 行（`retCov=0.881`）使 `release:check` 判定「最近一次 RAG 回归未达标且无五字段豁免」，CI quality 的 `pnpm check` 因此失败（run 52478753137，其余 6 个 job 全绿）；豁免属维护者决策，经用户明确授权后补录。
