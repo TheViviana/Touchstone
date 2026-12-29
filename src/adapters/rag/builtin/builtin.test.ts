@@ -204,6 +204,32 @@ test('重排适配器：请求 /v1/rerank 并过滤非法项，空文档直接�
   await expect(rerank.rerank({ query: 'q', documents: [], topN: 2 })).resolves.toEqual([]);
 });
 
+test('重排适配器：配置 apiKey 时携带 Authorization Bearer，未配置时不带该头', async () => {
+  const seen: Array<Record<string, string>> = [];
+  const capture = async (_url: string, init?: RequestInit) => {
+    seen.push({ ...(init?.headers as Record<string, string>) });
+    return jsonResponse({ results: [{ index: 0, relevance_score: 0.5 }] });
+  };
+  const withKey = createOpenAiRerank({
+    baseUrl: 'http://127.0.0.1:8000/v1',
+    model: 'rr',
+    apiKey: 'rr-secret',
+    fetch: capture,
+  });
+  await withKey.rerank({ query: 'q', documents: ['a'], topN: 1 });
+  const withoutKey = createOpenAiRerank({
+    baseUrl: 'http://127.0.0.1:8000/v1',
+    model: 'rr',
+    fetch: capture,
+  });
+  await withoutKey.rerank({ query: 'q', documents: ['a'], topN: 1 });
+  expect(seen[0]).toEqual({
+    'content-type': 'application/json',
+    authorization: 'Bearer rr-secret',
+  });
+  expect(seen[1]).toEqual({ 'content-type': 'application/json' });
+});
+
 test('重排适配器：网络/状态/JSON/结构错误都抛错，取消抛 CANCELLED', async () => {
   const mk = (fetchImpl: () => Promise<Response>) =>
     createOpenAiRerank({ baseUrl: 'http://x', model: 'rr', fetch: fetchImpl });

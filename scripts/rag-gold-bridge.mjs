@@ -75,13 +75,14 @@ function usage() {
     '  --rerank-model <n>   重排模型名（仅 --rerank-url 设置时生效），默认 local-rerank',
     '  --rerank-cap <n>     实验性：每次重排只送前 n 篇候选；默认 0（不截断）',
     '  --rerank-timeout-ms <n> 重排请求超时，默认 15000（与适配器默认一致）',
+    '  --rerank-api-key <key> 重排端点 Bearer key（或 TOUCHSTONE_RERANK_API_KEY；默认复用 --api-key）',
     '  --tier <name>        档位标签：baseline（默认）/ fast / deep，仅写入结果便于对比',
     '  --embed-batch-size <n> 嵌入批量，默认 16',
     '  -h, --help           打印帮助',
   ].join('\n');
 }
 
-function parseOptions(argv) {
+export function parseOptions(argv) {
   const { values } = parseArgs({
     args: argv,
     options: {
@@ -101,6 +102,7 @@ function parseOptions(argv) {
       'rerank-model': { type: 'string' },
       'rerank-cap': { type: 'string' },
       'rerank-timeout-ms': { type: 'string' },
+      'rerank-api-key': { type: 'string' },
       'embed-batch-size': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -146,6 +148,12 @@ function parseOptions(argv) {
       firstNonEmpty(values['rerank-model'], process.env.TOUCHSTONE_RERANK_MODEL) ?? 'local-rerank',
     rerankCap,
     rerankTimeoutMs,
+    rerankApiKey: firstNonEmpty(
+      values['rerank-api-key'],
+      process.env.TOUCHSTONE_RERANK_API_KEY,
+      values['api-key'],
+      process.env.TOUCHSTONE_LLM_API_KEY,
+    ),
     tier: firstNonEmpty(values.tier, 'baseline'),
     embedBatchSize: Number(values['embed-batch-size'] ?? 16),
   };
@@ -318,6 +326,7 @@ export async function buildState(options, modules) {
     const base = modules.rerank.createOpenAiRerank({
       baseUrl: options.rerankUrl,
       model: options.rerankModel,
+      ...(options.rerankApiKey ? { apiKey: options.rerankApiKey } : {}),
       ...(options.rerankTimeoutMs ? { timeoutMs: options.rerankTimeoutMs } : {}),
     });
     rerankPort =

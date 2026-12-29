@@ -6,6 +6,8 @@ type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 export interface OpenAiRerankOptions {
   baseUrl: string;
   model: string;
+  /** 可选 Bearer key：端点需要鉴权时随请求头发送（如本机 oMLX /v1/rerank）。 */
+  apiKey?: string;
   fetch?: FetchLike;
   timeoutMs?: number;
 }
@@ -44,7 +46,10 @@ export function createOpenAiRerank(options: OpenAiRerankOptions): RerankPort {
         try {
           response = await fetcher(url, {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
+            headers: {
+              'content-type': 'application/json',
+              ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
+            },
             body: JSON.stringify({
               model: options.model,
               query,
