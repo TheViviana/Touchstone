@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-333 · 2026-12-29 · 证据治理 · 经维护者授权为 60 题检索级 failed 行补五字段限时豁免，恢复日常门禁（发布仍阻断）
+
+- 依据：CL-331 追加的 60 题检索级 `failed` 行（`retCov=0.881`）使 `release:check` 判定「最近一次 RAG 回归未达标且无五字段豁免」，CI quality 的 `pnpm check` 因此失败（run 52478753137，其余 6 个 job 全绿）；豁免属维护者决策，经用户明确授权后补录。
+- 改动文件：`docs/baselines/rag-regression-history.jsonl`（仅给最新 1 行 `failed` 追加 `waived:true`、`waivedReason`、`waivedAt`、`waivedUntil=2027-01-25T23:59:59+08:00`、`waivedBy=zero` 五字段；未改动 `retCov/items/scoreable/misses/engine/commit` 等实测数据，历史仍为 8 行，未删除任何失败行）、`docs/08-RAG-REGRESSION.md`、`docs/reviews/2026-12-29-full-audit.md`、`docs/11-FOLLOWUP-OPTIMIZATION.md`（同步为「已限时豁免、--release 仍因旧 passed 过期阻断」）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node scripts/release-check.mjs` → 输出 `WAIVED RAG 回归 … by=zero …（status=failed, retCov=0.881）` 与 `release-check: ok (0.6.1)` 退出码 0；`node scripts/release-check.mjs --release` → 退出码 1（仅剩旧 `passed` 行 v2 31 题/commit 不匹配，诚实阻断发布）；`pnpm gate:docs`/`gate:changelog`/`gate:baseline` 均 ok 退出码 0；推送后 CI run 以 7 个 job 全绿为预期复核项。
+- 结论：通过，日常门禁恢复绿且不放宽 0.95 门槛；豁免 2027-01-25 到期自动重新阻断，`--release` 发布前仍须在 rerank 环境重跑检索级取得 60 题 `passed` 行。
+- 遗留项：提供 `bge-reranker-v2-m3` `/v1/rerank` 环境重跑 `pnpm test:rag-regression --live` 并 `pnpm release:check:final`。
+
 ### CL-332 · 2026-12-29 · 性能基线 · 10 万块语料复测 4/4 达标并换新证据（perf:check 转绿）
 
 - 依据：评审 F1：`perf:check` 报 `PERF_COMMIT_STALE`（旧结果 `2026-12-27-perf-foundation.json` 绑定旧 commit）；性能证据需在最终有效代码提交上真实重测。
