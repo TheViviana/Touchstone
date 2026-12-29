@@ -71,7 +71,7 @@ function usage() {
     '  --topn <n>           检索 topK，默认 8',
     '  --min-score <n>      最低分，默认 0（与出厂一致）',
     '  --rank-mode <m>      排序模式：fast（默认，特征融合）/ rrf（旧名次融合）',
-    '  --rerank-url <url>   启用重排端点（POST /v1/rerank）；默认关闭（与出厂 rag_rerank=false 一致）',
+    '  --rerank-url <url>   启用重排的 base URL（如 http://127.0.0.1:8000/v1 或 http://127.0.0.1:8000，自动拼 /v1/rerank；勿传完整 …/v1/rerank 端点）；默认关闭（与出厂 rag_rerank=false 一致）',
     '  --rerank-model <n>   重排模型名（仅 --rerank-url 设置时生效），默认 local-rerank',
     '  --rerank-cap <n>     实验性：每次重排只送前 n 篇候选；默认 0（不截断）',
     '  --rerank-timeout-ms <n> 重排请求超时，默认 15000（与适配器默认一致）',
