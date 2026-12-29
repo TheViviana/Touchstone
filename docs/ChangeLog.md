@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-335 · 2026-12-29 · 演示素材 · 新增 demo/ 固定演示素材目录、演示脚本与隔离演示语料
+
+- 依据：优化清单 A（固定演示素材目录）；`AGENTS.md` 要求新增文档在 `docs/00-INDEX.md` 登记并记 ChangeLog；演示语料与 `TOUCHSTONE_GOLD_CORPUS` 隔离。
+- 改动文件：`demo/README.md`（索引表、4 步一分钟演示、六步验收路径、截图约定、拍摄记录表）、`demo/01-你好，砚.md`～`demo/07-小抄.md`（7 篇演示文档，只写已交付能力、不写版本号；导入格式按实际 PDF/HTML/EPUB/Markdown 描述，未宣称不支持的 docx 导入）、`demo/corpus/01-咖啡冲煮.md`～`04-数据备份.md`（4 篇演示语料）、`docs/00-INDEX.md`（登记 `demo/README.md`）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec prettier --write "demo/**/*.md" docs/00-INDEX.md` → 完成 退出码 0；`node scripts/gates/docs.mjs` → `docs: ok` 退出码 0（含 demo 内相对链接与纯度校验）；`pnpm gate:paths` → `paths: ok` 退出码 0；`pnpm check` → `[check] all steps passed`（Rust 358 passed）退出码 0。
+- 结论：通过，演示素材与演示脚本入库，语料与评测语料隔离；从空数据目录启动走完六步属真机 GUI 验收项，本机未执行。
+- 遗留项：在已配置模型服务的环境按 `demo/README.md` 六步路径做真机 GUI 复验，并将结果登记到「拍摄记录」（需人工完成）。
+
 ### CL-334 · 2026-12-29 · 基线校正 · 覆盖率分支差量基线按 CI 实测修正为 89.91%（仍高于原基线 89.88%）
 
 - 依据：CL-333 推送后 CI quality（run 52481531184）报 `RELEASE_CHECK 覆盖率 branches 89.91% 低于基线 89.92%`：CI Linux 实测分支 89.91% 与本机 macOS 89.92% 存在 0.01 个百分点舍入差，而 CL-326 曾把差量基线贴到本机实测 89.92%，导致 CI 恰好卡在边界；原基线 89.88% → 现修正为 89.91%，仍为抬升而非下调。
