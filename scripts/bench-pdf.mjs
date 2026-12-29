@@ -11,6 +11,11 @@ const ROOT = process.cwd();
 const DEFAULT_SAMPLES = '.touchstone-bench/raw';
 const RESULTS_DIR = 'docs/benchmarks/results';
 const PDF_MIN_CHARS = 0.995;
+const REFLOW_END_PUNCT = /[。！？；：.!?;:,，、）)」』”’"\]】》→…]$/u;
+const REFLOW_HEADING_SCALE = 1.15;
+const REFLOW_HEADING_MAX_CHARS = 80;
+const REFLOW_INTRALINE_MAX_RATIO = 2.05;
+const REFLOW_SNIPPET_CHARS = 10;
 
 function parseArgs(argv) {
   const options = {
@@ -203,6 +208,139 @@ function orderOf(baselineMarkdown, candidateMarkdown) {
   };
 }
 
+/** 复刻 pdf.ts 的 textItem 与 pdf-layout.ts 的 groupLines，供基准独立度量几何，不回写业务口径。 */
+function reflowTextItem(value) {
+  if (typeof value !== 'object' || value === null) return null;
+  const item = value;
+  if (typeof item.str !== 'string') return null;
+  const transform = Array.isArray(item.transform) ? item.transform.map(Number) : [];
+  return {
+    text: item.str,
+    x: transform[4] ?? 0,
+    y: transform[5] ?? 0,
+    width: typeof item.width === 'number' ? item.width : 0,
+    height: typeof item.height === 'number' ? item.height : 0,
+  };
+}
+
+function reflowGroupLines(items) {
+  const visible = [...items]
+    .filter((item) => item.text.trim() !== '')
+    .sort((left, right) => right.y - left.y || left.x - right.x);
+  const rows = [];
+  for (const item of visible) {
+    const current = rows.at(-1);
+    const tolerance = Math.max(2, item.height * 0.5);
+    if (current && Math.abs((current[0]?.y ?? 0) - item.y) <= tolerance) current.push(item);
+    else rows.push([item]);
+  }
+  const lines = [];
+  const pushSegment = (segment) => {
+    if (segment.length === 0) return;
+    const first = segment[0];
+    lines.push({
+      text: segment
+        .map((item) => item.text.trim())
+        .join(' ')
+        .trim(),
+      size: Math.max(...segment.map((item) => item.height)),
+      y: first.y,
+      x: first.x,
+      right: Math.max(...segment.map((item) => item.x + item.width)),
+    });
+  };
+  for (const row of rows) {
+    row.sort((left, right) => left.x - right.x);
+    let segment = [];
+    let end = Number.NEGATIVE_INFINITY;
+    for (const item of row) {
+      if (segment.length > 0 && item.x - end > Math.max(18, item.height * 1.5)) {
+        pushSegment(segment);
+        segment = [];
+        end = Number.NEGATIVE_INFINITY;
+      }
+      segment.push(item);
+      end = Math.max(end, item.x + item.width);
+    }
+    pushSegment(segment);
+  }
+  return lines;
+}
+
+const geometryCache = new Map();
+
+async function loadPdfGeometry(pdfPath) {
+  if (geometryCache.has(pdfPath)) return geometryCache.get(pdfPath);
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({
+    data: await readPdfBytes(pdfPath),
+    useSystemFonts: true,
+  }).promise;
+  const pages = [];
+  const weights = new Map();
+  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
+    const page = await doc.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const items = content.items.map(reflowTextItem).filter((item) => item !== null);
+    for (const item of items) {
+      const chars = item.text.replace(/\s/g, '').length;
+      weights.set(item.height, (weights.get(item.height) ?? 0) + chars);
+    }
+    pages.push(reflowGroupLines(items));
+  }
+  let baseline = 0;
+  let best = -1;
+  for (const [size, weight] of weights) {
+    if (weight > best) {
+      best = weight;
+      baseline = size;
+    }
+  }
+  const geometry = { pages, baseline };
+  geometryCache.set(pdfPath, geometry);
+  return geometry;
+}
+
+/**
+ * 段内折行切断率（不作门槛，记录值）：源 PDF 页内相邻且同左缘/段内行距的行对中，
+ * 上一行不以句末标点结尾、且输出任意一行没有同时包含上一行末 10 字与下一行首 10 字的比例。
+ */
+function reflowMetricsOf(geometry, markdown) {
+  const outputLines = markdown.split(/\r?\n/).map((line) => line.replace(/\s+/gu, ''));
+  let intraPairs = 0;
+  let brokenPairs = 0;
+  const isHeading = (line) =>
+    line.size >= geometry.baseline * REFLOW_HEADING_SCALE &&
+    line.text.length <= REFLOW_HEADING_MAX_CHARS;
+  for (const lines of geometry.pages) {
+    const ordered = [...lines].sort((left, right) => right.y - left.y || left.x - right.x);
+    for (let index = 1; index < ordered.length; index += 1) {
+      const prev = ordered[index - 1];
+      const next = ordered[index];
+      if (isHeading(prev) || isHeading(next)) continue;
+      const size = Math.max(prev.size, next.size);
+      const dx = next.x - prev.x;
+      const dy = prev.y - next.y;
+      if (Math.abs(dx) > Math.max(size * 0.3, 3)) continue;
+      if (dy / size > REFLOW_INTRALINE_MAX_RATIO) continue;
+      intraPairs += 1;
+      if (REFLOW_END_PUNCT.test(prev.text.trim())) continue;
+      const tail = prev.text.replace(/\s+/gu, '').slice(-REFLOW_SNIPPET_CHARS);
+      const head = next.text.replace(/\s+/gu, '').slice(0, REFLOW_SNIPPET_CHARS);
+      const joined =
+        tail.length > 0 &&
+        head.length > 0 &&
+        outputLines.some((line) => line.includes(tail) && line.includes(head));
+      if (!joined) brokenPairs += 1;
+    }
+  }
+  return {
+    intraPairs,
+    brokenPairs,
+    rate: intraPairs === 0 ? 0 : Number((brokenPairs / intraPairs).toFixed(4)),
+  };
+}
+
 function metricsOf(countMarkdown, result) {
   const output = countMarkdown(result.markdown);
   const source = result.source ?? {};
@@ -223,6 +361,7 @@ function metricsOf(countMarkdown, result) {
     },
     orderMatch: null,
     paragraphOrder: null,
+    paragraphReflow: null,
   };
 }
 
@@ -381,6 +520,10 @@ async function main() {
               ? await measureBuiltin(modules, pdfPath)
               : await measureMineru(modules, pdfPath);
           const metrics = metricsOf(modules.counts.countMarkdown, measured.result);
+          metrics.paragraphReflow = reflowMetricsOf(
+            await loadPdfGeometry(pdfPath),
+            measured.result.markdown,
+          );
           const warnings = [...(measured.result.warnings ?? [])];
           const limitations = [...(measured.result.limitations ?? [])];
           const baseline = reference.get(pdfPath);

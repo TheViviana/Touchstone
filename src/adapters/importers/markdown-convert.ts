@@ -1,3 +1,4 @@
+import { mergeSoftWraps } from '@kernel';
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 import type { ConvertIssues } from './html-table';
@@ -61,5 +62,5 @@ function createMarkdownConverter(
  * 语义与编辑器的真实解析一致。
  */
 export function htmlToMarkdown(html: string, issues?: ConvertIssues): string {
-  return createMarkdownConverter(issues).turndown(html).trim();
+  return mergeSoftWraps(createMarkdownConverter(issues).turndown(html).trim());
 }
