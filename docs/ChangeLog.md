@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-353 · 2026-12-30 · 笔记头条修复 · 发布区保留实体盒通过桌面 E2E 可见性，更新 zvariant/zbus 消除新披露 RUSTSEC
+
+- 依据：推送 f55b43a 后 CI 的 `e2e-desktop` 在 RB-04 等待 `publish-panel` 可见超时（`.note-header .publish-panel { display: contents }` 使节点无盒模型）；`rust` 的 `cargo audit` 因 2026-12-29 新披露 RUSTSEC-2026-0740（zbus 5.19.0）/0741（zvariant 5.15.1）失败。
+- 改动文件：`src/styles/features/note-header.css`（`.publish-panel` 从 `display: contents` 改为保留实体 `display: flex` 盒，内部仍 flex 排布；319→328 行）、`src-tauri/Cargo.lock`（cargo update -p zbus -p zvariant：zbus 5.19.0→5.19.2、zbus_macros 5.19.0→5.19.2、zvariant 5.15.1→5.15.2、zvariant_utils 4.2.0→4.2.1）、`e2e/visual.spec.ts-snapshots/`（按最新 DOM 精确重拍）、`docs/baselines/css-lines.json`（note-header.css 319→328）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm build` → 退出码 0；preview 中 `[data-testid="publish-panel"]` 包围盒 263×28（可见）；`pnpm test:e2e` → 30 passed (5.8s)；`pnpm exec playwright test e2e/visual.spec.ts --update-snapshots=all` → 12 passed；`cargo audit`（src-tauri）→ 无 vulnerabilities，5 个既有 allowed warnings；`pnpm check` → `[check] all steps passed`；`pnpm check:rust` → 退出码 0。
+- 结论：通过，桌面 E2E 可见性恢复、Rust 依赖审计清零。
+- 遗留项：无。
+
 ### CL-352 · 2026-12-30 · 测试基线 · 重拍笔记头条改版后的视觉快照并全量复跑 E2E
 
 - 依据：CL-349～CL-351 改了笔记头条 UI，`e2e/visual.spec.ts` 像素基线需在本机重拍，`publish.spec.ts` / `workspace.spec.ts` 需实跑确认 `publish-action` / `withdraw-action` 选择器与流程未回归。

@@ -26,9 +26,18 @@
 
 /* 子组件在头条内成为同一 flex 行的成员：展开态（结论记录、进度、错误、朗读状态）占满整行换行。 */
 .note-header .verdict-bar,
-.note-header .publish-panel,
 .note-header .note-tools {
   display: contents;
+}
+
+/* 发布区保留实体盒（桌面 E2E 以 publish-panel 可见性判定），内部仍按 flex 排布。 */
+.note-header .publish-panel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
 }
 
 .note-header .verdict-row {
