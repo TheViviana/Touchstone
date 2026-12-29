@@ -1,15 +1,5 @@
 /* ---------- 编辑卡 ---------- */
-.editor-toolbar {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  min-height: 40px;
-  padding: 6px 8px 6px 12px;
-}
-
-/* 笔记工具单独占一行，避免与标题、视图切换、保存等主操作挤在同一行横向溢出。 */
+/* 笔记工具在笔记头条内以 display: contents 参与次行排布（见 note-header.css）。 */
 .note-tools {
   display: flex;
   flex: 1 1 100%;
@@ -18,13 +8,6 @@
   align-items: center;
   gap: 4px 6px;
   min-width: 0;
-}
-
-.note-tools__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
 }
 
 .note-tools__status {
@@ -36,14 +19,6 @@
   border-radius: var(--r-pill);
   background: var(--surface-2);
   font-size: var(--fs-11);
-}
-
-.editor-toolbar__actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
 }
 
 .editor > .empty-hint {
@@ -62,17 +37,6 @@
   background: var(--line);
 }
 
-.editor-statusbar {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  min-height: 34px;
-  padding: 3px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
 .publish-panel {
   display: flex;
   flex: 1 1 auto;
@@ -87,12 +51,6 @@
   align-items: center;
   gap: 5px;
   min-height: 28px;
-  font-size: var(--fs-12);
-}
-
-.publish-panel__row .button {
-  height: 26px;
-  padding: 0 9px;
   font-size: var(--fs-12);
 }
 
@@ -155,6 +113,26 @@
   padding: 0 9px;
   font-size: var(--fs-11);
   line-height: 1;
+}
+
+/* 操作提示（toast）：固定在窗口底部居中，不占工具栏与状态槽。 */
+.workspace-toast {
+  position: fixed;
+  bottom: calc(var(--statusbar-h) + 26px);
+  left: 50%;
+  z-index: var(--z-toast);
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--pop-bg);
+  color: var(--text-primary);
+  font-size: var(--fs-12);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  transform: translateX(-50%);
+  animation: pop-in var(--dur) var(--ease);
 }
 
 .editor-meta {

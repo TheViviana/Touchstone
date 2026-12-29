@@ -33,7 +33,11 @@ export type IconName =
   | 'file-text'
   | 'folder'
   | 'folder-plus'
-  | 'grip';
+  | 'grip'
+  | 'more'
+  | 'stop'
+  | 'image'
+  | 'speaker';
 
 const PATHS: Record<IconName, ReactNode> = {
   sliders: (
@@ -258,6 +262,28 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M5.5 10.5c1.6 3 4 4.8 6.5 5.5" />
       <path d="M13 20l4-10 4 10" />
       <path d="M14.5 16.5h5" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  stop: <rect x="7" y="7" width="10" height="10" rx="1.6" />,
+  image: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.5" />
+      <path d="m4.5 17.5 4.5-4 3.5 3 3-2.5 4 4" />
+    </>
+  ),
+  speaker: (
+    <>
+      <path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3a.5.5 0 0 1-.5-.5v-4a.5.5 0 0 1 .5-.5Z" />
+      <path d="M15.5 9a4.5 4.5 0 0 1 0 6" />
+      <path d="M18 6.5a8 8 0 0 1 0 11" />
     </>
   ),
 };

@@ -1,7 +1,7 @@
 import type { Note } from '@kernel';
 import { docIdFor, TouchstoneError } from '@kernel';
 import type { MaintenanceHealth, PublishStorage, RagMaintenance } from '@ports';
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -184,7 +184,7 @@ test('未审核笔记禁用发布并给出可操作提示', () => {
   render(<PublishPanel pipeline={pipeline} note={note({ status: 'draft' })} />);
 
   expect(screen.getByTestId('publish-action')).toBeDisabled();
-  expect(screen.getByText('需先审核通过（reviewed）才能发布')).toBeInTheDocument();
+  expect(screen.getByText('需先审核通过才能发布')).toBeInTheDocument();
 });
 
 function outcomeStub(
@@ -231,7 +231,7 @@ test('记录读取失败时显示未发布；onChanged 在成功后触发；无�
   });
 
   render(<PublishPanel pipeline={pipeline} note={note()} onChanged={onChanged} />);
-  expect(screen.getByTestId('publish-status')).toHaveTextContent('RAG：未发布');
+  expect(screen.getByTestId('publish-status')).toHaveTextContent('RAG 未发布');
 
   await userEvent.click(screen.getByTestId('publish-action'));
   const success = await screen.findByTestId('publish-success');
@@ -241,29 +241,29 @@ test('记录读取失败时显示未发布；onChanged 在成功后触发；无�
   expect(onChanged).toHaveBeenCalledTimes(1);
 });
 
-test('成功摘要覆盖撤回、drift=true、无指纹、无步骤；已发布记录允许撤回且只取当前笔记', async () => {
+test('已发布只显示撤回；撤回后切回发布按钮，摘要覆盖 drift=true 与无步骤', async () => {
   const record = outcomeStub({ status: 'published' }).record;
-  const withdraw = vi
-    .fn()
-    .mockResolvedValueOnce(
-      outcomeStub({
-        action: 'withdraw',
-        status: 'withdrawn',
-        steps: {
-          rebuild: { exitCode: 0 },
-          reload: { reloaded: true, loadedFp: '' },
-          verify: { drift: true, chunks: 2 },
-        },
-      }),
-    )
-    .mockResolvedValueOnce(outcomeStub({ action: 'withdraw', status: 'withdrawn' }));
+  const withdraw = vi.fn().mockResolvedValue(
+    outcomeStub({
+      action: 'withdraw',
+      status: 'withdrawn',
+      steps: {
+        rebuild: { exitCode: 0 },
+        reload: { reloaded: true, loadedFp: '' },
+        verify: { drift: true, chunks: 2 },
+      },
+    }),
+  );
+  const publish = vi.fn().mockResolvedValue(outcomeStub());
   const pipeline = stubPipeline({
     records: async () => [{ ...record, noteId: 'other-note' }, record] as never,
     withdraw: withdraw as never,
+    publish: publish as never,
   });
 
   render(<PublishPanel pipeline={pipeline} note={note()} />);
   await screen.findByText(/已发布/);
+  expect(screen.queryByTestId('publish-action')).not.toBeInTheDocument();
 
   await userEvent.click(screen.getByTestId('withdraw-action'));
   const first = await screen.findByTestId('publish-success');
@@ -273,10 +273,11 @@ test('成功摘要覆盖撤回、drift=true、无指纹、无步骤；已发布�
   expect(first).not.toHaveTextContent('指纹');
   expect(first).toHaveTextContent('drift=true');
   expect(first).toHaveTextContent('已确认移出 /docs');
+  expect(screen.queryByTestId('withdraw-action')).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByTestId('withdraw-action'));
+  await userEvent.click(screen.getByTestId('publish-action'));
   const second = await screen.findByTestId('publish-success');
-  expect(second).toHaveTextContent('撤回成功：');
+  expect(second).toHaveTextContent('发布成功：');
 });
 
 test.each([
@@ -317,25 +318,9 @@ test('发布失败横幅走统一错误横幅：展示错误码、人话与查�
   );
 });
 
-test('发布前按结论状态给出非阻断提示，不阻挡发布按钮', async () => {
+test('待验证未记录时仍可发布；结论提示已移交 VerdictBar，面板不再占行渲染', () => {
   const { pipeline } = setup();
-  const { unmount } = render(<PublishPanel pipeline={pipeline} note={note({ verdict: 'open' })} />);
-  expect(await screen.findByTestId('publish-verdict-advisory')).toHaveTextContent(
-    '当前为「待验证」且尚未记录理由/证据',
-  );
+  render(<PublishPanel pipeline={pipeline} note={note({ verdict: 'open' })} />);
   expect(screen.getByTestId('publish-action')).toBeEnabled();
-  unmount();
-
-  const { verdictRecords } = services.assistant;
-  verdictRecords.save({
-    noteId: 'note-01J8',
-    verdict: 'supported',
-    reason: '已核对',
-    evidence: ['第 1 页'],
-  });
-  render(<PublishPanel pipeline={pipeline} note={note({ verdict: 'supported' })} />);
-  await waitFor(() =>
-    expect(screen.queryByTestId('publish-verdict-advisory')).not.toBeInTheDocument(),
-  );
-  window.localStorage.clear();
+  expect(screen.queryByTestId('publish-verdict-advisory')).not.toBeInTheDocument();
 });

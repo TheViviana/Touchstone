@@ -290,6 +290,21 @@ test('自动保存状态与提示文案按优先级展示', async () => {
   expect(screen.getByText('已同步')).toBeInTheDocument();
 });
 
+test('操作提示走底部 toast，不覆盖自动保存状态，并自动收起', async () => {
+  autosave.status = 'idle';
+  const { store } = fakeStore({ dirty: false, message: '已保存' });
+  renderView(store);
+  expect(screen.queryByTestId('workspace-toast')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'open-missing-wiki' }));
+  const toast = screen.getByTestId('workspace-toast');
+  expect(toast).toHaveTextContent('未找到笔记「不存在」');
+  expect(toast).toHaveAttribute('role', 'status');
+  expect(document.querySelector('.editor-meta')).toHaveTextContent('已保存');
+  await waitFor(() => expect(screen.queryByTestId('workspace-toast')).toBeNull(), {
+    timeout: 4000,
+  });
+});
+
 test('冲突横幅的三个操作各自调用对应 store 方法', async () => {
   const { store } = fakeStore({ conflict: true });
   renderView(store);

@@ -30,27 +30,24 @@ import type {
 } from '@services';
 import { WelcomeHeading } from './assistant/WelcomeHeading';
 import { useEditorMemory } from './assistant/useEditorMemory';
-import { SettingsShortcut } from './settings/SettingsShortcut';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
-import { NoteTools } from './editor/NoteTools';
 import { autosaveSignature, useAutosave } from './editor/useAutosave';
 import { NoteList } from './notes/NoteList';
-import { PublishPanel } from './publish/PublishPanel';
 import { ReviewRail } from './rail/ReviewRail';
 import { ArticleStage, type ViewMode } from './reading/ArticleStage';
-import { TranslateControls } from './reading/TranslateControls';
 import { useTranslation } from './reading/useTranslation';
 import type { CollapsiblePanel } from './shell/useCollapsible';
 import { Icon } from './shell/Icon';
 import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
-import { VerdictBar } from './verdict/VerdictBar';
-import { WritingTool } from './write/WritingDock';
 import { usePublishStatus } from './workspace/usePublishStatus';
 import { useReturnStack } from './workspace/useReturnStack';
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts';
-import { STATUS_LABEL, VIEW_KEY, initialView } from './workspace-meta';
+import { NoteHeader } from './workspace/NoteHeader';
+import { VIEW_KEY, initialView } from './workspace-meta';
 import { writePref } from './settings/prefs';
+/** 底部操作提示（toast）自动收起时长，毫秒。 */
+const TOAST_MS = 2600;
 interface PaletteControl {
   open: boolean;
   toggle(): void;
@@ -205,6 +202,13 @@ export function WorkspaceView({
     setPendingDelete(false);
   }, [active?.id]);
 
+  // 操作提示走底部 toast，不占用自动保存状态位；2.6 秒后自动收起，换新提示时重新计时。
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   const onScrollRatio = useCallback((ratio: number) => {
     const element = splitScrollRef.current;
     if (!element) return;
@@ -295,6 +299,15 @@ export function WorkspaceView({
     return list;
   }, [copyWikiLink, createNote, onToggleTheme, openFresh, snapshot.notes, store, theme]);
 
+  const metaText =
+    autosave.status === 'saving'
+      ? '自动保存中…'
+      : autosave.status === 'error'
+        ? '自动保存失败'
+        : snapshot.dirty
+          ? '未保存 · 将自动保存'
+          : snapshot.message || '已保存';
+
   return (
     <div
       className={`workspace${sidebar.collapsed ? ' workspace--list-hidden' : ''}${rail.collapsed ? ' workspace--rail-hidden' : ''}`}
@@ -336,118 +349,28 @@ export function WorkspaceView({
         )}
         {active ? (
           <>
-            <div className="editor-toolbar">
-              <NoteTools store={store} image={image} onNotice={setNotice} />
-              <input
-                className="input input--title"
-                aria-label="笔记标题"
-                value={active.title}
-                onChange={(event) => store.updateTitle(event.target.value)}
-              />
-              {active.status === 'draft' || active.status === 'cleaned' ? (
-                <select
-                  className="input input--select"
-                  aria-label="笔记状态"
-                  value={active.status}
-                  onChange={(event) => store.setStatus(event.target.value as typeof active.status)}
-                >
-                  <option value="draft">草稿</option>
-                  <option value="cleaned">已清洗</option>
-                </select>
-              ) : (
-                <span className="status-locked" data-testid="status-locked">
-                  {STATUS_LABEL[active.status] ?? active.status}
-                </span>
-              )}
-              <div className="editor-toolbar__actions">
-                <div className="seg" role="group" aria-label="视图模式">
-                  {(['edit', 'split', 'read'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className="seg__btn"
-                      aria-label={`${mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}模式`}
-                      aria-pressed={viewMode === mode}
-                      onClick={() => setViewMode(mode)}
-                    >
-                      {mode === 'edit' ? '编辑' : mode === 'split' ? '分栏' : '阅读'}
-                    </button>
-                  ))}
-                </div>
-                <SettingsShortcut page="editor" label="笔记设置" />
-                <button
-                  type="button"
-                  className="button button--ghost button--icon"
-                  aria-label="切换大纲"
-                  aria-pressed={showOutline}
-                  title="切换大纲"
-                  onClick={() => setShowOutline((value) => !value)}
-                >
-                  <Icon name="outline" />
-                </button>
-                <TranslateControls
-                  available={translate !== undefined}
-                  state={translation.state}
-                  onStart={translation.start}
-                  onCancel={translation.cancel}
-                  onDismiss={translation.dismiss}
-                />
-                {writing && (
-                  <WritingTool
-                    service={writing}
-                    store={store}
-                    noteId={active.id}
-                    body={body}
-                    onNotice={setNotice}
-                  />
-                )}
-                <span className="toolbar__sep" aria-hidden="true" />
-                <button
-                  className="button button--accent"
-                  disabled={!snapshot.dirty}
-                  onClick={() => void store.save()}
-                >
-                  保存
-                </button>
-                <button
-                  type="button"
-                  className="button button--ghost button--icon button--danger-hover"
-                  aria-label="删除笔记"
-                  title="删除笔记"
-                  data-testid="delete-note"
-                  onClick={() => setPendingDelete(true)}
-                >
-                  <Icon name="trash" />
-                </button>
-              </div>
-            </div>
-            <div className="editor-statusbar">
-              {publish && (
-                <PublishPanel
-                  pipeline={publish}
-                  note={active}
-                  onChanged={refreshPublishStatus}
-                  onOpenExternal={onOpenExternal}
-                />
-              )}
-              <VerdictBar
-                noteId={active.id}
-                verdict={active.verdict}
-                onVerdict={(verdict) => store.setVerdict(verdict)}
-              />
-              <div className="verdict-row verdict-row--status">
-                <span className="editor-meta">
-                  {notice ||
-                    (autosave.status === 'saving'
-                      ? '自动保存中…'
-                      : autosave.status === 'error'
-                        ? '自动保存失败'
-                        : snapshot.dirty
-                          ? '未保存 · 将自动保存'
-                          : snapshot.message || '已保存')}
-                </span>
-              </div>
-            </div>
+            <NoteHeader
+              store={store}
+              active={active}
+              dirty={snapshot.dirty}
+              metaText={metaText}
+              viewMode={viewMode}
+              onViewMode={setViewMode}
+              showOutline={showOutline}
+              onToggleOutline={() => setShowOutline((value) => !value)}
+              onDelete={() => setPendingDelete(true)}
+              onNotice={setNotice}
+              onPublishChanged={refreshPublishStatus}
+              {...(image ? { image } : {})}
+              {...(translate ? { translate } : {})}
+              translation={translation.state}
+              onTranslateStart={translation.start}
+              onTranslateCancel={translation.cancel}
+              onTranslateDismiss={translation.dismiss}
+              {...(writing ? { writing } : {})}
+              {...(publish ? { publish } : {})}
+              {...(onOpenExternal ? { onOpenExternal } : {})}
+            />
             {cleaning &&
               active.source.kind === 'manual' &&
               active.cleaning.report &&
@@ -565,6 +488,11 @@ export function WorkspaceView({
         picker={picker}
       />
       {palette.open && <CommandPalette actions={actions} onClose={palette.close} />}
+      {notice ? (
+        <div className="workspace-toast" role="status" data-testid="workspace-toast">
+          {notice}
+        </div>
+      ) : null}
     </div>
   );
 }

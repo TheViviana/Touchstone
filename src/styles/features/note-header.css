@@ -1,0 +1,318 @@
+/* ---------- 笔记头条：两行压缩布局，控件统一 28px 高 ---------- */
+.note-header {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+.note-header__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 4px 8px 4px 12px;
+}
+
+.note-header__row--main {
+  min-height: 40px;
+}
+
+.note-header__row--sub {
+  min-height: 32px;
+  padding-top: 1px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 子组件在头条内成为同一 flex 行的成员：展开态（结论记录、进度、错误、朗读状态）占满整行换行。 */
+.note-header .verdict-bar,
+.note-header .publish-panel,
+.note-header .note-tools {
+  display: contents;
+}
+
+.note-header .verdict-row {
+  margin-left: 0;
+}
+
+.note-header__row--main .button--accent {
+  flex: none;
+}
+
+/* 次行右簇：自动保存状态 + 动作组整体靠右；窄窗时整簇折行，不让单个按钮掉队。 */
+.note-header__tail {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.note-header .editor-meta {
+  text-align: right;
+}
+
+.note-header .toolbar__sep {
+  margin: 0 2px;
+}
+
+.note-header__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+/* 大纲激活只染图标，不铺整块底色：整页只留「保存」一块实心强调色。 */
+.note-header .button--icon[aria-pressed='true'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent-ink);
+}
+
+.note-header .button--icon[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+/* 状态位：28px 胶囊；可编辑时带描边与下拉箭头，锁定时同形只读。 */
+/* 只读状态（已审核/已发布/已撤回）：文字字号不变，外框收紧为小角标并改用主色金。 */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
+  color: var(--accent-ink);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.status-pill--editable {
+  position: relative;
+  height: 28px;
+  padding: 0;
+  border-color: var(--line);
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+
+.status-pill--editable:focus-within {
+  border-color: var(--line-focus);
+}
+
+.status-pill--editable::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  width: 5px;
+  height: 5px;
+  margin-top: -3px;
+  border-right: 1.5px solid var(--text-tertiary);
+  border-bottom: 1.5px solid var(--text-tertiary);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.status-pill__select {
+  height: 26px;
+  padding: 0 24px 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* 结论检验提示的 ⚠：挂在分段右侧的独立 20px 按钮，点开浮窗展示整句，不改变分段宽度。 */
+.verdict-advisory-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.verdict-advisory-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--warning);
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.verdict-advisory-trigger:hover {
+  background: var(--warning-soft);
+}
+
+.popover--advisory {
+  width: min(320px, calc(100vw - 16px));
+}
+
+.verdict-advisory {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 1.6;
+}
+
+/* 结论记录：固定文案 + 图标；已记录只在文字后加 6px 圆点，不改文案宽度。 */
+.verdict-record-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* 发布状态 pill：28px 高、只读展示（未发布 / 已发布，标题过长省略）。 */
+.publish-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 240px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.publish-pill__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.publish-pill--published .publish-pill__dot {
+  background: var(--success);
+}
+
+.publish-pill__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 「⋯」更多菜单：32px 菜单项（16px 图标 + 12px 文案），面板类 / 语音类两组，组间细分隔线。 */
+.popover--menu {
+  width: min(220px, calc(100vw - 16px));
+  padding: 6px;
+  gap: 0;
+}
+
+.note-menu,
+.note-menu__group,
+.note-menu__dictation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.note-menu__sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--line);
+}
+
+.note-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.note-menu__item svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-tertiary);
+}
+
+.note-menu__item:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.note-menu__item:hover:not(:disabled) svg {
+  color: currentColor;
+}
+
+.note-menu__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.note-menu__item--active,
+.note-menu__item--active svg {
+  color: var(--accent-ink);
+}
+
+.note-menu__item--muted {
+  cursor: default;
+}
+
+.note-menu__item-timer {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-menu__error {
+  margin: 2px 8px 4px;
+  color: var(--danger);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+/* 结论记录：与第一排状态/分段一致的描边按钮，点开浮窗填写理由与证据，不再把表单挤进头条。 */
+.verdict-record-anchor {
+  flex: none;
+}
+
+.verdict-record-toggle {
+  border-color: var(--line);
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+
+.popover--verdict {
+  width: min(360px, calc(100vw - 16px));
+}
+
+.popover--verdict .verdict-review {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}

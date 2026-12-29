@@ -87,6 +87,60 @@ test('录音中取消丢弃录音且不回传；转写失败显示原因', async
   );
 });
 
+test('菜单变体：整行菜单项显示图标与文案，录音中变「停止并转写」并带计时，取消与失败就地可见', async () => {
+  const rec = recorder();
+  let resolveTranscribe: (value: { text: string; model: string }) => void = () => undefined;
+  const pending = new Promise<{ text: string; model: string }>((resolve) => {
+    resolveTranscribe = resolve;
+  });
+  const svc = service({ transcribe: vi.fn(() => pending) });
+  configureDictation(svc, () => rec);
+  const onText = vi.fn();
+  render(<DictationButton scope="note" variant="menu" onText={onText} testId="note-dictation" />);
+  const idle = screen.getByTestId('note-dictation-mic');
+  expect(idle).toHaveAttribute('role', 'menuitem');
+  expect(idle).toHaveTextContent('语音转写');
+  expect(idle.querySelector('svg')).not.toBeNull();
+
+  await userEvent.click(idle);
+  await waitFor(() => expect(getDictationSnapshot().status).toBe('recording'));
+  const recording = screen.getByTestId('note-dictation-mic');
+  expect(recording).toHaveTextContent('停止并转写');
+  expect(recording.querySelector('[data-testid="note-dictation-timer"]')).toHaveTextContent(
+    '00:00',
+  );
+  const cancelRecording = screen.getByTestId('note-dictation-cancel');
+  expect(cancelRecording).toHaveTextContent('取消录音');
+  await userEvent.click(cancelRecording);
+  expect(rec.cancel).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(getDictationSnapshot().status).toBe('idle'));
+
+  await userEvent.click(screen.getByTestId('note-dictation-mic'));
+  await waitFor(() => expect(getDictationSnapshot().status).toBe('recording'));
+  await userEvent.click(screen.getByTestId('note-dictation-mic'));
+  expect(await screen.findByTestId('note-dictation-status')).toHaveTextContent('正在转写…');
+  await userEvent.click(screen.getByTestId('note-dictation-cancel'));
+  await waitFor(() => expect(getDictationSnapshot().status).toBe('idle'));
+  resolveTranscribe({ text: '你好', model: 'whisper-1' });
+  await Promise.resolve();
+
+  configureDictation(
+    service({
+      transcribe: vi.fn(async () => {
+        throw new Error('转写服务返回 503');
+      }),
+    }),
+    () => recorder(),
+  );
+  await userEvent.click(screen.getByTestId('note-dictation-mic'));
+  await waitFor(() => expect(getDictationSnapshot().status).toBe('recording'));
+  await userEvent.click(screen.getByTestId('note-dictation-mic'));
+  expect(await screen.findByTestId('note-dictation-error')).toHaveTextContent(
+    '语音输入失败：转写服务返回 503',
+  );
+  expect(onText).not.toHaveBeenCalled();
+});
+
 test('其他作用域的录音不干扰本按钮；禁用时不启动录音', async () => {
   const rec = recorder();
   configureDictation(service(), () => rec);

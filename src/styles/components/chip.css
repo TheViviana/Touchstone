@@ -31,16 +31,3 @@
   background: var(--accent-2-soft, var(--accent-soft));
   color: var(--accent-2-ink, var(--accent-ink));
 }
-
-.status-locked {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  background: var(--surface-3);
-  color: var(--text-tertiary);
-  font-size: var(--fs-11);
-  font-weight: 500;
-}

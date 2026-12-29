@@ -33,6 +33,46 @@
 
 ## 四、记录（倒序）
 
+### CL-352 · 2026-12-30 · 测试基线 · 重拍笔记头条改版后的视觉快照并全量复跑 E2E
+
+- 依据：CL-349～CL-351 改了笔记头条 UI，`e2e/visual.spec.ts` 像素基线需在本机重拍，`publish.spec.ts` / `workspace.spec.ts` 需实跑确认 `publish-action` / `withdraw-action` 选择器与流程未回归。
+- 改动文件：`e2e/visual.spec.ts-snapshots/chat-citations-darwin.png`、`import-coverage-darwin.png`、`knowledge-view-darwin.png`、`reading-outline-darwin.png`、`review-publish-panel-darwin.png`、`settings-appearance-darwin.png`、`workbench-dark-darwin.png`、`workbench-light-darwin.png`、`workbench-material-dark-darwin.png`、`workbench-material-light-darwin.png`（本机 `--update-snapshots=all` 重拍，覆盖新旧布局变化）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec playwright test e2e/publish.spec.ts e2e/workspace.spec.ts e2e/workbench.spec.ts e2e/reading.spec.ts e2e/tools.spec.ts e2e/onboarding.spec.ts` → 18 passed；`pnpm exec playwright test e2e/visual.spec.ts --update-snapshots=all` → 12 passed（10 张快照更新）；`pnpm test:e2e` → 30 passed (5.8s)，退出码 0。`pnpm format:check`、`pnpm gate:docs`、`pnpm gate:changelog`、`pnpm gate:file-size`、`pnpm gate:baseline`、`pnpm gate:coverage-delta` 通过；`pnpm check` → `[check] all steps passed`（Rust 单测 358 passed）。
+- 结论：通过，E2E 30 项全部通过，审核态快照已显示新头条与金色「已审核」角标。
+- 遗留项：无。
+
+### CL-351 · 2026-12-30 · 笔记头条视觉 · 只读状态改为金色紧外框角标（文字字号不变）
+
+- 依据：2026-12-30 用户要求「已审核」文字改黄色、外框缩小、文字不变。
+- 改动文件：`src/styles/features/note-header.css`（`.status-pill` 只读态高 28→20、padding 10→6，文字保持 `--fs-12`，文字与 32% 描边、10% 底改用 `--accent-ink` 金色；`.status-pill--editable` 显式保留 28px 高，草稿/已清洗下拉不受影响，316→319 行）、`docs/09-UI-STYLE-PROMPT.md`、`docs/baselines/css-lines.json`（note-header.css 316→319）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm build` → 退出码 0；preview 深/浅色截图核验：「已审核」为 20px 金色紧框角标、12px 字，可编辑状态胶囊实测仍为 28px；`pnpm gate:file-size` → file-size: ok；`pnpm gate:docs` → docs: ok；`pnpm format:check` → All matched files use Prettier code style；`pnpm lint`、`pnpm typecheck` → 退出码 0；`pnpm gate:changelog` → changelog: ok。未改 TS/测试，覆盖率沿用 CL-350 的 98.50% 行 / 89.95% 分支（未重跑 test:coverage）。`pnpm test:e2e` 未运行。
+- 结论：通过，只读状态在深/浅色下均为金色小角标，字号保持 12px。
+- 遗留项：本机 `pnpm test:e2e` 视觉快照基线待重拍；改动尚未提交。
+
+### CL-350 · 2026-12-30 · 笔记头条交互打磨 · 结论记录改描边按钮锚定浮窗，保存后保持打开并显示记录时间
+
+- 依据：2026-12-30 用户反馈「结论记录」需与第一排按钮样式统一并改为浮窗承载，不再把表单挤进头条。
+- 改动文件：`src/ui/verdict/VerdictBar.tsx`（触发按钮改用 `button` 描边样式并外包 `popover-anchor`，文案固定「结论记录」、已记录仍显示 6px 圆点；展开表单移入 `Popover`（`popover--verdict`，`aria-haspopup="dialog"`），移除行内「最近记录」提示；切换笔记时收起 ⚠ 与记录两个浮窗，保存更新 `updatedAt` 不关闭浮窗）、`src/styles/features/note-header.css`（新增 `.verdict-record-anchor`、`.verdict-record-toggle` 描边样式、`.popover--verdict` 360px 宽与浮窗内去卡片壳样式，298→316 行）、`src/ui/verdict/VerdictBar.test.tsx`（断言浮窗开合、保存后保持打开并显示时间、Esc 收起、切换笔记自动收起后重开为空记录）、`docs/09-UI-STYLE-PROMPT.md`、`docs/04-USER-GUIDE.md`、`docs/baselines/css-lines.json`（note-header.css 298→316）、`docs/baselines/coverage.json`、`Prompt.md` 第七节（实测同步：98.50% 行 / 96.71% 语句 / 97.07% 函数 / 89.95% 分支、280 文件 / 1928 声明用例 / 运行时 1938）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm typecheck` → 退出码 0；`pnpm lint` → 0 error / 0 warning；`pnpm format:check` → All matched files use Prettier code style；`pnpm test:coverage` → Test Files 280 passed (280)，Tests 1938 passed (1938)，All files line 98.50% / stmts 96.71% / funcs 97.07% / branch 89.95%，阈值全过；`pnpm build` → 退出码 0；`pnpm gate:file-size` → file-size: ok；`pnpm gate:baseline` → baseline: ok；`pnpm gate:coverage-delta` → coverage-delta: ok (lines 98.5%, baseline 98.5%)；`pnpm gate:docs` → docs: ok；`pnpm gate:bundle-size` → bundle-size: ok (js gzip 1402626 B, css gzip 26347 B)；`pnpm gate:test-count` → test-count: ok。视觉检查：1280×800 深色 preview 下第一排「结论记录」与状态/分段按钮同为描边，头条仍为 75px 两行；点开浮窗 360×284 位于按钮下方右对齐，表单完整可填。`pnpm test:e2e` 未运行（视觉快照基线尚未重拍）。
+- 结论：通过，结论记录以描边按钮 + 浮窗呈现，与第一排样式统一。
+- 遗留项：本机 `pnpm test:e2e` 视觉快照基线待重拍；「已审核」状态改标题右上角小角标尚未实施，待用户确认方案；改动尚未提交。
+
+### CL-349 · 2026-12-30 · 笔记头条交互打磨 · 按钮统一 28px 与「⋯」菜单分组重做，操作提示下沉为底部 toast
+
+- 依据：2026-12-30 用户反馈头条按钮与「⋯」隐藏菜单视觉过丑，先评审方案并经用户确认（全部控件统一 28px、状态改胶囊、结论 ⚠ 移出分段、结论记录加图标与圆点、次行分组与整簇折行、大纲激活不铺底色、操作提示改为底部 `workspace-toast` 2.6 秒自动消失；「⋯」改 32px 图标+文案分组菜单；语音转写保留裸麦克风，但菜单内也提供带文案的语音入口；「朗读选中」无选区时禁用；发布按钮保持 28px 默认描边；未审核发布提示缩短为「需先审核通过才能发布」）。
+- 改动文件：`src/ui/workspace/NoteHeader.tsx`（状态胶囊，发布/撤回与工具按钮统一 28px，次行按组分隔并新增 `.note-header__tail`/`.note-header__actions` 整簇折行）、`src/ui/editor/NoteTools.tsx`（「⋯」菜单重写为分组、16px 图标+12px 文案菜单项、有 testid 的 menuitem，按选区决定「朗读选中」禁用）、`src/ui/dictation/DictationButton.tsx`（新增 `variant="menu"`，录音行显示「停止并转写」+计时与「取消录音」，保留原图标 variant）、`src/ui/WorkspaceView.tsx`（`metaText` 只保留自动保存状态，notice 改用 `workspace-toast` 并在 `TOAST_MS = 2600` 后自动清除）、`src/ui/verdict/VerdictBar.tsx`（⚠ 移出分段，结论记录固定文案+`file-text` 图标并用圆点/`data-recorded` 编码已记录）、`src/ui/publish/PublishPanel.tsx`（未审核提示缩短为「需先审核通过才能发布」）、`src/ui/shell/Icon.tsx`（新增 `image`、`speaker` 图标）、`src/styles/features/note-header.css`（状态胶囊、分组菜单 220px/菜单项 32px、次行 tail/actions 折行样式，280→298 行）、`src/styles/features/editor.css`（删除迁移走的旧工具栏死样式、新增 `.workspace-toast`，321→299 行）、`src/styles/components/chip.css`（移除 `.status-locked`，47→34 行）、`src/ui/editor/NoteTools.test.tsx`、`src/ui/verdict/VerdictBar.test.tsx`、`src/ui/dictation/DictationButton.test.tsx`、`src/ui/WorkspaceView.test.tsx`、`src/ui/publish/PublishPanel.test.tsx`（新增菜单分组/菜单变体/朗读选中禁用/toast 断言）、`docs/09-UI-STYLE-PROMPT.md`、`docs/04-USER-GUIDE.md`、`docs/baselines/css-lines.json`（note-header.css 191→298、editor.css 321→299、chip.css 47→34）、`docs/baselines/coverage.json`、`Prompt.md` 第七节（实测同步：98.49% 行 / 96.71% 语句 / 97.07% 函数 / 89.96% 分支、280 文件 / 1928 声明用例 / 运行时 1938）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm typecheck` → 退出码 0；`pnpm lint`（eslint --max-warnings=0）→ 0 error / 0 warning；`pnpm format:check` → All matched files use Prettier code style；`pnpm test:coverage` → Test Files 280 passed (280)，Tests 1938 passed (1938)，All files line 98.49% / stmts 96.71% / funcs 97.07% / branch 89.96%，阈值全过；`pnpm build` → 退出码 0；`pnpm gate:file-size` → file-size: ok；`pnpm gate:test-count` → test-count: ok (runtime 1938, source 1928, files 280, each 5)；`pnpm gate:baseline` → baseline: ok；`pnpm gate:coverage-delta` → coverage-delta: ok (lines 98.49%, baseline 98.49%)；`pnpm gate:docs`、`pnpm gate:bundle-size`（js gzip 1402607 B, css gzip 26317 B）、`pnpm gate:adr`（82 docs）、`pnpm gate:reg`（39 entries）、`pnpm gate:deps` → 均 ok。视觉检查：vite preview（1280×800、深色主题、左右栏开启，编辑区约 651 CSS px）新建笔记截图，头条高 75px 两行且发布提示与「已保存」同排、工具组右对齐无孤立按钮；视口缩至 1000px 时整簇折行仍右对齐；「⋯」菜单分组、图标文案与禁用项显示正常。`pnpm test:e2e` 未运行（视觉快照基线尚未按新头条重拍），`cargo`/Rust 未改未运行 `pnpm check:rust`。
+- 结论：通过，按钮与菜单按评审方案落地且门禁全绿。
+- 遗留项：本机 `pnpm test:e2e` 视觉快照基线待重拍；改动尚未提交。
+
+### CL-348 · 2026-12-30 · 笔记头条排版 · 两行压缩布局：低频操作收进「⋯」菜单，结论提示挂到「待验证」⚠，RAG 状态与发布/撤回合并为状态 pill
+
+- 依据：2026-12-30 用户截图与逐项确认的排版方案（主行：标题+状态+视图模式+结论检验+结论记录+保存；次行：RAG pill+发布/撤回、大纲、翻译、写作、⋯、删除；结论检验提示挂到「待验证」选中态做成点击 ⚠；笔记设置/生成配图/朗读收进 ⋯，播放中 ⋯ 旁浮出 ⏹）。
+- 改动文件：`src/ui/workspace/NoteHeader.tsx`（新增两行笔记头条：主行标题/状态/视图 seg/VerdictBar/保存，次行 PublishPanel/自动保存状态/大纲/翻译/写作/NoteTools/删除）、`src/ui/WorkspaceView.tsx`（用 NoteHeader 替换旧 editor-toolbar 与 editor-statusbar，metaText 计算上移，移除已迁出的导入）、`src/ui/verdict/VerdictBar.tsx`（待验证且未记录理由时在分段右侧显示 ⚠ 触发器，点开 Popover 展示原整句提示；结论记录展开区保留）、`src/ui/publish/PublishPanel.tsx`（状态改为 `.publish-pill`，发布/撤回按状态互斥渲染单按钮；移除面板内 advisory 提示）、`src/ui/editor/NoteTools.tsx`（改为「⋯」更多菜单：笔记设置/生成配图/语音转写/朗读全文/朗读选中，播放中在 ⋯ 旁浮出 `note-speak-stop` 停止图标按钮）、`src/ui/shell/Icon.tsx`（新增 `more` / `stop` 图标）、`src/styles/features/note-header.css`（新增笔记头条、结论 ⚠ 浮窗、RAG pill、⋯ 菜单样式）、`src/styles/app.css`（清单末尾追加 note-header.css import）、`docs/baselines/css-lines.json`（登记 note-header.css 基线 191 行，app.css 33→34 行登记新增 import）、`src/ui/editor/NoteTools.test.tsx`、`src/ui/verdict/VerdictBar.test.tsx`、`src/ui/publish/PublishPanel.test.tsx`（按新交互改写并补充 ⚠ / 菜单关闭 / 互斥动作断言）、`docs/04-USER-GUIDE.md`、`docs/09-UI-STYLE-PROMPT.md`（同步入口位置与头条规格）、`Prompt.md` 第七节与 `docs/baselines/coverage.json`（实测同步：98.49% 行 / 96.70% 语句 / 97.07% 函数 / 89.94% 分支、声明 1925 用例/运行时 1935，样式 33 个文件）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm typecheck` → 退出码 0；`pnpm lint`（eslint --max-warnings=0）→ 0 error / 0 warning；`pnpm test:coverage` → Tests 1935 passed (1935)，line 98.49% / branch 89.94%，阈值全过；`pnpm gate:coverage-delta` → coverage-delta: ok (lines 98.49%, baseline 98.48%)；`pnpm build` → ✓ built in 2.38s；`pnpm gate:bundle-size` → ok (js gzip 1401989 B, css gzip 26068 B)；`pnpm gate:file-size` → file-size: ok；`pnpm gate:docs`、`pnpm gate:test-count`（runtime 1935, source 1925, each 5）、`pnpm gate:deps`、`pnpm gate:paths`、`pnpm gate:reg`、`pnpm gate:flaky`、`pnpm gate:ipc` → 均 ok；`pnpm format:check` → All matched files use Prettier code style。`pnpm test:e2e` 未运行（本机视觉像素基线尚未按新头条重拍，cargo/Rust 未改未运行 check:rust）。
+- 结论：通过，排版压缩为约 72px 两行；E2E 视觉快照需本机重拍基线后再跑。
+- 遗留项：本机 `pnpm test:e2e` 视觉快照基线待重拍（`e2e/visual.spec.ts` 默认仅本机跑像素比对，CI 跳过）；`docs/09-UI-STYLE-PROMPT.md` 其他历史条文仍保留旧版工具栏描述供追溯。
+
 ### CL-347 · 2026-12-30 · 验收遗留闭环 · A 正式截图组与一分钟计时完成，C 开 PR 路径线上验证通过
 
 - 依据：CL-346 遗留项：A 正式截图组尚未拍摄与入库、1 分钟演示未单独计时；C「版本有差异时开 PR」路径待验证。

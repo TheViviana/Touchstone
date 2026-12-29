@@ -1,7 +1,7 @@
 {
-  "note": "P1-2 拆分后按文件登记；只降不升（CL-264 因 T4 体检总览与首次引导新增样式，主动登记 settings-diagnostics.css 新基线 271；CL-283 清理未使用样式后同步下调相关文件基线）；新增样式文件须登记基线；CL-317 新增顶层错误降级页样式 features/app-fallback.css 并登记基线 41",
+  "note": "P1-2 拆分后按文件登记；只降不升（CL-264 因 T4 体检总览与首次引导新增样式，主动登记 settings-diagnostics.css 新基线 271；CL-283 清理未使用样式后同步下调相关文件基线）；新增样式文件须登记基线；CL-317 新增顶层错误降级页样式 features/app-fallback.css 并登记基线 41；CL-348 新增 features/note-header.css 登记基线 191；CL-349 笔记头条按钮统一 28px 与「⋯」菜单分组重做：note-header.css 191→316（状态胶囊、结论圆点、28px pill、32px 分组菜单项），editor.css 321→299（清掉已迁出的工具栏死样式，新增 toast），chip.css 47→34（删除迁出的 .status-locked）；CL-350 结论记录改描边按钮+浮窗：note-header.css 298→316（描边触发按钮、浮窗宽度与内嵌去掉卡片壳）；CL-351 只读状态改金色 20px 角标（字号不变）：note-header.css 316→319",
   "lines": {
-    "src/styles/app.css": 33,
+    "src/styles/app.css": 34,
     "src/styles/tokens.css": 459,
     "src/styles/layout/shell.css": 40,
     "src/styles/features/settings.css": 496,
@@ -11,9 +11,9 @@
     "src/styles/components/button.css": 102,
     "src/styles/components/segmented.css": 51,
     "src/styles/components/input.css": 81,
-    "src/styles/components/chip.css": 47,
+    "src/styles/components/chip.css": 34,
     "src/styles/features/knowledge-sidebar.css": 242,
-    "src/styles/features/editor.css": 321,
+    "src/styles/features/editor.css": 299,
     "src/styles/features/review-rail.css": 149,
     "src/styles/features/outline.css": 152,
     "src/styles/features/backlinks.css": 455,
@@ -33,6 +33,7 @@
     "src/styles/components/model-picker.css": 124,
     "src/styles/features/assistant-settings.css": 307,
     "src/styles/features/chat-extras.css": 172,
-    "src/styles/features/app-fallback.css": 41
+    "src/styles/features/app-fallback.css": 41,
+    "src/styles/features/note-header.css": 319
   }
 }

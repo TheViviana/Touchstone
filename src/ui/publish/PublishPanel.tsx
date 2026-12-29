@@ -3,10 +3,8 @@ import { describeError, isErrorCode, toTouchstoneError } from '@kernel';
 import type { PublishOutcome, PublishPipeline, PublishRecordView } from '@services';
 import { canPublish, publishStatusLabel } from '@services';
 import { useEffect, useState } from 'react';
-import { useVerdictRecords } from '../assistant/useAssistantLibrary';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
-import { VERDICT_LABEL } from '../workspace-meta';
 
 export interface PublishPanelProps {
   pipeline: PublishPipeline;
@@ -74,7 +72,6 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
   const [busy, setBusy] = useState<'publish' | 'withdraw' | null>(null);
   const [outcome, setOutcome] = useState<PublishOutcome | null>(null);
   const [failure, setFailure] = useState<FailureView | null>(null);
-  const verdictRecord = useVerdictRecords()[note.id];
 
   useEffect(() => {
     let cancelled = false;
@@ -122,10 +119,6 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
 
   const publishable = canPublish(note.status);
   const withdrawable = record?.status === 'published';
-  const verdictRecorded = Boolean(
-    verdictRecord && (verdictRecord.reason !== '' || verdictRecord.evidence.length > 0),
-  );
-  const verdictIncomplete = note.verdict !== 'supported' || !verdictRecorded;
   const statusText = record
     ? `${publishStatusLabel(record.status)}（${record.publishedTitle}）`
     : '未发布';
@@ -133,37 +126,39 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
   return (
     <section className="publish-panel" aria-label="发布到知识库" data-testid="publish-panel">
       <div className="publish-panel__row">
-        <span className="publish-panel__status" data-testid="publish-status">
-          RAG：{statusText}
+        <span
+          className={`publish-pill${withdrawable ? ' publish-pill--published' : ''}`}
+          data-testid="publish-status"
+          title={`RAG ${statusText}`}
+        >
+          <span className="publish-pill__dot" aria-hidden="true" />
+          <span className="publish-pill__text">RAG {statusText}</span>
         </span>
-        <button
-          type="button"
-          className="button"
-          data-testid="publish-action"
-          disabled={busy !== null || !publishable}
-          onClick={() => void run('publish')}
-        >
-          发布
-        </button>
-        <button
-          type="button"
-          className="button"
-          data-testid="withdraw-action"
-          disabled={busy !== null || !withdrawable}
-          onClick={() => void run('withdraw')}
-        >
-          撤回
-        </button>
-        {!publishable && (
-          <span className="publish-panel__hint">需先审核通过（reviewed）才能发布</span>
+        {withdrawable ? (
+          <button
+            type="button"
+            className="button"
+            data-testid="withdraw-action"
+            disabled={busy !== null}
+            onClick={() => void run('withdraw')}
+          >
+            撤回
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="button"
+            data-testid="publish-action"
+            disabled={busy !== null || !publishable}
+            onClick={() => void run('publish')}
+          >
+            发布
+          </button>
+        )}
+        {!publishable && !withdrawable && (
+          <span className="publish-panel__hint">需先审核通过才能发布</span>
         )}
       </div>
-      {verdictIncomplete ? (
-        <p className="publish-panel__advisory" data-testid="publish-verdict-advisory" role="status">
-          结论检验：当前为「{VERDICT_LABEL[note.verdict] ?? note.verdict}」
-          {verdictRecorded ? '' : '且尚未记录理由/证据'}；建议补充结论记录后再发布（不阻断发布）。
-        </p>
-      ) : null}
       {busy && (
         <p className="publish-panel__progress" data-testid="publish-progress" role="status">
           {busy === 'publish'
