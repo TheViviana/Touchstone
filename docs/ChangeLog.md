@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-305 · 2026-12-29 · 依赖治理 · dependabot 忽略 `@vitejs/plugin-react` 大版本自动升级（通过）
+
+- 依据：dependabot PR #14（`@vitejs/plugin-react` 5.1.1 → 6.4.0）中 6.x 的 `peerDependencies` 要求 `vite ^8.0.0`，仓库当前固定 `vite 7.3.8` 且 `.github/dependabot.yml` 已把 `vite` 大版本排除自动升级；为避免每周重复开出无法合并的 major PR，在 npm `ignore` 中新增 `@vitejs/plugin-react` 的 `version-update:semver-major` 规则（提交 `842da26`），关闭 PR #14 并删除其分支。
+- 改动文件：`.github/dependabot.yml`（npm `ignore` 新增 `@vitejs/plugin-react` 的 `version-update:semver-major` 规则与 2 行原因注释，提交 `842da26`）；`docs/ChangeLog.md`（本条目）。未改依赖版本与工作流。
+- 验证命令与结果：pre-commit 钩子 `pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm gate:versions`、`pnpm gate:file-size` 全部通过退出码 0；GitHub `Dependabot Updates` 配置校验 run `52386980868` 成功；push 触发的 CI run `52386974065` 全部成功（`dispatch`/`rag-regression-schema`/`quality`/`rust`/`e2e`/`e2e-desktop`）；`pnpm gate:changelog` 通过退出码 0。
+- 结论：通过，`@vitejs/plugin-react` 大版本自动升级被忽略，5.x 内小版本仍由 dependabot 正常提 PR（#23 5.1.1 → 5.2.0 已评估并合并）。
+- 遗留项：等 `vite` 8 与 `typescript` 7 生态适配窗口打开后，需一并移除 `vite`、`@vitejs/plugin-react`、`typescript` 的大版本忽略规则并人工验证联动升级。
+
 ### CL-304 · 2026-12-29 · 导入质量 · PDF 表格遗留项收口（通过）
 
 - 依据：用户要求消除 CL-303/ADR 0082 遗留的 P118 表后正文吞并、跨页续表拆表、合并单元格写首列与表内链接丢链四项限制；ADR 0011 规则线优先、列对齐次之。
