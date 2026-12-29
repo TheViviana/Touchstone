@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-326 · 2026-12-29 · 基线同步 · 新增 7 个回归用例后覆盖率规格与用例声明数同步（通过）
+
+- 依据：CL-323/CL-324 新增 7 个单测后 `pnpm gate:baseline` 报 `BASELINE_DRIFT COVERAGE_MEASURED 覆盖率 branches：规格 89.88% ≠ 实测 89.92%` 与 `BASELINE_DRIFT TEST_CASES 用例声明数：规格 1914 ≠ 源码声明 1921`，规格数字必须与实测同步（`Prompt.md` 第七节与 `docs/baselines/coverage.json`）。
+- 改动文件：`Prompt.md` 第七节（单元测试行 `280 文件 / 1914 用例` → `280 文件 / 1921 用例`；覆盖率行 → `98.48% 行 / 96.69% 语句 / 97.04% 函数 / 89.92% 分支`；覆盖率差量行基线 → `98.48% 行 / 89.92% 分支`）、`docs/baselines/coverage.json`（`metrics` 同步 `98.48/96.69/97.04/89.92`，`note` 追加 CL-323/CL-324 实测与运行时 1931）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm gate:baseline`（同步前）× 2 条 `BASELINE_DRIFT` 退出码 1；同步后 → `baseline: ok (覆盖率基线 98.48%/89.92%、Rust 85.6685%、用例 1921 个）` 退出码 0；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 98.48%, baseline 98.48%)` 退出码 0；`pnpm gate:test-count` → `test-count: ok (runtime 1931, source 1921, files 280, each 5)` 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0。
+- 结论：通过，覆盖率基线上调为分支 89.92% 且规格/基线/实测三方一致。
+- 遗留项：无。
+
 ### CL-325 · 2026-12-29 · 门禁 · gate:docs 新增风格令牌与更新器公钥文档交叉校验（通过）
 
 - 依据：全量审查 P2-13：本轮 3 处文档漂移（风格规范 6px≠tokens.css 3px、公钥占位描述≠真实公钥、设置分组）都是语义漂移，`gate:docs` 只查链接/纯度/登记，拦不住；按「旁置文件拆分逻辑与测试」规则把新校验独立成 `scripts/gates/doc-drift.mjs`，避免 `scripts/gates/docs.mjs` 超过 600 行门禁。
