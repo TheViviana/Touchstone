@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-330 · 2026-12-29 · 基线同步 · 标签筛选新增 1 个回归用例后同步用例声明数（通过）
+
+- 依据：CL-327 新增 1 个单测后 `pnpm gate:baseline` 报 `BASELINE_DRIFT TEST_CASES 用例声明数：规格 1921 ≠ 源码声明 1922`，`pnpm gate:test-count` 同步暴露 `runtime 1932 / source 1922`；覆盖率四项实测保持 `98.48% 行 / 96.69% 语句 / 97.04% 函数 / 89.92% 分支` 不变。
+- 改动文件：`Prompt.md` 第七节（单元测试行 `280 文件 / 1921 用例` → `280 文件 / 1922 用例`）、`docs/baselines/coverage.json`（`note` 追加 CL-327 实测保持与 280 文件 / 1922 声明用例、运行时 1932）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：同步前 `pnpm gate:baseline` → `BASELINE_DRIFT TEST_CASES` 退出码 1；同步后 `pnpm gate:baseline` → `baseline: ok (覆盖率基线 98.48%/89.92%、Rust 85.6685%、用例 1922 个)` 退出码 0；`pnpm gate:test-count` → `test-count: ok (runtime 1932, source 1922, files 280, each 5)` 退出码 0；`pnpm gate:coverage-delta` → `coverage-delta: ok (lines 98.48%, baseline 98.48%)` 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0。
+- 结论：通过，规格/基线/实测三方一致，覆盖率基线保持 98.48% 行 / 89.92% 分支。
+- 遗留项：无。
+
 ### CL-329 · 2026-12-29 · 文档治理 · 补全量审查评审记录并登记后续待办（通过）
 
 - 依据：全量审查结论（`pnpm check` 全绿但发布证据链未闭环、3 处文档语义漂移、2 项健壮性缺口、1 项测试时序风险）只散落在聊天与 ChangeLog，缺少 `docs/reviews/` 评审留痕；评审 F1/F12/F13 需要可追踪的待办入口。
