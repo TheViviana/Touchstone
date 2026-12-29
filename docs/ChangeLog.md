@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-325 · 2026-12-29 · 门禁 · gate:docs 新增风格令牌与更新器公钥文档交叉校验（通过）
+
+- 依据：全量审查 P2-13：本轮 3 处文档漂移（风格规范 6px≠tokens.css 3px、公钥占位描述≠真实公钥、设置分组）都是语义漂移，`gate:docs` 只查链接/纯度/登记，拦不住；按「旁置文件拆分逻辑与测试」规则把新校验独立成 `scripts/gates/doc-drift.mjs`，避免 `scripts/gates/docs.mjs` 超过 600 行门禁。
+- 改动文件：`scripts/gates/doc-drift.mjs`（新增：`checkStyleTokens` 解析 `docs/09-UI-STYLE-PROMPT.md` 与 `src/styles/tokens.css` 首段 `:root`，比对 `--gap/--r-card/--r-inner/--r-ctl/--ctl-h`，缺失报 `STYLE_TOKEN_MISSING`、不一致报 `STYLE_TOKEN_DRIFT`；`checkUpdaterPubkeyState` 要求 `tauri.conf.json` 的 `plugins.updater.pubkey` 非占位且长度 ≥ 64，否则 `UPDATER_PUBKEY_PLACEHOLDER`，`docs/07-RELEASE.md`/`docs/10-TROUBLESHOOTING.md` 仍写「占位公钥」报 `DOC_STALE_UPDATER_PUBKEY`）、`scripts/gates/doc-drift.test.mjs`（新增 6 个用例：一致放行、漂移、缺失、真实公钥放行、占位/过短拦截、状态文档过期拦截）、`scripts/gates/docs.mjs`（`checkDocs` 接入两项校验与失败输出，现 590 行）、`scripts/gates/docs.test.mjs`（移除迁出的 6 个用例，保留 index 登记 4 个用例）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node --test scripts/gates/docs.test.mjs scripts/gates/doc-drift.test.mjs` → `tests 10 / pass 10 / fail 0` 退出码 0；`node scripts/gates/docs.mjs` → `docs: ok` 退出码 0；`pnpm gate:file-size` → `file-size: ok` 退出码 0（先红：`FILE_TOO_LONG scripts/gates/docs.mjs 647 > 600` 退出码 1，拆分后转绿）；`pnpm check` → `[check] all steps passed` 退出码 0（含 `pnpm test:gates` `tests 242 / pass 242`）。
+- 结论：通过，风格令牌与公钥文档今后漂移会在 `pnpm gate:docs`/CI 变红，文档门禁文件行数回到 600 以内。
+- 遗留项：`DOC_STALE_UPDATER_PUBKEY` 只扫描当前状态文档（07/10），ADR 历史决策原文豁免，避免改写历史。
+
 ### CL-324 · 2026-12-29 · 前端健壮性 · 崩溃降级页导出诊断包给出进度与成功/失败反馈（通过）
 
 - 依据：全量审查 P3-9：`src/main.tsx` 的 `onExportDiagnostics` 用 `void invoke('diagnostics_export').catch(() => undefined)` 吞掉异常，`CrashFallback` 的「导出诊断包」按钮无进度、无成功/失败提示，失败时用户只看到点了没反应。

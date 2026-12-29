@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkStyleTokens, checkUpdaterPubkeyState } from './doc-drift.mjs';
 
 const GENERATOR_KEYS = ['ContentProducer', 'ProduceID', 'ReservedCode', 'AIGC'];
 const GENERATOR_FOOTER = ['内容由AI生成', 'AI生成，仅供参考'];
@@ -436,6 +437,16 @@ export function checkDocs(root) {
     .filter(Boolean);
   const indexPath = join(root, 'docs/00-INDEX.md');
   const indexText = existsSync(indexPath) ? readFileSync(indexPath, 'utf8') : '';
+  const styleDocPath = join(root, 'docs/09-UI-STYLE-PROMPT.md');
+  const tokensCssPath = join(root, 'src/styles/tokens.css');
+  const styleTokens =
+    existsSync(styleDocPath) && existsSync(tokensCssPath)
+      ? checkStyleTokens(readFileSync(styleDocPath, 'utf8'), readFileSync(tokensCssPath, 'utf8'))
+      : [];
+  const updaterConfig = readJsonFor(root)('src-tauri/tauri.conf.json');
+  const updaterDocs = ['docs/07-RELEASE.md', 'docs/10-TROUBLESHOOTING.md']
+    .filter((path) => existsSync(join(root, path)))
+    .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }));
   return {
     missing: checkDocReferences(root),
     impure: checkDocPurity(files),
@@ -453,6 +464,8 @@ export function checkDocs(root) {
         : [],
     layers: checkLayerPlaceholders(modulesText, layers),
     unindexed: checkIndexRegistration(indexText, collectReviewFiles(root)),
+    styleTokens,
+    pubkey: checkUpdaterPubkeyState(updaterConfig, updaterDocs),
   };
 }
 
@@ -469,6 +482,16 @@ function scriptCommands(root) {
   } catch {
     return [];
   }
+}
+
+function readJsonFor(root) {
+  return (token) => {
+    try {
+      return JSON.parse(readFileSync(join(root, token), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
 }
 
 function readTextFor(root) {
@@ -494,6 +517,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     pending,
     layers,
     unindexed,
+    styleTokens,
+    pubkey,
   } = checkDocs(root);
   if (
     missing.length > 0 ||
@@ -504,7 +529,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     accounting.length > 0 ||
     pending.length > 0 ||
     layers.length > 0 ||
-    unindexed.length > 0
+    unindexed.length > 0 ||
+    styleTokens.length > 0 ||
+    pubkey.length > 0
   ) {
     for (const item of missing) {
       process.stderr.write(`DOC_MISSING ${item.path} -> ${item.target}\n`);
@@ -533,6 +560,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     for (const item of unindexed) {
       process.stderr.write(`DOC_NOT_INDEXED ${item.path} 未在 docs/00-INDEX.md 登记\n`);
+    }
+    for (const item of styleTokens) {
+      process.stderr.write(
+        `${item.reason} ${item.token}${item.doc ? ` docs/09=${item.doc} tokens.css=${item.css}` : ''}\n`,
+      );
+    }
+    for (const item of pubkey) {
+      process.stderr.write(
+        `${item.reason}${item.path ? ` ${item.path} 仍写「占位公钥」，与已配置真实公钥的 tauri.conf.json 不一致` : ' tauri.conf.json 的 plugins.updater.pubkey 不是真实公钥'}\n`,
+      );
     }
     process.exit(1);
   }
