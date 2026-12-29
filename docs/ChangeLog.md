@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-320 · 2026-12-29 · 文档治理 · 更新器公钥现状对齐：docs/10 与 ADR 0075 修订（通过）
+
+- 依据：全量审查 P2-2/P2-3：`docs/10-TROUBLESHOOTING.md` 仍写「仓库当前占位公钥不可用于真实发布」，ADR 0075 状态已实施但 §2 与遗留项仍写占位公钥；实际 `src-tauri/tauri.conf.json` 已是真实 minisign 公钥（keyid `4d10bb47aaa3d909`，0.6.1 验签记录见 `docs/releases/0.6.1.md`），`docs/07-RELEASE.md` 与 `docs/02-MODULES.md` 已改为真实公钥现状。
+- 改动文件：`docs/10-TROUBLESHOOTING.md`（更新包验签失败行改为真实公钥现状，并写明更换密钥对必须同步替换下载端 `pubkey` 后重新发版）、`docs/adr/0075-updater-signing-and-release-automation.md`（文末新增「修订（2026-12-29）」关闭占位公钥遗留项，原文保留作历史）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec prettier --check docs/10-TROUBLESHOOTING.md docs/adr/0075-updater-signing-and-release-automation.md` → 通过 退出码 0；`node scripts/gates/docs.mjs` → `docs: ok` 退出码 0。
+- 结论：通过，当前排障指引与 ADR 修订与 `tauri.conf.json` 真实公钥事实一致，历史决策原文未被改写。
+- 遗留项：无。
+
 ### CL-319 · 2026-12-29 · 文档治理 · README 补充 GitHub Releases 下载入口与 ad-hoc 首启说明（通过）
 
 - 依据：全量审查 P2-9 指出首次到访者无法从 README 找到安装包入口，ad-hoc 签名首启放行说明只散落在用户指南与发布说明。
