@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-314 · 2026-12-29 · 测试补强 · 启动索引对账失败告警单测恢复行覆盖率基线（通过）
+
+- 依据：CL-313 在 `compose-rag.ts` 新增的 `console.warn` 失败分支未被执行，远端 CI quality 任务 `gate:coverage-delta` 报 `COVERAGE_DROP lines 98.48% -> 98.47%`（0 容差棘轮阻断）。
+- 改动文件：`src/compose-rag.test.ts`（扩展现有「启动时清理索引中已不存在的文档」用例：用 `rag_index_commit` 抛错的 invoke 构造启动对账失败场景，断言启动不抛出且 `console.warn` 收到「启动索引对账失败」告警）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/compose-rag.test.ts` → `3 tests passed` 退出码 0；`pnpm test:coverage` → `All files lines 98.48%`（与基线持平）、`compose-rag.ts lines 79.12%`；`pnpm test:unit` 全量待提交前钩子/CI 复核。
+- 结论：通过，恢复覆盖率基线，启动对账失败分支已有行为断言与可见告警覆盖。
+- 遗留项：无。
+
 ### CL-313 · 2026-12-29 · 数据安全 · 删除清理失败态可操作重试与启动索引对账告警（通过）
 
 - 依据：全量审查 P1-4「删除清理链非原子、失败态无引导」——`note-lifecycle.ts` 在 `publisher.purge` 已删除 `custom-documents`/publish-log 后若 `syncIndex` 抛错，会中止后续 `purgeNote` 与 `repository.remove`，笔记仍在但界面只显示「删除失败」，用户不知道如何恢复；`compose-rag.ts` 启动索引对账 `reconcileBuiltinIndex` 失败被 `.catch(() => undefined)` 静默吞掉。选定取向：保留 fail-closed（不先删笔记，避免删除后索引仍命中已删内容），补齐可操作错误文案与「重试删除清理」入口（清理链路幂等），并让启动对账失败可见。

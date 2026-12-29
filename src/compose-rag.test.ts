@@ -5,7 +5,7 @@ import type { ImportStore } from '@ports';
 import { buildManifest, chunkConfigFingerprint } from '@kernel';
 import type { RagIndexStatus } from '@kernel';
 import type { ChatPreferencesStore, WorkspaceStore } from '@services';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { buildRagStack } from './compose-rag';
 
 const clock = { now: () => '2026-12-25T10:00:00.000Z' };
@@ -187,6 +187,22 @@ test('启动时清理索引中已不存在的文档（含旧墓碑），重建�
   expect(calls).toContain('rag_index_reload');
   expect(readJson('.touchstone/index/manifest.json').docs).toEqual([]);
   expect(await stack.knowledge.documents()).toEqual([]);
+
+  // 启动对账失败不应阻断启动，且必须留下可见告警，不能静默吞掉。
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const failing = setup({
+    '.touchstone/index/manifest.json': JSON.stringify(staleManifest),
+    '.touchstone/index/chunks.jsonl': '',
+    '.touchstone/index/vectors.bin': new Uint8Array(),
+  });
+  const failingInvoke: InvokeFn = async (command) => {
+    if (command === 'rag_index_commit') throw new Error('索引提交失败');
+    return failing.invoke(command);
+  };
+  const degraded = await buildRagStack(stackInput(failingInvoke, failing.fs));
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('启动索引对账失败'), expect.anything());
+  expect(await degraded.knowledge.documents()).toEqual([]);
+  warn.mockRestore();
 });
 
 test('索引与发布文档一致时启动不触发重建；显式 syncIndex 可清理被移除的文档', async () => {
