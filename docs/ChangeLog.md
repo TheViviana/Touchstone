@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-343 · 2026-12-29 · 证据刷新 · 按新有效代码提交 8ce34d6 复测三类证据：性能 4/4、检索级 60 题直连 oMLX 重排通过（40/42）、答案级 3 轮通过（58/60、引用 0.9333）
+
+- 依据：CL-342 为 `src/**` 行为改动，有效代码提交推进到 `8ce34d6`，CL-339/CL-340/CL-341 证据绑定的 `c9bce06` 已过期；按规则在当前有效代码提交上真实重跑（不得沿用旧提交背书）。
+- 改动文件：`docs/benchmarks/results/2026-12-29-perf-foundation.json`（同日复测覆盖，`commit=8ce34d60202bed847e7012730000504e8b1c5ee5`）、`docs/benchmarks/perf-foundation.md`（复测记录同步为 554.1/86.9/128.0/246.1 与提交 `8ce34d6`）、`docs/baselines/rag-regression-history.jsonl`（新增两行：`at=2026-12-29T12:27:13.227Z` `retCov=0.6429 (27/42)` `failed`——首次误传完整端点 `…/v1/rerank` 致适配器拼接成 `/v1/rerank/v1/rerank` 404→降级 RRF；`at=2026-12-29T12:31:21.379Z` `retCov=0.9524 (40/42)` `misses=["F04","M05"]` `passed`，均为 `commit=8ce34d6…`；`failed` 行未豁免、被 6 分钟后 `passed` 行取代）、`docs/baselines/rag-answer-history.jsonl`（追加 `at=2026-12-29T13:46:58.929Z` `correct=58` `accuracy=0.9667` `citationHitRate=0.9333` `misses=["F17","M12"]` `passed`，`commit=8ce34d6…`）、`docs/08-RAG-REGRESSION.md`（基线与泛化注记补本次直连 oMLX 重排复测、答案重排差异与误传端点 `failed` 行说明）、`docs/reviews/2026-12-29-full-audit.md`（F1 闭环编号与文末复测补记）、`docs/11-FOLLOWUP-OPTIMIZATION.md`、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm perf:foundation` → launch 554.1ms/2000ms、firstPaint 86.9ms/500ms、indexLoad 128.0ms/3000ms、retrieval p95 246.1ms/800ms 全部 PASS 退出码 0；`pnpm perf:check` → `PASS 4/4` 退出码 0；gold 桥 `--rerank-url http://127.0.0.1:8000/v1 --rerank-model bge-reranker-v2-m3-fp16-MLX --rerank-cap 80 --rerank-timeout-ms 120000`（复用 `TOUCHSTONE_LLM_API_KEY` 证明 CL-342 Bearer 鉴权生效，无需 8015 代理）`/health` → `120 docs / 2743 chunks / 1024 dim / rankMode=fast`；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 node scripts/rag-regression.mjs --live --engine builtin`（纠正 base URL 后）→ `retCov=0.9524 (40/42)` 退出码 0 并追加 `passed` 行；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm test:answer-eval --live` → 3 轮均 `accuracy=0.9667 (58/60)`、`citation=0.9333 (28/30)`、`worst accuracy=0.9667 mean=0.9667 citation=0.9333 unstable=0` 退出码 0 并追加 `passed` 行；`node scripts/release-check.mjs` → `release-check: ok (0.6.1)` 退出码 0；`node scripts/release-check.mjs --release` → `release-check: ok (0.6.1)` 退出码 0（0 问题）。
+- 结论：通过，CL-342 改动后全部证据重新对齐有效代码提交 `8ce34d6`，`release:check --release` 与 `perf:check` 保持绿；重排直连 oMLX 鉴权链路经真实 live 复验有效；答案级重排开启后 58/60（引用 28/30）仍高于阈值 0.9/0.85，与无重排 60/60 的差异如实记录。
+- 遗留项：可选——`scripts/rag-gold-bridge.mjs` 帮助文案宜注明 `--rerank-url` 为 base URL（`…/v1` 或根），避免误传完整 `/v1/rerank` 端点；属于提示性改动，不改行为。
+
 ### CL-342 · 2026-12-29 · 适配器鉴权 · 重排适配器支持 Bearer apiKey，gold 桥新增 --rerank-api-key 并默认复用 --api-key
 
 - 依据：CL-341 遗留可选后续：`createOpenAiRerank` 不带鉴权头，连接需鉴权的 oMLX `/v1/rerank` 只能靠临时代理转发；同时让 gold 桥可直接复现重排 live 证据。行为改动按测试先行（先加断言红→实现转绿）。

@@ -75,5 +75,5 @@ Rust 探测 MinerU 版本，TS 支持 1.x–4.x 并给出手动升级提示；�
 ## 五、后续待办（2026-12-29 全量审查）
 
 - `theme` 层收敛：`src/theme/index.ts` 仍为 `export {};` 占位层，主题令牌实际在 `src/ui/settings/preferences.ts` 与 `src/styles/tokens.css`；按六层依赖收敛为独立端口/服务需单独立 ADR，尚未排期。
-- 发布证据刷新：已全部闭环（CL-331/CL-332/CL-339/CL-340/CL-341）——答案级 3 轮与性能基线绑定有效代码 `c9bce06`；检索级 60 题在装配 oMLX 重排模型 `bge-reranker-v2-m3-fp16-MLX` 后 `retCov=0.9524 (40/42)` `passed`，`release:check --release` 通过（`docs/reviews/2026-12-29-full-audit.md` F1）。可选后续已实施（CL-342）：`createOpenAiRerank` 支持可选 `apiKey`（`Authorization: Bearer`），gold 桥新增 `--rerank-api-key` / `TOUCHSTONE_RERANK_API_KEY`（默认复用 `--api-key`），可直连 oMLX `/v1/rerank`；产品默认仍 `rag_rerank=false`，ADR 0067 no-go 结论不变。
+- 发布证据刷新：已全部闭环（CL-331/CL-332/CL-339/CL-340/CL-341/CL-342/CL-343）——答案级 3 轮与性能基线绑定有效代码 `c9bce06` 并于 `8ce34d6` 复测对齐（CL-343：答案级重排下 3 轮 58/60、引用 0.9333、`unstable=0`；性能 4/4；检索级 0.9524 直连 oMLX 重排通过）；检索级 60 题在装配 oMLX 重排模型 `bge-reranker-v2-m3-fp16-MLX` 后 `retCov=0.9524 (40/42)` `passed`，`release:check --release` 通过（`docs/reviews/2026-12-29-full-audit.md` F1）。可选后续已实施（CL-342）：`createOpenAiRerank` 支持可选 `apiKey`（`Authorization: Bearer`），gold 桥新增 `--rerank-api-key` / `TOUCHSTONE_RERANK_API_KEY`（默认复用 `--api-key`），可直连 oMLX `/v1/rerank`；产品默认仍 `rag_rerank=false`，ADR 0067 no-go 结论不变。
 - Dependabot 告警已于 2026-12-29 启用（CL-338，当前 open alerts 0）；`dependabot_security_updates` 自动修复 PR 仍关闭，如需开启另行处理。
