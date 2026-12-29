@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-319 · 2026-12-29 · 文档治理 · README 补充 GitHub Releases 下载入口与 ad-hoc 首启说明（通过）
+
+- 依据：全量审查 P2-9 指出首次到访者无法从 README 找到安装包入口，ad-hoc 签名首启放行说明只散落在用户指南与发布说明。
+- 改动文件：`README.md`（顶层链接新增「下载安装：GitHub Releases」入口，并注明当前仅 macOS ad-hoc 签名、首次打开需右键选择「打开」或在系统设置中放行，附用户指南链接）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm gate:docs` → `docs: ok` 退出码 0；`pnpm exec prettier --check README.md docs/ChangeLog.md` → 格式通过。
+- 结论：通过，README 具备明确下载入口与首次启动放行说明，与用户指南口径一致。
+- 遗留项：无。
+
 ### CL-318 · 2026-12-29 · 文档治理 · ADR README 顶部「下一位」编号提示过期，gate:adr 新增校验（通过）
 
 - 依据：复核发现 `docs/adr/README.md` 顶部 blockquote 写「新增 ADR 顺延编号（下一位 0082）」已过期——ADR 0082 已存在，仓库共 82 篇连续编号 0001–0082，下一位应为 0083（文末历史备注已正确写「0082 后下一位为 0083」，但顶部提示未同步）；`scripts/gates/adr.mjs` 只校验文件头（标题/状态/日期）与索引表覆盖和状态一致，不校验「下一位」提示，故提示漂移无人拦截。

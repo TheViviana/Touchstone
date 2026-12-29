@@ -11,6 +11,7 @@
 - 编码代理入口：[AGENTS.md](./AGENTS.md)
 - 排障手册：[docs/10-TROUBLESHOOTING.md](./docs/10-TROUBLESHOOTING.md)
 - 变更记录：[docs/ChangeLog.md](./docs/ChangeLog.md)（历史编号索引在 `docs/changelog/`）
+- 下载安装：[GitHub Releases](https://github.com/TheViviana/Touchstone/releases)（当前仅 macOS ad-hoc 签名，首次打开需右键选择「打开」或在系统设置中放行，详见[用户指南](./docs/04-USER-GUIDE.md)）
 
 ## 工程
 
