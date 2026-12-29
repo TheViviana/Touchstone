@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-331 · 2026-12-29 · 证据刷新 · 60 题 live 重跑：答案级 3 轮通过并绑定当前代码提交，检索级无重排 0.881 如实记失败（发布保持阻断）
+
+- 依据：评审 F1 / 全量审查批次 0：`release:check --release` 报旧 `passed` 行仍是 v2 31 题且 commit 不匹配、答案级最近通过行缺 `commit`；需在最终有效代码提交（`8f6d862`）上重跑真实 live 证据（不得伪造）。
+- 改动文件：`docs/baselines/rag-answer-history.jsonl`（追加 2026-12-29 `passed` 行：`accuracy=1(60/60)`、`citationHitRate=0.9667`、`commit=8f6d862…`）、`docs/baselines/rag-regression-history.jsonl`（追加 `failed` 行：`items=60, scoreable=42, retCov=0.881, misses=F08,M02,M03,M05,M07`，未加豁免）、`docs/08-RAG-REGRESSION.md`（「最近 passed 仍 v2」注记更新为本轮重跑结果与剩余条件）、`docs/reviews/2026-12-29-full-audit.md`（F1 行与遗留项改部分闭环，新增「五、发布证据刷新结果」补记）、`docs/11-FOLLOWUP-OPTIMIZATION.md`（发布证据刷新待办收窄到检索级 rerank 环境）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node scripts/rag-gold-check.mjs`（gold 语料）→ 60 题与语料一致 退出码 0；gold 桥 `/health` → `120 docs / 2743 chunks / 1024 dim / rankMode=fast`；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm test:answer-eval --live` → `run 1/2/3 accuracy=1 (60/60) citation=0.9667 (29/30)`、`worst accuracy=1 mean=1 citation=0.9667 unstable=0` 退出码 0；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 node scripts/rag-regression.mjs --live --engine builtin` → `retCov=0.881 (37/42)` 未达 0.95；`node scripts/release-check.mjs --release` → 退出码 1（旧 passed 过期 + 最新 failed 无五字段豁免，均为真实结果）。
+- 结论：答案级证据已刷新并绑定当前有效代码提交；检索级在无重排条件下未达标且如实入历史。95% 门槛按文档需 `bge-reranker-v2-m3` 的 `/v1/rerank` 端点，本机 oMLX 无该端点（实测 404），未伪造、未擅自豁免，发布保持诚实阻断。
+- 遗留项：在提供 `/v1/rerank` 的环境重跑 `pnpm test:rag-regression --live`（gold 桥或 builtin 桥 + rerank）以取得 60 题 `passed` 行，再跑 `pnpm release:check:final`。
+
 ### CL-330 · 2026-12-29 · 基线同步 · 标签筛选新增 1 个回归用例后同步用例声明数（通过）
 
 - 依据：CL-327 新增 1 个单测后 `pnpm gate:baseline` 报 `BASELINE_DRIFT TEST_CASES 用例声明数：规格 1921 ≠ 源码声明 1922`，`pnpm gate:test-count` 同步暴露 `runtime 1932 / source 1922`；覆盖率四项实测保持 `98.48% 行 / 96.69% 语句 / 97.04% 函数 / 89.92% 分支` 不变。
