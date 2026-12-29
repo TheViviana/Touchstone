@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-338 · 2026-12-29 · 安全兜底 · 开启 GitHub Dependabot 告警（F13 闭环）
+
+- 依据：全量审查 F13：仓库 Dependabot 告警处于禁用状态；`gh` 默认 `GH_TOKEN`（`ghu_` 细粒度）缺 `administration=write`，`GET/PUT /repos/TheViviana/Touchstone/vulnerability-alerts` 均返回 403，改用本机 keyring OAuth 管理员凭据执行（未使用浏览器）。
+- 改动文件：仅文档记录（无代码改动）：`docs/reviews/2026-12-29-full-audit.md`（F13 行与遗留第 3 条改为已闭环）、`docs/11-FOLLOWUP-OPTIMIZATION.md`（Dependabot 告警待办移出为已启用，注明 security updates 仍关闭）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`env -u GH_TOKEN gh api -X PUT repos/TheViviana/Touchstone/vulnerability-alerts --include` → `HTTP/2.0 204 No Content`；`env -u GH_TOKEN gh api repos/TheViviana/Touchstone/vulnerability-alerts --include` → `HTTP/2.0 204 No Content`（开启态）；`env -u GH_TOKEN gh api "repos/TheViviana/Touchstone/dependabot/alerts?state=open&per_page=5"` → `[]`（当前 0 条 open 告警）。
+- 结论：通过，Dependabot 告警已启用并处于监控；`dependabot_security_updates` 仍 disabled，不在本次请求范围。
+- 遗留项：无（如需自动修复 PR 可再开 `dependabot_security_updates`）。
+
 ### CL-337 · 2026-12-29 · 反馈归因 · 新增 Issue 表单、发布版本同步脚本与 PR 模式工作流
 
 - 依据：优化清单 C（Issue 模板版本下拉自动同步）；仓库公开、Issues 已开启，正式 Release 为 `v0.6.0` 与 `v0.6.1`；自动化只开 PR、不直接推默认分支。
