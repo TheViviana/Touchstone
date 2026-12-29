@@ -14,7 +14,7 @@
 
 ## 2. 已执行的基线
 
-- `pnpm test:rag-regression`：offline schema ok（31 items）；live 未运行（知识库清空、8010 未启动）。
+- `pnpm test:rag-regression`：offline schema ok（31 items；历史口径，当时为 gold v2，已由 v3 60 题替代，见 `docs/08-RAG-REGRESSION.md`）；live 未运行（知识库清空、8010 未启动）。
 - `pnpm test:unit` 内的内核基准用例（`src/kernel/rag/*.test.ts`）：切块、BM25、RRF、上下文预算与 abstain 为纯函数用例，不依赖端点。
 
 ## 3. 规模估算与实测去向（ADR 0066 起以 `perf-foundation.md` 为准）

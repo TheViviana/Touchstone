@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-321 · 2026-12-29 · 文档治理 · 界面规范 3px 缝、设置 12 组与基准历史口径对齐（通过）
+
+- 依据：全量审查 P2-4/P2-5/P2-7：`docs/09-UI-STYLE-PROMPT.md` 顶部一句话、数速查表、硬规则 1、令牌示例 `--gap: 6px` 与同文档 §材质/验收清单的 3px 自相矛盾，实际 `src/styles/tokens.css` 为 `--gap: 3px`（ADR 0019 v0.5 已记录 6px→3px）；`docs/05-FAQ.md` 仍写设置窗口「六组」且「保存后重启生效」与 `docs/04-USER-GUIDE.md` §十.5 冲突，实际 `SettingsDialog.tsx` 有 12 组；`docs/benchmarks/rag-builtin.md` 的「31 items」未标注为 v2 历史口径。
+- 改动文件：`docs/09-UI-STYLE-PROMPT.md`（顶部一句话、速查表、硬规则 1、令牌示例 `--gap`、窗口底注释、壳层 ASCII 图、聊天栅格、审美禁忌与验收清单统一为 3px，内嵌卡间距 6px 保留并写明）、`docs/05-FAQ.md`（列出实际 12 组设置页；区分模型服务地址/默认模型/模型路由保存即时生效与解析引擎等重启生效）、`docs/benchmarks/rag-builtin.md`（31 items 标注为 gold v2 历史口径，已被 v3 60 题替代）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`grep -n "卡片缝\|卡片间距\|窗口内边距\|窗口四边\|四周\|gap 6\|一律 6px" docs/09-UI-STYLE-PROMPT.md` → 仅剩 3px 与内嵌卡 6px 的合理表述；`pnpm exec prettier --check docs/09-UI-STYLE-PROMPT.md docs/05-FAQ.md docs/benchmarks/rag-builtin.md` → 通过 退出码 0；`node scripts/gates/docs.mjs` → `docs: ok` 退出码 0。
+- 结论：通过，风格规范前后一致并与 tokens.css/设置页实现对齐，FAQ 与用户指南口径统一。
+- 遗留项：无。
+
 ### CL-320 · 2026-12-29 · 文档治理 · 更新器公钥现状对齐：docs/10 与 ADR 0075 修订（通过）
 
 - 依据：全量审查 P2-2/P2-3：`docs/10-TROUBLESHOOTING.md` 仍写「仓库当前占位公钥不可用于真实发布」，ADR 0075 状态已实施但 §2 与遗留项仍写占位公钥；实际 `src-tauri/tauri.conf.json` 已是真实 minisign 公钥（keyid `4d10bb47aaa3d909`，0.6.1 验签记录见 `docs/releases/0.6.1.md`），`docs/07-RELEASE.md` 与 `docs/02-MODULES.md` 已改为真实公钥现状。
