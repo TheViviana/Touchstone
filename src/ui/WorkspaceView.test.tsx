@@ -477,6 +477,34 @@ test('标签筛选按正文内联标签过滤笔记列表', async () => {
   expect((captured.noteList?.notes as Note[]).map((n) => n.id)).toEqual(['n1']);
 });
 
+test('标签筛选在编辑正文重渲染时复用内联标签缓存并保持过滤结果', async () => {
+  const first = sample();
+  const second = sample({ id: 'n2', title: '无标签', tags: [], body: '#未收录标签' });
+  const { store, setSnapshot } = fakeStore({ notes: [first, second], active: first });
+  const element = () => (
+    <WorkspaceView
+      store={store}
+      palette={palette}
+      theme="light"
+      onToggleTheme={vi.fn()}
+      sidebar={panel}
+      rail={panel}
+    />
+  );
+  const view = renderWithServices(element(), services);
+  await userEvent.click(screen.getByRole('button', { name: 'tag-backup' }));
+  expect((captured.noteList?.notes as Note[]).map((n) => n.id)).toEqual(['n1']);
+  // 编辑当前笔记触发快照更新：列表中的笔记对象引用不变，内联标签命中缓存，过滤结果保持一致。
+  setSnapshot({
+    active: { ...first, body: '正文修改 #未收录标签' },
+    dirty: true,
+    message: '未保存',
+  });
+  view.rerender(element());
+  expect((captured.noteList?.notes as Note[]).map((n) => n.id)).toEqual(['n1']);
+  expect((captured.noteList?.tagFilter as string) ?? null).toBe('备份');
+});
+
 test('命令面板动作：新建、保存、切主题、切分栏、切大纲、复制双链、打开笔记', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });

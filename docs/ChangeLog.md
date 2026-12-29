@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-327 · 2026-12-29 · 前端性能 · 标签筛选用笔记对象缓存正文内联标签，避免每次渲染重扫全文（通过）
+
+- 依据：全量审查 P3-10 / 评审 F9（`docs/reviews/2026-12-29-full-audit.md`）：`src/ui/WorkspaceView.tsx` 的 `tagFilter` 过滤在任何渲染（含编辑区每次按键）都对全部笔记正文执行 `extractInlineTags`，长 PDF 笔记 + 标签筛选同时使用时存在卡顿风险。
+- 改动文件：`src/ui/WorkspaceView.tsx`（新增 `inlineTagCache = useRef(new WeakMap<object, ...>())`，把 `tagFilter` 过滤移入 `useMemo`：`note.tags.includes` 命中直接放行，否则按笔记对象引用查/写内联标签缓存；筛选语义与结果不变，`searched` 的检索语义保持原样不跳过当前未保存正文）、`src/ui/WorkspaceView.test.tsx`（新增 1 个用例：标签筛选后编辑当前笔记触发快照更新，列表笔记对象引用不变时复用缓存并保持过滤结果）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/ui/WorkspaceView.test.tsx src/ui/reading/ArticleOutline.test.tsx` → 全部通过 退出码 0；`pnpm test:coverage` → `All files 96.69% 语句 / 89.92% 分支 / 97.04% 函数 / 98.48% 行` 退出码 0（与基线持平）；`pnpm check` → `[check] all steps passed` 退出码 0；`pnpm test:e2e` → `30 passed` 退出码 0。
+- 结论：通过，标签筛选只在笔记对象变化时重算内联标签，编辑按键不再触发全库正文扫描。
+- 遗留项：无。
+
 ### CL-326 · 2026-12-29 · 基线同步 · 新增 7 个回归用例后覆盖率规格与用例声明数同步（通过）
 
 - 依据：CL-323/CL-324 新增 7 个单测后 `pnpm gate:baseline` 报 `BASELINE_DRIFT COVERAGE_MEASURED 覆盖率 branches：规格 89.88% ≠ 实测 89.92%` 与 `BASELINE_DRIFT TEST_CASES 用例声明数：规格 1914 ≠ 源码声明 1921`，规格数字必须与实测同步（`Prompt.md` 第七节与 `docs/baselines/coverage.json`）。

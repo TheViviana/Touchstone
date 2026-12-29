@@ -120,6 +120,8 @@ export function WorkspaceView({
   const [showOutline, setShowOutline] = useState(true);
   const [notice, setNotice] = useState('');
   const splitScrollRef = useRef<HTMLDivElement | null>(null);
+  // 标签筛选要在每次渲染时匹配全部笔记：按笔记对象缓存正文内联标签，避免逐次按键重扫全文。
+  const inlineTagCache = useRef(new WeakMap<object, ReturnType<typeof extractInlineTags>>());
   const active = snapshot.active;
   const body = active?.body ?? '';
   const activeId = active?.id ?? null;
@@ -153,11 +155,18 @@ export function WorkspaceView({
       }),
     [snapshot.notes, snapshot.active, snapshot.query],
   );
-  const notes = tagFilter
-    ? searched.filter(
-        (note) => note.tags.includes(tagFilter) || extractInlineTags(note.body).includes(tagFilter),
-      )
-    : searched;
+  const notes = useMemo(() => {
+    if (!tagFilter) return searched;
+    return searched.filter((note) => {
+      if (note.tags.includes(tagFilter)) return true;
+      let inlineTags = inlineTagCache.current.get(note);
+      if (inlineTags === undefined) {
+        inlineTags = extractInlineTags(note.body);
+        inlineTagCache.current.set(note, inlineTags);
+      }
+      return inlineTags.includes(tagFilter);
+    });
+  }, [searched, tagFilter]);
   const stats = useMemo(
     () =>
       noteStats(snapshot.notes.map((note) => (note.id === active?.id && active ? active : note))),
