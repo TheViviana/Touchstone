@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-307 · 2026-12-29 · 发布证据 · 性能证据绑定 HEAD commit（通过）
+
+- 依据：全量审查指出 P1-3「性能证据可跨版本复用」——`perf:check` 与 `release:package` 只校验 `result.commit` 的格式（`/^[0-9a-f]{7,40}$/`），不比对 HEAD；当前用的是 2026-12-27（commit `8060b43`）的数据，HEAD 已前进多版仍判 PASS，旧性能数据会被收进发布证据包。AGENTS.md「发布证据必须真实、不得跨版本复用」。
+- 改动文件：`scripts/perf-check.mjs`（新增导出 `gitHead()` 与 `perfCommitViolation(resultCommit, expectedCommit)`；`validatePerfResult` 增加第三参 `{ expectedCommit }`，`result.commit !== HEAD` 时推 `PERF_COMMIT_STALE`；`main()` 调用时传 `gitHead()`）；`scripts/release-package.mjs`（`validatePerfResult` 调用传 `{ expectedCommit: gitHead() }`，发布取证拒收陈旧性能数据）；`scripts/gates/perf-check.test.mjs`（新增 4 个用例：未指定 expectedCommit 不判陈旧、commit 命中通过、commit≠HEAD 判 `PERF_COMMIT_STALE`、缺 commit 判陈旧）。
+- 验证命令与结果：`node --test scripts/gates/perf-check.test.mjs` → `4 pass / 0 fail` 退出码 0；`pnpm perf:check` → `PERF_RESULT_INVALID PERF_COMMIT_STALE` 退出码 2（当前数据 `8060b43` ≠ HEAD `d2a63cb`，被正确拦截，此前会 PASS）；`pnpm test:gates` → `211 pass / 0 fail` 退出码 0；`node scripts/check.mjs --ci` → `[check] all steps passed` 退出码 0（`perf:check` 不在常跑链路，CI 不因此变红；覆盖率 98.48% 不低于基线、`gate:coverage-delta` ok）。
+- 结论：通过，性能证据现绑定当前 HEAD，旧提交的实测数据不能为新代码背书；发版前必须用当前 HEAD 重跑 `pnpm perf:foundation` 刷新证据。
+- 遗留项：现有 `docs/benchmarks/results/2026-12-27-perf-foundation.json`（commit `8060b43`）已陈旧，发 0.6.2 前需重跑 `pnpm perf:foundation` 生成当前 commit 的新证据（属发版动作，不在本轮代码范围）。
+
 ### CL-306 · 2026-12-29 · 发布证据 · RAG live 证据绑定 HEAD commit 与题量（通过）
 
 - 依据：全量审查（Deepseek 复核 + 本机验证）指出 P1-2「答案级评测不记 commit」——`docs/baselines/rag-answer-history.jsonl` 每行无 commit，`release-check` 只认「最近一次 passed + 题量对得上」，12-28 的通过记录可为 12-29 的 38 个提交背书；RAG 回归历史同样不校验 commit。AGENTS.md「发布证据必须真实、不得用旧证据冒充通过」与 ADR 0075 发布诚信原则。
