@@ -60,3 +60,13 @@ export function evidenceCommit() {
   const code = git(['rev-list', '-1', 'HEAD', '--', ...CODE_PATHS]);
   return code || head;
 }
+
+/**
+ * 历史写入方的提交号解析：优先读本地 git 的有效代码提交（与校验端同源），
+ * 仅在没有 git 环境时回退 CI 注入的提交环境变量。
+ */
+export function resolveEvidenceCommit({ readGit = evidenceCommit, env = process.env } = {}) {
+  const fromGit = readGit();
+  if (fromGit) return fromGit;
+  return env.GITHUB_SHA || env.TOUCHSTONE_COMMIT || env.GIT_COMMIT || null;
+}

@@ -38,7 +38,7 @@ node scripts/rag-gold-score.mjs --tag s0
 TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval --live
 ```
 
-阈值在 `config/quality-gates.json`：`items=60`、`retrievalMin=0.95`、`answerMin=0.90`、`citationHitMin=0.85`、`stabilityRuns=3`。报告写入 `reports/rag-gold/<tag>-report.json`（不入库）；每次计分向 `docs/baselines/rag-answer-history.jsonl` 追加一行，取**最差一轮**，避免用最好一轮背书。
+阈值在 `config/quality-gates.json`：`items=60`、`retrievalMin=0.95`、`answerMin=0.90`、`citationHitMin=0.85`、`stabilityRuns=3`。报告写入 `reports/rag-gold/<tag>-report.json`（不入库）；每次计分向 `docs/baselines/rag-answer-history.jsonl` 追加一行，取**最差一轮**，避免用最好一轮背书。`rag-gold-score.mjs`、`rag-answer-eval.mjs` 与 `rag-regression.mjs` 写入历史时都会自动记录「有效代码提交」（见 `scripts/gates/commit-binding.mjs`），无需手工传环境变量；`release:check` 据此判断证据是否对应当前代码。
 
 ## 四、口径
 

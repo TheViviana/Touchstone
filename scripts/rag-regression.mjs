@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { resolveEvidenceCommit } from './gates/commit-binding.mjs';
 import { historyEntry } from './gates/rag-history.mjs';
 
 const goldPath = join(process.cwd(), 'tests/fixtures/rag2/gold_set_v3.json');
@@ -20,8 +21,7 @@ const engine =
   (engineFlag >= 0 ? process.argv[engineFlag + 1] : undefined) ??
   process.env.RAG_ENGINE ??
   'builtin';
-const commit =
-  process.env.GITHUB_SHA ?? process.env.TOUCHSTONE_COMMIT ?? process.env.GIT_COMMIT ?? null;
+const commit = resolveEvidenceCommit();
 
 function fail(message) {
   process.stderr.write(`rag-regression: ${message}\n`);

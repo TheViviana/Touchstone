@@ -8,6 +8,7 @@
  */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { evidenceCommit } from './gates/commit-binding.mjs';
 import { answerHistoryEntry } from './gates/rag-history.mjs';
 import { summarize } from './rag-answer-eval.mjs';
 
@@ -149,6 +150,7 @@ appendFileSync(
       citationThreshold,
       misses,
       engine: 'builtin',
+      commit: evidenceCommit() ?? undefined,
       tag,
     }),
   )}\n`,

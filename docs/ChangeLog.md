@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-310 · 2026-12-29 · 发布证据 · RAG 历史写入入口全部记录有效代码提交（通过）
+
+- 依据：复核 CL-306 发现两处历史写入入口仍会产出无 commit 记录，导致新校验在 `--release` 下误阻断自身刚跑出的证据：`rag-regression.mjs` 本地执行时仅读 `GITHUB_SHA`/`TOUCHSTONE_COMMIT`/`GIT_COMMIT` 环境变量，无环境变量即写空；`rag-gold-score.mjs` 追加答案级历史时未传 `commit`。同时统一改为写入「有效代码提交」以与 CL-309 校验口径一致。
+- 改动文件：`scripts/gates/commit-binding.mjs`（新增 `resolveEvidenceCommit`：优先读本地 `evidenceCommit()`，仅在无 git 环境时回退 CI 环境变量）、`scripts/gates/commit-binding.test.mjs`（新增 1 个用例覆盖本地优先与三档环境变量回退）、`scripts/rag-regression.mjs`（提交号改用 `resolveEvidenceCommit()`）、`scripts/rag-answer-eval.mjs`（移除本地 `gitHead`，改用共享 `evidenceCommit()`）、`scripts/rag-gold-score.mjs`（答案级历史行写入 `commit: evidenceCommit()`）、`docs/08-RAG-REGRESSION.md`（说明三个写入脚本自动记录有效代码提交）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node --test scripts/gates/commit-binding.test.mjs scripts/gates/rag-history.test.mjs scripts/gates/perf-check.test.mjs` → `29 pass / 0 fail` 退出码 0；`pnpm test:gates` → `226 pass / 0 fail` 退出码 0（含工作区并行新增的门禁用例）；`pnpm format:check` 待提交钩子复核。
+- 结论：通过，RAG 回归本地 live、答案级在线评测与离线金样计分三条写入路径均自动记录当前有效代码提交，不再产出无 commit 历史行。
+- 遗留项：现有历史文件中的旧行（无 commit / 旧提交）仍需在发版前于最终代码提交上重跑 live 刷新，不得伪造。
+
 ### CL-309 · 2026-12-29 · 发布证据 · 证据绑定有效代码提交并兼容短哈希（通过）
 
 - 依据：复核 CL-307 发现 `perf-foundation.mjs` 写 `git rev-parse --short HEAD`（7 位）而 `perf-check.mjs` 用 `resultCommit !== expectedCommit` 对比完整 40 位 HEAD，同一提交新生成的性能证据也会被误判 `PERF_COMMIT_STALE`；且 live/性能证据本身提交在 `docs/` 下会使 HEAD 前移，严格 `=== HEAD` 会形成发版取证的死循环。发布诚信原则要求证据不能被旧代码复用，也不能被纯文档/证据提交误杀。

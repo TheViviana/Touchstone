@@ -1,18 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { evidenceCommit } from './gates/commit-binding.mjs';
 import { answerHistoryEntry } from './gates/rag-history.mjs';
 import { checkGold } from './rag-gold-check.mjs';
-
-/** 记录当前代码提交，让历史行能与 HEAD 绑定（发布证据不得跨提交复用）。 */
-function gitHead() {
-  try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * RAG 答案级评测：对金样 60 题逐题调用桥的 `/ask`，量化答案正确率、分题型准确率、
@@ -407,7 +398,7 @@ async function main() {
         accuracyThreshold: minAccuracy,
         citationThreshold: minCitation,
         misses,
-        commit: gitHead(),
+        commit: evidenceCommit() ?? undefined,
         ...(health.engine ? { engine: health.engine } : {}),
         ...(args.tag ? { tag: args.tag } : {}),
       }),
