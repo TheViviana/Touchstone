@@ -1,3 +1,4 @@
+import { TouchstoneError } from '@kernel';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
@@ -5,6 +6,10 @@ import { AppErrorBoundary } from './AppErrorBoundary';
 
 function Bomb({ message }: { message: string }): never {
   throw new Error(message);
+}
+
+function CodedBomb(): never {
+  throw new TouchstoneError('STATE_INVALID', '打开 /Users/alice/vault 失败');
 }
 
 test('无错误时渲染子组件', () => {
@@ -45,11 +50,16 @@ test('未传 onExportDiagnostics 时降级 UI 不展示导出按钮', () => {
 
   render(
     <AppErrorBoundary>
-      <Bomb message="装配失败" />
+      <CodedBomb />
     </AppErrorBoundary>,
   );
 
   expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(screen.getByTestId('app-crash-message')).toHaveTextContent(
+    'STATE_INVALID ｜ 操作状态已变化，请刷新后重试',
+  );
+  expect(screen.getByTestId('app-crash-detail')).toHaveTextContent('打开 <home>/vault 失败');
+  expect(screen.queryByText(/Users\/alice/)).toBeNull();
   expect(screen.queryByRole('button', { name: /导出诊断包/ })).toBeNull();
   expect(screen.getByRole('button', { name: /重新加载/ })).toBeInTheDocument();
 

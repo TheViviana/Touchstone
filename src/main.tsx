@@ -5,6 +5,7 @@ import { composeApp } from './compose';
 import { App, AppErrorBoundary, CrashFallback } from '@ui';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/features/app-fallback.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('缺少 #root 容器');

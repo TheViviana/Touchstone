@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-317 · 2026-12-29 · 前端健壮性 · 完成崩溃降级页样式与错误码/路径脱敏展示（通过）
+
+- 依据：复核 CL-308 的顶层 ErrorBoundary 仍有收尾缺口——`CrashFallback` 使用 `.app-crash-fallback`/`.app-crash-actions` 但仓库没有任何对应样式（降级页无样式）；直接展示 `error.message`，未按错误码统一映射人话文案，也未脱敏本机主目录路径。
+- 改动文件：`src/ui/shell/AppErrorBoundary.tsx`（引入 `describeError`/`isErrorCode`/`redactHomePath`：结构化 `TouchstoneError` 展示「错误码 ｜ 人话」并附脱敏详情，普通 Error 仅展示脱敏后 message；按钮补齐 `button`/`button--accent` 既有样式类）、`src/styles/features/app-fallback.css`（新增顶层错误降级页样式：全屏 `surface-0` 背景、标题/正文/详情字号与换行、操作区 6px 间距，复用 tokens）、`src/main.tsx`（引入 `app-fallback.css`，避免改动 app.css 既有行数棘轮）、`docs/baselines/css-lines.json`（登记新样式文件基线 41 行）、`src/ui/shell/AppErrorBoundary.test.tsx`（扩展现有用例：`TouchstoneError('STATE_INVALID', '打开 /Users/alice/vault 失败')` 断言展示错误码人话与 `<home>` 脱敏详情、不回显 `/Users/alice`）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/ui/shell/AppErrorBoundary.test.tsx` → `4 tests passed` 退出码 0；`pnpm test:coverage` → `All files 98.48% 行 / 97.03% 函数 / 89.89% 分支` 退出码 0；`pnpm gate:baseline` → `baseline: ok` 退出码 0；`pnpm gate:file-size` → `file-size: ok` 退出码 0。
+- 结论：通过，崩溃降级页具备完整样式并通过统一错误码文案与主目录脱敏展示，不再泄漏原始路径。
+- 遗留项：无。
+
 ### CL-316 · 2026-12-29 · 文档治理 · 00-INDEX 补登缺失评审并新增 gate:docs 登记校验（通过）
 
 - 依据：全量审查指出 P2-7「00-INDEX 只登记了 3 篇评审里的 1 篇，gate:docs 不查登记」——`docs/00-INDEX.md` 仅单独登记了 `reviews/2026-12-27-p1-4b-rerank-runtime-spike.md`，缺 `2026-12-24-audit.md` 与 `2026-12-26-rag-accuracy-review.md`；`scripts/gates/docs.mjs` 的 `checkDocs` 不校验文档是否在 00-INDEX 登记，新增评审会静默漏登。`docs/03-COMMITS.md` §四明确这 3 篇是「当前保留关键证据型评审」。

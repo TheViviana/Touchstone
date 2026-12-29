@@ -1,3 +1,4 @@
+import { describeError, isErrorCode, redactHomePath } from '@kernel';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 export interface AppErrorBoundaryProps {
@@ -23,17 +24,26 @@ export function CrashFallback({
   onReload?: () => void;
 }) {
   const reload = onReload ?? (() => window.location.reload());
+  const rawCode = (error as { code?: unknown }).code;
+  const code = typeof rawCode === 'string' && isErrorCode(rawCode) ? rawCode : null;
+  const detail = redactHomePath(error.message);
+  const message = code ? `${code} ｜ ${describeError(code).message}` : detail;
   return (
     <div className="app-crash-fallback" role="alert" data-testid="app-crash-fallback">
       <h1>应用遇到错误</h1>
-      <p>{error.message}</p>
+      <p data-testid="app-crash-message">{message}</p>
+      {detail && detail !== message ? (
+        <p className="app-crash-detail" data-testid="app-crash-detail">
+          {detail}
+        </p>
+      ) : null}
       <div className="app-crash-actions">
         {onExportDiagnostics ? (
-          <button type="button" onClick={() => void onExportDiagnostics()}>
+          <button type="button" className="button" onClick={() => void onExportDiagnostics()}>
             导出诊断包
           </button>
         ) : null}
-        <button type="button" onClick={reload}>
+        <button type="button" className="button button--accent" onClick={reload}>
           重新加载
         </button>
       </div>
