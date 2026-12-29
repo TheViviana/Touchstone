@@ -1,0 +1,58 @@
+name: 同步 Issue 模板版本
+
+# 发布正式版本后把 Issue 表单的版本下拉同步为 Release 列表；
+# 只以 PR 形式提出（分支名带 run_id，不 force push），合并权保留给人工。
+on:
+  release:
+    types: [published, edited, released, deleted]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: issue-version-options
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      - name: 从 Releases 同步版本
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | python3 .github/scripts/sync_issue_versions.py
+
+      - name: 有改动则开 PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          forms=(.github/ISSUE_TEMPLATE/bug_report.yml .github/ISSUE_TEMPLATE/feature_request.yml)
+          if git diff --quiet -- "${forms[@]}"; then
+            echo "版本选项无变化，跳过"
+            exit 0
+          fi
+          branch="chore/issue-version-options-${RUN_ID}"
+          git checkout -b "$branch"
+          git add -- "${forms[@]}"
+          git -c user.name='issue-version-sync' \
+              -c user.email='issue-version-sync@users.noreply.github.com' \
+              commit -m "chore: 同步 Issue 模板的发布版本选项"
+          git push origin "HEAD:refs/heads/${branch}"
+          gh pr create \
+            --base "${{ github.event.repository.default_branch }}" \
+            --head "$branch" \
+            --title "chore: 同步 Issue 模板的发布版本选项" \
+            --body "由 release 事件自动生成，只改动两个 Issue 表单，请人工确认后合并。"

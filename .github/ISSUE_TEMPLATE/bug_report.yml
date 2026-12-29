@@ -1,0 +1,61 @@
+name: 缺陷反馈
+description: 报告砚 Touchstone 的可复现缺陷
+title: '[Bug] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请确认：当前只支持 macOS（Apple 芯片 / arm64）；内容已去掉个人路径、真实文档与密钥。
+  - type: dropdown
+    id: version
+    attributes:
+      label: 砚版本
+      description: 选择出现问题的版本；新版本发布后此处由工作流自动同步。
+      options:
+        # BEGIN RELEASE OPTIONS
+        - v0.6.1
+        - v0.6.0
+        # END RELEASE OPTIONS
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - macOS（Apple 芯片 / arm64）
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题描述
+      description: 发生了什么？如果界面显示错误横幅，请填写错误码与文案。
+      placeholder: 现象、错误码与可读提示
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 …
+        2. 点击 …
+        3. 看到 …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 诊断包或日志
+      description: 可在「设置 → 诊断与维护」导出诊断包；请先确认不含个人路径或密钥。
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他补充

@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-337 · 2026-12-29 · 反馈归因 · 新增 Issue 表单、发布版本同步脚本与 PR 模式工作流
+
+- 依据：优化清单 C（Issue 模板版本下拉自动同步）；仓库公开、Issues 已开启，正式 Release 为 `v0.6.0` 与 `v0.6.1`；自动化只开 PR、不直接推默认分支。
+- 改动文件：`.github/ISSUE_TEMPLATE/bug_report.yml`、`.github/ISSUE_TEMPLATE/feature_request.yml`（版本下拉用 BEGIN/END RELEASE OPTIONS 锚点，当前选项 `v0.6.1`/`v0.6.0`，操作系统只列 macOS Apple 芯片 / arm64）、`.github/scripts/sync_issue_versions.py`（读 stdin Releases JSON，过滤 draft/prerelease，按发布时间倒序取前 20 个正式 SemVer，无变化不写文件）、`.github/workflows/sync-issue-versions.yml`（release published/edited/released/deleted + cron + workflow_dispatch 触发，以 `chore/issue-version-options-<run_id>` 分支开 PR，不 force push）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec prettier --write ".github/ISSUE_TEMPLATE/*.yml" ".github/workflows/sync-issue-versions.yml"` → 完成 退出码 0；`python3 -m py_compile .github/scripts/sync_issue_versions.py` → 通过 退出码 0；`ruby -ryaml -e ...` 解析三个 YAML 均 ok 退出码 0；夹具验证（临时目录复制脚本与表单）→ 输入当前两个版本输出「版本选项无变化」且文件未改，输入含 `v0.6.2` + draft `v0.7.0` + prerelease `v0.8.0-rc.1` 的分页 JSON 只写入 `v0.6.2`/`v0.6.1`/`v0.6.0` 且二次运行幂等，空列表报「Releases 中没有可用的正式版本号」退出码 1；`pnpm test:gates` → `tests 245 pass 245 fail 0` 退出码 0；`pnpm gate:paths` → `paths: ok` 退出码 0；`pnpm check` → `[check] all steps passed`（Rust 358 passed）退出码 0。
+- 结论：通过，表单、同步脚本与 PR 模式工作流已落地并通过本地夹具验证；动作版本与现有 `ci.yml`/`release.yml` 一致使用 `actions/checkout@v7`（由 dependabot github-actions 月度更新），未单独 pin commit SHA。
+- 遗留项：推送后需在 GitHub 仓库设置开启「Allow GitHub Actions to create and approve pull requests」，再手动触发一次 `workflow_dispatch` 核对 PR 中版本列表与无变化不产生 PR（清单 C 验收）。
+
 ### CL-336 · 2026-12-29 · 发布表达 · 新增发布说明模板、ChangeLog 固定声明、历史三版补齐与门禁校验
 
 - 依据：优化清单 B（发布说明与 ChangeLog 表达规范）；现有 `scripts/gates/release-notes.mjs` 强制发布说明含提交号、SHA-256、桌面产物路径，模板保留这些必填字段；`Prompt.md` 无发布说明约定章节且第十节规定第二至七节与第九节验收口径只由需求方修改，故文档约定落在 `docs/07-RELEASE.md`。
