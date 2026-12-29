@@ -3,9 +3,19 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
+import { builtinModules } from 'node:module';
 
 const deny = (patterns) => ({
   'no-restricted-imports': ['error', { patterns }],
+});
+
+// 零 IO 层不得直接导入 Node 内置模块：与 scripts/gates/deps.mjs 的 IO_FREE_LAYERS 对齐，
+// gate:deps 是权威拦截（含 fs/promises 子路径），这里给 lint 期即时反馈。bareNodeBuiltins
+// 不是层名，不会被 matrixFromEslintConfig 误判为层矩阵漂移。
+const bareNodeBuiltins = builtinModules.filter((name) => !name.startsWith('node:'));
+const denyNodeBuiltins = (layer) => ({
+  group: bareNodeBuiltins,
+  message: `${layer} 不得直接导入 Node 内置模块，请走层契约（gate:deps 同步拦截）。`,
 });
 
 // 界面偏好必须经 ui/settings/prefs.ts 读写（ADR 0049）：统一「读不到用默认、写不进只影响本次会话」的降级语义。
@@ -28,6 +38,7 @@ const layerRules = [
         message: 'kernel 只能依赖自身。',
       },
       { group: ['react', 'react-dom', '@tauri-apps/*', 'node:*'], message: 'kernel 必须零依赖。' },
+      denyNodeBuiltins('kernel'),
     ]),
   },
   {
@@ -35,6 +46,7 @@ const layerRules = [
     rules: deny([
       { group: ['@adapters', '@services', '@ui', '@theme'], message: 'ports 只能依赖 kernel。' },
       { group: ['react', 'react-dom', '@tauri-apps/*', 'node:*'], message: 'ports 只有类型。' },
+      denyNodeBuiltins('ports'),
     ]),
   },
   {
@@ -51,6 +63,7 @@ const layerRules = [
         group: ['react', 'react-dom', '@tauri-apps/*', 'node:*'],
         message: 'services 不得直接接触 UI、宿主或 Node 内置模块。',
       },
+      denyNodeBuiltins('services'),
     ]),
   },
   {
@@ -61,6 +74,7 @@ const layerRules = [
           group: ['@adapters', '@ports', '@tauri-apps/*', 'node:*'],
           message: 'ui 只认 services 暴露的契约，不得读文件或碰宿主。',
         },
+        denyNodeBuiltins('ui'),
       ]),
       ...noDirectStorage,
     },

@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-312 · 2026-12-29 · 依赖治理 · gate:deps 封堵跨层深导入与裸 Node 内置模块两道绕过（通过）
+
+- 依据：全量审查指出 P1-6「gate:deps 实测能绕过」——① services 相对导入 `../kernel/rag/rag-core` 跨层但只判目标层是否在 `ALLOWED`（services 允许依赖 kernel），不校验是否经过目标层 `index.ts` 公开出口，深相对导入绕过层契约被放行；② `EXTERNAL_DENY` 只拦 `node:` 前缀（`node:fs`），kernel/ports/services/ui 裸写 `import fs from 'fs'` 不被拦。违反 AGENTS.md「只有各层 index.ts 是公开出口」与「kernel 零 IO；services 只认 kernel + ports；组件不直接读文件」。当前代码无违规，但规则守不住。
+- 改动文件：`scripts/gates/deps.mjs`（跨层相对导入必须解析到目标层公开出口 `src/<target>` / `index` / `index.ts` / `index.tsx`，否则报 `deep-import`；目标层不被 `ALLOWED` 仍报 `${layer}!->${target}`，层判定不被出口规则掩盖；新增导出 `IO_FREE_LAYERS = ['kernel','ports','services','ui']` 与 `isBareNodeBuiltin`——基于 `node:module` 的 `builtinModules`，去 `node:` 前缀并匹配 `fs/promises` 子路径头——零 IO 层裸导入内置模块报 `${layer}!->external`，与既有 `node:` 正则拦截互补）；`eslint.config.js`（kernel/ports/services/ui 的 `no-restricted-imports` 各加一个从 `builtinModules` 生成的裸内置模块 deny group，与门禁对齐给 lint 期即时反馈；group 成员非层名，`matrixFromEslintConfig` 不会误判矩阵漂移）；`scripts/gates/deps.test.mjs`（新增，10 个用例覆盖两类绕过、公开出口放行、层越界不被掩盖、同层深导入放行、adapters 不越界改动、`isBareNodeBuiltin` 语义）。
+- 验证命令与结果：`node --test scripts/gates/deps.test.mjs` → `10 pass / 0 fail` 退出码 0（先红：`isBareNodeBuiltin` 未导出致导入失败，实现后绿）；`node --test scripts/gates/gates.test.mjs` → `42 pass / 0 fail` 退出码 0（无回归，既有 `node:*` 与越层用例保持）；`pnpm test:gates` → `226 pass / 0 fail` 退出码 0；`node scripts/gates/deps.mjs` → `deps: ok` 退出码 0（真实源码无违规）；`pnpm lint` → 0 error / 0 warning 退出码 0；探针 `src/kernel/__probe_builtin.ts` 含 `import fs from 'fs'` → eslint 报 `no-restricted-imports`「kernel 不得直接导入 Node 内置模块」（验证 lint 期生效），探针已删除；`node scripts/check.mjs --ci` → `[check] all steps passed` 退出码 0（`gate:baseline` ok 用例 1914、覆盖率不低于基线）。
+- 结论：通过，gate:deps 两道绕过已封堵：跨层相对导入必须走目标层公开出口、零 IO 层不得裸导入 Node 内置模块；eslint 同步拦截。现有代码零违规，不破坏既有行为。
+- 遗留项：`adapters` 层 `EXTERNAL_DENY` 仍为 `/^$/`（不拦任何外部导入），属预先存在的独立决策，本次未改动（审查未将其列为 P1/P2）；eslint 的 minimatch group 不匹配 `fs/promises` 这类子路径，该子路径由 gate:deps 权威拦截，CI 不依赖 eslint 兜底。
+
 ### CL-311 · 2026-12-29 · 发布诚信 · 发布说明准确率口径护栏（通过）
 
 - 依据：全量审查 P0-1 指出 S5–S8 的 `60/60` 是同一套 60 题金样迭代调参成绩，没有独立留出集；`Plan.md` 与 `docs/08-RAG-REGRESSION.md` 已内部标注「不代表跨语料泛化」，但缺少门禁防止对外发布说明把该成绩写成泛化准确率（发布诚信要求）。

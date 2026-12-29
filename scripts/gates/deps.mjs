@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import { join, posix, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -29,6 +30,29 @@ const EXTERNAL_DENY = {
   ui: /^(@tauri-apps\/|node:)/,
   theme: /^$/,
 };
+
+// 零 IO 层：不得直接接触 Node 内置模块（kernel 零 IO；services 只认 kernel + ports；
+// ui 组件不直接读文件）。EXTERNAL_DENY 已拦 `node:` 前缀，这里补拦裸写的 `fs` / `path` 等，
+// 以及 `fs/promises` 这类子路径，避免 `node:fs` 被拦而 `fs` 放行的绕过。
+export const IO_FREE_LAYERS = ['kernel', 'ports', 'services', 'ui'];
+const BUILTIN_MODULES = new Set(builtinModules.filter((name) => !name.startsWith('node:')));
+
+export function isBareNodeBuiltin(specifier) {
+  if (typeof specifier !== 'string') return false;
+  if (specifier.startsWith('node:') || specifier.startsWith('.')) return false;
+  return BUILTIN_MODULES.has(specifier.split('/')[0]);
+}
+
+// 跨层相对导入只能经目标层公开出口（index），否则视为绕过层契约。
+function isPublicIndex(resolved, target) {
+  const root = `src/${target}`;
+  return (
+    resolved === root ||
+    resolved === `${root}/index` ||
+    resolved === `${root}/index.ts` ||
+    resolved === `${root}/index.tsx`
+  );
+}
 
 function sorted(values) {
   return [...values].sort();
@@ -152,12 +176,19 @@ export function checkLayerImports(files) {
       if (specifier.startsWith('.')) {
         const resolved = posix.normalize(posix.join(posix.dirname(file.path), specifier));
         const target = layerOf(resolved);
-        if (target && target !== layer && !ALLOWED[layer].has(target)) {
-          violations.push({ path: file.path, specifier, rule: `${layer}!->${target}` });
+        if (target && target !== layer) {
+          if (!ALLOWED[layer].has(target)) {
+            violations.push({ path: file.path, specifier, rule: `${layer}!->${target}` });
+          } else if (!isPublicIndex(resolved, target)) {
+            violations.push({ path: file.path, specifier, rule: 'deep-import' });
+          }
         }
         continue;
       }
-      if (EXTERNAL_DENY[layer]?.test(specifier)) {
+      if (
+        EXTERNAL_DENY[layer]?.test(specifier) ||
+        (IO_FREE_LAYERS.includes(layer) && isBareNodeBuiltin(specifier))
+      ) {
         violations.push({ path: file.path, specifier, rule: `${layer}!->external` });
       }
     }
