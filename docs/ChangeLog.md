@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-344 · 2026-12-29 · 桥帮助 · --rerank-url 帮助文案注明为 base URL（…/v1 或根），不改运行行为
+
+- 依据：CL-343 遗留项：`--rerank-url` 帮助原写「重排端点（POST /v1/rerank）」，易被误传完整 `/v1/rerank` 端点导致适配器拼接成 `/v1/rerank/v1/rerank`（404→降级 RRF）；按用户要求仅注明语义，不改行为。
+- 改动文件：`scripts/rag-gold-bridge.mjs`（仅 `usage()` 中 `--rerank-url` 一行帮助文案，逻辑与参数解析零改动）、`tests/contract/rag-gold-bridge-options.test.mjs`（新增 1 个契约测试：执行 `--help` 断言 `--rerank-url` 行包含 `base URL`、`…/v1`、`勿传完整`）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：先红——新增测试在改文案前失败（`✖ … --help 注明 --rerank-url 是 base URL`）；改文案后 `node --test tests/contract/rag-gold-bridge-options.test.mjs` → `tests 3 pass 3 fail 0`、`pnpm test:contract` → `19 passed` 退出码 0；`pnpm exec prettier --write` + `pnpm lint`（0 error/0 warning）退出码 0；`pnpm typecheck` 退出码 0。
+- 结论：通过，仅帮助文案澄清，无运行行为变更；无法证明行为影响的测试仍以契约测试锁住帮助内容。
+- 遗留项：本次改动位于 `scripts/`（`CODE_PATHS`），有效代码提交自 `8ce34d6` 前移，需按规则重跑性能/检索级/答案级证据（见 CL-345）。
+
 ### CL-343 · 2026-12-29 · 证据刷新 · 按新有效代码提交 8ce34d6 复测三类证据：性能 4/4、检索级 60 题直连 oMLX 重排通过（40/42）、答案级 3 轮通过（58/60、引用 0.9333）
 
 - 依据：CL-342 为 `src/**` 行为改动，有效代码提交推进到 `8ce34d6`，CL-339/CL-340/CL-341 证据绑定的 `c9bce06` 已过期；按规则在当前有效代码提交上真实重跑（不得沿用旧提交背书）。
