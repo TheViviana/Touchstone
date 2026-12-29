@@ -53,17 +53,17 @@ pnpm perf:check                  # 按 config/quality-gates.json 的 perf 预算
   差异来自环境与语料分布，不构成口径矛盾。
 - **未测项**：空闲内存（按设计保留既有手工记录，未纳入本脚本）；真实 WKWebView 首屏；真实嵌入模型端到端延迟。
 
-### 复测记录（2026-12-29，CL-332）
+### 复测记录（2026-12-29，CL-332；CL-339 按有效代码提交 `c9bce06` 复测并覆盖结果文件）
 
-- 有效代码提交：`8f6d862`；环境：Apple M5 / macOS 27.3 / Node v26.14.0；语料：`pnpm perf:corpus` 合成 100000 块 / 1024 维 / 500 文档（指纹 `645aed4ff951ab84`，指纹复算一致）。
+- 有效代码提交：`c9bce06`；环境：Apple M5 / macOS 27.3 / Node v26.14.0；语料：`pnpm perf:corpus` 合成 100000 块 / 1024 维 / 500 文档（指纹 `645aed4ff951ab84`，指纹复算一致）。
 - 被测二进制：`pnpm tauri build` 产出的 release 二进制（打包末段因本机未配置 `TAURI_SIGNING_PRIVATE_KEY` 报签名错误，不影响二进制与测量）。
 - 结果文件：`docs/benchmarks/results/2026-12-29-perf-foundation.json`。
 
 | 指标                      | 实测                | 预算    | 判定 |
 | ------------------------- | ------------------- | ------- | ---- |
-| launch（冷启动中位）      | 480.7 ms（5 样本）  | 2000 ms | PASS |
-| first-paint（中位）       | 83.9 ms（3 样本）   | 500 ms  | PASS |
-| index-load（10 万块中位） | 128.0 ms（3 样本）  | 3000 ms | PASS |
-| retrieval（10 万块 p95）  | 202.1 ms（20 样本） | 800 ms  | PASS |
+| launch（冷启动中位）      | 551.2 ms（5 样本）  | 2000 ms | PASS |
+| first-paint（中位）       | 84.9 ms（3 样本）   | 500 ms  | PASS |
+| index-load（10 万块中位） | 136.0 ms（3 样本）  | 3000 ms | PASS |
+| retrieval（10 万块 p95）  | 204.4 ms（20 样本） | 800 ms  | PASS |
 
 `pnpm perf:check` → `PASS 4/4 项均在预算内`（退出码 0）。

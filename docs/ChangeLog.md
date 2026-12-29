@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-339 · 2026-12-29 · 性能基线 · 按新有效代码提交 c9bce06 复测性能证据，4/4 达标（perf:check 保持 PASS）
+
+- 依据：CL-335～CL-337（用户本地 3 个提交）修改了 `scripts/gates/*`，有效代码提交由 `8f6d862` 前移到 `c9bce06`，CL-332 的性能结果绑定的提交已过期（`perf:check` 报 `PERF_COMMIT_STALE`）；按规则在当前有效代码提交上真实重测。
+- 改动文件：`docs/benchmarks/results/2026-12-29-perf-foundation.json`（同日复测覆盖：`commit=c9bce0687e2cf3851ff8e7c0f97d6f49c6895001`、语料不变 100000 块 / 1024 维 / 500 文档；实际提交 `740b457`）、`docs/benchmarks/perf-foundation.md`（复测记录同步为本次数值与提交，随本条目补交）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm perf:foundation` → `launch 551.2ms/2000ms PASS`、`firstPaint 84.9ms/500ms PASS`、`indexLoad 136.0ms/3000ms PASS`、`retrieval 204.4ms/800ms PASS` 退出码 0；`pnpm perf:check` → `perf:check PASS 4/4 项均在预算内` 退出码 0。
+- 结论：通过，性能证据重新对齐有效代码提交 `c9bce06`（Rust/前端运行时源码自 `8f6d862` 未变，沿用 15:10 构建的 release 二进制；仅 `scripts/gates` 变更推进了有效代码提交）。
+- 遗留项：答案级与检索级 live 证据仍绑定 `8f6d862`，答案级正在本批次重跑（结果见后续条目）。
+
 ### CL-338 · 2026-12-29 · 安全兜底 · 开启 GitHub Dependabot 告警（F13 闭环）
 
 - 依据：全量审查 F13：仓库 Dependabot 告警处于禁用状态；`gh` 默认 `GH_TOKEN`（`ghu_` 细粒度）缺 `administration=write`，`GET/PUT /repos/TheViviana/Touchstone/vulnerability-alerts` 均返回 403，改用本机 keyring OAuth 管理员凭据执行（未使用浏览器）。
