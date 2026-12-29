@@ -15,6 +15,7 @@ body:
         # BEGIN RELEASE OPTIONS
         - v0.6.1
         - v0.6.0
+        - v0.5.9
         # END RELEASE OPTIONS
     validations:
       required: true
@@ -44,3 +45,4 @@ body:
     id: alternatives
     attributes:
       label: 备选方案或现有绕过方式
+# acceptance-test
