@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-315 · 2026-12-29 · 基线同步 · 启动对账失败单测后函数覆盖率实测 97.03% 同步规格（通过）
+
+- 依据：CL-314 补充 `compose-rag` 启动对账失败分支后，函数覆盖率由 97.00% 升至 97.03%，超出 `gate:baseline` 的 ±0.02 容差；规格数字必须与实测同步（`Prompt.md` 第七节与 `docs/baselines/coverage.json`）。
+- 改动文件：`Prompt.md` 第七节覆盖率行（函数 97.00% → 97.03%，CL-315 实测）、`docs/baselines/coverage.json`（`metrics.functions` 97 → 97.03）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm gate:baseline` → `baseline: ok` 退出码 0（本机 `pnpm test:coverage` 实测 98.48% 行 / 97.03% 函数 / 89.88% 分支）。
+- 结论：通过，规格与基线同步为 CL-314 后的真实覆盖率，无基线漂移。
+- 遗留项：无。
+
 ### CL-314 · 2026-12-29 · 测试补强 · 启动索引对账失败告警单测恢复行覆盖率基线（通过）
 
 - 依据：CL-313 在 `compose-rag.ts` 新增的 `console.warn` 失败分支未被执行，远端 CI quality 任务 `gate:coverage-delta` 报 `COVERAGE_DROP lines 98.48% -> 98.47%`（0 容差棘轮阻断）。
