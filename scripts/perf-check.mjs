@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /** 性能实测结果判定（ADR 0066）：对照 quality-gates.perf 预算打印 PASS/OVER 表。 */
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readQualityGates, repoRoot } from './bench/launch-harness.mjs';
+import { commitsMatch, evidenceCommit } from './gates/commit-binding.mjs';
 
 const METRICS = {
   launch: { budgetKey: 'coldStartMs', valueKey: 'medianMs', label: 'median' },
@@ -21,22 +21,14 @@ function isPositiveInt(value) {
   return Number.isInteger(value) && value > 0;
 }
 
-/** 取当前 HEAD 提交号，用于把性能证据绑定到正在发布的代码。 */
-export function gitHead() {
-  try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  } catch {
-    return null;
-  }
-}
-
 /**
- * 性能证据必须来自当前代码：result.commit 必须等于 expectedCommit（HEAD），
- * 否则旧数据不能为新提交背书。返回违规码；无需绑定（expectedCommit 为空）或匹配时返回 null。
+ * 性能证据必须来自当前代码：result.commit 必须等于 expectedCommit（有效代码提交，
+ * 兼容短哈希与完整哈希），否则旧数据不能为新提交背书。
+ * 返回违规码；无需绑定（expectedCommit 为空）或匹配时返回 null。
  */
 export function perfCommitViolation(resultCommit, expectedCommit) {
   if (!expectedCommit) return null;
-  if (!resultCommit || resultCommit !== expectedCommit) return 'PERF_COMMIT_STALE';
+  if (!resultCommit || !commitsMatch(resultCommit, expectedCommit)) return 'PERF_COMMIT_STALE';
   return null;
 }
 
@@ -147,7 +139,7 @@ function main() {
     process.exitCode = 2;
     return;
   }
-  const violations = validatePerfResult(result, perf, { expectedCommit: gitHead() });
+  const violations = validatePerfResult(result, perf, { expectedCommit: evidenceCommit() });
   if (violations.length > 0) {
     for (const item of violations) process.stderr.write(`PERF_RESULT_INVALID ${item}\n`);
     process.exitCode = 2;

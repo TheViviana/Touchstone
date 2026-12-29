@@ -12,7 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readQualityGates } from './bench/launch-harness.mjs';
 import { coverageGuard } from './gates/baseline.mjs';
 import { checkVersionSources, readVersionSources } from './gates/versions.mjs';
-import { findLatestResultFile, gitHead, validatePerfResult } from './perf-check.mjs';
+import { findLatestResultFile, validatePerfResult } from './perf-check.mjs';
+import { evidenceCommit } from './gates/commit-binding.mjs';
 import {
   extractReleaseCommit,
   formatLocalDate,
@@ -202,7 +203,7 @@ function readEvidence({ options, head, dirty }) {
   }
   const perfRaw = readJson(rel(perfFile), perfFile);
   const perfViolations = validatePerfResult(perfRaw, readQualityGates().perf, {
-    expectedCommit: gitHead(),
+    expectedCommit: evidenceCommit(),
   });
   if (perfViolations.length > 0) throw new Error(`性能证据无效：${perfViolations.join('、')}`);
   const perfPayload = sanitizeEvidenceJson(perfRaw, sanitizeOptions());

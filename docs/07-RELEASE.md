@@ -37,6 +37,7 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 - [ ] live 检索回归当前通过 `workflow_dispatch` 手动或本机执行；仓库注册标签为 `rag-regression` 的 self-hosted runner 后再恢复定时触发
 - [ ] `docs/ChangeLog.md` 有本版本条目
 - [ ] 性能实测留证：`pnpm perf:corpus && pnpm perf:foundation && pnpm perf:check`，最新结果写入 `docs/benchmarks/results/<date>-perf-foundation.json` 且四项均在 `config/quality-gates.json` 的 `perf` 预算内；超预算必须如实记录并另立任务处理（ADR 0066）
+- [ ] live/性能证据的 `commit` 绑定「有效代码提交」（HEAD 或最近一次改动代码路径的提交，见 `scripts/gates/commit-binding.mjs`）：证据本身提交在 `docs/` 下不会让证据失效，任何代码路径改动都会使旧证据失效并在 `release:check --release` 阻断。发版顺序固定为：先提交版本号与全部代码变更，再在最终代码提交上重跑 live/性能证据并提交证据，最后补发布说明哈希与 tag
 - [ ] `docs/releases/<version>.md` 写好发布说明（含提交号、验证命令、产物体积与 SHA-256）；发布说明由人工从草稿确认写入，不由打包脚本代写
 - [ ] 用户手册与 FAQ 与当前功能一致
 - [ ] 生产知识库零测试写入

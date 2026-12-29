@@ -14,6 +14,7 @@ import {
   readQualityGates,
   repoRoot,
 } from './bench/launch-harness.mjs';
+import { evidenceCommit } from './gates/commit-binding.mjs';
 
 const STEP_ARGS = {
   launch: ['scripts/perf-launch.mjs', '--json'],
@@ -73,8 +74,8 @@ function localDate() {
 }
 
 function environmentInfo() {
-  const commit = runCommand('git', ['rev-parse', '--short', 'HEAD']).stdout.trim();
-  if (!/^[0-9a-f]{7,40}$/.test(commit)) throw new Error('无法读取 git 提交号');
+  const commit = evidenceCommit();
+  if (!commit) throw new Error('无法读取 git 提交号');
   let os = '';
   let cpu = '';
   if (process.platform === 'darwin') {

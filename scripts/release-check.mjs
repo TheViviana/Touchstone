@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { evidenceCommit } from './gates/commit-binding.mjs';
 import {
   answerReleaseVerdict,
   goldCounts,
@@ -9,15 +9,6 @@ import {
 } from './gates/rag-history.mjs';
 import { coverageGuard } from './gates/baseline.mjs';
 import { releaseNoteProblems } from './gates/release-notes.mjs';
-
-/** 发布证据必须绑定当前代码：取 HEAD 提交号，失败即视为不可发布。 */
-function gitHead() {
-  try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  } catch {
-    return null;
-  }
-}
 
 /** 发布证据必须来自默认引擎（ADR 0045：内置 RAG 接管）；external 旧证据不能为 builtin 背书。 */
 export const RELEASE_RAG_ENGINE = 'builtin';
@@ -75,7 +66,8 @@ problems.push(...guard.problems);
 
 // 两条独立断言：① 最近一次"通过"必须达标；② 最新一条必须 passed，否则要有五字段齐全的豁免。
 // 发布口径还要核对 live 证据的引擎：默认引擎是 builtin，external 的旧通过不能为它背书。
-const head = gitHead();
+// 证据绑定有效代码提交：文档/证据提交不让证据失效，代码路径变更后必须重跑。
+const head = evidenceCommit();
 const gold = goldCounts(readJson('tests/fixtures/rag2/gold_set_v3.json'));
 for (const [label, relative, judge, expectedEngine] of [
   ['RAG 回归', 'docs/baselines/rag-regression-history.jsonl', releaseVerdict, RELEASE_RAG_ENGINE],

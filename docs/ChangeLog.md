@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-309 · 2026-12-29 · 发布证据 · 证据绑定有效代码提交并兼容短哈希（通过）
+
+- 依据：复核 CL-307 发现 `perf-foundation.mjs` 写 `git rev-parse --short HEAD`（7 位）而 `perf-check.mjs` 用 `resultCommit !== expectedCommit` 对比完整 40 位 HEAD，同一提交新生成的性能证据也会被误判 `PERF_COMMIT_STALE`；且 live/性能证据本身提交在 `docs/` 下会使 HEAD 前移，严格 `=== HEAD` 会形成发版取证的死循环。发布诚信原则要求证据不能被旧代码复用，也不能被纯文档/证据提交误杀。
+- 改动文件：`scripts/gates/commit-binding.mjs`（新增：`CODE_PATHS` 定义影响运行时/评测/发布的代码路径；`commitsMatch` 短哈希与完整哈希前缀兼容（≥7 位）；`gitHead` 与 `evidenceCommit` 取「有效代码提交」= HEAD 或最近一次改动代码路径的提交）；`scripts/gates/commit-binding.test.mjs`（新增 3 个用例：短/全哈希匹配、不同/非法哈希不匹配、有效代码提交为完整哈希且代码路径覆盖核心目录）；`scripts/perf-foundation.mjs`（性能结果 `commit` 改写完整有效代码提交）；`scripts/perf-check.mjs`（`perfCommitViolation` 改用 `commitsMatch`，`main` 传 `evidenceCommit()`；移除本地 `gitHead`）；`scripts/release-package.mjs`（性能取证传 `evidenceCommit()`）；`scripts/release-check.mjs`（live 历史绑定改用 `evidenceCommit()`，移除本地 `gitHead`）；`scripts/gates/rag-history.mjs`（`commitBindingMessage` 改用 `commitsMatch` 并更新文案）；`scripts/gates/perf-check.test.mjs`（新增短/全哈希同提交通过用例）、`scripts/gates/rag-history.test.mjs`（新增答案级 short/full 同提交放行断言）；`docs/07-RELEASE.md`（记录证据绑定「有效代码提交」与发版顺序：先提交版本号与代码，再重跑证据并提交证据，最后补发布说明哈希）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node --test scripts/gates/perf-check.test.mjs scripts/gates/commit-binding.test.mjs scripts/gates/rag-history.test.mjs` → `28 pass / 0 fail` 退出码 0；`pnpm test:gates` → `215 pass / 0 fail` 退出码 0；`pnpm perf:check` → `PERF_RESULT_INVALID PERF_COMMIT_STALE` 退出码 2（旧数据 `8060b43` 仍被正确拦截，符合预期）；`pnpm release:check` → 退出码 0（旧证据仅告警）。
+- 结论：通过，性能证据支持短/全哈希同提交匹配，live 与性能证据绑定「有效代码提交」，纯文档/证据提交不再误杀刚生成的证据，任何代码路径改动仍会使旧证据失效。
+- 遗留项：`docs/benchmarks/results/2026-12-27-perf-foundation.json` 仍为旧代码提交数据，发 0.6.2 前需在最终代码提交上重跑 `pnpm perf:foundation` 与 live 评测刷新证据。
+
 ### CL-308 · 2026-12-29 · 前端健壮性 · 顶层 ErrorBoundary 与装配失败降级 UI（通过）
 
 - 依据：全量审查指出 P1-5「没有根级 ErrorBoundary」——`src/main.tsx` 顶层 `await composeApp` 无 try/catch，装配失败即白屏，用户拿不到错误码也导不出诊断；`<App>` 子树渲染期抛错同样无降级 UI。AGENTS.md「缺陷修复必须先补能复现的回归用例」与可用性要求。

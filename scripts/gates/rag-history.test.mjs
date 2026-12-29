@@ -426,6 +426,14 @@ test('答案级评测：最近通过行 commit 与 HEAD 不一致时 final 阻�
   const ok = answerReleaseVerdict([passed], { final: true, expectedCommit: 'deadbee' });
   assert.deepEqual(ok.problems, []);
   assert.equal(ok.warnings.length, 0);
+
+  // 短哈希与完整哈希指向同一提交时同样放行。
+  const shortOk = answerReleaseVerdict([passed], {
+    final: true,
+    expectedCommit: 'deadbeef1234567890abcdef1234567890abcdef',
+  });
+  assert.deepEqual(shortOk.problems, []);
+  assert.equal(shortOk.warnings.length, 0);
 });
 
 test('答案级评测：最近通过行缺 commit（旧记录）无法为当前 HEAD 背书，final 阻断', () => {

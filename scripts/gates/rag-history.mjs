@@ -1,3 +1,5 @@
+import { commitsMatch } from './commit-binding.mjs';
+
 /**
  * RAG 回归历史：每次 live 都追加一行，用 `status` 区分达标与失败。
  * `release-check` 只取"最近一次通过"，避免一次失败运行长期占住"最近一次"。
@@ -64,10 +66,10 @@ export function answerHistoryEntry({
 function commitBindingMessage(passed, expectedCommit, label) {
   if (!expectedCommit || !passed) return null;
   if (!passed.commit) {
-    return `最近一次通过的 ${label}没有 commit 字段，无法验证是否对应当前代码（HEAD=${expectedCommit}），请重跑 live 评测`;
+    return `最近一次通过的 ${label}没有 commit 字段，无法验证是否对应当前代码（代码提交=${expectedCommit}），请重跑 live 评测`;
   }
-  if (passed.commit !== expectedCommit) {
-    return `最近一次通过的 ${label} commit=${passed.commit} 与当前 HEAD ${expectedCommit} 不一致，旧证据不能为新代码背书，请重跑 live 评测`;
+  if (!commitsMatch(passed.commit, expectedCommit)) {
+    return `最近一次通过的 ${label} commit=${passed.commit} 与当前代码提交 ${expectedCommit} 不一致，旧证据不能为新代码背书，请重跑 live 评测`;
   }
   return null;
 }
