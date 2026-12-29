@@ -49,7 +49,7 @@
 
 ## 四、遗留与后续
 
-1. **已闭环（CL-341）**：答案级 3 轮、性能基线、60 题检索级 live（装配 `bge-reranker-v2-m3-fp16-MLX` 重排后 `retCov=0.9524` `passed`）均绑定有效代码提交 `c9bce06`，`release:check --release` 复核通过；后续可选：产品适配器 `createOpenAiRerank` 目前不发鉴权头，若出厂启用需鉴权的外部重排端点需补鉴权配置（另立项），重排运行时 go/no-go 仍按 ADR 0067。
+1. **已闭环（CL-341）**：答案级 3 轮、性能基线、60 题检索级 live（装配 `bge-reranker-v2-m3-fp16-MLX` 重排后 `retCov=0.9524` `passed`）均绑定有效代码提交 `c9bce06`，`release:check --release` 复核通过；后续可选已实施（CL-342）：`createOpenAiRerank` 支持可选 `apiKey`（Bearer），gold 桥新增 `--rerank-api-key`/`TOUCHSTONE_RERANK_API_KEY`（默认复用 `--api-key`），可直连 oMLX `/v1/rerank`；重排运行时 go/no-go 仍按 ADR 0067。
 2. `theme` 占位层收敛单独立 ADR（F12，已登记 `docs/11-FOLLOWUP-OPTIMIZATION.md`）。
 3. F13 已闭环（CL-338）：Dependabot alerts 已启用，当前 open 0；`dependabot_security_updates`（自动修复 PR）仍为 disabled，未在本次范围。
 4. 推送后核验 Linux `e2e-desktop` 20 断言与 live 回归 CI 结果。

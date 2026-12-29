@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-342 · 2026-12-29 · 适配器鉴权 · 重排适配器支持 Bearer apiKey，gold 桥新增 --rerank-api-key 并默认复用 --api-key
+
+- 依据：CL-341 遗留可选后续：`createOpenAiRerank` 不带鉴权头，连接需鉴权的 oMLX `/v1/rerank` 只能靠临时代理转发；同时让 gold 桥可直接复现重排 live 证据。行为改动按测试先行（先加断言红→实现转绿）。
+- 改动文件：`src/adapters/rag/builtin/rerank.ts`（`OpenAiRerankOptions.apiKey?: string`，配置时发送 `authorization: Bearer …`，未配置时请求头集合保持 `{ 'content-type': 'application/json' }` 不变）、`src/adapters/rag/builtin/builtin.test.ts`（新增单测：配置 apiKey 带 Bearer、未配置不带该头）、`scripts/rag-gold-bridge.mjs`（`parseOptions` 导出；新增 `--rerank-api-key` / `TOUCHSTONE_RERANK_API_KEY`，优先级显式参数 > 环境变量 > `--api-key` / `TOUCHSTONE_LLM_API_KEY`；创建重排适配器时传入 `apiKey`；`--help` 增补说明）、`tests/contract/rag-gold-bridge-options.test.mjs`（新增 2 个契约测试：默认空/显式生效、默认复用 --api-key 与 env 覆盖顺序）、`Prompt.md` 第七节（单元测试声明 1922→1923、运行时 1924→1933）、`docs/baselines/coverage.json`（note 追加 CL-342 实测与用例数）、`docs/08-RAG-REGRESSION.md` / `docs/reviews/2026-12-29-full-audit.md` / `docs/11-FOLLOWUP-OPTIMIZATION.md`（后续可选改为已实施）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：先红后绿——新增断言初跑 `pnpm exec vitest run src/adapters/rag/builtin/builtin.test.ts -t "配置 apiKey"` 失败（缺 authorization 头）、`node --test tests/contract/rag-gold-bridge-options.test.mjs` 失败（`parseOptions` 未导出/无 `rerankApiKey`）；实现后 `pnpm exec vitest run src/adapters/rag/builtin/builtin.test.ts` → 12 passed；`node --test tests/contract/rag-gold-bridge-options.test.mjs` → 2 passed；`pnpm lint`（0 error/0 warning）退出码 0；`pnpm typecheck` 退出码 0；`pnpm test:unit` → 280 文件 / 1933 用例 passed；`pnpm test:contract` → 18 passed；`pnpm test:coverage` → 96.69% 语句 / 89.92% 分支 / 97.04% 函数 / 98.48% 行（维持阈值）；`pnpm gate:test-count` → `runtime 1933, source 1923, files 280, each 5`；`pnpm gate:baseline` 同步规格后 ok。
+- 结论：通过，重排端点鉴权为可选字段（缺省请求形状逐字不变，无回归风险）；gold 桥直连鉴权端点能力已具备，产品默认 `rag_rerank=false` 与 ADR 0067 结论不变。
+- 遗留项：本次为 `src/**` 行为改动，推进有效代码提交，需按规则重跑答案级 3 轮、性能基线与 60 题检索级 live（下一批，CL-343 起）。
+
 ### CL-341 · 2026-12-29 · 证据闭环 · 装配 oMLX 重排模型重跑 60 题检索级 live 达标（40/42 = 0.9524），发布门禁转绿
 
 - 依据：CL-331/CL-333 遗留的发布阻断：60 题检索级在无重排时仅 `retCov=0.881`，`release-check --release` 因旧 v2 `passed` 行过期阻断；oMLX 服务端实际支持 `/v1/rerank`（OpenAPI 存在该路由，此前 404 是未安装 `SequenceClassification`/reranker 模型）。
