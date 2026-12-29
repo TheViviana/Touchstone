@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-306 · 2026-12-29 · 发布证据 · RAG live 证据绑定 HEAD commit 与题量（通过）
+
+- 依据：全量审查（Deepseek 复核 + 本机验证）指出 P1-2「答案级评测不记 commit」——`docs/baselines/rag-answer-history.jsonl` 每行无 commit，`release-check` 只认「最近一次 passed + 题量对得上」，12-28 的通过记录可为 12-29 的 38 个提交背书；RAG 回归历史同样不校验 commit。AGENTS.md「发布证据必须真实、不得用旧证据冒充通过」与 ADR 0075 发布诚信原则。
+- 改动文件：`scripts/gates/rag-history.mjs`（`answerHistoryEntry` 收 `commit` 并落盘；新增 `commitBindingMessage`；`releaseVerdict` 与 `answerReleaseVerdict` 加 `expectedCommit` 绑定——最近一次通过行必须带 commit 且等于 HEAD，缺 commit 或不一致在 final 阻断、non-final 仅告警；`answerReleaseVerdict` 加 `counts` 题量校验；`warnings` 由硬编码空数组改为实际收集）；`scripts/release-check.mjs`（新增 `gitHead()` 取 HEAD，对两条历史传 `expectedCommit`，答案级额外传当前 gold `items`）；`scripts/rag-answer-eval.mjs`（写答案级历史行时落 `git rev-parse HEAD`，与 RAG 回归写入口径对齐）；`scripts/gates/rag-history.test.mjs`（新增 4 个用例：答案行写 commit、commit≠HEAD final 阻断/non-final 告警、缺 commit 旧行 final 阻断、答案题量与 gold 不一致 final 阻断）。
+- 验证命令与结果：`node --test scripts/gates/rag-history.test.mjs` → `20 pass / 0 fail` 退出码 0；`pnpm release:check` → 4 条 WARN（新增：答案级「没有 commit 字段，无法验证是否对应当前代码」、RAG 回归「commit=38851e6 与当前 HEAD f61a3e1 不一致」），`release-check: ok (0.6.1)` 退出码 0（日常口径只告警不阻断）；`node scripts/release-check.mjs --release` → 退出码 1，4 条 `RELEASE_CHECK`（final 模式阻断旧证据）；`node scripts/check.mjs --ci` → `[check] all steps passed` 退出码 0（含 `test:coverage` 98.48% 行 / 89.88% 分支不低于基线、`gate:coverage-delta` ok、`gate:test-count` runtime 1920 ≥ source 1910）。
+- 结论：通过，答案级与 RAG 回归的 live 证据现绑定当前 HEAD commit 与题量，旧记录不能再为新代码背书；发版前必须用当前 HEAD 重跑 live 生成新证据。
+- 遗留项：现有历史行（RAG 回归 commit=38851e6/items=31、答案级无 commit）在 `--release` 下会阻断发布，发 0.6.2 前需重跑 `pnpm test:rag-regression --live` 与 `pnpm test:answer-eval --live` 刷新证据（属发版动作，不在本轮代码范围）。
+
 ### CL-305 · 2026-12-29 · 依赖治理 · dependabot 忽略 `@vitejs/plugin-react` 大版本自动升级（通过）
 
 - 依据：dependabot PR #14（`@vitejs/plugin-react` 5.1.1 → 6.4.0）中 6.x 的 `peerDependencies` 要求 `vite ^8.0.0`，仓库当前固定 `vite 7.3.8` 且 `.github/dependabot.yml` 已把 `vite` 大版本排除自动升级；为避免每周重复开出无法合并的 major PR，在 npm `ignore` 中新增 `@vitejs/plugin-react` 的 `version-update:semver-major` 规则（提交 `842da26`），关闭 PR #14 并删除其分支。

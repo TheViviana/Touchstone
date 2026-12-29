@@ -38,6 +38,7 @@ export function answerHistoryEntry({
   citationThreshold = 0.85,
   misses,
   status,
+  commit,
 }) {
   const passed =
     Number(accuracy) >= Number(accuracyThreshold) &&
@@ -51,8 +52,24 @@ export function answerHistoryEntry({
     accuracyThreshold,
     citationThreshold,
     misses,
+    ...(commit ? { commit } : {}),
     status: status ?? (passed ? 'passed' : 'failed'),
   };
+}
+
+/**
+ * 证据与当前代码绑定：最近一次通过的 live 记录必须带 commit 且等于 HEAD，
+ * 否则旧证据不能为新代码背书。返回提示文案；无需绑定时返回 null。
+ */
+function commitBindingMessage(passed, expectedCommit, label) {
+  if (!expectedCommit || !passed) return null;
+  if (!passed.commit) {
+    return `最近一次通过的 ${label}没有 commit 字段，无法验证是否对应当前代码（HEAD=${expectedCommit}），请重跑 live 评测`;
+  }
+  if (passed.commit !== expectedCommit) {
+    return `最近一次通过的 ${label} commit=${passed.commit} 与当前 HEAD ${expectedCommit} 不一致，旧证据不能为新代码背书，请重跑 live 评测`;
+  }
+  return null;
 }
 
 function historyEntryPassed(entry = {}) {
@@ -127,7 +144,7 @@ export function waiverStatus(entry = {}, now = new Date()) {
  */
 export function releaseVerdict(
   history = [],
-  { final = false, now = new Date(), expectedEngine = null } = {},
+  { final = false, now = new Date(), expectedEngine = null, expectedCommit = null } = {},
 ) {
   const problems = [];
   const warnings = [];
@@ -148,6 +165,11 @@ export function releaseVerdict(
         if (final) problems.push(message);
         else warnings.push(message);
       }
+    }
+    const commitMessage = commitBindingMessage(passed, expectedCommit, 'RAG 回归');
+    if (commitMessage) {
+      if (final) problems.push(commitMessage);
+      else warnings.push(commitMessage);
     }
   } else if (final) {
     problems.push(
@@ -191,8 +213,12 @@ function answerEntryPassed(entry) {
  * 答案级评测发布判定：与检索历史对称——最近一次 passed 必须达标，最新一条不是 passed
  * 时必须有五字段齐全且未过期的豁免。旧行没有 status/阈值时按默认阈值 0.8/0.85 回放。
  */
-export function answerReleaseVerdict(history = [], { final = false, now = new Date() } = {}) {
+export function answerReleaseVerdict(
+  history = [],
+  { final = false, now = new Date(), expectedCommit = null, counts = null } = {},
+) {
   const problems = [];
+  const warnings = [];
   const waived = [];
   const latest = history.at(-1) ?? null;
   let passed = null;
@@ -213,6 +239,16 @@ export function answerReleaseVerdict(history = [], { final = false, now = new Da
       problems.push(
         `最近一次通过的答案级评测未达标 accuracy=${passed.accuracy} citationHitRate=${passed.citationHitRate}（阈值 ${accuracyThreshold}/${citationThreshold}）`,
       );
+    }
+    const commitMessage = commitBindingMessage(passed, expectedCommit, '答案级评测');
+    if (commitMessage) {
+      if (final) problems.push(commitMessage);
+      else warnings.push(commitMessage);
+    }
+    if (counts && Number(counts.items) > 0 && Number(passed.items) !== Number(counts.items)) {
+      const message = `RAG_HISTORY_STALE 最近一次通过的答案级评测 items=${passed.items ?? 'n/a'} 与当前 gold ${counts.items} 不一致`;
+      if (final) problems.push(message);
+      else warnings.push(message);
     }
   } else if (final) {
     problems.push(
@@ -239,5 +275,5 @@ export function answerReleaseVerdict(history = [], { final = false, now = new Da
     }
   }
 
-  return { problems, warnings: [], waived, latest, passed };
+  return { problems, warnings, waived, latest, passed };
 }

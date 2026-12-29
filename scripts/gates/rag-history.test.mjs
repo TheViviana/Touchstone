@@ -377,3 +377,114 @@ test('历史最近 passed 与当前金样题量不一致标记 RAG_HISTORY_STALE
     problems: [],
   });
 });
+
+test('答案级评测历史行写入 commit，便于代码变更后追溯', () => {
+  const row = answerHistoryEntry({
+    at: 't0',
+    items: 60,
+    correct: 58,
+    accuracy: 0.9667,
+    citationHitRate: 0.95,
+    misses: [],
+    commit: 'f61a3e1',
+  });
+  assert.equal(row.commit, 'f61a3e1');
+  assert.equal(
+    'commit' in
+      answerHistoryEntry({
+        at: 't0',
+        items: 60,
+        correct: 1,
+        accuracy: 1,
+        citationHitRate: 1,
+        misses: [],
+      }),
+    false,
+  );
+});
+
+test('答案级评测：最近通过行 commit 与 HEAD 不一致时 final 阻断、non-final 仅告警', () => {
+  const passed = answerHistoryEntry({
+    at: 't0',
+    items: 60,
+    correct: 60,
+    accuracy: 1,
+    citationHitRate: 1,
+    misses: [],
+    commit: 'deadbee',
+  });
+  const daily = answerReleaseVerdict([passed], { expectedCommit: 'f61a3e1' });
+  assert.equal(daily.problems.length, 0);
+  assert.equal(daily.warnings.length, 1);
+  assert.match(daily.warnings[0], /commit/);
+
+  const blocked = answerReleaseVerdict([passed], { final: true, expectedCommit: 'f61a3e1' });
+  assert.equal(blocked.problems.length, 1);
+  assert.match(blocked.problems[0], /commit/);
+
+  // commit 命中 HEAD 时不告警不阻断。
+  const ok = answerReleaseVerdict([passed], { final: true, expectedCommit: 'deadbee' });
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.warnings.length, 0);
+});
+
+test('答案级评测：最近通过行缺 commit（旧记录）无法为当前 HEAD 背书，final 阻断', () => {
+  const legacyPassed = answerHistoryEntry({
+    at: 't0',
+    items: 60,
+    correct: 60,
+    accuracy: 1,
+    citationHitRate: 1,
+    misses: [],
+  });
+  assert.equal('commit' in legacyPassed, false);
+  const daily = answerReleaseVerdict([legacyPassed], { expectedCommit: 'f61a3e1' });
+  assert.equal(daily.problems.length, 0);
+  assert.equal(daily.warnings.length, 1);
+  assert.match(daily.warnings[0], /commit/);
+
+  const blocked = answerReleaseVerdict([legacyPassed], { final: true, expectedCommit: 'f61a3e1' });
+  assert.equal(blocked.problems.length, 1);
+  assert.match(blocked.problems[0], /无法验证|commit/);
+});
+
+test('答案级评测：最近通过行题量与当前 gold 不一致时 final 阻断', () => {
+  const stale = answerHistoryEntry({
+    at: 'v2',
+    items: 31,
+    correct: 30,
+    accuracy: 0.9677,
+    citationHitRate: 0.9,
+    misses: [],
+    commit: 'f61a3e1',
+  });
+  const daily = answerReleaseVerdict([stale], { expectedCommit: 'f61a3e1', counts: { items: 60 } });
+  assert.equal(daily.problems.length, 0);
+  assert.equal(daily.warnings.length, 1);
+  assert.match(daily.warnings[0], /RAG_HISTORY_STALE|题量|items=31/);
+
+  const blocked = answerReleaseVerdict([stale], {
+    final: true,
+    expectedCommit: 'f61a3e1',
+    counts: { items: 60 },
+  });
+  assert.equal(blocked.problems.length, 1);
+
+  const current = answerHistoryEntry({
+    at: 'v3',
+    items: 60,
+    correct: 60,
+    accuracy: 1,
+    citationHitRate: 1,
+    misses: [],
+    commit: 'f61a3e1',
+  });
+  assert.deepEqual(
+    answerReleaseVerdict([current], {
+      final: true,
+      expectedCommit: 'f61a3e1',
+      counts: { items: 60 },
+    }).problems,
+    [],
+  );
+});
