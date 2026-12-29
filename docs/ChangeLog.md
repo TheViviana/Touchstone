@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-332 · 2026-12-29 · 性能基线 · 10 万块语料复测 4/4 达标并换新证据（perf:check 转绿）
+
+- 依据：评审 F1：`perf:check` 报 `PERF_COMMIT_STALE`（旧结果 `2026-12-27-perf-foundation.json` 绑定旧 commit）；性能证据需在最终有效代码提交上真实重测。
+- 改动文件：`docs/benchmarks/results/2026-12-29-perf-foundation.json`（新增：`date=2026-12-29`、`commit=8f6d862…`、Apple M5 / macOS 27.3 / Node v26.14.0，语料 100000 chunks / 1024 dim / 500 docs，指标 launch/firstPaint/indexLoad/retrieval 样本齐全）、`docs/benchmarks/perf-foundation.md`（追加「复测记录（2026-12-29，CL-332）」预算对照表）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm perf:corpus` → `100000 块 / 1024 维 / 500 文档`，指纹 `645aed4ff951ab84` 复算一致 退出码 0；`pnpm tauri build` → release 二进制产出（打包末段因本机未配置 `TAURI_SIGNING_PRIVATE_KEY` 报签名错误退出码 1，不影响被测量的二进制）；`pnpm perf:foundation` → `launch 480.7ms/2000ms PASS`、`firstPaint 83.9ms/500ms PASS`、`indexLoad 128.0ms/3000ms PASS`、`retrieval 202.1ms/800ms PASS` 退出码 0；`pnpm perf:check` → `PASS 4/4 项均在预算内` 退出码 0。
+- 结论：性能证据已对齐当前有效代码提交（`8f6d862`），`perf:check` 由 `PERF_COMMIT_STALE` 恢复为 PASS；发布门禁剩余阻断仅在检索级 live（见 CL-331）。
+- 遗留项：无（性能侧）。
+
 ### CL-331 · 2026-12-29 · 证据刷新 · 60 题 live 重跑：答案级 3 轮通过并绑定当前代码提交，检索级无重排 0.881 如实记失败（发布保持阻断）
 
 - 依据：评审 F1 / 全量审查批次 0：`release:check --release` 报旧 `passed` 行仍是 v2 31 题且 commit 不匹配、答案级最近通过行缺 `commit`；需在最终有效代码提交（`8f6d862`）上重跑真实 live 证据（不得伪造）。

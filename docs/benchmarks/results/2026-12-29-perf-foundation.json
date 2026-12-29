@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-29",
+  "commit": "8f6d8627743e7f0aabf682821553499af6dec64e",
+  "node": "v26.14.0",
+  "os": "27.3",
+  "cpu": "Apple M5",
+  "corpus": {
+    "chunks": 100000,
+    "dim": 1024,
+    "docs": 500
+  },
+  "metrics": {
+    "launch": {
+      "name": "launch",
+      "samples": [1515.8, 438.1, 443, 485.9, 480.7],
+      "medianMs": 480.7,
+      "maxMs": 1515.8,
+      "budgetMs": 2000,
+      "verdict": "pass"
+    },
+    "firstPaint": {
+      "name": "firstPaint",
+      "samples": [110.4, 83.9, 83.2],
+      "medianMs": 83.9,
+      "maxMs": 110.4,
+      "budgetMs": 500,
+      "verdict": "pass",
+      "channel": "chromium-proxy"
+    },
+    "indexLoad": {
+      "name": "indexLoad",
+      "samples": [155, 124, 128],
+      "medianMs": 128,
+      "maxMs": 155,
+      "budgetMs": 3000,
+      "verdict": "pass",
+      "chunks": 100000,
+      "dim": 1024
+    },
+    "retrieval": {
+      "name": "retrieval",
+      "samples": [
+        1566.7, 199.1, 197.1, 199.9, 202.1, 173.8, 175.1, 173.9, 175.7, 180.1, 164.3, 164.5, 173.7,
+        187.5, 173.6, 167.8, 172.7, 171.1, 175, 162.5
+      ],
+      "p95Ms": 202.1,
+      "minMs": 162.5,
+      "avgMs": 247.8,
+      "maxMs": 1566.7,
+      "rounds": 20,
+      "query": "备份策略",
+      "chunks": 100000,
+      "dim": 1024,
+      "embed": "synthetic",
+      "topK": 8,
+      "pool": 40,
+      "rerank": false,
+      "budgetMs": 800,
+      "verdict": "pass"
+    }
+  }
+}
