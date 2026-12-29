@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-308 · 2026-12-29 · 前端健壮性 · 顶层 ErrorBoundary 与装配失败降级 UI（通过）
+
+- 依据：全量审查指出 P1-5「没有根级 ErrorBoundary」——`src/main.tsx` 顶层 `await composeApp` 无 try/catch，装配失败即白屏，用户拿不到错误码也导不出诊断；`<App>` 子树渲染期抛错同样无降级 UI。AGENTS.md「缺陷修复必须先补能复现的回归用例」与可用性要求。
+- 改动文件：`src/ui/shell/AppErrorBoundary.tsx`（新增：`CrashFallback` 降级 UI——`role="alert"`、错误信息、导出诊断包按钮按 `onExportDiagnostics` 条件渲染、重新加载按钮缺省 `window.location.reload()`；`AppErrorBoundary` 类组件捕获子树渲染错误并退回 `CrashFallback`，`componentDidCatch` 打日志）；`src/ui/shell/AppErrorBoundary.test.tsx`（新增 4 个用例：无错误渲染子组件、子组件抛错渲染降级 UI 且可导出/重载、未传导出回调不展示导出按钮、未传重载回调点击触发 `window.location.reload`）；`src/ui/index.ts`（导出 `AppErrorBoundary` / `CrashFallback`）；`src/main.tsx`（`composeApp` 外包 try/catch，失败渲染 `CrashFallback`；成功将 `<App>` 包进 `AppErrorBoundary`；`onExportDiagnostics` 仅桌面端注入 `invoke('diagnostics_export')`，浏览器预览不传故不展示导出入口）；`Prompt.md` 第七节单元测试行（278→279 文件、1910→1914 用例、声明 1910→1914、运行时 1920→1924，同步新增用例的源码声明与实测运行时）；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`npx vitest run src/ui/shell/AppErrorBoundary.test.tsx` → `4 pass / 0 fail` 退出码 0；该文件覆盖率 100% 行 / 100% 分支 / 100% 函数；`pnpm lint` → 0 error / 0 warning 退出码 0；`pnpm typecheck` → 退出码 0；`node scripts/check.mjs --ci` → `[check] all steps passed` 退出码 0（含 `gate:baseline` ok「用例 1914 个」、`gate:test-count` runtime 1924 ≥ source 1914、覆盖率 98.48% 行 / 89.88% 分支不低于基线、`gate:coverage-delta` ok）。
+- 结论：通过，顶层装配失败与 `<App>` 子树渲染错误现展示降级 UI（错误信息 + 导出诊断包 + 重新加载），不再白屏；浏览器预览无宿主时不展示诊断导出入口。
+- 遗留项：`main.tsx` 入口的 try/catch 装配失败分支未单独单测（入口文件由 E2E 覆盖装配链路，本轮不引入入口单测）；诊断导出在桌面端走 Rust `diagnostics_export`，浏览器预览无宿主故不展示该按钮。
+
 ### CL-307 · 2026-12-29 · 发布证据 · 性能证据绑定 HEAD commit（通过）
 
 - 依据：全量审查指出 P1-3「性能证据可跨版本复用」——`perf:check` 与 `release:package` 只校验 `result.commit` 的格式（`/^[0-9a-f]{7,40}$/`），不比对 HEAD；当前用的是 2026-12-27（commit `8060b43`）的数据，HEAD 已前进多版仍判 PASS，旧性能数据会被收进发布证据包。AGENTS.md「发布证据必须真实、不得跨版本复用」。

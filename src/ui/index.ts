@@ -1,6 +1,7 @@
 export { App } from './App';
 export type { AppProps } from './App';
 export { ErrorBanner } from './shell/ErrorBanner';
+export { AppErrorBoundary, CrashFallback } from './shell/AppErrorBoundary';
 export { AppServicesProvider, useServices } from './shell/services-context';
 export type { AppServices } from './shell/services-context';
 export { ImportDropZone, pathsFromFiles } from './staging/ImportDropZone';

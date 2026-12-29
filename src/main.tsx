@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
 import { composeApp } from './compose';
-import { App } from '@ui';
+import { App, AppErrorBoundary, CrashFallback } from '@ui';
 import './styles/tokens.css';
 import './styles/app.css';
 
@@ -39,17 +39,36 @@ const memoryAgentTools = (window as unknown as SourceWindow).__TOUCHSTONE_AGENT_
 const memorySettings = (window as unknown as SourceWindow).__TOUCHSTONE_MEMORY_SETTINGS__ === true;
 
 // 组合根只负责宿主探测与挂载；装配细节全部在 compose.ts，由测试直接调用工厂覆盖两条分支。
-const composed = await composeApp({
-  isTauri,
-  invoke,
-  env: import.meta.env,
-  memorySources,
-  memoryAgentTools,
-  memorySettings,
-});
+// 诊断导出仅桌面端可用：浏览器预览无宿主，不传则降级 UI 不展示导出入口。
+const onExportDiagnostics = isTauri
+  ? (): void => {
+      void invoke('diagnostics_export').catch(() => undefined);
+    }
+  : undefined;
 
-createRoot(root).render(
-  <StrictMode>
-    <App {...composed.props} />
-  </StrictMode>,
-);
+try {
+  const composed = await composeApp({
+    isTauri,
+    invoke,
+    env: import.meta.env,
+    memorySources,
+    memoryAgentTools,
+    memorySettings,
+  });
+
+  createRoot(root).render(
+    <StrictMode>
+      <AppErrorBoundary onExportDiagnostics={onExportDiagnostics}>
+        <App {...composed.props} />
+      </AppErrorBoundary>
+    </StrictMode>,
+  );
+} catch (error) {
+  console.error('[main] 应用装配失败：', error);
+  createRoot(root).render(
+    <CrashFallback
+      error={error instanceof Error ? error : new Error(String(error))}
+      onExportDiagnostics={onExportDiagnostics}
+    />,
+  );
+}
