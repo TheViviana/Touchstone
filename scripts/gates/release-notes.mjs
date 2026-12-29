@@ -6,6 +6,9 @@ const PLACEHOLDERS = ['待回填', '待执行', 'TODO', 'TBD', '<产物路径>',
 const COMMIT = /\b[0-9a-f]{7,40}\b/;
 const SHA256 = /\b[0-9a-f]{64}\b/;
 const ARTIFACT = /src-tauri\/target\/(?:[A-Za-z0-9_.-]+\/)?release\/bundle\/[^\s`'"()（）]+/g;
+/** 对外发布说明不得把 60 题调参金样成绩写成泛化准确率。 */
+const ACCURACY_CLAIM = /(?:\b\d+\s*\/\s*60\b|60\s*\/\s*60|准确率|答案组满足率|\baccuracy\b)/i;
+const TUNING_CAVEAT = /调参集|不代表跨语料泛化|不是泛化|非泛化|独立留出集|holdout/i;
 
 export function releaseNoteProblems(notes, { exists } = {}) {
   const text = String(notes ?? '');
@@ -20,6 +23,11 @@ export function releaseNoteProblems(notes, { exists } = {}) {
   }
   if (!SHA256.test(text)) {
     problems.push('发布说明未记录构建产物的 SHA-256');
+  }
+  if (ACCURACY_CLAIM.test(text) && !TUNING_CAVEAT.test(text)) {
+    problems.push(
+      '发布说明引用了 RAG 准确率指标但未标注「调参集，不代表跨语料泛化」；未冻结独立 holdout 前不得对外报泛化准确率',
+    );
   }
 
   const artifacts = [...text.matchAll(ARTIFACT)].map((match) => match[0]);

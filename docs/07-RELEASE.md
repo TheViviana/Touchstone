@@ -39,6 +39,7 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 - [ ] 性能实测留证：`pnpm perf:corpus && pnpm perf:foundation && pnpm perf:check`，最新结果写入 `docs/benchmarks/results/<date>-perf-foundation.json` 且四项均在 `config/quality-gates.json` 的 `perf` 预算内；超预算必须如实记录并另立任务处理（ADR 0066）
 - [ ] live/性能证据的 `commit` 绑定「有效代码提交」（HEAD 或最近一次改动代码路径的提交，见 `scripts/gates/commit-binding.mjs`）：证据本身提交在 `docs/` 下不会让证据失效，任何代码路径改动都会使旧证据失效并在 `release:check --release` 阻断。发版顺序固定为：先提交版本号与全部代码变更，再在最终代码提交上重跑 live/性能证据并提交证据，最后补发布说明哈希与 tag
 - [ ] `docs/releases/<version>.md` 写好发布说明（含提交号、验证命令、产物体积与 SHA-256）；发布说明由人工从草稿确认写入，不由打包脚本代写
+- [ ] 发布说明若引用 RAG 准确率或 `60/60` 等 60 题金样成绩，必须同时标注「调参集，不代表跨语料泛化」；独立 holdout 冻结前不得对外宣称泛化准确率（`release:check:final` 会以发布说明准入检查阻断缺标注的文案）
 - [ ] 用户手册与 FAQ 与当前功能一致
 - [ ] 生产知识库零测试写入
 - [ ] 依赖审计无 high 及以上告警（`pnpm audit --prod --audit-level high`，CI quality job 已内置）；dependabot 的 npm/cargo/actions 周更 PR 已处理或标注延后原因

@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-311 · 2026-12-29 · 发布诚信 · 发布说明准确率口径护栏（通过）
+
+- 依据：全量审查 P0-1 指出 S5–S8 的 `60/60` 是同一套 60 题金样迭代调参成绩，没有独立留出集；`Plan.md` 与 `docs/08-RAG-REGRESSION.md` 已内部标注「不代表跨语料泛化」，但缺少门禁防止对外发布说明把该成绩写成泛化准确率（发布诚信要求）。
+- 改动文件：`scripts/gates/release-notes.mjs`（新增 `ACCURACY_CLAIM` 与 `TUNING_CAVEAT` 判定：发布说明出现 `N/60`、`60/60`、`准确率`、`答案组满足率` 或 `accuracy` 等指标且缺少「调参集 / 不代表跨语料泛化 / 非泛化 / 独立留出集 / holdout」标注时阻断）、`scripts/gates/release-notes.test.mjs`（新增 1 个用例：引用准确率/60 题成绩缺标注被阻断，带调参集口径放行）、`docs/07-RELEASE.md`（发布前检查清单新增准确率口径标注要求，并说明由 `release:check:final` 阻断）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node --test scripts/gates/release-notes.test.mjs` → `6 pass / 0 fail` 退出码 0；`pnpm gate:docs` → `docs: ok` 退出码 0；`node scripts/release-check.mjs` 既有 0.6.1 发布说明不含准确率指标，未新增告警。
+- 结论：通过，发布说明若引用 RAG 准确率/60 题成绩必须同时声明调参集与非泛化口径，否则 `--release` 发布检查阻断；独立 holdout 冻结前不对外报泛化准确率。
+- 遗留项：`Plan.md` M7 的独立留出集/盲测题（≥20–30 题）仍待排期冻结，冻结前对外材料只能引用调参集成绩并标注口径。
+
 ### CL-310 · 2026-12-29 · 发布证据 · RAG 历史写入入口全部记录有效代码提交（通过）
 
 - 依据：复核 CL-306 发现两处历史写入入口仍会产出无 commit 记录，导致新校验在 `--release` 下误阻断自身刚跑出的证据：`rag-regression.mjs` 本地执行时仅读 `GITHUB_SHA`/`TOUCHSTONE_COMMIT`/`GIT_COMMIT` 环境变量，无环境变量即写空；`rag-gold-score.mjs` 追加答案级历史时未传 `commit`。同时统一改为写入「有效代码提交」以与 CL-309 校验口径一致。

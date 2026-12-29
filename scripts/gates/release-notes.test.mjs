@@ -50,3 +50,13 @@ test('声明了产物但文件不存在时阻断', () => {
 test('只写待办标记同样算草稿', () => {
   assert.match(releaseNoteProblems('TODO 补验证输出', {}).join(), /占位符/);
 });
+
+test('引用准确率或 60/60 成绩时必须标注调参集/非泛化口径', () => {
+  const claim = `${COMPLETE}\n- RAG 60 题答案准确率 60/60。`;
+  const blocked = releaseNoteProblems(claim, { exists: () => true });
+  assert.equal(blocked.length, 1);
+  assert.match(blocked[0], /调参集|不代表跨语料泛化/);
+
+  const withCaveat = `${COMPLETE}\n- RAG 60 题成绩为调参集成绩，不代表跨语料泛化。`;
+  assert.deepEqual(releaseNoteProblems(withCaveat, { exists: () => true }), []);
+});
