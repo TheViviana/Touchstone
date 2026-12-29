@@ -58,6 +58,26 @@ export function checkDocPurity(files) {
   return violations;
 }
 
+/** 证据评审（docs/reviews/*.md）是 03-COMMITS.md §四明确保留的关键文档，
+ *  必须在 00-INDEX 单独登记，否则新增评审会从文档地图里静默漏登。 */
+export function checkIndexRegistration(indexText, reviewFiles) {
+  const text = String(indexText ?? '');
+  const missing = [];
+  for (const file of reviewFiles) {
+    const name = file.split('/').pop();
+    if (name && !text.includes(name)) missing.push({ path: file });
+  }
+  return missing;
+}
+
+function collectReviewFiles(root) {
+  const dir = join(root, 'docs', 'reviews');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => relative(root, join(dir, name)).replaceAll('\\', '/'));
+}
+
 export function checkLayerPlaceholders(docsText, layers) {
   const violations = [];
   for (const layer of layers) {
@@ -414,6 +434,8 @@ export function checkDocs(root) {
       return existsSync(indexPath) ? { name, text: readFileSync(indexPath, 'utf8') } : null;
     })
     .filter(Boolean);
+  const indexPath = join(root, 'docs/00-INDEX.md');
+  const indexText = existsSync(indexPath) ? readFileSync(indexPath, 'utf8') : '';
   return {
     missing: checkDocReferences(root),
     impure: checkDocPurity(files),
@@ -430,6 +452,7 @@ export function checkDocs(root) {
         ? checkPendingBindings(specText, existsFor(root), scriptCommands(root), readTextFor(root))
         : [],
     layers: checkLayerPlaceholders(modulesText, layers),
+    unindexed: checkIndexRegistration(indexText, collectReviewFiles(root)),
   };
 }
 
@@ -470,6 +493,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     accounting,
     pending,
     layers,
+    unindexed,
   } = checkDocs(root);
   if (
     missing.length > 0 ||
@@ -479,7 +503,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     bindings.length > 0 ||
     accounting.length > 0 ||
     pending.length > 0 ||
-    layers.length > 0
+    layers.length > 0 ||
+    unindexed.length > 0
   ) {
     for (const item of missing) {
       process.stderr.write(`DOC_MISSING ${item.path} -> ${item.target}\n`);
@@ -505,6 +530,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     for (const item of layers) {
       process.stderr.write(`DOC_LAYER ${item.layer} ${item.reason}\n`);
+    }
+    for (const item of unindexed) {
+      process.stderr.write(`DOC_NOT_INDEXED ${item.path} 未在 docs/00-INDEX.md 登记\n`);
     }
     process.exit(1);
   }

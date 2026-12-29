@@ -32,6 +32,14 @@
 
 ## 四、记录（倒序）
 
+### CL-316 · 2026-12-29 · 文档治理 · 00-INDEX 补登缺失评审并新增 gate:docs 登记校验（通过）
+
+- 依据：全量审查指出 P2-7「00-INDEX 只登记了 3 篇评审里的 1 篇，gate:docs 不查登记」——`docs/00-INDEX.md` 仅单独登记了 `reviews/2026-12-27-p1-4b-rerank-runtime-spike.md`，缺 `2026-12-24-audit.md` 与 `2026-12-26-rag-accuracy-review.md`；`scripts/gates/docs.mjs` 的 `checkDocs` 不校验文档是否在 00-INDEX 登记，新增评审会静默漏登。`docs/03-COMMITS.md` §四明确这 3 篇是「当前保留关键证据型评审」。
+- 改动文件：`docs/00-INDEX.md`（补登 2 篇缺失评审，3 篇证据评审全部单独登记）；`scripts/gates/docs.mjs`（新增导出 `checkIndexRegistration(indexText, reviewFiles)` 与内部 `collectReviewFiles(root)`：扫描 `docs/reviews/*.md`，校验每个文件名在 `docs/00-INDEX.md` 中被引用，缺失报 `DOC_NOT_INDEXED`；接入 `checkDocs` 返回值与 main 失败判定）；`scripts/gates/docs.test.mjs`（新增 4 个用例：全部登记放行、漏登报违规、index 缺失全报、无评审文件放行）。
+- 验证命令与结果：`node --test scripts/gates/docs.test.mjs` → `4 pass / 0 fail` 退出码 0（先红：`checkIndexRegistration` 未导出致导入失败，实现后绿）；`node scripts/gates/docs.mjs`（修复 00-INDEX 前）→ 2 条 `DOC_NOT_INDEXED` 退出码 1（验证门禁生效），补登后 → `docs: ok` 退出码 0；`pnpm test:gates` → `231 pass / 0 fail` 退出码 0（无回归）；`pnpm lint` → 0 error / 0 warning 退出码 0；`node scripts/check.mjs --ci` → `[check] all steps passed` 退出码 0（base d0136fd + 本改动，覆盖率基线 98.48%/89.88% 不低于基线）。
+- 结论：通过，3 篇证据评审全部在 00-INDEX 登记，且 gate:docs 新增登记校验，今后新增评审漏登会在 CI 变红。
+- 遗留项：登记校验当前仅覆盖 `docs/reviews/*.md`（证据评审，03-COMMITS 明确保留）；ADR / releases 等子目录有各自索引（`adr/README.md`、`releases/`），未纳入 00-INDEX 逐文件校验，保持现状。
+
 ### CL-315 · 2026-12-29 · 基线同步 · 启动对账失败单测后函数覆盖率实测 97.03% 同步规格（通过）
 
 - 依据：CL-314 补充 `compose-rag` 启动对账失败分支后，函数覆盖率由 97.00% 升至 97.03%，超出 `gate:baseline` 的 ±0.02 容差；规格数字必须与实测同步（`Prompt.md` 第七节与 `docs/baselines/coverage.json`）。
