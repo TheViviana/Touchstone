@@ -1,6 +1,6 @@
 {
   "date": "2026-12-29",
-  "commit": "8ce34d60202bed847e7012730000504e8b1c5ee5",
+  "commit": "2b1d2385ebe919f545c4e2aee1c7052cc04adba5",
   "node": "v26.14.0",
   "os": "27.3",
   "cpu": "Apple M5",
@@ -12,25 +12,25 @@
   "metrics": {
     "launch": {
       "name": "launch",
-      "samples": [716.9, 572.1, 541.5, 553, 554.1],
-      "medianMs": 554.1,
-      "maxMs": 716.9,
+      "samples": [696.3, 608.4, 560.9, 556.7, 571.9],
+      "medianMs": 571.9,
+      "maxMs": 696.3,
       "budgetMs": 2000,
       "verdict": "pass"
     },
     "firstPaint": {
       "name": "firstPaint",
-      "samples": [105.8, 84.2, 86.9],
-      "medianMs": 86.9,
-      "maxMs": 105.8,
+      "samples": [103.2, 85.3, 85.2],
+      "medianMs": 85.3,
+      "maxMs": 103.2,
       "budgetMs": 500,
       "verdict": "pass",
       "channel": "chromium-proxy"
     },
     "indexLoad": {
       "name": "indexLoad",
-      "samples": [154, 128, 127],
-      "medianMs": 128,
+      "samples": [154, 129, 128],
+      "medianMs": 129,
       "maxMs": 154,
       "budgetMs": 3000,
       "verdict": "pass",
@@ -40,13 +40,13 @@
     "retrieval": {
       "name": "retrieval",
       "samples": [
-        1591.3, 206.8, 207.8, 211.5, 213.3, 246.1, 225.4, 203.4, 237.2, 204.8, 206.4, 209.1, 218.7,
-        206.9, 204.2, 206, 202.4, 207.2, 204.3, 202.9
+        1602.4, 203.6, 203.2, 208.6, 210.6, 173.8, 171.2, 168.6, 171.3, 172, 173.6, 179, 171, 171.3,
+        171.9, 165, 172.1, 169.1, 165.6, 164.9
       ],
-      "p95Ms": 246.1,
-      "minMs": 202.4,
-      "avgMs": 280.8,
-      "maxMs": 1591.3,
+      "p95Ms": 210.6,
+      "minMs": 164.9,
+      "avgMs": 249.4,
+      "maxMs": 1602.4,
       "rounds": 20,
       "query": "备份策略",
       "chunks": 100000,

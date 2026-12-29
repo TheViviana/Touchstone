@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-345 · 2026-12-29 · 证据刷新 · 按有效代码提交 2b1d238（CL-344 后）复测性能/检索级/答案级证据，全部通过
+
+- 依据：CL-344 修改 `scripts/rag-gold-bridge.mjs` 帮助文案（位于 `CODE_PATHS`），有效代码提交自 `8ce34d6` 前移到 `2b1d238`；按规则重跑并以新提交绑定真实证据，结果与 `8ce34d6` 一致。
+- 改动文件：`docs/benchmarks/results/2026-12-29-perf-foundation.json`（同日复测覆盖，`commit=2b1d2385ebe919f545c4e2aee1c7052cc04adba5`）、`docs/benchmarks/perf-foundation.md`（数值 571.9/85.3/129.0/210.6 与提交 `2b1d238`）、`docs/baselines/rag-regression-history.jsonl`（追加 `at=2026-12-29T14:18:01.623Z` `retCov=0.9524 (40/42)` `misses=["F04","M05"]` `passed`，commit `2b1d238…`）、`docs/baselines/rag-answer-history.jsonl`（追加 `at=2026-12-29T15:27:27.213Z` `correct=58` `accuracy=0.9667` `citationHitRate=0.9333` `misses=["F17","M12"]` `passed`，commit `2b1d238…`）、`docs/08-RAG-REGRESSION.md`、`docs/reviews/2026-12-29-full-audit.md`（闭环编号与复测补记）、`docs/11-FOLLOWUP-OPTIMIZATION.md`、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm perf:foundation` → launch 571.9ms/2000ms、firstPaint 85.3ms/500ms、indexLoad 129.0ms/3000ms、retrieval p95 210.6ms/800ms 全部 PASS 退出码 0；`pnpm perf:check` → `PASS 4/4`；gold 桥 `--rerank-url http://127.0.0.1:8000/v1`（复用 `TOUCHSTONE_LLM_API_KEY`）`/health` ok；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 node scripts/rag-regression.mjs --live --engine builtin` → `retCov=0.9524 (40/42)` 退出码 0；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm test:answer-eval --live` → 3 轮均 `accuracy=0.9667 (58/60)`、`citation=0.9333 (28/30)`、`worst accuracy=0.9667 mean=0.9667 citation=0.9333 unstable=0` 退出码 0；`node scripts/release-check.mjs` 与 `node scripts/release-check.mjs --release` → 均 `release-check: ok (0.6.1)` 退出码 0。
+- 结论：通过，CL-344 后三类证据重新对齐有效代码提交 `2b1d238`，数值与 `8ce34d6` 一致（帮助文案变更无运行影响）；发布门禁保持绿。
+- 遗留项：无（CL-343 遗留的帮助文案问题已由 CL-344 关闭）。
+
 ### CL-344 · 2026-12-29 · 桥帮助 · --rerank-url 帮助文案注明为 base URL（…/v1 或根），不改运行行为
 
 - 依据：CL-343 遗留项：`--rerank-url` 帮助原写「重排端点（POST /v1/rerank）」，易被误传完整 `/v1/rerank` 端点导致适配器拼接成 `/v1/rerank/v1/rerank`（404→降级 RRF）；按用户要求仅注明语义，不改行为。
