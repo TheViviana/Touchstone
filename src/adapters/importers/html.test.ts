@@ -244,3 +244,18 @@ test('复杂夹具：长表的行与单元格逐项不下降', async () => {
   expect(result.source).toMatchObject({ tables: 1, tableRows: 14, tableCells: 45 });
   expect(output).toMatchObject({ tables: 1, tableRows: 14, tableCells: 45 });
 });
+
+test('HTML 导入合并段落内软换行，保留 <br> 硬换行、列表与围栏代码块', async () => {
+  const result = await importHtml(
+    '<body><article><p>第一行内容\n第二行内容</p><p>line one\nline two</p>' +
+      '<p>硬换行前<br>硬换行后</p><ul><li>项目一</li></ul>' +
+      '<pre><code>const a = 1;\nconst b = 2;</code></pre></article></body>',
+  );
+
+  expect(result.markdown).toContain('第一行内容 第二行内容');
+  expect(result.markdown).toContain('line one line two');
+  expect(result.markdown).not.toContain('line one\nline two');
+  expect(result.markdown).toContain('硬换行前  \n硬换行后');
+  expect(result.markdown).toContain('- 项目一');
+  expect(result.markdown).toContain('```\nconst a = 1;\nconst b = 2;\n```');
+});

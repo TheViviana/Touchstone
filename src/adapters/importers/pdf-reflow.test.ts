@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest';
+import { canContinueAcrossPages, detectPageDecorations, endsSentence } from './pdf-paragraph';
 import type { ReflowLine } from './pdf-reflow';
-import { createReflowState, reflowPageLines } from './pdf-reflow';
+import {
+  compactClassificationText,
+  createReflowState,
+  reflowPageLines,
+  reflowPages,
+} from './pdf-reflow';
 
 function line(text: string, y: number, overrides: Partial<ReflowLine> = {}): ReflowLine {
   const width = overrides.right ?? 300;
@@ -128,4 +134,254 @@ test('行距过大或 x 跳列时不续行', () => {
   expect(markdown).not.toContain('第一段第二行跨了大段空白后出现另一栏内容');
   expect(markdown).toContain('第一段第一行排满到右边缘');
   expect(markdown).toContain('第一段第二行跨了大段空白后出现');
+});
+
+test('放宽右缘与跨页新合并路径保留行尾连字符，不丢非空白字符', () => {
+  const samePage = reflowPages([
+    {
+      pageNumber: 1,
+      lines: [
+        line('curl https://registry.npmjs.org/@deepseek-', 700, { right: 352 }),
+        line('ai/dsh 的命令。', 682, { right: 250 }),
+        line('用来撑起栏目右边界的一行。', 640, { right: 400 }),
+      ],
+    },
+  ]);
+  expect(samePage).toContain('curl https://registry.npmjs.org/@deepseek-ai/dsh 的命令。');
+
+  const crossPage = reflowPages([
+    { pageNumber: 1, lines: [line('名字是 huashu-weread-', 100, { right: 400 })] },
+    { pageNumber: 2, lines: [line('advisor 的目录。', 700, { right: 300 })] },
+  ]);
+  expect(crossPage).toContain('名字是 huashu-weread-<!-- page: 2 -->advisor 的目录。');
+});
+
+test('非对齐中文段落：右缘缺口 4 个字号且段内行距时合并，中文之间不补空格', () => {
+  // 第三行撑起栏目右边界 400；栏目宽 328，15% 容差 49.2，缺口 48 在新容差内、旧容差 19.2 外。
+  const lines = [
+    line('这是一段非两端对齐的中文正文第一行', 700, { right: 352 }),
+    line('接着下一行完成整段。', 682, { right: 250 }),
+    line('用来撑起栏目右边界的一行。', 640, { right: 400 }),
+  ];
+  const markdown = reflowPages([{ pageNumber: 1, lines }]);
+
+  expect(markdown).toContain('这是一段非两端对齐的中文正文第一行接着下一行完成整段。');
+});
+
+test('右缘缺口超过栏目宽度 15% 时仍分成两段', () => {
+  // 缺口 55 > 328 × 15% = 49.2，保持独立段落。
+  const lines = [
+    line('这是一段非两端对齐的中文正文第一行', 700, { right: 345 }),
+    line('接着下一行不应合并。', 682, { right: 250 }),
+    line('用来撑起栏目右边界的一行。', 640, { right: 400 }),
+  ];
+  const markdown = reflowPages([{ pageNumber: 1, lines }]);
+
+  expect(markdown).not.toContain('第一行接着下一行');
+  expect(markdown).toContain('这是一段非两端对齐的中文正文第一行\n\n接着下一行不应合并。');
+});
+
+test('跨页段落：页末不以句末标点结尾且下一页首行左缘一致时合并，页标记放在拼接点', () => {
+  const pages = [
+    { pageNumber: 1, lines: [line('第一页最后一行停在句子中途', 100, { right: 400 })] },
+    { pageNumber: 2, lines: [line('第二页首行把话说完。', 700, { right: 300 })] },
+  ];
+  const markdown = reflowPages(pages);
+
+  expect(markdown).toContain('第一页最后一行停在句子中途<!-- page: 2 -->第二页首行把话说完。');
+  expect(markdown).not.toContain('中途\n\n<!-- page: 2 -->');
+});
+
+test('跨页但下一页首行是标题时不合并，上一页末段保留在页标记之前', () => {
+  const pages = [
+    { pageNumber: 1, lines: [line('第一页最后一行停在句子中途', 100, { right: 400 })] },
+    {
+      pageNumber: 2,
+      lines: [line('新标题', 700, { level: 1, markdown: '# 新标题', right: 200 })],
+    },
+  ];
+  const markdown = reflowPages(pages);
+
+  expect(markdown).not.toContain('中途<!-- page: 2 -->');
+  expect(markdown).toContain('第一页最后一行停在句子中途\n\n<!-- page: 2 -->\n# 新标题');
+});
+
+test('逐字排版带空格的行尾句末标点仍视为段落结束，不跨页续接', () => {
+  const pages = [
+    {
+      pageNumber: 1,
+      lines: [line('上 一 页 已 经 说 完 了 。 」', 100, { right: 400 })],
+    },
+    {
+      pageNumber: 2,
+      lines: [line('下 一 页 是 新 段 落 。', 700, { right: 300 })],
+    },
+  ];
+  const markdown = reflowPages(pages);
+
+  expect(markdown).not.toContain('<!-- page: 2 -->下');
+  expect(markdown).toContain(
+    '上 一 页 已 经 说 完 了 。 」\n\n<!-- page: 2 -->\n下 一 页 是 新 段 落 。',
+  );
+});
+
+test('跨页续接几何判定：字号、左边缘、首行缩进与页末排满任一项不满足即不续接', () => {
+  const base = line('上一页末尾', 100, { right: 400 });
+  const next = line('下一页开头', 700, { right: 300 });
+  expect(canContinueAcrossPages(base, next, 400)).toBe(true);
+  expect(canContinueAcrossPages(base, line('下一页', 700, { size: 18 }), 400)).toBe(false);
+  expect(canContinueAcrossPages(base, line('下一页', 700, { x: 260 }), 400)).toBe(false);
+  expect(canContinueAcrossPages(base, line('下一页', 700, { x: 90 }), 400)).toBe(false);
+  expect(canContinueAcrossPages(line('上一页短行未完', 100, { right: 200 }), next, 400)).toBe(
+    false,
+  );
+});
+
+test('页眉页脚：三页顶部同一位置重复的行归为 other，不并入段落也不阻断跨页续接', () => {
+  const pages = [1, 2, 3].map((pageNumber) => [
+    line('技术书页眉', 750, { size: 9 }),
+    line(
+      pageNumber === 1 ? '第一页正文还没' : pageNumber === 2 ? '说完第二页继续' : '到第三页结束。',
+      700,
+      { right: 400 },
+    ),
+  ]);
+  const decorations = detectPageDecorations(pages);
+  expect(decorations.size).toBe(3);
+  for (const page of pages) {
+    for (const entry of page) {
+      if (decorations.has(entry)) entry.pageDecoration = true;
+    }
+  }
+  const markdown = reflowPages(pages.map((lines, index) => ({ pageNumber: index + 1, lines })));
+
+  expect(markdown).toContain(
+    '第一页正文还没<!-- page: 2 -->说完第二页继续<!-- page: 3 -->到第三页结束。',
+  );
+  const paragraphLine =
+    markdown.split('\n').find((entry) => entry.includes('第一页正文还没')) ?? '';
+  expect(paragraphLine).not.toContain('技术书页眉');
+  expect(markdown).toContain('技术书页眉\n\n技术书页眉');
+});
+
+test('页眉页脚识别：数字归一后同位置跨 3 页才命中，长行、空行与不足 3 页均忽略', () => {
+  const at = (text: string, y: number) => ({ text, y });
+  const numbered = [[at('第 1 页', 20)], [at('第 2 页', 21)], [at('第 3 页', 19)]];
+  expect(detectPageDecorations(numbered).size).toBe(3);
+  expect(detectPageDecorations(numbered.slice(0, 2)).size).toBe(0);
+
+  const shifted = [[at('页眉', 20)], [at('页眉', 20)], [at('页眉', 23)]];
+  expect(detectPageDecorations(shifted).size).toBe(0);
+
+  const long = '长'.repeat(61);
+  expect(detectPageDecorations([[at(long, 20)], [at(long, 20)], [at(long, 20)]]).size).toBe(0);
+  expect(detectPageDecorations([[at('   ', 20)], [at('   ', 20)], [at('   ', 20)]]).size).toBe(0);
+});
+
+test('紧凑文本分类：去字间空格识别页码、项目符号与编号列表，英文单词间空格保留', () => {
+  expect(compactClassificationText('第 一 章 备 份 概 述')).toBe('第一章备份概述');
+  expect(compactClassificationText('Table of Contents')).toBe('Table of Contents');
+  const lines = [
+    line('• 第 一 项 内 容', 700, { right: 260 }),
+    line('1 、 第 二 项 内 容', 682, { right: 260 }),
+    line('第 12 页', 650, { right: 120 }),
+    line('正 文 第 一 行 排 满', 620, { right: 240 }),
+    line('接 着 第 二 行 继 续 写 完 整 段 。', 602, { right: 240 }),
+  ];
+  const markdown = reflowPageLines(lines, createReflowState());
+
+  expect(markdown).toContain('- 第 一 项 内 容');
+  expect(markdown).toContain('1. 第 二 项 内 容');
+  expect(markdown).toContain('第 12 页');
+  expect(markdown).not.toContain('- 第 12 页');
+  expect(markdown).toContain('正 文 第 一 行 排 满接 着 第 二 行 继 续 写 完 整 段 。');
+});
+
+test('跨页闭合判定：冒号与分号结尾视为未写完，句号/问号/叹号（可带后引号）才闭合', () => {
+  expect(endsSentence('如下：')).toBe(false);
+  expect(endsSentence('分为两项；')).toBe(false);
+  expect(endsSentence('结束 。 」')).toBe(true);
+  expect(endsSentence('What next?')).toBe(true);
+
+  const colon = reflowPages([
+    { pageNumber: 1, lines: [line('第一页最后停在冒号后面：', 700, { right: 300 })] },
+    { pageNumber: 2, lines: [line('第二页把内容接着说完。', 700, { right: 300 })] },
+  ]);
+  expect(colon).toContain('第一页最后停在冒号后面：<!-- page: 2 -->第二页把内容接着说完。');
+
+  const semicolon = reflowPages([
+    { pageNumber: 1, lines: [line('第一页最后停在分号后面；', 700, { right: 300 })] },
+    { pageNumber: 2, lines: [line('第二页继续补充完整。', 700, { right: 300 })] },
+  ]);
+  expect(semicolon).toContain('第一页最后停在分号后面；<!-- page: 2 -->第二页继续补充完整。');
+});
+
+test('代码块独立成块：不并入段落、不走目录/列表正则，也不参与跨页续接', () => {
+  const state = createReflowState();
+  const markdown = reflowPageLines(
+    [
+      line('上一段正文。', 720, { right: 300 }),
+      line('', 700, { codeBlock: '```\n- id: skill\n  name: demo\n```' }),
+      line('下一段正文结束。', 660, { right: 300 }),
+    ],
+    state,
+  );
+  expect(markdown).toContain(
+    '上一段正文。\n\n```\n- id: skill\n  name: demo\n```\n\n下一段正文结束。',
+  );
+  expect(markdown).not.toContain('- - id: skill');
+
+  const crossPage = reflowPages([
+    {
+      pageNumber: 1,
+      lines: [
+        line('代码之前的话还没', 700, { right: 300 }),
+        line('', 660, { codeBlock: '```\nreturn 1;\n```' }),
+      ],
+    },
+    { pageNumber: 2, lines: [line('代码之后的段落。', 700, { right: 300 })] },
+  ]);
+  expect(crossPage).toContain(
+    '代码之前的话还没\n\n```\nreturn 1;\n```\n\n<!-- page: 2 -->\n代码之后的段落。',
+  );
+});
+
+test('全宽正文与窄表格列混排不误判多栏，页末正文跨页续接', () => {
+  const page1 = [
+    line('表格第一列', 700, { x: 50, right: 80 }),
+    line('表格第二列内容', 700, { x: 250, right: 120 }),
+    line('表格第三列', 700, { x: 400, right: 90 }),
+    line('表格第一列续行', 680, { x: 50, right: 80 }),
+    line('表格第二列续行', 680, { x: 250, right: 120 }),
+    line('上面这段全宽正文写到一半', 300, { x: 50, right: 480 }),
+  ];
+  const page2 = [line('下一页把句子写完。', 760, { x: 50, right: 200 })];
+  const markdown = reflowPages([
+    { pageNumber: 1, lines: page1 },
+    { pageNumber: 2, lines: page2 },
+  ]);
+
+  // 保持 y 顺序（表格行优先），不会把全宽正文夹进第一列后把第二列甩到页末。
+  expect(markdown.indexOf('表格第一列')).toBeLessThan(markdown.indexOf('表格第二列内容'));
+  expect(markdown.indexOf('表格第二列内容')).toBeLessThan(
+    markdown.indexOf('上面这段全宽正文写到一半'),
+  );
+  expect(markdown).toContain('上面这段全宽正文写到一半<!-- page: 2 -->下一页把句子写完。');
+});
+
+test('窄表格列不当作多列正文，页末冒号段落在下一页首行续接', () => {
+  const page1: ReflowLine[] = [
+    line('左栏说明文字排满整行宽度', 700, { right: 500 }),
+    line('19步', 700, { x: 420, right: 470 }),
+    line('右列第二行数值', 680, { x: 420, right: 470 }),
+    line('正文继续排满到右边界', 680, { right: 500 }),
+    line('连接后文：', 120, { right: 500 }),
+  ];
+  const page2 = [line('它现在可以续接。', 700, { right: 500 })];
+  const markdown = reflowPages([
+    { pageNumber: 1, lines: page1 },
+    { pageNumber: 2, lines: page2 },
+  ]);
+
+  expect(markdown).toContain('连接后文：<!-- page: 2 -->它现在可以续接。');
 });

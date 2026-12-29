@@ -4,7 +4,10 @@ import type { PdfLinkAnnotation, PdfPageInput, PdfRule, PdfTextItem } from './pd
 import { buildPdfMarkdown } from './pdf-layout';
 
 interface PdfRawPage {
-  getTextContent(): Promise<{ items: readonly unknown[] }>;
+  getTextContent(): Promise<{
+    items: readonly unknown[];
+    styles?: Record<string, { fontFamily?: unknown }>;
+  }>;
   getOperatorList?(): Promise<{ fnArray: readonly number[]; argsArray: readonly unknown[][] }>;
   getAnnotations?(): Promise<readonly unknown[]>;
 }
@@ -71,22 +74,30 @@ async function loadWithPdfjs(data: Uint8Array): Promise<PdfDocument> {
   };
 }
 
-function textItem(value: unknown): PdfTextItem | null {
+function textItem(
+  value: unknown,
+  styles?: Record<string, { fontFamily?: unknown }>,
+): PdfTextItem | null {
   if (typeof value !== 'object' || value === null) return null;
   const item = value as {
     str?: unknown;
     height?: unknown;
     width?: unknown;
     transform?: unknown;
+    fontName?: unknown;
   };
   if (typeof item.str !== 'string') return null;
   const transform = Array.isArray(item.transform) ? item.transform.map(Number) : [];
+  const fontName = typeof item.fontName === 'string' ? item.fontName : undefined;
+  const family = fontName === undefined ? undefined : styles?.[fontName]?.fontFamily;
   return {
     text: item.str,
     x: transform[4] ?? 0,
     y: transform[5] ?? 0,
     width: typeof item.width === 'number' ? item.width : 0,
     height: typeof item.height === 'number' ? item.height : 0,
+    ...(fontName === undefined ? {} : { fontName }),
+    ...(typeof family === 'string' ? { fontFamily: family } : {}),
     link: null,
   };
 }
@@ -208,7 +219,9 @@ async function pageLayout(
   codes: PdfOpCodes | undefined,
 ): Promise<PdfPageInput['layout']> {
   const content = await page.getTextContent();
-  const items = content.items.map(textItem).filter((item): item is PdfTextItem => item !== null);
+  const items = content.items
+    .map((value) => textItem(value, content.styles))
+    .filter((item): item is PdfTextItem => item !== null);
   const annotations = page.getAnnotations ? await page.getAnnotations() : [];
   const links = linkAnnotations(annotations);
   attachLinks(items, links);
