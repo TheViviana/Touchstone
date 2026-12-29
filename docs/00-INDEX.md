@@ -16,18 +16,19 @@
 
 ## 二、工程规范
 
-| 文档                                             | 用途                                             |
-| ------------------------------------------------ | ------------------------------------------------ |
-| [02-MODULES.md](./02-MODULES.md)                 | 六层依赖矩阵、硬性禁令与架构图                   |
-| [03-COMMITS.md](./03-COMMITS.md)                 | 分支、提交信息、本地钩子、评审留痕               |
-| [06-TESTING.md](./06-TESTING.md)                 | 测试分层、回归规则、flaky 治理、覆盖率、门禁边界 |
-| [07-RELEASE.md](./07-RELEASE.md)                 | 版本、发布前检查、构建分发、升级回滚             |
-| [08-RAG-REGRESSION.md](./08-RAG-REGRESSION.md)   | RAG 检索/答案级回归、触发矩阵与产品回归表        |
-| [10-TROUBLESHOOTING.md](./10-TROUBLESHOOTING.md) | 依赖与环境、常见失败排障手册                     |
-| [flaky.md](./flaky.md)                           | 不稳定用例登记表                                 |
-| [ChangeLog.md](./ChangeLog.md)                   | 改动账本（当前记录 + 归档索引）                  |
-| [changelog/README.md](./changelog/README.md)     | 改动账本归档说明与文件索引                       |
-| [changelog/2026-12.md](./changelog/2026-12.md)   | CL-001～CL-264 历史编号索引                      |
+| 文档                                                     | 用途                                             |
+| -------------------------------------------------------- | ------------------------------------------------ |
+| [02-MODULES.md](./02-MODULES.md)                         | 六层依赖矩阵、硬性禁令与架构图                   |
+| [03-COMMITS.md](./03-COMMITS.md)                         | 分支、提交信息、本地钩子、评审留痕               |
+| [06-TESTING.md](./06-TESTING.md)                         | 测试分层、回归规则、flaky 治理、覆盖率、门禁边界 |
+| [07-RELEASE.md](./07-RELEASE.md)                         | 版本、发布前检查、构建分发、升级回滚             |
+| [release-notes-template.md](./release-notes-template.md) | 发布说明固定章节与表达规范                       |
+| [08-RAG-REGRESSION.md](./08-RAG-REGRESSION.md)           | RAG 检索/答案级回归、触发矩阵与产品回归表        |
+| [10-TROUBLESHOOTING.md](./10-TROUBLESHOOTING.md)         | 依赖与环境、常见失败排障手册                     |
+| [flaky.md](./flaky.md)                                   | 不稳定用例登记表                                 |
+| [ChangeLog.md](./ChangeLog.md)                           | 改动账本（当前记录 + 归档索引）                  |
+| [changelog/README.md](./changelog/README.md)             | 改动账本归档说明与文件索引                       |
+| [changelog/2026-12.md](./changelog/2026-12.md)           | CL-001～CL-264 历史编号索引                      |
 
 ## 三、决策与设计
 

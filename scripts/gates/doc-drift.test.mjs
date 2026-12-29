@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkStyleTokens, checkUpdaterPubkeyState } from './doc-drift.mjs';
+import {
+  checkReleaseNotesConventions,
+  checkStyleTokens,
+  checkUpdaterPubkeyState,
+} from './doc-drift.mjs';
 
 const TOKENS_CSS =
   ':root {\n  --r-ctl: 7px;\n  --r-inner: 10px;\n  --r-card: 12px;\n  --ctl-h: 28px;\n  --gap: 3px;\n}';
@@ -46,5 +50,42 @@ test('当前状态文档仍写占位公钥时报 DOC_STALE_UPDATER_PUBKEY', () =
   const docs = [{ path: 'docs/10-TROUBLESHOOTING.md', text: '仓库当前占位公钥不可用于真实发布' }];
   assert.deepEqual(checkUpdaterPubkeyState(config, docs), [
     { reason: 'DOC_STALE_UPDATER_PUBKEY', path: 'docs/10-TROUBLESHOOTING.md' },
+  ]);
+});
+
+const TEMPLATE = [
+  '## 新增',
+  '## 改进',
+  '## 修复',
+  '## 本次实测范围',
+  '## 已知问题',
+  '## 未验证',
+  '- 提交：`<40 位提交号>`',
+  '- SHA-256：`<64 位 sha256>`',
+  '- `src-tauri/target/release/bundle/dmg/Touchstone_x.dmg`',
+].join('\n');
+const CHANGELOG =
+  '> 声明：各版本验证说明按发布当时记录保留；本文档后续整理不代表重新执行过那些测试。';
+
+test('发布说明模板六节齐全且 ChangeLog 保留声明时放行', () => {
+  assert.deepEqual(checkReleaseNotesConventions(TEMPLATE, CHANGELOG), []);
+});
+
+test('发布说明模板缺失或缺少必需章节时报对应违规', () => {
+  assert.deepEqual(checkReleaseNotesConventions('', CHANGELOG), [
+    { reason: 'RELEASE_NOTES_TEMPLATE_MISSING' },
+  ]);
+  assert.deepEqual(checkReleaseNotesConventions(null, CHANGELOG), [
+    { reason: 'RELEASE_NOTES_TEMPLATE_MISSING' },
+  ]);
+  const incomplete = TEMPLATE.replace('## 未验证', '').replace('SHA-256', '哈希');
+  assert.deepEqual(checkReleaseNotesConventions(incomplete, CHANGELOG), [
+    { reason: 'RELEASE_NOTES_TEMPLATE_INCOMPLETE', detail: '## 未验证、SHA-256' },
+  ]);
+});
+
+test('ChangeLog 缺少按当时记录保留声明时报 CHANGELOG_RETENTION_STATEMENT_MISSING', () => {
+  assert.deepEqual(checkReleaseNotesConventions(TEMPLATE, '# ChangeLog'), [
+    { reason: 'CHANGELOG_RETENTION_STATEMENT_MISSING' },
   ]);
 });

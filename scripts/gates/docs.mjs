@@ -1,10 +1,15 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checkStyleTokens, checkUpdaterPubkeyState } from './doc-drift.mjs';
+import {
+  checkDocPurity,
+  checkReleaseNotesConventions,
+  checkStyleTokens,
+  checkUpdaterPubkeyState,
+} from './doc-drift.mjs';
 
-const GENERATOR_KEYS = ['ContentProducer', 'ProduceID', 'ReservedCode', 'AIGC'];
-const GENERATOR_FOOTER = ['内容由AI生成', 'AI生成，仅供参考'];
+export { checkDocPurity };
+
 const CONFIG = JSON.parse(
   readFileSync(new URL('../../config/quality-gates.json', import.meta.url), 'utf8'),
 );
@@ -42,21 +47,6 @@ export function checkThresholdText(text, config = CONFIG) {
     );
   }
   return expected.filter(([, token]) => !text.includes(token)).map(([name]) => name);
-}
-
-export function checkDocPurity(files) {
-  const violations = [];
-  for (const file of files) {
-    const head = file.text.split('\n').slice(0, 20).join('\n');
-    if (GENERATOR_KEYS.some((key) => new RegExp(`^${key}\\s*:`, 'm').test(head))) {
-      violations.push({ path: file.path, reason: 'generator-metadata' });
-      continue;
-    }
-    if (GENERATOR_FOOTER.some((marker) => file.text.includes(marker))) {
-      violations.push({ path: file.path, reason: 'generator-footer' });
-    }
-  }
-  return violations;
 }
 
 /** 证据评审（docs/reviews/*.md）是 03-COMMITS.md §四明确保留的关键文档，
@@ -447,6 +437,10 @@ export function checkDocs(root) {
   const updaterDocs = ['docs/07-RELEASE.md', 'docs/10-TROUBLESHOOTING.md']
     .filter((path) => existsSync(join(root, path)))
     .map((path) => ({ path, text: readFileSync(join(root, path), 'utf8') }));
+  const releaseNotes = checkReleaseNotesConventions(
+    readTextFor(root)('docs/release-notes-template.md'),
+    readTextFor(root)('docs/ChangeLog.md'),
+  );
   return {
     missing: checkDocReferences(root),
     impure: checkDocPurity(files),
@@ -466,6 +460,7 @@ export function checkDocs(root) {
     unindexed: checkIndexRegistration(indexText, collectReviewFiles(root)),
     styleTokens,
     pubkey: checkUpdaterPubkeyState(updaterConfig, updaterDocs),
+    releaseNotes,
   };
 }
 
@@ -519,6 +514,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     unindexed,
     styleTokens,
     pubkey,
+    releaseNotes,
   } = checkDocs(root);
   if (
     missing.length > 0 ||
@@ -531,7 +527,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     layers.length > 0 ||
     unindexed.length > 0 ||
     styleTokens.length > 0 ||
-    pubkey.length > 0
+    pubkey.length > 0 ||
+    releaseNotes.length > 0
   ) {
     for (const item of missing) {
       process.stderr.write(`DOC_MISSING ${item.path} -> ${item.target}\n`);
@@ -570,6 +567,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.stderr.write(
         `${item.reason}${item.path ? ` ${item.path} 仍写「占位公钥」，与已配置真实公钥的 tauri.conf.json 不一致` : ' tauri.conf.json 的 plugins.updater.pubkey 不是真实公钥'}\n`,
       );
+    }
+    for (const item of releaseNotes) {
+      process.stderr.write(`${item.reason}${item.detail ? ` ${item.detail}` : ''}\n`);
     }
     process.exit(1);
   }

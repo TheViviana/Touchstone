@@ -3,6 +3,7 @@
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
 > 更新：2026-12-29
+> 声明：各版本验证说明按发布当时记录保留；本文档后续整理不代表重新执行过那些测试。
 
 ## 一、规则
 
@@ -31,6 +32,14 @@
 | [changelog/2026-12.md](./changelog/2026-12.md) | CL-001～CL-264 | 264    | 2026-12-28 扩档，按编号倒序；详细过程见 git 历史 |
 
 ## 四、记录（倒序）
+
+### CL-336 · 2026-12-29 · 发布表达 · 新增发布说明模板、ChangeLog 固定声明、历史三版补齐与门禁校验
+
+- 依据：优化清单 B（发布说明与 ChangeLog 表达规范）；现有 `scripts/gates/release-notes.mjs` 强制发布说明含提交号、SHA-256、桌面产物路径，模板保留这些必填字段；`Prompt.md` 无发布说明约定章节且第十节规定第二至七节与第九节验收口径只由需求方修改，故文档约定落在 `docs/07-RELEASE.md`。
+- 改动文件：`docs/release-notes-template.md`（新建：固定六节 新增/改进/修复/本次实测范围/已知问题/未验证 + 破坏性变更/构建产物与哈希/回滚，以及回链 issue、性能数字可复测、未验证必填规则）、`docs/ChangeLog.md`（顶部固定声明 + 本条目）、`docs/07-RELEASE.md`（第五节发布说明结构约定）、`docs/releases/0.5.0.md`、`docs/releases/0.6.0.md`、`docs/releases/0.6.1.md`（`验证` 改为 `本次实测范围` 并按当时记录补 `未验证`，未改事实记录）、`scripts/gates/doc-drift.mjs`（新增 `checkReleaseNotesConventions`，并将 `checkDocPurity` 迁入本文件以保持 `docs.mjs` 600 行以内）、`scripts/gates/docs.mjs`（接入模板与 ChangeLog 声明校验，并重导出 `checkDocPurity` 保持既有导入）、`scripts/gates/doc-drift.test.mjs`（新增 3 条模板与声明校验用例）、`docs/00-INDEX.md`（登记模板）。
+- 验证命令与结果：`pnpm exec prettier --write ...` → 完成 退出码 0；`pnpm gate:docs` → `docs: ok` 退出码 0；`pnpm gate:file-size` → `file-size: ok` 退出码 0（`scripts/gates/docs.mjs` 590 行）；`node --test scripts/gates/doc-drift.test.mjs scripts/gates/docs.test.mjs scripts/gates/gates.test.mjs` → `tests 55 pass 55 fail 0` 退出码 0；`pnpm test:gates` → `tests 245 pass 245 fail 0` 退出码 0；`pnpm check` → `[check] all steps passed` 退出码 0。
+- 结论：通过，发布说明表达规范与文档门禁校验落地；历史三版只调整章节名并补「未验证」，不改写既有事实记录。
+- 遗留项：无。
 
 ### CL-335 · 2026-12-29 · 演示素材 · 新增 demo/ 固定演示素材目录、演示脚本与隔离演示语料
 

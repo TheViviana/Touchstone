@@ -122,4 +122,7 @@ pnpm release:package        # macOS 一条命令打包与证据包（见第三�
 
 ## 五、发布记录
 
-发布说明存放于 `docs/releases/`，不创建根目录 `CHANGELOG.md`。内部改动账本仍是 `docs/ChangeLog.md`。
+- 发布说明存放于 `docs/releases/`，不创建根目录 `CHANGELOG.md`。内部改动账本仍是 `docs/ChangeLog.md`。
+- 发布说明按 [release-notes-template.md](./release-notes-template.md) 的固定章节书写（新增 / 改进 / 修复 / 本次实测范围 / 已知问题 / 未验证，另保留破坏性变更、构建产物与哈希、回滚）；「未验证」必须列出本次未覆盖范围，不得留空。
+- 修复项回链 issue 号，无 issue 的自查项标注「自查」；「改进」中的性能数字必须能由仓库内命令复测，未实测不写「更快」「更流畅」。
+- 历史版本的验证说明按发布当时记录保留，后续整理不代表重新执行过测试；`docs/ChangeLog.md` 顶部同步保留该声明。
