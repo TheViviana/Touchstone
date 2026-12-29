@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-340 · 2026-12-29 · 证据刷新 · 按新有效代码提交 c9bce06 重跑答案级 3 轮 live 并通过（检索级仍待 rerank 环境）
+
+- 依据：CL-335～CL-337 推进有效代码提交至 `c9bce06` 后，答案级 live 证据仍绑定 `8f6d862`；按规则在当前有效代码提交上重跑真实证据（不得沿用旧提交背书）。
+- 改动文件：`docs/baselines/rag-answer-history.jsonl`（追加 `at=2026-12-29T11:38:13.993Z`、`items=60`、`correct=60`、`accuracy=1`、`citationHitRate=0.9667`、`accuracyThreshold=0.9`、`citationThreshold=0.85`、`commit=c9bce0687e2cf3851ff8e7c0f97d6f49c6895001`、`status=passed`）、`docs/08-RAG-REGRESSION.md`（基线与泛化注记补复测结果）、`docs/reviews/2026-12-29-full-audit.md`（F1 行、第五部分答案/性能行与遗留项同步 `c9bce06` 复测）、`docs/11-FOLLOWUP-OPTIMIZATION.md`、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：gold 桥 `/health` → `120 docs / 2743 chunks / 1024 dim / rankMode=fast / embedModel=bge-m3-mlx-4bit / chatModel=Qwen3.5-9B-OptiQ-4bit`；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm test:answer-eval --live` → `run 1/3 run 2/3 run 3/3 accuracy=1 (60/60) citation=0.9667 (29/30)`、`worst accuracy=1 mean=1 citation=0.9667 unstable=0` 退出码 0；`node scripts/release-check.mjs` → `release-check: ok (0.6.1)` 退出码 0；`node scripts/release-check.mjs --release` → 退出码 1，仅剩 3 条旧 v2 `passed` 行过期（items 31≠60、scoreable 23≠42、commit 38851e6≠c9bce06）；`pnpm gate:docs`/`gate:changelog` ok。
+- 结论：通过，答案级证据与性能证据（CL-339）均已对齐当前有效代码提交 `c9bce06`；检索级未重跑（oMLX 仍无 `/v1/rerank`，404；既有 60 题 `failed` 行维持维护者五字段限时豁免至 2027-01-25）。
+- 遗留项：在提供 `bge-reranker-v2-m3` `/v1/rerank` 的环境重跑 `pnpm test:rag-regression --live` 取得 60 题 `passed` 行，再跑 `pnpm release:check:final`。
+
 ### CL-339 · 2026-12-29 · 性能基线 · 按新有效代码提交 c9bce06 复测性能证据，4/4 达标（perf:check 保持 PASS）
 
 - 依据：CL-335～CL-337（用户本地 3 个提交）修改了 `scripts/gates/*`，有效代码提交由 `8f6d862` 前移到 `c9bce06`，CL-332 的性能结果绑定的提交已过期（`perf:check` 报 `PERF_COMMIT_STALE`）；按规则在当前有效代码提交上真实重测。
