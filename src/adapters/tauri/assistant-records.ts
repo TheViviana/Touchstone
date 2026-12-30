@@ -1,5 +1,15 @@
-import { CHAT_HISTORY_PATH, MEMORY_FILE_PATH, conceptFilePath } from '@kernel';
-import type { ChatHistoryStore, ConceptRecordStore, MemoryRecordStore } from '@ports';
+import {
+  CHAT_HISTORY_PATH,
+  MEMORY_FILE_PATH,
+  VERDICT_RECORDS_PATH,
+  conceptFilePath,
+} from '@kernel';
+import type {
+  ChatHistoryStore,
+  ConceptRecordStore,
+  MemoryRecordStore,
+  VerdictRecordStore,
+} from '@ports';
 import type { FsPort } from './fs';
 
 /** 桌面端概念解释：读 `concepts/<note-id>.json`，写原子文件，删除走回收站（ADR 0048）。 */
@@ -59,6 +69,24 @@ export function createTauriMemoryRecordStore(
     },
     async save(text) {
       await fs.writeAtomic(MEMORY_FILE_PATH, text);
+    },
+  };
+}
+
+/** 桌面端结论记录：读 `.touchstone/verdicts/records.json`，原子写整份映射；读不到返回 null。 */
+export function createTauriVerdictRecordStore(
+  fs: Pick<FsPort, 'readText' | 'writeAtomic'>,
+): VerdictRecordStore {
+  return {
+    async load() {
+      try {
+        return await fs.readText(VERDICT_RECORDS_PATH);
+      } catch {
+        return null;
+      }
+    },
+    async save(text) {
+      await fs.writeAtomic(VERDICT_RECORDS_PATH, text);
     },
   };
 }

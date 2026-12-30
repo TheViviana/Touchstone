@@ -2,6 +2,7 @@ import { docIdFor } from '@kernel';
 import type { Note } from '@kernel';
 import type { ImportStore, NoteRepository } from '@ports';
 import type { ConceptNotesService } from './concept-notes';
+import type { VerdictRecords } from './verdict-records';
 
 /**
  * 删除笔记时的工作区级清理：RAG 发布记录/残留文档 + 重建并重载索引 + 导入残留（原件、
@@ -17,6 +18,8 @@ export interface NoteLifecycleDeps {
   repository: NoteRepository;
   importStore: ImportStore;
   concepts?: Pick<ConceptNotesService, 'remove'>;
+  /** 结论检验记录（`.touchstone/verdicts/records.json`）：删除笔记时同步清掉该笔记的记录。 */
+  verdictRecords?: Pick<VerdictRecords, 'remove'>;
   /** 发布器：按 docId 移除 publish-log 与 custom-documents 副本。 */
   publisher?: {
     purge(docId: string): Promise<void>;
@@ -60,6 +63,8 @@ export function createNoteLifecycle(deps: NoteLifecycleDeps): NoteLifecycle {
       }
       if (deps.syncIndex) await deps.syncIndex();
       await deps.importStore.purgeNote({ note, otherBodies });
+      // 结论记录是笔记的关联用户数据：清不掉就中止删除，保证不会留下孤儿记录。
+      if (deps.verdictRecords) await deps.verdictRecords.remove(note.id);
       if (deps.concepts) {
         try {
           await deps.concepts.remove(note.id);

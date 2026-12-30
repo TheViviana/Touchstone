@@ -3,6 +3,7 @@ import {
   createKeyValueChatHistoryStore,
   createKeyValueConceptRecordStore,
   createKeyValueMemoryRecordStore,
+  createKeyValueVerdictRecordStore,
 } from './assistant-records';
 import { createMemoryKeyValueStore } from './key-value';
 
@@ -35,4 +36,13 @@ test('浏览器长期回忆保存到固定 localStorage 键', async () => {
   await store.save('{"editor":[],"chat":[]}');
   expect(keyValue.get('touchstone.records.assistant.memories')).toBe('{"editor":[],"chat":[]}');
   await expect(store.load()).resolves.toBe('{"editor":[],"chat":[]}');
+});
+
+test('浏览器结论记录整份保存到固定 localStorage 键', async () => {
+  const keyValue = createMemoryKeyValueStore();
+  const store = createKeyValueVerdictRecordStore(keyValue);
+  await expect(store.load()).resolves.toBeNull();
+  await store.save('{"note-1":{}}');
+  expect(keyValue.get('touchstone.records.verdicts')).toBe('{"note-1":{}}');
+  await expect(store.load()).resolves.toBe('{"note-1":{}}');
 });

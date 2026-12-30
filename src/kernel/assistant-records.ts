@@ -9,6 +9,8 @@ export const CONCEPT_TERMS_LIMIT = 100;
 export const CONCEPT_TERM_LENGTH = 80;
 /** 对话历史相对工作区的固定路径。 */
 export const CHAT_HISTORY_PATH = '.touchstone/chat/sessions.json';
+/** 结论检验记录相对工作区的固定路径：整份映射一个 JSON 文件（ADR 0084）。 */
+export const VERDICT_RECORDS_PATH = '.touchstone/verdicts/records.json';
 
 export interface ConceptNotesState {
   terms: string[];

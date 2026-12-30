@@ -1,3 +1,4 @@
+import { isRecord } from '../guard';
 import { fnv1a64 } from './hash';
 import { CONTEXTUAL_TEMPLATE_VERSION } from './contextual';
 import type { ContextualMode } from './contextual';
@@ -64,10 +65,6 @@ export function buildManifest(input: ManifestInput): RagManifest {
 export interface ManifestValidation {
   ok: boolean;
   errors: string[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** 运行时校验 manifest（磁盘 JSON 不可信）：字段、计数与 docs 一致性。 */

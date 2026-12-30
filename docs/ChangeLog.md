@@ -2,7 +2,7 @@
 
 > 用途：记录每次改动的依据、改动文件与真实验证结果，作为文档与代码一致性的唯一账本。
 > 读者：编码代理、验收人、后续开发者。
-> 更新：2026-12-29
+> 更新：2026-12-30
 > 声明：各版本验证说明按发布当时记录保留；本文档后续整理不代表重新执行过那些测试。
 
 ## 一、规则
@@ -32,6 +32,75 @@
 | [changelog/2026-12.md](./changelog/2026-12.md) | CL-001～CL-264 | 264    | 2026-12-28 扩档，按编号倒序；详细过程见 git 历史 |
 
 ## 四、记录（倒序）
+
+### CL-359 · 2026-12-30 · 结论检验与工程治理 · 句级标注（方案 B）、结论记录历史时间线、贴近 600 行文件拆分与 NoteHeader 分组契约治理
+
+- 依据：用户「先处理后续候选：句级标注（方案 B）、结论记录历史时间线；WorkspaceView.tsx 等贴近 600 行文件与巨型组件 prop 透传治理」；ADR 0088、0089、0090（新增）。
+- 改动文件：
+  - kernel：`src/kernel/verdict-annotations.ts`（新增：`VerdictAnnotation`/`VerdictAnnotationInput`、上限 100 条 × 2000 字引文 × 500 字理由、`cleanAnnotationInput`/`sanitizeAnnotations`/`locateAnnotation` 偏移校验与整篇查找）、`src/kernel/verdict-annotations.test.ts`（新增 3 用例）、`src/kernel/verdict-history.ts`（新增：`HISTORY_MAX=50`、`summarizeVerdictChange` 中文变化摘要、`appendVerdictHistory` 无实质变化不追加、`sanitizeVerdictHistory`）、`src/kernel/verdict-history.test.ts`（新增 3 用例）、`src/kernel/index.ts`（导出）。
+  - 服务：`src/services/verdict-records.ts`（`VerdictRecord` 增加 `annotations`/`history` 并兼容旧记录；新增 `saveAnnotation`/`removeAnnotation`、统一 `commit` 乐观更新与失败回滚、legacy localStorage 同步支持）、`src/services/verdict-records.test.ts`（更新断言并新增 3 用例）、`src/services/index.ts`（导出标注/历史类型）。
+  - 界面：`src/ui/verdict/SentencePanel.tsx`（新增：选中文本草稿、三态与理由、定位/失效提示/删除、切换笔记重置）、`SentencePanel.test.tsx`（新增 2 用例）、`src/ui/verdict/VerdictHistory.tsx`（新增：倒序时间线、空态）、`VerdictHistory.test.tsx`（新增 2 用例）、`src/ui/verdict/VerdictBar.tsx`（浮窗底部渲染历史；表单同步保护未保存的理由/证据不被标注更新覆盖）、`VerdictBar.test.tsx`（新增 1 用例）、`src/ui/workspace/NoteHeader.tsx`（分组 props `{document,tools,actions}`，次行动作组接入句级标注）、`src/ui/workspace/useWorkspaceModel.ts`（新增 147 行）、`src/ui/workspace/useWorkspaceNavigation.ts`（新增 73 行）、`src/ui/WorkspaceView.tsx`（516→415 行）、`src/ui/notes/NoteList.test.tsx`（夹具补 `annotations`/`history`）。
+  - 文件拆分：`src/adapters/importers/pdf-layout.ts`（599→383 行）与新增 `pdf-layout-grid.ts`（224 行）；`src/ui/settings/RagPanel.tsx`（589→338 行）与新增 `RagIndexParamsCard.tsx`（259 行）；`src/ui/settings/DiagnosticsPanel.tsx`（566→483 行）与新增 `DiagnosticsResults.tsx`（134 行）；`src/ui/staging/StagingPanel.tsx`（541→410 行）与新增 `StagingDiffPreview.tsx`（176 行）；`src-tauri/src/config.rs`（599→314 行）与新增 `src-tauri/src/config/validate.rs`（295 行），`config/files.rs`、`config/tests.rs` 调整导入。
+  - 样式：`src/styles/features/verdict.css`（新增 372 行：结论记录/证据/AI/句级标注/历史）、`src/styles/features/note-header.css`（449→261 行）、`src/styles/app.css`（34→35 行，追加 verdict.css 导入）。
+  - 文档与基线：`docs/adr/0088-verdict-sentence-annotations.md`、`docs/adr/0089-verdict-history-timeline.md`、`docs/adr/0090-workspace-file-split-and-header-props.md`（新增）、`docs/adr/README.md`（登记 0088～0090，下一位 0091）、`docs/04-USER-GUIDE.md`、`docs/09-UI-STYLE-PROMPT.md`、`docs/baselines/css-lines.json`、`docs/baselines/coverage.json`、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/ui/WorkspaceView.test.tsx src/ui/verdict/SentencePanel.test.tsx src/ui/verdict/VerdictBar.test.tsx` → 3 文件 / 32 用例全过；`pnpm test:unit` → 288 文件 / 1987 用例全过（声明 1977，`each` 展开 5 组），退出码 0；`pnpm test:coverage` → 98.53% 行 / 96.71% 语句 / 97.07% 函数 / 90.09% 分支，退出码 0；`pnpm format:check`、`pnpm lint`（0 error / 0 warning）、`pnpm typecheck`、`pnpm build`（退出码 0）通过；`pnpm test:e2e` → 30 passed (21.1s)，退出码 0；`cargo test --lib config::` → 21 passed；`pnpm gate:docs`、`gate:adr`（90 docs）、`gate:file-size`、`gate:deps`、`gate:paths`、`gate:license`、`gate:flaky`、`gate:baseline`（覆盖率基线 98.53%/90.09%、用例 1977）、`gate:test-count`（runtime 1987 / source 1977 / files 288 / each 5）、`gate:coverage-delta`（lines 98.53%）、`gate:versions`、`gate:bundle-size`（js gzip 1411060 B、css gzip 26869 B）→ 全部 ok；`pnpm check` → `[check] all steps passed`（含 Rust fmt/clippy 与 358 passed），退出码 0。
+- 结论：通过；三项后续候选完成——句级标注挂 `VerdictRecord.annotations` 并支持选中文本/三态/理由/定位/失效提示/删除与笔记删除联动；结论记录历史时间线保留最近 50 次变化摘要；`WorkspaceView` 等贴近 600 行文件与 `NoteHeader` 扁平 props 完成拆分治理，既有行为由全量单测与 E2E 回归通过。
+- 遗留项：CL-355～CL-359 改动均尚未 `git add` / commit / push；工作区另有非本轮产生的未跟踪 `docs/proposals/` 文件，未触碰。
+
+### CL-358 · 2026-12-30 · 结论检验阶段三 · AI 建议草稿（只产草稿、用户确认填入与手动保存）
+
+- 依据：用户「按建议进入下一步」；ADR 0085 的 AI 边界与 ADR 0087（新增）；阶段三 AI 建议草稿。
+- 改动文件：
+  - kernel：`src/kernel/verdict-suggestion.ts`（新增：`buildVerdictSuggestionMessages` 组装三态审阅提示词与用户上下文，正文 >8000 字截断；`parseVerdictSuggestion` 容忍代码围栏/前后说明，支持中文判定别名、理由 ≤1000 字、证据行复用 `sanitizeEvidenceList` 上限 20×300；非法输出抛 `LLM_UNAVAILABLE`）、`src/kernel/verdict-suggestion.test.ts`（新增 3 用例）、`src/kernel/index.ts`（导出）。
+  - 服务：`src/services/writing-service.ts`（`WritingService.suggestVerdict`：复用模型端口、`requireLlmKey` 密钥预检与 `routeModel`，不写记录/不改判定/不写 generation；`generate` 改用同一 `requireLlmKey` helper）、`src/services/writing-service.test.ts`（新增 2 用例：草稿返回/路由/信号/无生成记录，缺 id/无密钥/鉴权失败/格式错误）、`src/services/index.ts`（导出 `VerdictSuggestion`、`VerdictSuggestionArgs`）。
+  - 界面：`src/ui/verdict/VerdictBar.tsx`（新增可选 `title`/`onSuggest`；AI 区按钮、生成中禁用、错误提示、只读预览卡、填入草稿/放弃；切换笔记与卸载中止请求并清空草稿；填入只更新表单，仍需手动保存）、`src/ui/verdict/VerdictBar.test.tsx`（新增 3 用例：预览不写入/确认填入/手动保存才落盘；失败/放弃/切换笔记清草稿；无能力不显示入口）、`src/ui/workspace/NoteHeader.tsx`（把 `title` 与 `writing.suggestVerdict` 注入 `VerdictBar`）、`src/styles/features/note-header.css`（`.verdict-ai*` 样式，449 行）。
+  - 文档与基线：`docs/adr/0087-verdict-ai-suggestion-draft.md`（新增）、`docs/adr/README.md`（登记 0087，下一位 0088）、`docs/04-USER-GUIDE.md`、`docs/09-UI-STYLE-PROMPT.md`、`docs/baselines/css-lines.json`（note-header.css 395→449）、`docs/baselines/coverage.json`、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/kernel/verdict-suggestion.test.ts src/services/writing-service.test.ts src/ui/verdict/VerdictBar.test.tsx` → 3 文件 / 24 用例全过；`pnpm test:unit` → 284 文件 / 1973 用例全过（声明 1963，`each` 展开 5 组）；`pnpm test:coverage` → 98.52% 行 / 96.69% 语句 / 97.03% 函数 / 90.00% 分支（14944/15168 行、11349/12610 分支），阈值与 `gate:coverage-delta` 全过；`pnpm typecheck` → 退出码 0；`pnpm lint` → 0 error / 0 warning；`pnpm build` → 构建成功（js gzip 1407019 B、css gzip 26575 B）；`pnpm test:e2e` → 30 passed (9.2s)；`pnpm gate:versions`、`gate:deps`、`gate:file-size`、`gate:docs`、`gate:paths`、`gate:license`、`gate:adr`（87 docs）、`gate:changelog`（CL-001..CL-358）、`gate:flaky`、`gate:baseline`（覆盖率 98.52%/90.00%、用例 1963、CSS 25.95 kB）、`gate:test-count`（runtime 1973 / source 1963 / files 284 / each 5）、`gate:coverage-delta`（lines 98.52%）、`gate:bundle-size`（js gzip 1407019 B、css gzip 26575 B）→ 全部 ok；`pnpm check` → `[check] all steps passed`，退出码 0。
+- 结论：通过；阶段三完成——结论记录浮窗在已配置模型时提供「AI 建议草稿」：kernel 组提示词并容错解析 JSON，`WritingService.suggestVerdict` 复用模型/密钥/路由且只返回草稿（不写记录、不改判定、不写 generation），界面先只读预览、用户点击「填入草稿」后再手动「保存结论记录」才落盘；失败显示错误不覆盖输入，放弃与切换笔记会清空草稿并中止请求。
+- 遗留项：句级标注（方案 B）、结论记录历史时间线未实施；CL-355 提及的贴近 600 行文件与巨型组件 prop 透传（`WorkspaceView.tsx` 等）仍需后续治理；CL-355～CL-358 改动均尚未 `git add` / commit / push；工作区另有非本轮产生的未跟踪 `docs/proposals/2026-12-30-outline-mindmap.md` 等文件，未触碰。
+
+### CL-357 · 2026-12-30 · 结论检验阶段二 · 证据条目浮窗内实时列表与笔记/链接回跳，双链标题主干解析
+
+- 依据：用户要求「处理遗留项，然后进入下一步」；ADR 0086（新增）；ADR 0085 阶段二（证据 `ref/locator` 已就位，本轮补界面回跳）。
+- 改动文件：
+  - 证据回跳：`src/kernel/verdict-evidence.ts`（双链目标支持中文标题与 `#章节|别名`，`ref` 取主干；`笔记: 标题` 同步支持中文；未闭合仍为 `manual`）、`src/kernel/verdict-evidence.test.ts`（补中文标题与章节别名断言）、`src/ui/verdict/VerdictBar.tsx`（文本框内容实时解析为证据列表 `verdict-evidence-list`；笔记/链接渲染可点按钮，页码附 `p.locator`，引文/说明静态；未注入回调时静态展示；新增可选 prop `onOpenNoteRef`/`onOpenExternal`）、`src/ui/verdict/VerdictBar.test.tsx`（新增 2 用例：回跳/外开/未找到留窗/静态回退）、`src/ui/workspace/NoteHeader.tsx`（透传 `onOpenNoteRef` 与 `onOpenExternal`）、`src/ui/WorkspaceView.tsx`（`openNoteRef`：`resolveWikiNote` 按 id/标题解析后走返回栈 `navigate`，找不到底部提示并返回 `false`）、`src/ui/WorkspaceView.test.tsx`（新增 1 用例：证据回跳打开目标笔记；未找到底部提示且浮窗不收起）、`src/styles/features/note-header.css`（新增 `.verdict-evidence*` 样式，328→395 行，按 `countLines` 口径）。
+  - 文档与基线：`docs/adr/0086-verdict-evidence-jump.md`（新增）、`docs/adr/README.md`（登记 0086，下一位 0087）、`docs/04-USER-GUIDE.md`（证据写法与回跳说明）、`docs/09-UI-STYLE-PROMPT.md`（证据列表与可点样式）、`docs/baselines/css-lines.json`（note-header.css 328→395）、`docs/baselines/coverage.json`、`Prompt.md` 第七节（283 文件 / 1955 声明用例 / 1965 运行时；98.52% 行 / 96.71% 语句 / 97.04% 函数 / 89.99% 分支；CSS 体积 25.87 kB / 26490 B）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/kernel/verdict-evidence.test.ts src/ui/verdict/VerdictBar.test.tsx src/ui/WorkspaceView.test.tsx` → 3 文件 / 29 用例全过；`pnpm test:unit` → 283 文件 / 1965 用例全过（声明 1955，`each` 展开 5 组），退出码 0；`pnpm test:coverage` → 98.52% 行 / 96.71% 语句 / 97.04% 函数 / 89.99% 分支（14872/15095 行、11285/12540 分支），阈值全过；`pnpm typecheck` → 退出码 0；`pnpm lint` → 0 error / 0 warning；`pnpm test:e2e` → 30 passed (8.8s)，退出码 0；`pnpm gate:versions`、`gate:deps`、`gate:file-size`、`gate:docs`、`gate:paths`、`gate:license`、`gate:adr`（86 docs）、`gate:changelog`（CL-001..CL-357）、`gate:flaky`、`gate:baseline`（98.52%/89.99%、用例 1955）、`gate:test-count`（runtime 1965 / source 1955 / files 283 / each 5）、`gate:coverage-delta`（lines 98.52%）、`gate:bundle-size`（js gzip 1404952 B、css gzip 26368 B）→ 全部 ok；`pnpm check:rust` → `EXIT:0`（Rust 单测 358 passed）；`pnpm check` → `[check] all steps passed`，退出码 0（`gate:bundle-size` 实测 js gzip 1405442 B、css gzip 26490 B；`Prompt.md` 第七节 CSS 体积基线同步为 25.87 kB / 26490 B）。
+- 结论：通过；阶段二完成——结论记录浮窗实时列出识别出的证据条目，笔记（按 id 或中文标题，支持 `#章节|别名`）可点击回跳并保留返回栈、链接可外开、未找到留在浮窗并底部提示；页码/引文/说明静态展示，未注入回调时不渲染假按钮。
+- 遗留项：句级标注（方案 B）、结论记录历史时间线、AI 建议草稿生成与确认写入（阶段三）未实施；发布面板按既有测试约定不重复渲染结论提醒；贴近 600 行的其余文件与巨型组件 prop 透传继续按 `docs/ChangeLog.md` CL-355 遗留项治理；本轮及此前 CL-355/356 改动均尚未 `git add` / commit / push。
+
+### CL-356 · 2026-12-30 · 结论检验阶段一 · 证据条目结构化与旧文本兼容、证伪提醒、待验证等待队列与阶段一决策落 ADR
+
+- 依据：用户要求给出阶段一 4 个决策点推荐并按推荐完成剩余实现；ADR 0085（新增）；阶段一范围见审查结论（P1-1/P1-2 已由 CL-355 完成，本轮收口证据结构化与待验证队列）。
+- 改动文件：
+  - 证据结构化：`src/kernel/verdict-evidence.ts`（新增：`VerdictEvidence` 类型、`parseEvidenceLine`/`parseEvidenceLines`/`sanitizeEvidenceList`，识别笔记引用/链接/页码/引文/手写说明，上限 20 条 × 300 字，兼容旧字符串数组）、`src/kernel/verdict-evidence.test.ts`（新增 3 用例）、`src/kernel/index.ts`（导出）。
+  - 服务与界面：`src/services/verdict-records.ts`（`VerdictRecord.evidence` 改 `VerdictEvidence[]`，`save` 解析行文本、读取旧记录兼容；`VerdictSaveInput.evidence` 保持 `readonly string[]`）、`src/services/index.ts`（导出证据类型）、`src/services/verdict-records.test.ts`（断言更新并新增结构化落盘用例）、`src/ui/verdict/VerdictBar.tsx`（证据按 `text` 还原/保存；证伪且未记录理由时同样显示 ⚠ 非阻断提醒并提示反例/矛盾来源；理由占位随判定变化；证据输入说明与占位补充支持的写法）、`src/ui/verdict/VerdictBar.test.tsx`（断言更新并新增证伪提醒用例）。
+  - 待验证队列：`src/ui/notes/NoteList.tsx`（新增 `verdictRecords` 可选 prop、`verdictReasonState`/`verdictQueueTime`/`verdictWaitDays`；「待验证」筛选按等待最久排序，行内 meta 追加未记录理由 / 已记录理由 / 理由已过期与等待天数，行按钮带 `data-reason-state`；其他筛选不变）、`src/ui/notes/NoteList.test.tsx`（新增 2 用例）、`src/ui/WorkspaceView.tsx`（`useVerdictRecords()` 传入 `NoteList`）。
+  - 文档与基线：`docs/adr/0085-verdict-phase-one-decisions-and-structured-evidence.md`（新增：4 个决策点与阶段一落地口径）、`docs/adr/README.md`（登记 0085，下一位 0086）、`docs/04-USER-GUIDE.md`（第 3 节第 5 条）、`docs/09-UI-STYLE-PROMPT.md`（结论检验提醒范围、占位与队列 meta）、`docs/baselines/coverage.json`、`Prompt.md` 第七节（283 文件 / 1952 声明用例 / 运行时 1962；98.52% 行 / 96.70% 语句 / 97.03% 函数 / 89.98% 分支）、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm exec vitest run src/kernel/verdict-evidence.test.ts src/services/verdict-records.test.ts src/ui/verdict/VerdictBar.test.tsx src/ui/notes/NoteList.test.tsx` → 4 文件 / 23 用例全过；`pnpm test:unit` → 283 文件 / 1962 用例全过（声明 1952，`each` 展开 5 组），退出码 0；`pnpm test:coverage` → 98.52% 行 / 96.70% 语句 / 97.03% 函数 / 89.98% 分支（14857/15080 行、16692/17260 语句、3933/4053 函数、11261/12514 分支），阈值全过；`pnpm typecheck`、`pnpm lint`（0 error / 0 warning）、`pnpm format:check` → 退出码 0；`pnpm gate:docs`、`pnpm gate:adr`（85 docs）、`pnpm gate:file-size`、`pnpm gate:deps`、`pnpm gate:baseline`（覆盖率基线 98.52%/89.98%、用例 1952）、`pnpm gate:test-count`（runtime 1962 / source 1952 / files 283 / each 5）、`pnpm gate:coverage-delta`（lines 98.52%）、`pnpm gate:bundle-size`（js gzip 1403822 B、css gzip 26368 B）、`pnpm gate:changelog` → 全部 ok；`pnpm check` → `[check] all steps passed`（Rust 单测 358 passed），退出码 0；`pnpm test:e2e` → 30 passed (9.3s)，退出码 0。
+- 结论：通过；阶段一收口——证据条目已结构化且兼容旧版纯文本记录（输入界面仍为单个文本框），证伪未记录理由时有非阻断提示，待验证筛选升级为按等待最久排序的队列并显示理由状态与等待天数；四个决策点写入 ADR 0085。
+- 遗留项：证据 `ref/locator` 的点击回跳（跳到笔记/页码/外链）与 AI 建议草稿写入路径按 ADR 0085 属阶段二/三，未实施；发布流程本身不读取结论、无发布面板提醒，若将来要让发布前提醒更显式需另立 ADR；贴近 600 行的其余文件与巨型组件 prop 透传按 CL-355 遗留项继续治理；改动尚未提交。
+
+### CL-355 · 2026-12-30 · 结论检验与工程治理 · 结论记录落工作区并联动删除、正文指纹过期提示、修复判定不同步与持久化校验缺口
+
+- 依据：2026-12-30 审查结论与用户要求「按执行顺序修复、项目治理」；ADR 0084（新增）；`docs/04-USER-GUIDE.md` 第 3 节第 5 条。
+- 改动文件：
+  - 结论记录落工作区与删除联动：`src/services/verdict-records.ts`（`save` 改异步并回滚、新增 `remove/ready/flush`、`noteHash` 指纹、旧 KV `touchstone.verdicts.v1` 迁移、丢弃原形链键）、`src/services/assistant-stores.ts`、`src/services/note-lifecycle.ts`（删除前移除记录，失败抛出中止删除）、`src/compose.ts`、`src/ports/assistant-records.ts`、`src/ports/index.ts`、`src/kernel/assistant-records.ts`（`VERDICT_RECORDS_PATH`）、`src/adapters/{tauri,browser,memory}/assistant-records.ts`、`src/adapters/index.ts`。
+  - 判定同步与过期提示：`src/ui/verdict/VerdictBar.tsx`（判定变化/正文指纹不一致时提示并允许保存，保存中禁用按钮）、`src/ui/workspace/NoteHeader.tsx`（传入正文）。
+  - 持久化校验与治理拆分：`src/services/chat-sessions.ts`（`parseAnswer` 校验落盘回答与引用）、`src/services/note-delete.ts`（删除编排自 `workspace-store.ts` 拆出，行为不变）、`src/kernel/guard.ts`（统一 `isRecord`，替换 chat-sessions/verdict-records/rag-manifest 内重复定义）、`src/kernel/markdown-count.ts` + `src/kernel/coverage.ts`（`CoverageCounts` 下沉消除类型级反向依赖）、`src/services/image-service.ts`（复用 `assistant-common.nextId`）。
+  - 测试：`src/services/verdict-records.test.ts`、`src/services/note-lifecycle.test.ts`、`src/services/chat-sessions.test.ts`、`src/services/note-delete.test.ts`、`src/services/image-service.test.ts`、`src/ui/verdict/VerdictBar.test.tsx`、`src/adapters/{tauri,browser,memory}/assistant-records.test.ts`、`src/kernel/guard.test.ts`。
+  - 文档与基线：`docs/adr/0084-verdict-records-workspace-persistence.md`（新增）、`docs/adr/README.md`（登记 0084，下一位 0085）、`docs/04-USER-GUIDE.md`、`docs/baselines/coverage.json`、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm test:unit` → 282 文件 / 1955 用例全过；`pnpm test:coverage` → 98.51% 行 / 96.69% 语句 / 97.03% 函数 / 89.95% 分支（14796/15019 行、11207/12458 分支），退出码 0；`pnpm typecheck`、`pnpm lint`、`pnpm format:check` → 退出码 0；`pnpm gate:deps`、`pnpm gate:file-size`、`pnpm gate:docs`、`pnpm gate:adr`（84 docs）、`pnpm gate:baseline`、`pnpm gate:test-count`（runtime 1955 / source 1945 / files 282）、`pnpm gate:coverage-delta`（lines 98.51%）→ 全部 ok；`pnpm check` → `[check] all steps passed`（Rust 单测 358 passed）；`pnpm test:e2e` → 30 passed (9.5s)。
+- 结论：通过；结论记录随工作区保存并随删笔记清理，判定切换/正文改动都有明确提示，持久化回复与记录损坏输入不再能打崩界面或将原型污染写入状态。
+- 遗留项：贴近 600 行的其余文件（`pdf-layout.ts` 599、`src-tauri/src/config.rs` 599、`RagPanel.tsx` 589、`DiagnosticsPanel.tsx` 566、`StagingPanel.tsx` 541 等）与巨型组件 prop 透传、`theme` 占位层按「下一次改动该文件时拆分 / 单独 ADR」继续治理；「结论证据结构化与回跳、待验证队列、句级标注」为方案阶段二/三，未开始。
+
+### CL-354 · 2026-12-30 · 文档/立项 · 图片文件与插图类文档导入立项与可执行方案（评审稿）
+
+- 依据：用户要求“先立项，再给出优化与改造建议（原生支持纯图片文件、插图风格文档质量优先改造）”；前序静态分析确认纯图片无导入器、MinerU 图片引用可能错位、断图不触发覆盖闸门、插图无图注语义与 EPUB `<svg><image>` 丢失等现状。
+- 改动文件：`docs/proposals/2026-12-30-image-illustration-import.md`（新增：立项书 + 分层方案 + B1～B8 可执行批次 + 金样/风险/决策请求 + Prompt 修订草案）、`docs/adr/0083-image-and-illustration-import.md`（新增，状态提议中）、`docs/adr/README.md`（登记 ADR 0083，下一位改 0084）、`docs/00-INDEX.md`（登记方案文档）、`docs/ChangeLog.md`（本条目）。仅文档，不改产品代码。
+- 验证命令与结果：`pnpm exec prettier --check`（本条目涉及的 4 个文档文件）→ All matched files use Prettier code style；`pnpm gate:docs` → docs: ok；`pnpm gate:adr` → adr: ok (83 docs)；`pnpm gate:changelog` → changelog: ok (CL-001..CL-354, archived 264)。
+- 结论：通过；立项与方案已落文档，等待第 8 节 7 项决策拍板后进入 B1。
+- 遗留项：B1～B8 代码改动未开始；`pnpm format:check` 全仓检查存在与本次无关的工作区改动（`src/services/verdict-records.ts` 等）未处理。
 
 ### CL-353 · 2026-12-30 · 笔记头条修复 · 发布区保留实体盒通过桌面 E2E 可见性，更新 zvariant/zbus 消除新披露 RUSTSEC
 

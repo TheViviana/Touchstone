@@ -290,3 +290,84 @@ test('模型错误映射与空输出、记录写入失败都会阻止返回提�
     failedSave.generate({ noteId: 'n1', body: '正文', packId: 'rewrite' }),
   ).rejects.toMatchObject({ code: 'STATE_INVALID' });
 });
+
+const suggestionArgs = {
+  noteId: 'note-1',
+  title: '备份策略',
+  body: '# 备份策略\n\n每周全量备份。',
+  verdict: 'supported' as const,
+  reason: '旧理由',
+  evidence: ['第 1 页'],
+};
+
+test('AI 结论建议只返回草稿：透传路由与取消信号、不写生成记录', async () => {
+  const generate = vi.fn(async (request: WritingModelRequest) => {
+    expect(request.system).toContain('只输出一个 JSON 对象');
+    return {
+      content:
+        '```json\n{"verdict":"证伪","reason":"与数据矛盾","evidence":["第 3 页","[[另一篇]] 反例"]}\n```',
+      model: 'served-model',
+    };
+  });
+  const secrets = { hasLlmKey: vi.fn(async () => true) } as unknown as SecretStore;
+  const { service } = serviceWith({ generate, secrets, routeModel: () => 'verdict-model' });
+  const controller = new AbortController();
+  const draft = await service.suggestVerdict({
+    ...suggestionArgs,
+    signal: controller.signal,
+  });
+  expect(draft).toEqual({
+    verdict: 'refuted',
+    reason: '与数据矛盾',
+    evidence: ['第 3 页', '[[另一篇]] 反例'],
+  });
+  expect(secrets.hasLlmKey).toHaveBeenCalledTimes(1);
+  expect(generate).toHaveBeenCalledWith(expect.objectContaining({ model: 'verdict-model' }));
+  const request = generate.mock.calls[0]?.[0];
+  expect(request?.signal).toBe(controller.signal);
+  expect(request?.system).toContain('只输出一个 JSON 对象');
+  expect(request?.user).toContain('# 笔记：备份策略');
+  expect(request?.user).toContain('当前判定：支持');
+  expect(request?.user).toContain('已有理由：旧理由');
+  expect(request?.user).toContain('- 第 1 页');
+  expect(request?.user).toContain('每周全量备份');
+  expect(await service.generations()).toEqual([]);
+});
+
+test('AI 结论建议的前置校验与错误映射：缺笔记 id、未配置密钥、模型异常、格式错误', async () => {
+  const generate = vi.fn(async () => ({ content: '{"verdict":"open","reason":"x"}', model: 'm' }));
+  const { service } = serviceWith({ generate });
+  await expect(service.suggestVerdict({ ...suggestionArgs, noteId: '  ' })).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: '缺少笔记 id，无法生成结论建议',
+  });
+  expect(generate).not.toHaveBeenCalled();
+
+  const noKey = serviceWith({
+    generate,
+    secrets: { hasLlmKey: async () => false } as SecretStore,
+  }).service;
+  await expect(noKey.suggestVerdict(suggestionArgs)).rejects.toMatchObject({
+    code: 'LLM_AUTH_FAILED',
+    message: '尚未配置 oMLX API Key，请先在左下角「设置 → 模型与密钥」中保存',
+  });
+
+  const failing = serviceWith({
+    generate: async () => {
+      throw new TouchstoneError('LLM_AUTH_FAILED', 'oMLX 鉴权失败');
+    },
+  }).service;
+  await expect(failing.suggestVerdict(suggestionArgs)).rejects.toMatchObject({
+    code: 'LLM_AUTH_FAILED',
+    message: 'oMLX 鉴权失败：请检查设置中的 API Key 后重试',
+  });
+
+  const bad = serviceWith({
+    generate: async () => ({ content: 'not json', model: 'm' }),
+  }).service;
+  await expect(bad.suggestVerdict(suggestionArgs)).rejects.toMatchObject({
+    code: 'LLM_UNAVAILABLE',
+    message: 'AI 返回的结论建议格式无法解析，请重试',
+  });
+  expect(await bad.generations()).toEqual([]);
+});

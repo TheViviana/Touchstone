@@ -1,5 +1,6 @@
+import { isRecord } from '@kernel';
 import type { ChatHistoryStore, Clock, IdGenerator } from '@ports';
-import type { AskMessage } from './ask-service';
+import type { AskCitation, AskMessage } from './ask-service';
 
 export type ChatMessageStatus = 'streaming' | 'done' | 'error' | 'stopped';
 
@@ -65,8 +66,54 @@ export interface ChatSessionStore {
 
 const MESSAGE_STATUS = new Set<ChatMessageStatus>(['streaming', 'done', 'error', 'stopped']);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function parseSnippet(value: unknown): { start: number; end: number } | null {
+  if (!isRecord(value)) return null;
+  const { start, end } = value;
+  if (typeof start !== 'number' || typeof end !== 'number') return null;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start, end };
+}
+
+function parseCitation(value: unknown): AskCitation | null {
+  if (!isRecord(value)) return null;
+  const { doc, noteId } = value;
+  if (typeof doc !== 'string' || doc === '') return null;
+  if (!(noteId === null || typeof noteId === 'string')) return null;
+  const citation: AskCitation = {
+    doc,
+    noteId,
+    historical: value.historical === true,
+    stale: value.stale === true,
+    snippet: parseSnippet(value.snippet),
+  };
+  if (typeof value.chunkId === 'string') citation.chunkId = value.chunkId;
+  if (typeof value.text === 'string') citation.text = value.text;
+  if (typeof value.section === 'string') citation.section = value.section;
+  if (typeof value.noteTitle === 'string') citation.noteTitle = value.noteTitle;
+  if (typeof value.rrScore === 'number' && Number.isFinite(value.rrScore)) {
+    citation.rrScore = value.rrScore;
+  }
+  return citation;
+}
+
+/**
+ * 校验落盘的助手回答：必填字段缺失或引用形状不符就整条弃用（界面回退展示 `text`），
+ * 避免半写或手工改过的会话文件在对话页读取 `answer.citations` 时抛错。
+ */
+function parseAnswer(value: unknown): AskMessage | null {
+  if (!isRecord(value)) return null;
+  const { question, answer, askedAt, citations } = value;
+  if (typeof question !== 'string' || typeof answer !== 'string') return null;
+  if (typeof askedAt !== 'string' || !Array.isArray(citations)) return null;
+  const parsed: AskCitation[] = [];
+  for (const item of citations) {
+    const citation = parseCitation(item);
+    if (!citation) return null;
+    parsed.push(citation);
+  }
+  const message: AskMessage = { question, answer, askedAt, citations: parsed };
+  if (typeof value.traceId === 'string') message.traceId = value.traceId;
+  return message;
 }
 
 function parseMessage(value: unknown): ChatMessage | null {
@@ -84,7 +131,8 @@ function parseMessage(value: unknown): ChatMessage | null {
     at,
   };
   if (typeof value.question === 'string') message.question = value.question;
-  if (isRecord(value.answer)) message.answer = value.answer as unknown as AskMessage;
+  const answer = parseAnswer(value.answer);
+  if (answer) message.answer = answer;
   if (typeof value.error === 'string') message.error = value.error;
   if (typeof value.retryable === 'boolean') message.retryable = value.retryable;
   if (typeof value.code === 'string') message.code = value.code;

@@ -157,6 +157,92 @@ test('构造后从落盘快照恢复，流式消息收敛为已停止，损坏�
   ]);
 });
 
+test('落盘回答结构校验：缺 citations 或引用损坏时弃用 answer 并保留文本', async () => {
+  const history = memoryHistory(
+    JSON.stringify({
+      sessions: [
+        {
+          id: 'chat-1',
+          title: '旧对话',
+          createdAt: 't1',
+          updatedAt: 't2',
+          messages: [
+            {
+              id: 'ok',
+              role: 'assistant',
+              text: '有效回答',
+              status: 'done',
+              at: 't',
+              answer: {
+                question: '问题',
+                answer: '有效回答',
+                askedAt: 't',
+                traceId: 'trace-1',
+                citations: [
+                  {
+                    doc: 'doc-a',
+                    noteId: 'note-1',
+                    historical: false,
+                    stale: true,
+                    snippet: { start: 0, end: 4 },
+                    text: '摘录',
+                  },
+                ],
+              },
+            },
+            {
+              id: 'bad-missing',
+              role: 'assistant',
+              text: '回归文本',
+              status: 'done',
+              at: 't',
+              answer: { question: '问题', answer: '回答', askedAt: 't' },
+            },
+            {
+              id: 'bad-citation',
+              role: 'assistant',
+              text: '回归文本二',
+              status: 'done',
+              at: 't',
+              answer: {
+                question: '问题',
+                answer: '回答',
+                askedAt: 't',
+                citations: [{ doc: 42, noteId: null }],
+              },
+            },
+          ],
+        },
+      ],
+      activeId: 'chat-1',
+    }),
+  );
+  const store = createChatSessionStore({ clock, ids, history, debounceMs: 0 });
+
+  await vi.waitFor(() => expect(store.getSnapshot().sessions).toHaveLength(1));
+  const messages = store.getSnapshot().sessions[0]?.messages ?? [];
+  expect(messages[0]?.answer).toEqual({
+    question: '问题',
+    answer: '有效回答',
+    askedAt: 't',
+    traceId: 'trace-1',
+    citations: [
+      {
+        doc: 'doc-a',
+        noteId: 'note-1',
+        historical: false,
+        stale: true,
+        snippet: { start: 0, end: 4 },
+        text: '摘录',
+      },
+    ],
+  });
+  expect(messages[1]?.answer).toBeUndefined();
+  expect(messages[1]?.text).toBe('回归文本');
+  expect(messages[2]?.answer).toBeUndefined();
+  expect(messages[2]?.text).toBe('回归文本二');
+});
+
 test('当前选中丢失时回落到最后一条会话；坏 JSON 与读盘失败都保持空', async () => {
   const fallback = createChatSessionStore({
     clock,

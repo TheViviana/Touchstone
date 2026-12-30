@@ -17,6 +17,7 @@ import { errorHelpHandler } from '../shell/error-help';
 import type { BannerError, DiagnosticsSnapshotLike } from './diagnostics-utils';
 import { HEALTH_LABEL, moduleSummary, settle, toBannerError } from './diagnostics-utils';
 import { DiagnosticsBackups } from './DiagnosticsBackups';
+import { DiagnosticsTrash, IntegrityReportView } from './DiagnosticsResults';
 import { HealthOverview } from './HealthOverview';
 import { UpdatePanel } from './UpdatePanel';
 
@@ -439,52 +440,7 @@ export function DiagnosticsPanel({
           onHelp={helpFor(integrityError.code)}
         />
       ) : null}
-      {integrity ? (
-        <div className="settings-diagnostics__result" data-testid="integrity-report" role="status">
-          <p>
-            数据库 {integrity.notesInDb} 篇 · 磁盘 {integrity.filesOnDisk} 篇 · 索引{' '}
-            {integrity.chunksInIndex} 篇
-          </p>
-          {integrity.missingFiles.length === 0 &&
-          integrity.unindexedFiles.length === 0 &&
-          integrity.staleChunks.length === 0 ? (
-            <p data-testid="integrity-clean">未发现不一致。</p>
-          ) : null}
-          {integrity.missingFiles.length > 0 ? (
-            <div>
-              <p>数据库有但磁盘缺失（{integrity.missingFiles.length}）：</p>
-              <ul className="settings-diagnostics__list" data-testid="integrity-missing">
-                {integrity.missingFiles.slice(0, 10).map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {integrity.unindexedFiles.length > 0 ? (
-            <div>
-              <p>磁盘有但数据库缺失（{integrity.unindexedFiles.length}）：</p>
-              <ul className="settings-diagnostics__list" data-testid="integrity-unindexed">
-                {integrity.unindexedFiles.slice(0, 10).map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {integrity.staleChunks.length > 0 ? (
-            <div>
-              <p>索引中的过期块（{integrity.staleChunks.length}）：</p>
-              <ul className="settings-diagnostics__list" data-testid="integrity-stale">
-                {integrity.staleChunks.slice(0, 10).map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {integrity.truncated ? (
-            <p data-testid="integrity-truncated">清单已截断，每类最多显示 10 条。</p>
-          ) : null}
-        </div>
-      ) : null}
+      {integrity ? <IntegrityReportView report={integrity} /> : null}
       <button
         type="button"
         className="button button--ghost settings-diagnostics__export"
@@ -512,55 +468,16 @@ export function DiagnosticsPanel({
       <DiagnosticsBackups diagnostics={diagnostics} onOpenExternal={onOpenExternal} />
       {updater ? <UpdatePanel updater={updater} onOpenExternal={onOpenExternal} /> : null}
 
-      <p className="settings-card__title">回收站与上一版本</p>
-      <button
-        type="button"
-        className="button button--ghost settings-diagnostics__rebuild"
-        data-testid="trash-refresh"
-        disabled={trashLoading}
-        onClick={() => void refreshTrash()}
-      >
-        {trashLoading ? '读取中…' : '刷新回收站'}
-      </button>
-      {trashError ? (
-        <ErrorBanner
-          testId="trash-error"
-          code={trashError.code}
-          message="回收站操作失败"
-          detail={trashError.detail}
-          onHelp={helpFor(trashError.code)}
-        />
-      ) : null}
-      {trashMessage ? (
-        <p className="settings-diagnostics__line" data-testid="trash-message" role="status">
-          {trashMessage}
-        </p>
-      ) : null}
-      {trashEntries.length === 0 && !trashLoading ? (
-        <p className="settings-diagnostics__line" data-testid="trash-empty">
-          回收站暂无备份。
-        </p>
-      ) : null}
-      {trashEntries.length > 0 ? (
-        <ul className="settings-diagnostics__list" data-testid="trash-list">
-          {trashEntries.slice(0, 10).map((entry) => (
-            <li key={entry.id} className="settings-diagnostics__item" data-testid="trash-item">
-              <span>
-                {entry.originalPath} · {entry.savedAt}
-              </span>
-              <button
-                type="button"
-                className="button button--ghost"
-                data-testid={`trash-restore-${entry.id}`}
-                disabled={restoringId === entry.id}
-                onClick={() => void restoreTrash(entry.id)}
-              >
-                {restoringId === entry.id ? '恢复中…' : '恢复'}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <DiagnosticsTrash
+        entries={trashEntries}
+        loading={trashLoading}
+        restoringId={restoringId}
+        message={trashMessage}
+        error={trashError}
+        helpFor={helpFor}
+        onRefresh={() => void refreshTrash()}
+        onRestore={(id) => void restoreTrash(id)}
+      />
     </section>
   );
 }

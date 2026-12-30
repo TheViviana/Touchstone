@@ -3,6 +3,7 @@ import {
   createMemoryChatHistoryStore,
   createMemoryConceptRecordStore,
   createMemoryMemoryRecordStore,
+  createMemoryVerdictRecordStore,
 } from './assistant-records';
 
 test('内存概念存储按笔记隔离，删除后读不到', async () => {
@@ -28,4 +29,11 @@ test('内存长期回忆保存后能读回整份快照', async () => {
   await expect(store.load()).resolves.toBeNull();
   await store.save('{"editor":[],"chat":[]}');
   await expect(store.load()).resolves.toBe('{"editor":[],"chat":[]}');
+});
+
+test('内存结论记录保存后能读回整份快照', async () => {
+  const store = createMemoryVerdictRecordStore();
+  await expect(store.load()).resolves.toBeNull();
+  await store.save('{"note-1":{}}');
+  await expect(store.load()).resolves.toBe('{"note-1":{}}');
 });

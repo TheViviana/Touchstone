@@ -1,4 +1,13 @@
-import type { CoverageCounts } from './coverage';
+export interface CoverageCounts {
+  chars: number;
+  headings: number;
+  links: number;
+  images: number;
+  tables: number;
+  tableRows: number;
+  tableCells: number;
+  footnotes: number;
+}
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const ATX = /^\s{0,3}#{1,6}\s+/;

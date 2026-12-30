@@ -21,3 +21,9 @@ export interface MemoryRecordStore {
   load(): Promise<string | null>;
   save(text: string): Promise<void>;
 }
+
+/** 结论检验记录：整份映射一个工作区文件（`.touchstone/verdicts/records.json`，ADR 0084）。 */
+export interface VerdictRecordStore {
+  load(): Promise<string | null>;
+  save(text: string): Promise<void>;
+}

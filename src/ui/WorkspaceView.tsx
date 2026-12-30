@@ -1,21 +1,4 @@
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import {
-  buildKnowledgeIndex,
-  extractInlineTags,
-  noteStats,
-  parseArticleOutline,
-  parseMarkdownDocument,
-  resolveWikiNote,
-} from '@kernel';
-import { searchWorkspaceSnapshot } from '@services';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CleanService,
   ConceptNotesService,
@@ -29,23 +12,21 @@ import type {
   WritingService,
 } from '@services';
 import { WelcomeHeading } from './assistant/WelcomeHeading';
-import { useEditorMemory } from './assistant/useEditorMemory';
+import { useVerdictRecords } from './assistant/useAssistantLibrary';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
-import { autosaveSignature, useAutosave } from './editor/useAutosave';
 import { NoteList } from './notes/NoteList';
 import { ReviewRail } from './rail/ReviewRail';
 import { ArticleStage, type ViewMode } from './reading/ArticleStage';
-import { useTranslation } from './reading/useTranslation';
 import type { CollapsiblePanel } from './shell/useCollapsible';
 import { Icon } from './shell/Icon';
 import type { Theme } from './shell/useTheme';
 import { BaselinePanel } from './staging/BaselinePanel';
-import { usePublishStatus } from './workspace/usePublishStatus';
-import { useReturnStack } from './workspace/useReturnStack';
-import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts';
 import { NoteHeader } from './workspace/NoteHeader';
-import { VIEW_KEY, initialView } from './workspace-meta';
-import { writePref } from './settings/prefs';
+import { useWorkspaceModel } from './workspace/useWorkspaceModel';
+import { useWorkspaceNavigation } from './workspace/useWorkspaceNavigation';
+import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts';
+import { initialView } from './workspace-meta';
+
 /** 底部操作提示（toast）自动收起时长，毫秒。 */
 const TOAST_MS = 2600;
 interface PaletteControl {
@@ -110,93 +91,39 @@ export function WorkspaceView({
   theme,
   onToggleTheme,
 }: WorkspaceViewProps) {
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [pendingDelete, setPendingDelete] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [showOutline, setShowOutline] = useState(true);
   const [notice, setNotice] = useState('');
   const splitScrollRef = useRef<HTMLDivElement | null>(null);
-  // 标签筛选要在每次渲染时匹配全部笔记：按笔记对象缓存正文内联标签，避免逐次按键重扫全文。
-  const inlineTagCache = useRef(new WeakMap<object, ReturnType<typeof extractInlineTags>>());
-  const active = snapshot.active;
-  const body = active?.body ?? '';
-  const activeId = active?.id ?? null;
-  const deferredBody = useDeferredValue(body);
-  useEditorMemory(activeId, active?.title ?? '', deferredBody, active?.tags ?? []);
-  // 编辑模式不渲染 Markdown 预览：长 PDF 转出的几十万字不必解析成 mdast，切到阅读/分栏再算。
-  const doc = useMemo(
-    () => (activeId && viewMode !== 'edit' ? parseMarkdownDocument(deferredBody) : null),
-    [activeId, deferredBody, viewMode],
-  );
-  const deferredNotes = useDeferredValue(snapshot.notes);
-  const knowledge = useMemo(
-    () =>
-      buildKnowledgeIndex(
-        deferredNotes.map(({ id, title, body: noteBody, tags }) => ({
-          id,
-          title,
-          body: noteBody,
-          tags,
-        })),
-      ),
-    [deferredNotes],
-  );
-  // 统计与检索只依赖快照：每次渲染重算会把整份笔记的计数摊到每个 keystroke 上。
-  const searched = useMemo(
-    () =>
-      searchWorkspaceSnapshot({
-        notes: snapshot.notes,
-        active: snapshot.active,
-        query: snapshot.query,
-      }),
-    [snapshot.notes, snapshot.active, snapshot.query],
-  );
-  const notes = useMemo(() => {
-    if (!tagFilter) return searched;
-    return searched.filter((note) => {
-      if (note.tags.includes(tagFilter)) return true;
-      let inlineTags = inlineTagCache.current.get(note);
-      if (inlineTags === undefined) {
-        inlineTags = extractInlineTags(note.body);
-        inlineTagCache.current.set(note, inlineTags);
-      }
-      return inlineTags.includes(tagFilter);
-    });
-  }, [searched, tagFilter]);
-  const stats = useMemo(
-    () =>
-      noteStats(snapshot.notes.map((note) => (note.id === active?.id && active ? active : note))),
-    [snapshot.notes, active],
-  );
-  const persisted = active ? snapshot.notes.find((note) => note.id === active.id) : undefined;
-  const autosave = useAutosave({
-    value: active ? autosaveSignature(active) : '',
-    savedValue: persisted ? autosaveSignature(persisted) : null,
-    save: () => store.save(),
-    isConflict: () => store.getSnapshot().conflict,
-  });
-  const translation = useTranslation({
-    service: translate,
-    text: body,
-    noteId: activeId,
+  const {
+    snapshot,
+    active,
+    body,
+    activeId,
+    doc,
+    knowledge,
+    notes,
+    stats,
+    translation,
+    outlineItems,
+    publishStatus,
+    refreshPublishStatus,
+    activePublished,
+    metaText,
+  } = useWorkspaceModel({
+    store,
+    ...(translate ? { translate } : {}),
+    ...(publish ? { publish } : {}),
+    tagFilter,
+    viewMode,
     onNotice: setNotice,
-    onStarted: () => setViewMode('read'),
+    onTranslationStarted: () => setViewMode('read'),
   });
-  // 大纲按延迟后的正文计算，避免每个按键都对整篇长 PDF 做一次逐行扫描。
-  const outlineItems = useMemo(() => parseArticleOutline(deferredBody), [deferredBody]);
-  useEffect(() => {
-    // 视图偏好不持久化也能继续使用。
-    writePref(VIEW_KEY, viewMode);
-  }, [viewMode]);
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
   useWorkspaceShortcuts(store, palette);
-  const { status: publishStatus, refresh: refreshPublishStatus } = usePublishStatus(
-    publish,
-    snapshot.notes.length,
-  );
-  const activePublished = active ? publishStatus[active.id] === 'published' : false;
 
   useEffect(() => {
     setPendingDelete(false);
@@ -217,34 +144,23 @@ export function WorkspaceView({
   }, []);
 
   // 站内跳转统一走返回栈：指向栈顶的那篇就原路退回，否则把当前笔记压栈。
-  const { previousId, navigate, goBack, openFresh, createNote } = useReturnStack(store, activeId);
-
-  const openWiki = useCallback(
-    (target: string) => {
-      const note = resolveWikiNote(knowledge, target);
-      if (!note) {
-        setNotice(`未找到笔记「${target}」`);
-        return;
-      }
-      void navigate(note.id);
-    },
-    [knowledge, navigate],
-  );
-
-  const previousNote = previousId
-    ? snapshot.notes.find((note) => note.id === previousId)
-    : undefined;
-  const backTitle = previousId ? previousNote?.title || '未命名笔记' : null;
-
-  const copyWikiLink = useCallback(async () => {
-    if (!active) return;
-    try {
-      await navigator.clipboard?.writeText(`[[${active.title}]]`);
-      setNotice('已复制双链');
-    } catch {
-      setNotice('复制失败');
-    }
-  }, [active]);
+  const {
+    navigate,
+    goBack,
+    openFresh,
+    createNote,
+    openWiki,
+    openNoteRef,
+    backTitle,
+    copyWikiLink,
+  } = useWorkspaceNavigation({
+    store,
+    notes: snapshot.notes,
+    knowledge,
+    active,
+    activeId,
+    setNotice,
+  });
 
   const actions = useMemo<PaletteAction[]>(() => {
     const list: PaletteAction[] = [
@@ -299,14 +215,7 @@ export function WorkspaceView({
     return list;
   }, [copyWikiLink, createNote, onToggleTheme, openFresh, snapshot.notes, store, theme]);
 
-  const metaText =
-    autosave.status === 'saving'
-      ? '自动保存中…'
-      : autosave.status === 'error'
-        ? '自动保存失败'
-        : snapshot.dirty
-          ? '未保存 · 将自动保存'
-          : snapshot.message || '已保存';
+  const verdictRecords = useVerdictRecords();
 
   return (
     <div
@@ -323,6 +232,7 @@ export function WorkspaceView({
         status={snapshot.status}
         stats={stats}
         publishStatus={publish ? publishStatus : undefined}
+        verdictRecords={verdictRecords}
         hidden={sidebar.collapsed}
         onOpen={openFresh}
         onCreate={createNote}
@@ -350,26 +260,33 @@ export function WorkspaceView({
         {active ? (
           <>
             <NoteHeader
-              store={store}
-              active={active}
-              dirty={snapshot.dirty}
-              metaText={metaText}
-              viewMode={viewMode}
-              onViewMode={setViewMode}
-              showOutline={showOutline}
-              onToggleOutline={() => setShowOutline((value) => !value)}
-              onDelete={() => setPendingDelete(true)}
-              onNotice={setNotice}
-              onPublishChanged={refreshPublishStatus}
-              {...(image ? { image } : {})}
-              {...(translate ? { translate } : {})}
-              translation={translation.state}
-              onTranslateStart={translation.start}
-              onTranslateCancel={translation.cancel}
-              onTranslateDismiss={translation.dismiss}
-              {...(writing ? { writing } : {})}
-              {...(publish ? { publish } : {})}
-              {...(onOpenExternal ? { onOpenExternal } : {})}
+              document={{
+                store,
+                active,
+                dirty: snapshot.dirty,
+                metaText,
+                viewMode,
+                onViewMode: setViewMode,
+                showOutline,
+                onToggleOutline: () => setShowOutline((value) => !value),
+              }}
+              tools={{
+                ...(image ? { image } : {}),
+                ...(translate ? { translate } : {}),
+                translation: translation.state,
+                onTranslateStart: translation.start,
+                onTranslateCancel: translation.cancel,
+                onTranslateDismiss: translation.dismiss,
+                ...(writing ? { writing } : {}),
+                ...(publish ? { publish } : {}),
+              }}
+              actions={{
+                onDelete: () => setPendingDelete(true),
+                onNotice: setNotice,
+                onPublishChanged: refreshPublishStatus,
+                ...(onOpenExternal ? { onOpenExternal } : {}),
+                onOpenNoteRef: openNoteRef,
+              }}
             />
             {cleaning &&
               active.source.kind === 'manual' &&

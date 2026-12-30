@@ -4,6 +4,7 @@ import type {
   ConceptRecordStore,
   KeyValueStore,
   MemoryRecordStore,
+  VerdictRecordStore,
 } from '@ports';
 
 /**
@@ -41,6 +42,19 @@ export function createKeyValueChatHistoryStore(keyValue: KeyValueStore): ChatHis
 /** 浏览器预览用的长期回忆：映射到 localStorage 单键（对应工作区 `assistant/memories.json`）。 */
 export function createKeyValueMemoryRecordStore(keyValue: KeyValueStore): MemoryRecordStore {
   const key = 'touchstone.records.assistant.memories';
+  return {
+    async load() {
+      return keyValue.get(key);
+    },
+    async save(text) {
+      keyValue.set(key, text);
+    },
+  };
+}
+
+/** 浏览器预览用的结论记录：整份映射到 localStorage 单键（对应工作区 `.touchstone/verdicts/records.json`）。 */
+export function createKeyValueVerdictRecordStore(keyValue: KeyValueStore): VerdictRecordStore {
+  const key = 'touchstone.records.verdicts';
   return {
     async load() {
       return keyValue.get(key);

@@ -14,7 +14,9 @@ import {
   createTauriFs,
   createTauriHttpFetch,
   createTauriMemoryRecordStore,
+  createTauriVerdictRecordStore,
   createKeyValueMemoryRecordStore,
+  createKeyValueVerdictRecordStore,
   createMemoryConfigStore,
   createMemorySecretStore,
   createTauriNoteRepository,
@@ -75,7 +77,14 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   const memoryRecords = fs
     ? createTauriMemoryRecordStore(fs)
     : createKeyValueMemoryRecordStore(keyValue);
-  const assistant = createAssistantStores(keyValue, { recordStore: memoryRecords });
+  // 结论检验记录同样属于用户内容，落工作区 `.touchstone/verdicts/records.json`（ADR 0084）。
+  const verdictRecordStore = fs
+    ? createTauriVerdictRecordStore(fs)
+    : createKeyValueVerdictRecordStore(keyValue);
+  const assistant = createAssistantStores(keyValue, {
+    recordStore: memoryRecords,
+    verdictRecordStore,
+  });
   const chatPreferences = createChatPreferences(keyValue);
   const modelRouting = createModelRouting(keyValue);
   const services = { assistant, chatPreferences, modelRouting };
@@ -222,6 +231,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     embedding: ragStack.embedding,
   });
   await assistant.memoryStore.ready();
+  await assistant.verdictRecords.ready();
   withdrawPublished = async (noteId) => {
     await ragStack.publish.withdraw(noteId);
   };
@@ -230,6 +240,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     repository,
     importStore: imports.importStore,
     concepts,
+    verdictRecords: assistant.verdictRecords,
     publisher: ragStack.publisher,
     syncIndex: ragStack.syncIndex,
   });

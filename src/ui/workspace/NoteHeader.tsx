@@ -3,6 +3,7 @@ import type {
   ImageService,
   PublishPipeline,
   TranslateService,
+  VerdictSuggestionArgs,
   WorkspaceStore,
   WritingService,
 } from '@services';
@@ -12,11 +13,12 @@ import { TranslateControls } from '../reading/TranslateControls';
 import type { ViewMode } from '../reading/ArticleStage';
 import type { TranslationState } from '../reading/useTranslation';
 import { Icon } from '../shell/Icon';
+import { SentencePanel } from '../verdict/SentencePanel';
 import { VerdictBar } from '../verdict/VerdictBar';
 import { WritingTool } from '../write/WritingDock';
 import { STATUS_LABEL } from '../workspace-meta';
 
-export interface NoteHeaderProps {
+export interface NoteHeaderDocument {
   store: WorkspaceStore;
   active: Note;
   dirty: boolean;
@@ -26,9 +28,9 @@ export interface NoteHeaderProps {
   onViewMode(mode: ViewMode): void;
   showOutline: boolean;
   onToggleOutline(): void;
-  onDelete(): void;
-  onNotice(message: string): void;
-  onPublishChanged(): void;
+}
+
+export interface NoteHeaderTools {
   image?: ImageService;
   translate?: TranslateService;
   translation: TranslationState | null;
@@ -37,7 +39,22 @@ export interface NoteHeaderProps {
   onTranslateDismiss(): void;
   writing?: WritingService;
   publish?: PublishPipeline;
+}
+
+export interface NoteHeaderActions {
+  onDelete(): void;
+  onNotice(message: string): void;
+  onPublishChanged(): void;
   onOpenExternal?: (url: string) => void;
+  /** 结论证据回跳：按 id 或标题解析并打开另一篇笔记，未找到返回 false。 */
+  onOpenNoteRef?: (ref: string) => boolean;
+}
+
+/** 按职责分组的笔记头条契约：文档操作、工具服务与通知/回调，避免二十余项 prop 平铺透传。 */
+export interface NoteHeaderProps {
+  document: NoteHeaderDocument;
+  tools: NoteHeaderTools;
+  actions: NoteHeaderActions;
 }
 
 const VIEW_MODES: ReadonlyArray<readonly [ViewMode, string, string]> = [
@@ -49,31 +66,23 @@ const VIEW_MODES: ReadonlyArray<readonly [ViewMode, string, string]> = [
 /**
  * 笔记头条两行布局（控件统一 28px 高）：
  * - 主行：标题、状态胶囊、【编辑|分栏|阅读】、结论检验三态+⚠、结论记录、保存；
- * - 次行：RAG 状态 pill + 发布/撤回 ┃ 自动保存状态 ┃ 大纲 ┃ 翻译、写作 ┃ ⋯ 更多、删除。
+ * - 次行：RAG 状态 pill + 发布/撤回 ┃ 自动保存状态 ┃ 句级标注 ┃ 大纲 ┃ 翻译、写作 ┃ ⋯ 更多、删除。
  * 低频操作（笔记设置、生成配图、语音转写、朗读）收进「⋯」菜单，见 `NoteTools`。
  */
-export function NoteHeader({
-  store,
-  active,
-  dirty,
-  metaText,
-  viewMode,
-  onViewMode,
-  showOutline,
-  onToggleOutline,
-  onDelete,
-  onNotice,
-  onPublishChanged,
-  image,
-  translate,
-  translation,
-  onTranslateStart,
-  onTranslateCancel,
-  onTranslateDismiss,
-  writing,
-  publish,
-  onOpenExternal,
-}: NoteHeaderProps) {
+export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
+  const { store, active, dirty, metaText, viewMode, onViewMode, showOutline, onToggleOutline } =
+    document;
+  const {
+    image,
+    translate,
+    translation,
+    onTranslateStart,
+    onTranslateCancel,
+    onTranslateDismiss,
+    writing,
+    publish,
+  } = tools;
+  const { onDelete, onNotice, onPublishChanged, onOpenExternal, onOpenNoteRef } = actions;
   const statusEditable = active.status === 'draft' || active.status === 'cleaned';
   return (
     <header className="note-header" data-testid="note-header">
@@ -117,8 +126,15 @@ export function NoteHeader({
         </div>
         <VerdictBar
           noteId={active.id}
+          title={active.title}
           verdict={active.verdict}
+          body={active.body}
           onVerdict={(verdict) => store.setVerdict(verdict)}
+          {...(onOpenNoteRef ? { onOpenNoteRef } : {})}
+          {...(onOpenExternal ? { onOpenExternal } : {})}
+          {...(writing
+            ? { onSuggest: (args: VerdictSuggestionArgs) => writing.suggestVerdict(args) }
+            : {})}
         />
         <button
           className="button button--accent"
@@ -141,6 +157,7 @@ export function NoteHeader({
         <div className="note-header__tail">
           <span className="editor-meta">{metaText}</span>
           <div className="note-header__actions">
+            <SentencePanel noteId={active.id} body={active.body} verdict={active.verdict} />
             <button
               type="button"
               className="button button--ghost button--icon"

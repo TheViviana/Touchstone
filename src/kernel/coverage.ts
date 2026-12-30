@@ -1,5 +1,8 @@
 import { TouchstoneError } from './errors';
 import { countMarkdown } from './markdown-count';
+import type { CoverageCounts } from './markdown-count';
+
+export type { CoverageCounts } from './markdown-count';
 
 export type CoverageMode = 'fidelity' | 'clean';
 export type CoverageVerdict = 'pass' | 'fail' | 'needs-confirmation';
@@ -10,17 +13,6 @@ export type CoverageBlockType =
   'text' | 'heading' | 'table' | 'image' | 'formula' | 'header' | 'footer' | 'unknown';
 /** 来源决定字符阈值分档：PDF 文本层有连字符与字距的固有误差。 */
 export type CoverageSourceKind = 'pdf' | 'html' | 'epub' | 'markdown' | 'manual';
-
-export interface CoverageCounts {
-  chars: number;
-  headings: number;
-  links: number;
-  images: number;
-  tables: number;
-  tableRows: number;
-  tableCells: number;
-  footnotes: number;
-}
 
 export interface UnmeasuredMetric {
   metric: CoverageMetric;

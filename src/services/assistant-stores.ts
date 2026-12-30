@@ -2,7 +2,7 @@
  * 助手域的服务容器：把提示词、技能、回忆、个人资料与结论记录一次性装配好。
  * 组合根创建一次，界面经 `AppServices` 上下文取用；不再有模块级单例。
  */
-import type { MemoryRecordStore } from '@ports';
+import type { MemoryRecordStore, VerdictRecordStore } from '@ports';
 import type { KeyValueStore } from '@ports';
 import { createProfileStore } from './assistant-profile';
 import type { ProfileStore } from './assistant-profile';
@@ -24,6 +24,8 @@ export interface AssistantStores {
 export interface AssistantStoresOptions {
   /** 工作区文件存储（compose 注入）；缺省时回忆走旧 KV（测试与预览兼容）。 */
   recordStore?: MemoryRecordStore;
+  /** 结论记录工作区文件存储（compose 注入）；缺省时退回旧 KV（测试与预览兼容）。 */
+  verdictRecordStore?: VerdictRecordStore;
   /** 向量缓存后端；缺省复用 backend。 */
   cache?: KeyValueStore;
 }
@@ -41,6 +43,9 @@ export function createAssistantStores(
     promptLibrary: createPromptLibrary(backend),
     skillLibrary: createSkillLibrary(backend),
     memoryStore: createMemoryStore(backend, memoryOptions),
-    verdictRecords: createVerdictRecords(backend),
+    verdictRecords: createVerdictRecords(
+      backend,
+      options.verdictRecordStore ? { recordStore: options.verdictRecordStore } : {},
+    ),
   };
 }

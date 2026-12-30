@@ -199,3 +199,20 @@ test('索引同步失败会抛出并阻止后续清理，避免笔记已删但�
   expect(syncIndex).toHaveBeenCalledTimes(1);
   expect(purgeNote).not.toHaveBeenCalled();
 });
+
+test('删除清理同步移除结论记录；清理失败会抛出以便中止删除并重试', async () => {
+  const repository = createMemoryNoteRepository([sample('n1')], clock);
+  const importStore = createMemoryImportStore();
+  const verdictRecords = { remove: vi.fn(async () => true) };
+  const lifecycle = createNoteLifecycle({ repository, importStore, verdictRecords });
+  await lifecycle.purge(sample('n1'));
+  expect(verdictRecords.remove).toHaveBeenCalledWith('n1');
+
+  const failing = { remove: vi.fn(async () => Promise.reject(new Error('磁盘只读'))) };
+  const abortLifecycle = createNoteLifecycle({
+    repository,
+    importStore,
+    verdictRecords: failing,
+  });
+  await expect(abortLifecycle.purge(sample('n1'))).rejects.toThrow('磁盘只读');
+});

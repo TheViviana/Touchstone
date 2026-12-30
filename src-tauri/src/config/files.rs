@@ -1,8 +1,8 @@
 //! 应用配置目录、`config.toml` 定位与首次创建（从 config.rs 拆出，保持单文件 ≤ 600 行）。
-use super::{
-    apply_env_overrides, default_config_text, validate_mineru_mode, validate_mineru_ocr_mode,
-    validate_mineru_tier, validate_pdf_engine, AppConfig,
+use super::validate::{
+    validate_mineru_mode, validate_mineru_ocr_mode, validate_mineru_tier, validate_pdf_engine,
 };
+use super::{apply_env_overrides, default_config_text, AppConfig};
 use crate::error::{AppError, ErrorCode};
 use std::fs;
 use std::path::PathBuf;

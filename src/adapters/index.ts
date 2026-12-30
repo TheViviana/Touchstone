@@ -3,6 +3,7 @@ export {
   createKeyValueChatHistoryStore,
   createKeyValueConceptRecordStore,
   createKeyValueMemoryRecordStore,
+  createKeyValueVerdictRecordStore,
 } from './browser/assistant-records';
 export { createTauriFs } from './tauri/fs';
 export type { FsEntry, FsPort, FsStat, FsWriteResult, InvokeFn } from './tauri/fs';
@@ -111,11 +112,13 @@ export {
   createTauriChatHistoryStore,
   createTauriConceptRecordStore,
   createTauriMemoryRecordStore,
+  createTauriVerdictRecordStore,
 } from './tauri/assistant-records';
 export {
   createMemoryChatHistoryStore,
   createMemoryConceptRecordStore,
   createMemoryMemoryRecordStore,
+  createMemoryVerdictRecordStore,
 } from './memory/assistant-records';
 export { createOmlxPanoramaModel } from './llm/panorama-model';
 export { createTauriExternalOpener } from './tauri/external-link';

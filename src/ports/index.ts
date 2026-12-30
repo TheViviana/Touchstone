@@ -1,6 +1,11 @@
 export type { Clock, IdGenerator, NoteIssue, NoteRepository } from './workspace';
 export type { KeyValueStore } from './key-value';
-export type { ChatHistoryStore, ConceptRecordStore, MemoryRecordStore } from './assistant-records';
+export type {
+  ChatHistoryStore,
+  ConceptRecordStore,
+  MemoryRecordStore,
+  VerdictRecordStore,
+} from './assistant-records';
 export type { ChatStreamEvent, ResponseFormat, ToolCall, ToolSpec } from './assistant-model';
 export type {
   AgentDraftProposal,

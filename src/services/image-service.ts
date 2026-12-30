@@ -1,6 +1,7 @@
 /** 图像生成服务：校验输入、合并已保存默认值、调用端口，并把确认后的图片落盘到 attachments/。 */
 import { TouchstoneError, toTouchstoneError } from '@kernel';
 import type { AppConfigStore, ImageGenerationPort } from '@ports';
+import { nextId } from './assistant-common';
 import type { AttachmentService } from './attachment-service';
 
 export const IMAGE_SIZE_OPTIONS = [
@@ -50,13 +51,6 @@ export interface ImageServiceDeps {
   readonly port: ImageGenerationPort;
   readonly attachments: Pick<AttachmentService, 'save'>;
   readonly config?: Pick<AppConfigStore, 'load'>;
-}
-
-function nextId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `img-${crypto.randomUUID()}`;
-  }
-  return `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function createImageService(deps: ImageServiceDeps): ImageService {
@@ -127,7 +121,7 @@ export function createImageService(deps: ImageServiceDeps): ImageService {
       return {
         model: outcome.model,
         images: outcome.images.map((image) => ({
-          id: nextId(),
+          id: nextId('img'),
           bytes: image.bytes,
           mediaType: image.mediaType,
           extension: image.extension,

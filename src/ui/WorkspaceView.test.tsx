@@ -577,3 +577,22 @@ test('命令面板动作：新建、保存、切主题、切分栏、切大纲�
   await waitFor(() => expect(screen.getByText('复制失败')).toBeInTheDocument());
   view.unmount();
 });
+
+test('结论证据可回跳笔记，找不到时底部提示且浮窗不收起', async () => {
+  const fixture = fakeStore({
+    notes: [sample(), sample({ id: 'n2', title: '另一篇' })],
+    active: sample(),
+  });
+  renderView(fixture.store);
+  await userEvent.click(screen.getByTestId('verdict-review-toggle'));
+  fireEvent.change(screen.getByLabelText('证据与引用'), { target: { value: '[[另一篇]]' } });
+  await userEvent.click(screen.getByTestId('verdict-evidence-note'));
+  await waitFor(() => expect(fixture.store.open).toHaveBeenCalledWith('n2'));
+  expect(screen.queryByTestId('verdict-review')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('verdict-review-toggle'));
+  fireEvent.change(screen.getByLabelText('证据与引用'), { target: { value: '[[无]]' } });
+  await userEvent.click(screen.getByTestId('verdict-evidence-note'));
+  expect(fixture.store.open).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('workspace-toast')).toHaveTextContent('未找到笔记「无」');
+  expect(screen.getByTestId('verdict-review')).toBeInTheDocument();
+});

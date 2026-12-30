@@ -142,51 +142,6 @@
   appearance: none;
 }
 
-/* 结论检验提示的 ⚠：挂在分段右侧的独立 20px 按钮，点开浮窗展示整句，不改变分段宽度。 */
-.verdict-advisory-anchor {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.verdict-advisory-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--warning);
-  cursor: pointer;
-  transition: var(--transition-ui);
-}
-
-.verdict-advisory-trigger:hover {
-  background: var(--warning-soft);
-}
-
-.popover--advisory {
-  width: min(320px, calc(100vw - 16px));
-}
-
-.verdict-advisory {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--fs-11);
-  line-height: 1.6;
-}
-
-/* 结论记录：固定文案 + 图标；已记录只在文字后加 6px 圆点，不改文案宽度。 */
-.verdict-record-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
 /* 发布状态 pill：28px 高、只读展示（未发布 / 已发布，标题过长省略）。 */
 .publish-pill {
   display: inline-flex;
@@ -302,26 +257,4 @@
   color: var(--danger);
   font-size: var(--fs-11);
   line-height: 1.5;
-}
-
-/* 结论记录：与第一排状态/分段一致的描边按钮，点开浮窗填写理由与证据，不再把表单挤进头条。 */
-.verdict-record-anchor {
-  flex: none;
-}
-
-.verdict-record-toggle {
-  border-color: var(--line);
-  background: var(--surface-1);
-  color: var(--text-primary);
-}
-
-.popover--verdict {
-  width: min(360px, calc(100vw - 16px));
-}
-
-.popover--verdict .verdict-review {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }

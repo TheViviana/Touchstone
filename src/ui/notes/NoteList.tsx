@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { fnv1a64 } from '@kernel';
 import type { Note, Verdict } from '@kernel';
-import type { PublishStatus } from '@services';
+import type { PublishStatus, VerdictRecord } from '@services';
 import { publishStatusLabel } from '@services';
 import { Icon } from '../shell/Icon';
 
@@ -20,6 +21,8 @@ export interface NoteListProps {
   stats: { notes: number; tags: number; verified: number; open: number };
   /** 发布记录状态（publish-log），与详情区的发布入口同源。 */
   publishStatus?: Record<string, PublishStatus>;
+  /** 结论记录（verdicts/records.json），「待验证」筛选下显示理由记录状态与等待时长。 */
+  verdictRecords?: Record<string, VerdictRecord>;
   /** 折叠时整体 hidden 但保持挂载，保住滚动位置与筛选状态。 */
   hidden: boolean;
   onOpen: (id: string) => void;
@@ -43,6 +46,53 @@ const VERDICT_LABEL: Record<string, string> = {
 };
 
 const TAG_PREVIEW_COUNT = 8;
+const DAY_MS = 86_400_000;
+
+export type VerdictReasonState = 'missing' | 'recorded' | 'stale';
+
+const REASON_STATE_LABEL: Record<VerdictReasonState, string> = {
+  missing: '未记录理由',
+  recorded: '已记录理由',
+  stale: '理由已过期',
+};
+
+/** 待验证队列的理由记录状态：未记录 / 已记录 / 正文变动导致理由已过期。 */
+export function verdictReasonState(
+  note: Note,
+  record: VerdictRecord | undefined,
+): VerdictReasonState {
+  if (!record || (record.reason === '' && record.evidence.length === 0)) return 'missing';
+  const stale = Boolean(record.noteHash && fnv1a64(note.body) !== record.noteHash);
+  return stale ? 'stale' : 'recorded';
+}
+
+/** 队列等待时长的起点：优先取最近一次结论记录时间，没有记录则取笔记更新时间；非法时间排最后。 */
+export function verdictQueueTime(note: Note, record: VerdictRecord | undefined): number {
+  const ms = Date.parse(record?.updatedAt || note.updatedAt);
+  return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER;
+}
+
+export function verdictWaitDays(
+  note: Note,
+  record: VerdictRecord | undefined,
+  now: number,
+): number | null {
+  const time = verdictQueueTime(note, record);
+  if (time === Number.MAX_SAFE_INTEGER) return null;
+  return Math.max(0, Math.floor((now - time) / DAY_MS));
+}
+
+function openQueueLabel(
+  note: Note,
+  record: VerdictRecord | undefined,
+  now: number,
+): { state: VerdictReasonState; text: string } | null {
+  const state = verdictReasonState(note, record);
+  const days = verdictWaitDays(note, record, now);
+  const text =
+    days === null ? REASON_STATE_LABEL[state] : `${REASON_STATE_LABEL[state]} · 等待 ${days} 天`;
+  return { state, text };
+}
 
 interface TagFilterProps {
   tags: NoteListTag[];
@@ -115,6 +165,7 @@ export function NoteList({
   status,
   stats,
   publishStatus,
+  verdictRecords,
   hidden,
   onOpen,
   onCreate,
@@ -122,9 +173,19 @@ export function NoteList({
   onTag,
 }: NoteListProps) {
   const [verdictFilter, setVerdictFilter] = useState<Verdict | null>(null);
-  const visibleNotes = verdictFilter
+  const filteredNotes = verdictFilter
     ? notes.filter((note) => note.verdict === verdictFilter)
     : notes;
+  // 「待验证」筛选即处理队列：等待最久（记录/更新时间最早）排最前，未记录理由的也一并可见。
+  const visibleNotes =
+    verdictFilter === 'open'
+      ? [...filteredNotes].sort(
+          (a, b) =>
+            verdictQueueTime(a, verdictRecords?.[a.id]) -
+            verdictQueueTime(b, verdictRecords?.[b.id]),
+        )
+      : filteredNotes;
+  const now = Date.now();
   return (
     <aside className="sidebar" aria-label="知识库" hidden={hidden}>
       <header className="sidebar-head">
@@ -205,10 +266,15 @@ export function NoteList({
         <div className="note-list">
           {visibleNotes.map((note) => {
             const publish = publishStatus?.[note.id];
+            const queue =
+              verdictFilter === 'open'
+                ? openQueueLabel(note, verdictRecords?.[note.id], now)
+                : null;
             return (
               <button
                 key={note.id}
                 data-testid="note-row"
+                data-reason-state={queue?.state}
                 className={`note-item${note.id === activeId ? ' note-item--active' : ''}`}
                 onClick={() => onOpen(note.id)}
               >
@@ -220,6 +286,7 @@ export function NoteList({
                 <span className="note-item__meta">
                   {STATUS_LABEL[note.status] ?? note.status} ·{' '}
                   {VERDICT_LABEL[note.verdict] ?? note.verdict}
+                  {queue ? ` · ${queue.text}` : ''}
                 </span>
                 {publish && (
                   <span

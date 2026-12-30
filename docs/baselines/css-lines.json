@@ -1,7 +1,7 @@
 {
-  "note": "P1-2 拆分后按文件登记；只降不升（CL-264 因 T4 体检总览与首次引导新增样式，主动登记 settings-diagnostics.css 新基线 271；CL-283 清理未使用样式后同步下调相关文件基线）；新增样式文件须登记基线；CL-317 新增顶层错误降级页样式 features/app-fallback.css 并登记基线 41；CL-348 新增 features/note-header.css 登记基线 191；CL-349 笔记头条按钮统一 28px 与「⋯」菜单分组重做：note-header.css 191→316（状态胶囊、结论圆点、28px pill、32px 分组菜单项），editor.css 321→299（清掉已迁出的工具栏死样式，新增 toast），chip.css 47→34（删除迁出的 .status-locked）；CL-350 结论记录改描边按钮+浮窗：note-header.css 298→316（描边触发按钮、浮窗宽度与内嵌去掉卡片壳）；CL-351 只读状态改金色 20px 角标（字号不变）：note-header.css 316→319；CL-353 发布区保留实体盒供桌面 E2E 判定可见：note-header.css 319→328",
+  "note": "P1-2 拆分后按文件登记；只降不升（CL-264 因 T4 体检总览与首次引导新增样式，主动登记 settings-diagnostics.css 新基线 271；CL-283 清理未使用样式后同步下调相关文件基线）；新增样式文件须登记基线；CL-317 新增顶层错误降级页样式 features/app-fallback.css 并登记基线 41；CL-348 新增 features/note-header.css 登记基线 191；CL-349 笔记头条按钮统一 28px 与「⋯」菜单分组重做：note-header.css 191→316（状态胶囊、结论圆点、28px pill、32px 分组菜单项），editor.css 321→299（清掉已迁出的工具栏死样式，新增 toast），chip.css 47→34（删除迁出的 .status-locked）；CL-350 结论记录改描边按钮+浮窗：note-header.css 298→316（描边触发按钮、浮窗宽度与内嵌去掉卡片壳）；CL-351 只读状态改金色 20px 角标（字号不变）：note-header.css 316→319；CL-353 发布区保留实体盒供桌面 E2E 判定可见：note-header.css 319→328；CL-357 结论证据回跳：note-header.css 328→395（证据条目列表与可点样式，按 countLines 口径）；CL-358 结论 AI 建议草稿：note-header.css 395→449（`.verdict-ai*` 样式，按 countLines 口径）；CL-359 结论/标注样式拆分到 features/verdict.css（372 行），note-header.css 449→261，app.css 34→35",
   "lines": {
-    "src/styles/app.css": 34,
+    "src/styles/app.css": 35,
     "src/styles/tokens.css": 459,
     "src/styles/layout/shell.css": 40,
     "src/styles/features/settings.css": 496,
@@ -34,6 +34,7 @@
     "src/styles/features/assistant-settings.css": 307,
     "src/styles/features/chat-extras.css": 172,
     "src/styles/features/app-fallback.css": 41,
-    "src/styles/features/note-header.css": 328
+    "src/styles/features/note-header.css": 261,
+    "src/styles/features/verdict.css": 372
   }
 }

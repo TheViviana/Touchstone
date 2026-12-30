@@ -4,9 +4,11 @@
  */
 import {
   TouchstoneError,
+  buildVerdictSuggestionMessages,
   contentHashOf,
   estimateGenerationTokens,
   parsePromptPackYaml,
+  parseVerdictSuggestion,
   renderPromptMessages,
   renderPromptVariables,
   renderPromptPackYaml,
@@ -18,6 +20,8 @@ import type {
   PromptPack,
   PromptPackValidation,
   PromptVariableValues,
+  Verdict,
+  VerdictSuggestionDraft,
 } from '@kernel';
 import type {
   Clock,
@@ -77,6 +81,18 @@ export interface GenerateWritingArgs {
   readonly memoryContext?: string;
 }
 
+export interface VerdictSuggestionArgs {
+  readonly noteId: string;
+  readonly title: string;
+  readonly body: string;
+  readonly verdict: Verdict;
+  readonly reason: string;
+  readonly evidence: readonly string[];
+  readonly signal?: AbortSignal;
+}
+
+export type VerdictSuggestion = VerdictSuggestionDraft;
+
 export interface WritingService {
   listPacks(): Promise<WritingPackSummary[]>;
   loadPack(id: string): Promise<string | null>;
@@ -86,6 +102,11 @@ export interface WritingService {
   savePack(yaml: string): Promise<SavedPromptPack>;
   /** 生成改写提案：不写正文、不写记录以外的文件；接受写入由界面在确认后调用。 */
   generate(args: GenerateWritingArgs): Promise<WritingProposal>;
+  /**
+   * AI 结论建议草稿（ADR 0087）：只回传建议判定/理由/证据，不写结论记录、不改笔记判定、
+   * 不写生成记录；因此界面的「填入草稿」与「保存结论记录」都必须由用户分别确认。
+   */
+  suggestVerdict(args: VerdictSuggestionArgs): Promise<VerdictSuggestion>;
   generations(): Promise<GenerationRecord[]>;
 }
 
@@ -117,6 +138,21 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
   const clock = deps.clock ?? { now: () => new Date().toISOString() };
   const ids = deps.ids ?? { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
   const nowMs = deps.nowMs ?? (() => Date.now());
+  const requireLlmKey = async (): Promise<void> => {
+    if (!deps.secrets) return;
+    let configured: boolean;
+    try {
+      configured = await deps.secrets.hasLlmKey();
+    } catch (error) {
+      throw toTouchstoneError(error, 'LLM_AUTH_FAILED');
+    }
+    if (!configured) {
+      throw new TouchstoneError(
+        'LLM_AUTH_FAILED',
+        '尚未配置 oMLX API Key，请先在左下角「设置 → 模型与密钥」中保存',
+      );
+    }
+  };
 
   return {
     async listPacks() {
@@ -164,20 +200,7 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
       if (args.memoryContext?.trim())
         systemBlocks.push(`长期回忆（供参考）：\n${render(args.memoryContext.trim())}`);
       const messages = { system: systemBlocks.join('\n\n'), user: base.user };
-      if (deps.secrets) {
-        let configured: boolean;
-        try {
-          configured = await deps.secrets.hasLlmKey();
-        } catch (error) {
-          throw toTouchstoneError(error, 'LLM_AUTH_FAILED');
-        }
-        if (!configured) {
-          throw new TouchstoneError(
-            'LLM_AUTH_FAILED',
-            '尚未配置 oMLX API Key，请先在左下角「设置 → 模型与密钥」中保存',
-          );
-        }
-      }
+      await requireLlmKey();
       const promptText = `${messages.system}\n\n${messages.user}`;
       const promptHash = await contentHashOf(promptText);
       const startedAt = nowMs();
@@ -225,6 +248,33 @@ export function createWritingService(deps: WritingServiceDeps): WritingService {
         record,
         ...(generated.reasoning ? { reasoning: generated.reasoning } : {}),
       };
+    },
+
+    async suggestVerdict(args) {
+      if (args.noteId.trim() === '') {
+        throw new TouchstoneError('STATE_INVALID', '缺少笔记 id，无法生成结论建议');
+      }
+      await requireLlmKey();
+      const messages = buildVerdictSuggestionMessages({
+        title: args.title,
+        body: args.body,
+        verdict: args.verdict,
+        reason: args.reason,
+        evidence: args.evidence,
+      });
+      const routed = deps.routeModel?.().trim() ?? '';
+      let generated;
+      try {
+        generated = await deps.model.generate({
+          system: messages.system,
+          user: messages.user,
+          ...(routed !== '' ? { model: routed } : {}),
+          ...(args.signal !== undefined ? { signal: args.signal } : {}),
+        });
+      } catch (error) {
+        throw modelError(error);
+      }
+      return parseVerdictSuggestion(generated.content);
     },
 
     async generations() {

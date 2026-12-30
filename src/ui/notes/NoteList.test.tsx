@@ -1,8 +1,9 @@
+import { fnv1a64 } from '@kernel';
 import type { Note } from '@kernel';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
-import { NoteList } from './NoteList';
+import { afterEach, expect, test, vi } from 'vitest';
+import { NoteList, verdictReasonState, verdictWaitDays } from './NoteList';
 
 function note(tag: string): Note {
   return {
@@ -25,6 +26,10 @@ function note(tag: string): Note {
     body: '',
   };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const tags = Array.from({ length: 10 }, (_, index) => ({
   tag: `标签${index + 1}`,
@@ -97,4 +102,92 @@ test('按结论筛选只显示对应状态的笔记，并可恢复全部', async
   await userEvent.click(screen.getByTestId('verdict-filter-all'));
   expect(screen.getByText('支持笔记')).toBeInTheDocument();
   expect(screen.getByText('证伪笔记')).toBeInTheDocument();
+});
+
+test('待验证筛选按等待最久排序，并显示理由记录状态与等待天数', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-30T00:00:00.000Z'));
+  const oldNote = {
+    ...note('old'),
+    id: 'n-old',
+    title: '最早待验证',
+    updatedAt: '2026-12-20T00:00:00.000Z',
+    body: '旧正文',
+  };
+  const recentNote = {
+    ...note('recent'),
+    id: 'n-recent',
+    title: '刚记录待验证',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    body: '新正文',
+  };
+  const staleNote = {
+    ...note('stale'),
+    id: 'n-stale',
+    title: '过期待验证',
+    updatedAt: '2026-12-10T00:00:00.000Z',
+    body: '被改过的正文',
+  };
+  const records = {
+    'n-recent': {
+      noteId: 'n-recent',
+      verdict: 'open' as const,
+      reason: '刚记的理由',
+      evidence: [],
+      annotations: [],
+      history: [],
+      updatedAt: '2026-12-29T00:00:00.000Z',
+      noteHash: fnv1a64('新正文'),
+    },
+    'n-stale': {
+      noteId: 'n-stale',
+      verdict: 'open' as const,
+      reason: '旧理由',
+      evidence: [],
+      annotations: [],
+      history: [],
+      updatedAt: '2026-12-25T00:00:00.000Z',
+      noteHash: fnv1a64('原来的正文'),
+    },
+  };
+  renderList({ notes: [recentNote, oldNote, staleNote], verdictRecords: records });
+  // 默认列表不显示队列信息，保持原有单行高度。
+  expect(screen.getAllByTestId('note-row')[0]).not.toHaveTextContent('等待');
+
+  await userEvent.click(screen.getByTestId('verdict-filter-open'));
+  const rows = screen.getAllByTestId('note-row');
+  expect(rows.map((row) => row.querySelector('.note-item__title')?.textContent)).toEqual([
+    '最早待验证',
+    '过期待验证',
+    '刚记录待验证',
+  ]);
+  expect(rows[0]).toHaveAttribute('data-reason-state', 'missing');
+  expect(rows[0]).toHaveTextContent('待验证 · 未记录理由 · 等待 10 天');
+  expect(rows[1]).toHaveAttribute('data-reason-state', 'stale');
+  expect(rows[1]).toHaveTextContent('待验证 · 理由已过期 · 等待 5 天');
+  expect(rows[2]).toHaveAttribute('data-reason-state', 'recorded');
+  expect(rows[2]).toHaveTextContent('待验证 · 已记录理由 · 等待 1 天');
+});
+
+test('证据条目也算已记录理由；非法时间不参与等待天数计算', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-30T00:00:00.000Z'));
+  const target = note('x');
+  const record = {
+    noteId: 'n-x',
+    verdict: 'open' as const,
+    reason: '',
+    evidence: [{ kind: 'page' as const, text: '第 1 页', locator: '1' }],
+    annotations: [],
+    history: [],
+    updatedAt: '2026-12-28T00:00:00.000Z',
+  };
+  expect(verdictReasonState(target, record)).toBe('recorded');
+  expect(verdictWaitDays(target, record, Date.parse('2026-12-30T00:00:00.000Z'))).toBe(2);
+  expect(verdictReasonState(target, undefined)).toBe('missing');
+  expect(
+    verdictWaitDays(
+      { ...target, updatedAt: 'not-a-date' },
+      undefined,
+      Date.parse('2026-12-30T00:00:00.000Z'),
+    ),
+  ).toBeNull();
 });
