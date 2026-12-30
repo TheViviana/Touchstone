@@ -76,6 +76,10 @@ test('每题 q 为非空英文，doc/evidence/neg_keys 与 v3 一致，英文判
 test('英文拒答识别：常见英文表达命中，正常英文答案不误伤，中文原标记仍生效', () => {
   const refusals = [
     'This is not mentioned in the knowledge base.',
+    // 产品英文提示词（system.rag.defaultPrompt 规则 1）与内置拒答文案（system.rag.abstain.*）的原句
+    'Not mentioned in the material.',
+    'Not mentioned in the reference material (no relevant content was retrieved).',
+    'The retrieved results are not relevant enough; not mentioned in the reference material.',
     'The topic is not mentioned in the provided documents.',
     'That detail is not covered in the provided context.',
     'I cannot determine the answer from the available text.',

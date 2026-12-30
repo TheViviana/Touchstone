@@ -36,7 +36,12 @@ const REFUSE_MARKERS = [
   '不能确定',
 ];
 // 英文拒答表达：与中文同一套归一化（lower-case、去 markdown 符号与空白）后匹配。
+// 前两条是产品英文提示词与内置拒答文案规定的原句（system.rag.defaultPrompt 规则 1
+// 的 "not mentioned in the material"、system.rag.abstain.* 的 "not mentioned in the
+// reference material"），与中文标记收录「未提及」同理，避免模型正确拒答却被判错。
 const REFUSE_MARKERS_EN = [
+  'not mentioned in the material',
+  'not mentioned in the reference material',
   'not mentioned in the knowledge base',
   'not mentioned in the provided',
   'not covered in the provided',
