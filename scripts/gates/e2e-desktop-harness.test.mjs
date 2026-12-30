@@ -136,3 +136,11 @@ test('每个会话都有对应流程函数且失败截图/日志产物齐全', (
   assert.ok(runSource.includes('session-${id}-failure.png'));
   assert.ok(runSource.includes('2_000'));
 });
+
+test('WebDriver fill 同时支持原生输入框与 contenteditable 编辑器', () => {
+  const source = readFileSync(join(ROOT, 'scripts/e2e-desktop/webdriver.mjs'), 'utf8');
+  assert.ok(source.includes('el.isContentEditable'), 'fill 缺少 contenteditable 分支');
+  assert.ok(source.includes('el.textContent = arguments[1]'), 'fill 未写入 contenteditable 文本');
+  assert.ok(source.includes("new InputEvent('input'"), 'fill 未派发 input 事件');
+  assert.ok(source.includes('selectNodeContents(el)'), 'fill 未把光标放到末尾');
+});

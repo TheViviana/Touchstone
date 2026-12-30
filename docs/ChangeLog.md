@@ -33,6 +33,17 @@
 
 ## 四、记录（倒序）
 
+### CL-372 · 2026-12-30 · 桌面端 E2E · WebDriver fill 适配 contenteditable 问答输入框
+
+- 依据：CL-371 推送后 GitHub Actions run `52735787666` 的 `e2e-desktop` job 失败（`RB-09`），报错 `The HTMLInputElement.value setter can only be used on instances of HTMLInputElement`：CL-368 已将 `chat-input` 从 `<textarea>` 改为 `contenteditable`，而 `scripts/e2e-desktop/webdriver.mjs` 的 `fill` 只走原生 `value` setter。
+- 改动文件：
+  - `scripts/e2e-desktop/webdriver.mjs`：`fill` 增加 `el.isContentEditable` 分支，写入 `textContent`、把选区折叠到末尾并派发 `InputEvent('input', { bubbles: true, inputType: 'insertText', data })`（不支持时回退 `Event('input')`），原生 input/textarea 分支保持不变。
+  - `scripts/gates/e2e-desktop-harness.test.mjs`：新增 WebDriver `fill` 支持 contenteditable 的回归断言。
+  - `docs/06-TESTING.md`：补充 `fill` 兼容 contenteditable 的说明；`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`node --test scripts/gates/e2e-desktop-harness.test.mjs` → 7 passed；`pnpm test:gates` → 246 passed；临时 Playwright WebKit 执行与 WebDriver `fill` 等价的 contenteditable 写入脚本：`chat-input` 写入「备份怎么做？」后 `chat-send` 可用、点击发送后 `chat-user` 含该问题（1 passed，临时 spec 已删除）；`pnpm format:check`、`pnpm gate:coverage-delta`（lines 98.56% / baseline 98.56%）、`pnpm gate:changelog`（CL-001..CL-372, archived 264）、`pnpm gate:docs` → ok；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed），退出码 0。
+- 结论：通过；WebDriver `fill` 已兼容 `contenteditable` 问答输入框，桌面端 E2E RB-09 可写入并发送问题。
+- 遗留项：推送后等待 GitHub Actions `e2e-desktop` 真实 Linux CI 复跑确认。
+
 ### CL-371 · 2026-12-30 · 问答输入区 · 技能前后自动补空格并把光标放进可渲染文本节点
 
 - 依据：用户反馈「可以输入，但是使用技能光标位置显示不正常，而且技能前有文字需要加一个空格，技能后有文字也得需要加一个空格」。Playwright WebKit 复现确认：选完技能后选区停在 token 元素边界（range rect 为 0，WebKit 不渲染光标），且输入框 DOM 中 token 与前后文字没有空格。

@@ -71,13 +71,35 @@ export class WebDriverClient {
     await this.clickElement(elementId);
   }
 
-  /** 绕过键盘事件直接写入受控输入框（CJK 文本在 WebKitWebDriver 下经 sendKeys 不稳）。 */
+  /**
+   * 绕过键盘事件直接写入受控输入框（CJK 文本在 WebKitWebDriver 下经 sendKeys 不稳）。
+   * 原生 input/textarea 走原型上的 value setter；contenteditable 编辑器（问答输入框，CL-368）写 textContent
+   * 并把选区落到末尾后派发 input 事件，等价一次完整输入（CL-372）。
+   */
   async fill(testId, text) {
     const elementId = await this.waitForElement(testId, 15_000);
     await this.clickElement(elementId);
     const ok = await this.execute(
       `const el = document.querySelector('[data-testid="' + arguments[0] + '"]');
        if (!el) return false;
+       if (el.isContentEditable) {
+         el.focus();
+         el.textContent = arguments[1];
+         const range = document.createRange();
+         range.selectNodeContents(el);
+         range.collapse(false);
+         const selection = window.getSelection();
+         if (selection) {
+           selection.removeAllRanges();
+           selection.addRange(range);
+         }
+         const event =
+           typeof InputEvent === 'function'
+             ? new InputEvent('input', { bubbles: true, inputType: 'insertText', data: arguments[1] })
+             : new Event('input', { bubbles: true });
+         el.dispatchEvent(event);
+         return true;
+       }
        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
        const desc = Object.getOwnPropertyDescriptor(proto, 'value');
        if (!desc || typeof desc.set !== 'function') return false;
