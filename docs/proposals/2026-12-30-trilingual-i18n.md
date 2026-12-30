@@ -1,15 +1,11 @@
 # 砚 Touchstone・三语界面（简体中文｜繁體中文｜English）
 
 > 整体改造方案（评审稿，不改产品代码）
-> 文档状态：待评审・日期：2026-12-30
+> 文档状态：已实施（2026-12-30）・日期：2026-12-30
 > 关联文档：
->
 > `docs/02-MODULES.md`
->
 > （分层与禁令）、
->
 > `docs/09-UI-STYLE-PROMPT.md`
->
 > （界面风格规范）、ADR 0005（不引入全局状态库）、ADR 0049（界面偏好）、ADR 0091/0093（内置技能与技能栈）
 
 ## 0. 一页纸摘要
@@ -20,7 +16,7 @@
 | 用户目标     | 在设置里选择「简体中文｜繁體中文｜English」后立即生效并持久化；界面、设置、错误提示、空态、内置技能名称 / 描述 / 内容全部切换；AI 生成内容使用所选语言；重启后保持                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 方案主线     | ① kernel 新增纯数据文案目录 `src/kernel/i18n/`：每条文案是一行三元组 `[简, 繁, 英]`，类型上强制三语齐全，`translate(locale, key, params)` 纯函数；② services 新增 `LocaleStore`（经 `KeyValueStore` 持久化、单写入口，符合 ADR 0005）；③ UI 用 `LocaleProvider` + `useT()` 订阅语言快照，切换即时重渲染；④ 设置 → 通用与个性化顶部新增「界面语言」三档分段；⑤ 内置技能从导入时快照改为按当前语言实时派生（id 不变）；⑥ 错误主文案统一走「错误码 → 本地化 error-guidance」，Rust / 服务原文降为详情；⑦ 新增 `gate:i18n` 防回退（界面层禁止未走 `t()` 的中文字面量） |
 | 关键数字     | 需迁移界面域 23 个、93 个非测试源文件、1748 个中文字面量节点（UTF-8 约 50KB）；`error-guidance` 41 个错误码；内置技能 7 个；当前 JS 产物 gzip 1,432,949 / 预算 1,572,864（余量 139,915 字节）；预计三语目录净增 gzip ≈ 40–55KB，仍在预算内，以 `pnpm gate:bundle-size` 实测为准                                                                                                                                                                                                                                                                                    |
-| 不做什么     | 不改用户笔记 / 导入文档 / 自建技能与提示词 / 历史落盘内容；不引入 i18n 库或新运行时依赖；不重写 Rust 错误字符串；不翻译 `docs/` 帮助文档本体；不做 RTL、其他语种、复数引擎以外的高级 ICU                                                                                                                                                                                                                                                                                                                                                                           |
+| 不做什么     | 不改用户笔记 / 导入文档 / 自建技能与提示词 / 历史落盘内容；不引入 i18n 库或新运行时依赖；P5 已将 Rust 与前端固定技术错误原文统一英文但不改错误码 / IPC / 持久化格式；不翻译 `docs/` 帮助文档本体；不做 RTL、其他语种、复数引擎以外的高级 ICU                                                                                                                                                                                                                                                                                                                       |
 | 分批         | 5 个顺序批次（P0 内核与设置入口 → P1 壳层与设置 → P2 主工作区 → P3 内置技能 / 默认资料与 AI 输出语言 → P4 门禁、回归与文档收口），每批一份可直接执行的提示词，验收后再下一批                                                                                                                                                                                                                                                                                                                                                                                       |
 | 关键风险     | ① 改文案波及 642 个含中文断言的测试文件与视觉快照（对策：简体中文文案逐字不变，现有测试与快照零改动）；② 英文变长导致按钮 / 窄栏溢出（对策：布局验收 + 关键视图英文截图 / 组件断言）；③ 包体预算（对策：实测 `gate:bundle-size`，超预算则拆域懒加载或按流程修订预算）；④ 模型提示词改动影响 RAG 金样（对策：中文提示词逐字不动，仅追加输出语言指令，英文输出不以中文金样口径宣称达标）                                                                                                                                                                             |
 | 决策请求     | 见第 9 节共 5 项：是否按批次推进、首次默认语言、繁体来源（显式三列 vs 运行时转换）、AI 输出语言与内部提示词策略、Rust 错误详情策略                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -77,7 +73,7 @@
 
 - 不引入第三方 i18n 库（i18next /react-intl/ FormatJS / OpenCC 运行时）；不新增运行时依赖。
 
-- 不逐条改写 Rust 里的中文错误字符串（`src-tauri/src/**` 约 1051 行含中文），只通过错误码本地化主文案；Rust 侧仅在需要时补充错误码，不改 IPC 结构。
+- 原计划不逐条改写 Rust 里的中文错误字符串（`src-tauri/src/**` 约 1051 行含中文），只通过错误码本地化主文案；该策略在 P5 修订为：所有进入 `AppError.message/detail` 与用户可见弹窗/前端技术错误的固定文案统一英文，但 `ErrorCode` 41 个码、IPC 命令/字段/JSON 结构与持久化格式保持不变，界面主文案仍按错误码与 locale 本地化，原始英文技术错误仅作折叠 detail 与日志；纯日志/注释/测试名与用户数据/提示词/帮助文档正文不翻译。
 
 - 不翻译 `docs/` 用户帮助文档本体；「查看帮助」按钮文案本地化，锚点仍指向中文文档标题（`ERROR_HELP_BASE_URL` 不变）。
 
@@ -111,13 +107,13 @@ Context 只做「把 store 快照传给子树」的管道（`LocaleProvider`）�
 
 ### 3.3 模型输出语言与系统提示词
 
-| 方案                                                    | 风险 / 代价                                                                                                                            | 结论     |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 全量翻译 RAG / 通用 / 写作 / 工具 系统提示词            | 中文提示词是对着 60 题金样与答案 / 引用门槛反复校准的；英文版无金样护栏，翻译后可能悄悄降低中文路径质量或引入回归                      | 不在本轮 |
-| 不改提示词，只靠「按提问语言作答」                      | 英文界面用户用中文提问会得到中文；繁體界面模型倾向输出简体，无法兑现「切换后内容是所选语言」                                           | 不足     |
-| **保留中文系统提示词正文 + 按界面语言追加输出语言指令** | 简体界面逐字不动（金样路径不变）；非简体界面追加一行「输出语言：English / 繁體中文，引用原文与代码保持原样」；成本极小，可快照测试锁定 | **选**   |
+| 方案                                         | 风险 / 代价                                                                                                                                           | 结论     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 全量翻译 RAG / 通用 / 写作 / 工具 系统提示词 | 中文提示词是对着 60 题金样与答案 / 引用门槛反复校准的；英文版无金样护栏，翻译后可能悄悄降低中文路径质量或引入回归                                     | 不在本轮 |
+| 不改提示词，只靠「按提问语言作答」           | 英文界面用户用中文提问会得到中文；繁體界面模型倾向输出简体，无法兑现「切换后内容是所选语言」                                                          | 不足     |
+| **全量翻译系统提示词（已拍板）**             | 本轮把 RAG / 通用 / 写作 / 工具等系统提示词全部提供三语版本，并新增英文评测（英文问答集 + 答案/引用口径），中文原路径与 60 题金样逐字保留作为回归基线 | **选**   |
 
-内置技能的**名称 / 描述 / 正文**属于可见且会替换的能力资料，提供三语显式版本（`brainstorming` 的英文直接采用 MIT 上游英文原文）。英文系统提示词的完整翻译与英文评测列为后续独立提案。
+内置技能的**名称 / 描述 / 正文**属于可见且会替换的能力资料，提供三语显式版本（`brainstorming` 的英文直接采用 MIT 上游英文原文）。系统提示词按语言取值（简体 = 现中文原串逐字不变；繁體 = 显式繁体版；English = 显式英文版），英文评测用于护栏而非替代现有 60 题中文金样。
 
 ## 4. 目标架构与契约
 
@@ -212,7 +208,7 @@ ui/i18n LocaleProvider ── useLocale()/useT()   kernel translate(locale, key,
 
 - 新增 `scripts/gates/i18n.mjs` + `scripts/gates/i18n.test.mjs`，注册到 `package.json`（`gate:i18n`）与 `scripts/check.mjs`：
 
-  - 用 `typescript` 编译器 API 解析 `src/ui/**/*.{ts,tsx}`（排除测试与 `src/ui/i18n/**`），检测 `StringLiteral` / `NoSubstitutionTemplateLiteral` / 模板片段 / `JsxText` 中的汉字（注释不算），**0 容忍**；迁移期间用 `config/i18n-allowlist.json` 记录按文件计数的剩余基线，只允许下降（棘轮），P4 基线归零并删除清单。
+  - 用 `typescript` 编译器 API 解析 `src/ui/**/*.{ts,tsx}`（排除测试与 `src/ui/i18n/**`），检测 `StringLiteral` / `NoSubstitutionTemplateLiteral` / 模板片段 / `JsxText` 中的汉字（注释不算），**0 容忍**；原迁移期白名单 `config/i18n-allowlist.json` 已在 P4 删除，现行门禁为 UI 中文字面量零容忍 `I18N_UI_CJK`（任一命中报 `相对路径:行号` 与截断预览）。
 
   - 检查 `src/kernel/i18n/messages/**`：三列非空、占位符集合一致、key 无重复、文件行数 ≤ 600、繁体列不含简体专用字符 / 禁用词（复用术语表）。
 
@@ -226,15 +222,16 @@ ui/i18n LocaleProvider ── useLocale()/useT()   kernel translate(locale, key,
 
 每批一份可直接执行的提示词，按顺序交付；每批完成后提交并跑对应门禁，无问题再进入下一批。
 
-| 批次 | 范围                                                                                                                                                                                                                                            | 主要文件                                                                                                                                                                                                                                                                                         | 验收                                                                                                                                                    |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P0   | 内核与入口：i18n 运行时、`LocaleStore`、`LocaleProvider`/`useT`、设置「界面语言」卡片、`html lang`、`gate:i18n` 骨架与白名单基线、ADR 0094 草案                                                                                                 | `src/kernel/i18n/*`、`src/services/locale-service.ts`、`src/ui/i18n/*`、`src/ui/settings/GeneralPanel.tsx`、`src/ui/settings/preferences.ts`（或 prefs 键）、`src/ui/App.tsx`、`scripts/gates/i18n.mjs`、`package.json`、`scripts/check.mjs`、`config/i18n-allowlist.json`、`docs/adr/0094-*.md` | 切换语言立即改设置窗口自身文案（先用 common/settings 少量 key 验证链路）；刷新保持；简体旧测试全绿；新单测过；`pnpm check` 全绿                         |
-| P1   | 壳层与设置全量：common、shell、settings 13 个页面（含 PAGES / 搜索关键词、预设 label、诊断 / 更新 / 导入 / 模型 / 语音 / 图像 / 路由 / RAG / 提示词 / 技能 / 编辑器 / 外观面板）迁移；错误横幅与错误码目录迁移                                  | `src/kernel/i18n/messages/{common,shell,settings,errors}.ts`、`src/ui/shell/*`、`src/ui/settings/*`、`src/kernel/error-guidance.ts`、相关服务展示函数                                                                                                                                            | 设置窗口、壳层、错误横幅三语完整；`gate:i18n` 基线中 shell/settings/errors 归零；组件测试与快照通过                                                     |
-| P2   | 主工作区全量：chat（含 SkillPicker/Composer/MessageList/ 引用 / 工具卡）、assistant、reading/editor/outline/translate、knowledge/import/publish/rag/panorama、rail/notes、verdict、write/speech/dictation/image/staging、onboarding、markdown   | `src/kernel/i18n/messages/{chat,assistant,reading,knowledge,import,verdict,write,onboarding}.ts` 等、对应 `src/ui/**` 文件、`src/kernel/{health-report,panorama,publish,translate}.ts` 展示函数、`src/services/{module-registry,publish-pipeline,diagnostics-service,updater-service}.ts`        | 全界面无硬编码中文；`gate:i18n` 白名单归零；三语切换遍历主要视图测试 / 浏览器 E2E 通过；英文布局无溢出阻塞                                              |
-| P3   | 内置资料与 AI 输出语言：7 个内置技能三语名称 / 描述 / 正文与 `list(locale)` 实时派生；4 条默认提示词指纹判定；默认问候语；默认写作提示词包；`resolveChatSystemPrompt` 等按语言追加输出语言指令；`/` 搜索英文名                                  | `src/kernel/builtin-skills*`、`src/kernel/assistant-text.ts`、`src/kernel/prompt-pack.ts`、`src/services/assistant-library.ts`、`src/services/{model-chat,retrieval-service,tool-loop,writing-service,ask-service,compose-rag}.ts`                                                               | 英文界面技能库 / 选择器 / 欢迎语为英文；技能 id 选中不丢；中文系统提示词逐字不变（快照断言）；非简体界面输出英文 / 繁体指令生效（单测断言 prompt 内容） |
-| P4   | 质量收口与文档：删除 i18n 白名单、补齐三语单测与浏览器 E2E、英文 / 繁体关键截图对比、包体实测入记录、ADR 0094 定稿与索引、`docs/00-INDEX.md`、`02-MODULES.md`、`06-TESTING.md`、`09-UI-STYLE-PROMPT.md`（长度与省略规则如涉及）、`ChangeLog.md` | 上述文档与测试文件；按需 CSS 追加与 `docs/baselines/css-lines.json`                                                                                                                                                                                                                              | `pnpm check`、`pnpm test:coverage`、`pnpm test:e2e`、`pnpm gate:bundle-size` 全绿；三语人工走查清单通过                                                 |
+| 批次 | 范围                                                                                                                                                                                                                                                                                                                                                                                                                 | 主要文件                                                                                                                                                                                                                                                                                          | 验收                                                                                                                                                                                                                    |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0   | 内核与入口：i18n 运行时、`LocaleStore`、`LocaleProvider`/`useT`、设置「界面语言」卡片、`html lang`、`gate:i18n` 骨架与白名单基线、ADR 0094 草案                                                                                                                                                                                                                                                                      | `src/kernel/i18n/*`、`src/services/locale-service.ts`、`src/ui/i18n/*`、`src/ui/settings/GeneralPanel.tsx`、`src/ui/settings/preferences.ts`（或 prefs 键）、`src/ui/App.tsx`、`scripts/gates/i18n.mjs`、`package.json`、`scripts/check.mjs`、`config/i18n-allowlist.json`、`docs/adr/0094-*.md`  | 切换语言立即改设置窗口自身文案（先用 common/settings 少量 key 验证链路）；刷新保持；简体旧测试全绿；新单测过；`pnpm check` 全绿                                                                                         |
+| P1   | 壳层与设置全量：common、shell、settings 13 个页面（含 PAGES / 搜索关键词、预设 label、诊断 / 更新 / 导入 / 模型 / 语音 / 图像 / 路由 / RAG / 提示词 / 技能 / 编辑器 / 外观面板）迁移；错误横幅与错误码目录迁移                                                                                                                                                                                                       | `src/kernel/i18n/messages/{common,shell,settings,errors}.ts`、`src/ui/shell/*`、`src/ui/settings/*`、`src/kernel/error-guidance.ts`、相关服务展示函数                                                                                                                                             | 设置窗口、壳层、错误横幅三语完整；`gate:i18n` 基线中 shell/settings/errors 归零；组件测试与快照通过                                                                                                                     |
+| P2   | 主工作区全量：chat（含 SkillPicker/Composer/MessageList/ 引用 / 工具卡）、assistant、reading/editor/outline/translate、knowledge/import/publish/rag/panorama、rail/notes、verdict、write/speech/dictation/image/staging、onboarding、markdown                                                                                                                                                                        | `src/kernel/i18n/messages/{chat,assistant,reading,knowledge,import,verdict,write,onboarding}.ts` 等、对应 `src/ui/**` 文件、`src/kernel/{health-report,panorama,publish,translate}.ts` 展示函数、`src/services/{module-registry,publish-pipeline,diagnostics-service,updater-service}.ts`         | 全界面无硬编码中文；`gate:i18n` 白名单归零；三语切换遍历主要视图测试 / 浏览器 E2E 通过；英文布局无溢出阻塞                                                                                                              |
+| P3   | 内置资料与 AI 输出语言：7 个内置技能三语名称/描述/正文与 `list(locale)` 实时派生；4 条默认提示词指纹判定；默认问候语；默认写作提示词包；**系统提示词全量三语化**（RAG 默认系统提示、通用对话、工具循环、写作、结论建议等；简体逐字不变）与**新增英文评测**（英文问答集与答案/引用门槛，不改 60 题中文金样/阈值/语料）；`/` 搜索英文名                                                                                | `src/kernel/builtin-skills*`、`src/kernel/assistant-text.ts`、`src/kernel/prompt-pack.ts`、`src/services/assistant-library.ts`、`src/services/{model-chat,retrieval-service,tool-loop,writing-service,ask-service,compose-rag}.ts`、`scripts/`（英文评测脚本与数据）、`docs/08-RAG-REGRESSION.md` | 英文界面技能库/选择器/欢迎语为英文；技能 id 选中不丢；简体系统提示词逐字不变（快照断言）；三语提示词按 locale 正确注入；英文评测达标且中文 60 题回归不降级                                                              |
+| P4   | **已完成**：质量收口与文档：删除 i18n 白名单、补齐三语单测与浏览器 E2E、英文 / 繁体关键截图对比、包体实测入记录、ADR 0094 定稿与索引、`docs/00-INDEX.md`、`02-MODULES.md`、`06-TESTING.md`、`09-UI-STYLE-PROMPT.md`（长度与省略规则如涉及）、`ChangeLog.md`                                                                                                                                                          | 上述文档与测试文件；按需 CSS 追加与 `docs/baselines/css-lines.json`                                                                                                                                                                                                                               | `pnpm check`、`pnpm test:coverage`、`pnpm test:e2e`、`pnpm gate:bundle-size` 全绿；三语人工走查清单通过                                                                                                                 |
+| P5   | **已完成**：Rust 错误文案英文化与前端技术错误收尾：`AppError.message/detail`、`io_error_message`、`From<io/rusqlite/toml>`、各命令/模块固定错误、启动失败弹窗标题/正文与更新/回滚提示改英文；kernel/services/adapters 会进入 `TouchstoneError.message/detail` 的固定技术错误改英文；更新受影响 Rust/前端测试期望并补 `error.rs`/启动弹窗/`io_error` 分支英文单测；同步 ADR 0094、索引、模块、测试与 ChangeLog CL-380 | `src-tauri/src/**`、`src/kernel/**`、`src/services/**`、`src/adapters/**`（含测试）、`src/adapters/tauri/ipc-bindings.generated.ts`（仅 `source-digest` 头）、文档与 `Prompt.md`/`docs/baselines/coverage.json`                                                                                   | `pnpm check:rust`、`pnpm test:unit`、`pnpm gate:i18n`、`pnpm gate:ipc`、`pnpm test:contract`、`pnpm test:coverage`、`pnpm gate:coverage-delta`、`pnpm gate:baseline`、`pnpm check` 全绿；错误码/IPC/JSON/持久化契约不变 |
 
-工作量估计：P0 约 1 个工作日；P1/P2 主要为机械替换 + 翻译校订，各约 1.5–2.5 个工作日（其中 P2 文件数最多）；P3 约 1 个工作日（内置技能正文英文可直接采用上游原稿）；P4 约 0.5–1 个工作日。总计约 5–8 个工作日（不含等待评审）。
+工作量估计：P0 约 1 个工作日；P1/P2 主要为机械替换 + 翻译校订，各约 1.5–2.5 个工作日（其中 P2 文件数最多）；P3 约 3–4 个工作日（含系统提示词三语化、英文评测集与阈值校准，内置技能正文英文可直接采用上游原稿）；P4 约 0.5–1 个工作日。总计约 8–11 个工作日（不含等待评审）。
 
 ## 6. 质量与验收场景
 
@@ -261,19 +258,17 @@ ui/i18n LocaleProvider ── useLocale()/useT()   kernel translate(locale, key,
 | 现有测试 / 快照大面积失败     | 642 个测试文件含中文断言，默认界面就是断言对象                                   | 简体列逐字照搬原字符串；`translate(locale, key, params, 'zh-Hans')` 默认行为与原字面量一致；不改 `data-testid`；分批跑测试                                          |
 | 包体超预算                    | JS gzip 余量 139,915 字节，三语目录 + 英文正文估计净增 40–55KB，估算不确定       | 每批跑 `pnpm gate:bundle-size`；超预算时按流程修订 `config/quality-gates.json` 与 `Prompt.md` 第七节 / 基线并记录，或仅把英文长文本拆域懒加载（仍需总预算口径确认） |
 | 英文文案导致布局溢出          | 现有界面大量固定宽度按钮 / 侧栏 / 技能卡                                         | 迁移时逐域检查长文案；优先复用省略 / 换行 /title；关键视图英文截图 + 组件断言；必要样式按 ADR 0065 追加并登记                                                       |
-| 服务层中文残留或双语言源      | services/kernel 返回展示文本（`publishStatusLabel`、`module-registry` 等）       | 返回 key / 接受 `locale` 参数；`gate:i18n` 对 `src/ui` 零容忍，对服务层基线棘轮；P3 结束全仓扫描记录残留白名单（仅内部提示词 / 详情）                               |
+| 服务层中文残留或双语言源      | services/kernel 返回展示文本（`publishStatusLabel`、`module-registry` 等）       | 返回 key / 接受 `locale` 参数；`gate:i18n` 对 `src/ui` 零容忍（白名单已删除，`I18N_UI_CJK`），服务层保留内部日志/技术详情并在 P4 审计记录清单                       |
 | 模型提示词被误改影响 RAG 金样 | `retrieval-service.ts`/`model-chat.ts` 中文系统提示词与 60 题答案 / 引用门槛绑定 | 中文路径逐字不动，只追加输出语言指令；用快照测试锁定中文系统提示词原串；不改阈值、金样、语料；不宣称英文输出经由 60 题金样验证                                      |
 | 切语言后部分状态仍显示旧语言  | 已 setState 的提示、缓存列表现场                                                 | 文档约定瞬时提示不追溯；`buildXxx(t)`/`useMemo` 消费 `locale`；`useSkills` 订阅 locale + 用户库双源                                                                 |
 | 老数据 / 默认资料误翻译       | 默认提示词已落盘、默认问候语可能被用户保存                                       | 只对「内置 id 且逐字等于原始默认」的未编辑项做展示层本地化；其余一律原样；不写回存储                                                                                |
 | 繁体术语错误                  | 简体直译字面（设置→設置、默认→默認、文件→文件）                                  | 显式繁体列人工校订 + 术语表 + 禁用词单测逐 key 扫描                                                                                                                 |
-| 迁移期间新旧字符串混杂        | 分多批落地                                                                       | 白名单基线按文件计数只降不升；每批验收该域基线归零                                                                                                                  |
+| 迁移期间新旧字符串混杂        | 分多批落地                                                                       | 迁移期白名单按文件计数只降不升并已于 P4 删除；现行门禁 UI 中文字面量零容忍（`I18N_UI_CJK`）                                                                         |
 | 门禁 / 文档联动               | 新增 `gate:i18n`、ADR 0094、模块 / 测试文档、变更账本                            | 按项目硬规则同步 `Prompt.md` 第七节（若改阈值）、`docs/baselines`、`00-INDEX`、ADR 索引、`ChangeLog.md` 并跑 `pnpm check`                                           |
 
 ## 8. 明确不做 / 后续候选
 
-- 英文系统提示词全量翻译 + 英文 RAG 金样评测（独立提案，需先确定英文语料与门槛口径）。
-
-- Rust 侧错误 message 英文中性化 / 本地化参数。
+- Rust 侧错误 message 逐条英文化 / 附带 locale：原列为后续候选，已作为 P5 完成技术错误原文英文化（不改错误码/IPC/持久化，界面主文案仍按错误码本地化）。
 
 - 设置界面「跟随系统语言」第四选项（本轮三档固定，默认见决策 2）。
 
@@ -281,17 +276,24 @@ ui/i18n LocaleProvider ── useLocale()/useT()   kernel translate(locale, key,
 
 - 其他语种、语言包热更新、云端翻译。
 
-## 9. 决策请求（拍板后进入 P0）
+## 9. 决策已确认（2026-12-30，进入 P0）
 
-1. **立项与批次**：是否按 P0 → P1 → P2 → P3 → P4 顺序推进（每批一份提示词、验收后继续）？
+1. **立项与批次**：按 P0 → P1 → P2 → P3 → P4 顺序推进（每批一份提示词、验收后继续）。
+2. **首次默认语言**：默认简体中文，切换后持久化；不自动跟随系统语言，不改变现有用户与全部测试默认行为。
+3. **繁体来源**：显式三列目录（简体 / 繁体 / 英文全部人工校订，运行时零转换、零依赖）。
+4. **AI 输出语言**：本轮即全量翻译系统提示词并为英文版新增评测（英文问答集 + 答案/引用门槛）；内置技能名称/描述/正文三语；简体中文原有系统提示词与 60 题金样/阈值/语料保持不变并作回归基线。
+5. **错误详情策略**：主文案按错误码本地化；P5 已将 Rust/服务/适配器固定技术错误原文统一英文并仅作折叠 detail 与日志，不改错误码/IPC/持久化契约。
+6. **帮助文档**：`docs/` 本体保持中文，只本地化按钮文案，链接锚点不变。
 
-2. **首次默认语言**：推荐「默认简体中文，切换后持久化」（对现有用户与全部测试零意外，符合当前行为）；备选「首次安装跟随系统语言（`navigator.language`：zh-TW/HK/MO→繁體，其他中文→简体，非中文→English），用户选择后固定」。
+## 落地结果（2026-12-30 实测）
 
-3. **繁体来源**：推荐「三列显式目录（简 / 繁 / 英全部人工校订，运行时零转换零依赖）」；备选「简体为源 + 运行时简→繁词表转换 + 英文列」（包体更小，但术语 / 多音字风险由转换器承担）。
-
-4. **AI 输出语言**：推荐「界面语言 = 输出语言：非简体界面在系统提示词末尾追加输出语言指令，简体维持按提问语言作答；内置技能名称 / 描述 / 正文提供三语；RAG 等核心中文系统提示词正文不动」；备选「本轮即全量翻译系统提示词并新增英文评测」（成本与风险更高，另排期）。
-
-5. **错误详情策略**：推荐「主文案按错误码本地化，Rust / 服务原始 message 仅进折叠详情不翻译」；备选「同时把 Rust 错误文案中文化为英文 / 附带 locale」（需改 Rust 多处与测试，另立批次）。
+- P0–P5 全部落地：内核 44 个消息目录文件；UI 非测试源码 134 个文件中文字面量为 0，`pnpm gate:i18n` 输出 `i18n: ok (ui files 134, messages 44)`；`config/i18n-allowlist.json` 已删除。
+- P5 错误协议：Rust `AppError.message/detail`、启动失败弹窗、更新/回滚提示与前端 kernel/services/adapters 固定技术错误原文统一英文；`ErrorCode` 41 个码、`AppError { code, message, detail, retryable }` 字段、IPC 命令/参数/返回结构与持久化格式不变；界面主文案仍由 `error-guidance`/`errorDisplay` 按错误码与 locale 生成（简体逐字不变），原始英文技术错误仅作折叠 detail 与日志；`ipc-bindings.generated.ts` 仅 `source-digest` 头更新、正文不变。
+- 测试：Vitest 334 文件 / 2226 声明用例（运行时 2236）；整体覆盖率 98.59% 行 / 96.84% 语句 / 97.16% 函数 / 90.34% 分支；`pnpm test:gates` 264 个通过；`pnpm check` 全绿（含 Rust 361 passed）；Rust 行覆盖率 85.7441%（基线 85.6685%）。
+- 浏览器 E2E：`e2e/i18n.spec.ts` 6 个用例通过；`e2e/visual.spec.ts` 16 个用例通过（新增 `settings-general-en`、`settings-appearance-zh-Hant`、`workbench-en`、`settings-models-en` 4 张本机 darwin 快照，既有 12 张零变更）。
+- 英文评测：`tests/fixtures/rag2/gold_set_v3_en.json` 60 题，`pnpm test:answer-eval:en` 离线结构校验通过并已纳入 `pnpm check`；尚无本机英文 live 稳定基线，未设发布门禁阈值；中文 60 题金样/语料锁/`config/quality-gates.json` 阈值未动。
+- 包体：js gzip 1516922 B、css gzip 28478 B，`pnpm gate:bundle-size` 通过。
+- 遗留：英文评测 live 基线；用户数据/提示词（P3 目录外）/导入与全景诊断明细等保留项按约定不翻译。
 
 ## 附录 A・关键符号与文件速查
 
