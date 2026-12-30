@@ -1,12 +1,16 @@
-import { fnv1a64, parseEvidenceLines } from '@kernel';
-import type { EvidenceKind, Verdict, VerdictEvidence } from '@kernel';
+import { fnv1a64, intlLocale, parseEvidenceLines } from '@kernel';
+import type { EvidenceKind, MessageKey, Verdict, VerdictEvidence } from '@kernel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { VerdictSuggestion, VerdictSuggestionArgs } from '@services';
 import { useServices } from '../shell/services-context';
 import { useVerdictRecords } from '../assistant/useAssistantLibrary';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { Icon } from '../shell/Icon';
 import { Popover } from '../shell/Popover';
-import { VERDICT_LABEL } from '../workspace-meta';
+import { verdictLabel } from '../workspace-meta';
 import { VerdictHistory } from './VerdictHistory';
 
 function evidenceToText(items: readonly VerdictEvidence[] | undefined): string {
@@ -22,18 +26,18 @@ function normalizeEvidenceText(value: string): string {
     .join('\n');
 }
 
-const EVIDENCE_KIND_LABEL: Record<EvidenceKind, string> = {
-  note: '笔记',
-  url: '链接',
-  page: '页码',
-  quote: '引文',
-  manual: '说明',
+const EVIDENCE_KIND_KEYS: Record<EvidenceKind, MessageKey> = {
+  note: 'verdict.bar.evidenceKind.note',
+  url: 'verdict.bar.evidenceKind.url',
+  page: 'verdict.bar.evidenceKind.page',
+  quote: 'verdict.bar.evidenceKind.quote',
+  manual: 'verdict.bar.evidenceKind.manual',
 };
 
-const REASON_PLACEHOLDER: Record<Verdict, string> = {
-  supported: '为什么支持该笔记的主张？',
-  refuted: '反例、矛盾点或为何不再可信？',
-  open: '为什么仍待验证？',
+const REASON_PLACEHOLDER_KEYS: Record<Verdict, MessageKey> = {
+  supported: 'verdict.bar.reasonPlaceholder.supported',
+  refuted: 'verdict.bar.reasonPlaceholder.refuted',
+  open: 'verdict.bar.reasonPlaceholder.open',
 };
 
 export interface VerdictBarProps {
@@ -69,6 +73,8 @@ export function VerdictBar({
   onOpenExternal,
   onSuggest,
 }: VerdictBarProps) {
+  const t = useT();
+  const locale = useLocale();
   const { verdictRecords } = useServices().assistant;
   const records = useVerdictRecords();
   const record = records[noteId] ?? null;
@@ -78,10 +84,10 @@ export function VerdictBar({
   const recordAnchorRef = useRef<HTMLSpanElement | null>(null);
   const [reason, setReason] = useState(record?.reason ?? '');
   const [evidenceText, setEvidenceText] = useState(evidenceToText(record?.evidence));
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
   const [saving, setSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState('');
+  const [aiError, setAiError] = useState<ErrorDisplay | null>(null);
   const [suggestion, setSuggestion] = useState<VerdictSuggestion | null>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
   // 证据条目列表按当前文本框内容实时解析，所见即所存；点击笔记/链接条目可直接回跳。
@@ -115,7 +121,7 @@ export function VerdictBar({
       setReason(nextReason);
       setEvidenceText(nextEvidence);
     }
-    setError('');
+    setError(null);
     syncedRef.current = { noteId, reason: nextReason, evidence: nextEvidence };
   }, [verdictRecords, noteId, record?.updatedAt]);
 
@@ -124,7 +130,7 @@ export function VerdictBar({
     suggestAbortRef.current?.abort();
     suggestAbortRef.current = null;
     setAiLoading(false);
-    setAiError('');
+    setAiError(null);
     setSuggestion(null);
     setAdvisoryOpen(false);
     setOpen(false);
@@ -144,25 +150,27 @@ export function VerdictBar({
   const recorded = Boolean(record && (record.reason !== '' || record.evidence.length > 0));
   // 结论检验提示挂在「待验证」「证伪」分段旁：未记录理由时点开提醒；不阻断发布。
   const showAdvisory = (verdict === 'open' || verdict === 'refuted') && !recorded;
-  const advisoryText =
-    verdict === 'refuted'
-      ? '结论检验：当前为「证伪」且尚未记录理由/证据；证伪表示该笔记的主张已被证据推翻，建议写明反例或矛盾来源后再发布，如已发布建议撤回（不阻断发布）。'
-      : '结论检验：当前为「待验证」且尚未记录理由/证据；建议补充结论记录后再发布（不阻断发布）。';
+  const advisoryText = t(
+    verdict === 'refuted' ? 'verdict.bar.advisory.refuted' : 'verdict.bar.advisory.open',
+  );
 
   async function saveRecord(): Promise<void> {
     if (!dirty || saving) return;
     setSaving(true);
     try {
-      await verdictRecords.save({
-        noteId,
-        verdict,
-        reason,
-        evidence: evidenceText.split('\n'),
-        ...(noteHash ? { noteHash } : {}),
-      });
-      setError('');
+      await verdictRecords.save(
+        {
+          noteId,
+          verdict,
+          reason,
+          evidence: evidenceText.split('\n'),
+          ...(noteHash ? { noteHash } : {}),
+        },
+        locale,
+      );
+      setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '保存失败，请重试');
+      setError(errorDisplay(cause, t, 'verdict.bar.saveFailed', locale));
     } finally {
       setSaving(false);
     }
@@ -174,7 +182,7 @@ export function VerdictBar({
     const controller = new AbortController();
     suggestAbortRef.current = controller;
     setAiLoading(true);
-    setAiError('');
+    setAiError(null);
     setSuggestion(null);
     try {
       const draft = await onSuggest({
@@ -190,7 +198,7 @@ export function VerdictBar({
       setSuggestion(draft);
     } catch (cause) {
       if (controller.signal.aborted) return;
-      setAiError(cause instanceof Error ? cause.message : 'AI 建议生成失败，请重试');
+      setAiError(errorDisplay(cause, t, 'verdict.bar.ai.failed', locale));
     } finally {
       if (suggestAbortRef.current === controller) {
         suggestAbortRef.current = null;
@@ -205,14 +213,14 @@ export function VerdictBar({
     setReason(suggestion.reason);
     setEvidenceText(suggestion.evidence.join('\n'));
     setSuggestion(null);
-    setAiError('');
-    setError('');
+    setAiError(null);
+    setError(null);
   }
 
   return (
     <div className="verdict-bar" data-testid="verdict-bar">
-      <div className="verdict-row" aria-label="结论检验">
-        <div className="seg seg--verdict" role="group" aria-label="结论检验">
+      <div className="verdict-row" aria-label={t('verdict.bar.groupAria')}>
+        <div className="seg seg--verdict" role="group" aria-label={t('verdict.bar.groupAria')}>
           {(['supported', 'refuted', 'open'] as const).map((item) => (
             <button
               key={item}
@@ -222,7 +230,7 @@ export function VerdictBar({
               aria-pressed={verdict === item}
               onClick={() => onVerdict(item)}
             >
-              {VERDICT_LABEL[item]}
+              {verdictLabel(item, locale)}
             </button>
           ))}
         </div>
@@ -232,10 +240,10 @@ export function VerdictBar({
               type="button"
               className="verdict-advisory-trigger"
               data-testid="verdict-advisory-trigger"
-              aria-label="查看结论检验提示"
+              aria-label={t('verdict.bar.advisory.triggerAria')}
               aria-expanded={advisoryOpen}
               aria-haspopup="dialog"
-              title="结论检验提示"
+              title={t('verdict.bar.advisory.title')}
               onClick={() => setAdvisoryOpen((value) => !value)}
             >
               <Icon name="alert" size={12} />
@@ -244,7 +252,7 @@ export function VerdictBar({
               open={advisoryOpen}
               onClose={() => setAdvisoryOpen(false)}
               anchorRef={advisoryAnchorRef}
-              label="结论检验提示"
+              label={t('verdict.bar.advisory.title')}
               align="right"
               className="popover--advisory"
             >
@@ -264,17 +272,17 @@ export function VerdictBar({
             data-verdict-mismatch={verdictChanged ? 'true' : undefined}
             title={
               stale
-                ? '正文已变动，结论记录可能已过期'
+                ? t('verdict.bar.toggle.staleTitle')
                 : verdictChanged
-                  ? '记录判定与当前判定不一致，点开可更新'
-                  : '结论记录'
+                  ? t('verdict.bar.toggle.mismatchTitle')
+                  : t('verdict.bar.toggle.title')
             }
             aria-expanded={open}
             aria-haspopup="dialog"
             onClick={() => setOpen((value) => !value)}
           >
             <Icon name="file-text" size={16} />
-            结论记录
+            {t('verdict.bar.toggle.title')}
             {recorded ? (
               <span
                 className="verdict-record-dot"
@@ -287,46 +295,49 @@ export function VerdictBar({
             open={open}
             onClose={() => setOpen(false)}
             anchorRef={recordAnchorRef}
-            label="结论记录"
+            label={t('verdict.bar.toggle.title')}
             align="right"
             className="popover--verdict"
           >
-            <section className="verdict-review" data-testid="verdict-review" aria-label="结论记录">
+            <section
+              className="verdict-review"
+              data-testid="verdict-review"
+              aria-label={t('verdict.bar.toggle.title')}
+            >
               <p className="verdict-review__hint">
-                记录当前判定为「{VERDICT_LABEL[verdict]}
-                」的依据；记录随工作区保存，不阻断发布，发布前会提示是否已补充。
+                {t('verdict.bar.hint', { label: verdictLabel(verdict, locale) })}
               </p>
               {verdictChanged && record ? (
                 <p className="settings-hint" data-testid="verdict-verdict-mismatch" role="status">
-                  原记录针对「{VERDICT_LABEL[record.verdict]}
-                  」判定；保存后更新为「{VERDICT_LABEL[verdict]}」。
+                  {t('verdict.bar.mismatch', {
+                    previous: verdictLabel(record.verdict, locale),
+                    current: verdictLabel(verdict, locale),
+                  })}
                 </p>
               ) : null}
               {stale ? (
                 <p className="settings-hint" data-testid="verdict-stale-notice" role="status">
-                  正文在此记录保存后有改动，原依据可能已过期；核对后保存即可刷新记录。
+                  {t('verdict.bar.staleNotice')}
                 </p>
               ) : null}
               <label className="settings-field">
-                <span>判定理由</span>
+                <span>{t('verdict.bar.reasonLabel')}</span>
                 <textarea
                   className="input"
                   rows={2}
-                  aria-label="判定理由"
-                  placeholder={REASON_PLACEHOLDER[verdict]}
+                  aria-label={t('verdict.bar.reasonLabel')}
+                  placeholder={t(REASON_PLACEHOLDER_KEYS[verdict])}
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                 />
               </label>
               <label className="settings-field">
-                <span>证据与引用（每行一条：页码、链接、[[笔记 id 或标题]] 或 &gt; 引用）</span>
+                <span>{t('verdict.bar.evidenceLabel')}</span>
                 <textarea
                   className="input"
                   rows={3}
-                  aria-label="证据与引用"
-                  placeholder={
-                    '例如：第 12 页原文…\nhttps://example.org/reference\n[[笔记标题]] 相关讨论'
-                  }
+                  aria-label={t('verdict.bar.evidenceAria')}
+                  placeholder={t('verdict.bar.evidencePlaceholder')}
                   value={evidenceText}
                   onChange={(event) => setEvidenceText(event.target.value)}
                 />
@@ -334,7 +345,7 @@ export function VerdictBar({
               {parsedEvidence.length > 0 ? (
                 <div className="verdict-evidence" data-testid="verdict-evidence-list">
                   <span className="verdict-evidence__title">
-                    已识别的证据条目（点击笔记或链接可回跳）
+                    {t('verdict.bar.evidenceListTitle')}
                   </span>
                   <ul className="verdict-evidence__list">
                     {parsedEvidence.map((item, index) => {
@@ -353,7 +364,7 @@ export function VerdictBar({
                       const body = (
                         <>
                           <span className="verdict-evidence__badge">
-                            {EVIDENCE_KIND_LABEL[item.kind]}
+                            {t(EVIDENCE_KIND_KEYS[item.kind])}
                           </span>
                           <span className="verdict-evidence__text">{item.text}</span>
                           {item.kind === 'page' && item.locator ? (
@@ -369,7 +380,9 @@ export function VerdictBar({
                               className="verdict-evidence__item verdict-evidence__item--jump"
                               data-testid={`verdict-evidence-${item.kind}`}
                               title={
-                                item.kind === 'note' ? `打开笔记「${ref}」` : `打开链接 ${ref}`
+                                item.kind === 'note'
+                                  ? t('verdict.bar.evidenceOpenNote', { ref: ref ?? '' })
+                                  : t('verdict.bar.evidenceOpenLink', { ref: ref ?? '' })
                               }
                               onClick={jump}
                             >
@@ -399,22 +412,31 @@ export function VerdictBar({
                       disabled={aiLoading}
                       onClick={() => void requestSuggestion()}
                     >
-                      {aiLoading ? '生成建议中…' : suggestion ? '重新生成建议' : 'AI 建议草稿'}
+                      {aiLoading
+                        ? t('verdict.bar.ai.suggesting')
+                        : suggestion
+                          ? t('verdict.bar.ai.regenerate')
+                          : t('verdict.bar.ai.suggest')}
                     </button>
-                    <span className="settings-hint">只生成草稿，不会自动写入或保存</span>
+                    <span className="settings-hint">{t('verdict.bar.ai.hint')}</span>
                   </div>
                   {aiError ? (
-                    <p className="error-banner" role="alert" data-testid="verdict-ai-error">
-                      {aiError}
-                    </p>
+                    <ErrorBanner
+                      message={aiError.message}
+                      detail={aiError.detail}
+                      code={aiError.code}
+                      testId="verdict-ai-error"
+                    />
                   ) : null}
                   {suggestion ? (
                     <div className="verdict-ai__card" data-testid="verdict-ai-suggestion">
                       <span className="verdict-ai__verdict">
-                        建议判定：{VERDICT_LABEL[suggestion.verdict]}
+                        {t('verdict.bar.ai.suggestedVerdict', {
+                          label: verdictLabel(suggestion.verdict, locale),
+                        })}
                       </span>
                       <p className="verdict-ai__reason" data-testid="verdict-ai-reason">
-                        {suggestion.reason || '（未给出理由）'}
+                        {suggestion.reason || t('verdict.bar.ai.noReason')}
                       </p>
                       {suggestion.evidence.length > 0 ? (
                         <ul className="verdict-ai__evidence" data-testid="verdict-ai-evidence">
@@ -430,7 +452,7 @@ export function VerdictBar({
                           data-testid="verdict-ai-apply"
                           onClick={applySuggestion}
                         >
-                          填入草稿
+                          {t('verdict.bar.ai.apply')}
                         </button>
                         <button
                           type="button"
@@ -438,9 +460,9 @@ export function VerdictBar({
                           data-testid="verdict-ai-discard"
                           onClick={() => setSuggestion(null)}
                         >
-                          放弃
+                          {t('verdict.bar.ai.discard')}
                         </button>
-                        <span className="settings-hint">填入后仍需检查并点击「保存结论记录」</span>
+                        <span className="settings-hint">{t('verdict.bar.ai.applyHint')}</span>
                       </div>
                     </div>
                   ) : null}
@@ -454,15 +476,24 @@ export function VerdictBar({
                   disabled={!dirty || saving}
                   onClick={() => void saveRecord()}
                 >
-                  {saving ? '保存中…' : '保存结论记录'}
+                  {saving ? t('verdict.bar.saving') : t('verdict.bar.save')}
                 </button>
-                <span className="settings-hint" role="status">
-                  {error
-                    ? error
-                    : record?.updatedAt
-                      ? `已记录于 ${new Date(record.updatedAt).toLocaleString()}`
-                      : '尚未保存记录'}
-                </span>
+                {error ? (
+                  <ErrorBanner
+                    message={error.message}
+                    detail={error.detail}
+                    code={error.code}
+                    testId="verdict-record-error"
+                  />
+                ) : (
+                  <span className="settings-hint" role="status">
+                    {record?.updatedAt
+                      ? t('verdict.bar.recordedAt', {
+                          time: new Date(record.updatedAt).toLocaleString(intlLocale(locale)),
+                        })
+                      : t('verdict.bar.unsaved')}
+                  </span>
+                )}
               </div>
               <VerdictHistory history={record?.history ?? []} />
             </section>

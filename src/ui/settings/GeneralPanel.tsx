@@ -1,6 +1,8 @@
-import { DEFAULT_GREETING, formatGreeting } from '@services';
+import { LOCALES, LOCALE_LABELS } from '@kernel';
+import { defaultGreeting, formatGreeting } from '@services';
 import { useState } from 'react';
 import { useServices } from '../shell/services-context';
+import { useLocale, useSetLocale, useT } from '../i18n/locale-context';
 import { useUserProfile } from '../assistant/useAssistantLibrary';
 import { clearOnboardingPref } from './prefs';
 import { requestOnboardingRestart } from './settings-events';
@@ -10,8 +12,11 @@ export interface GeneralPanelProps {
   onClearChats?: () => void;
 }
 
-/** 通用与个性化：用户名、问候语（对齐 AnythingLLM「您的名字」）与清空对话历史。 */
+/** 通用与个性化：界面语言、用户名、问候语（对齐 AnythingLLM「您的名字」）与清空对话历史。 */
 export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
+  const t = useT();
+  const locale = useLocale();
+  const setLocale = useSetLocale();
   const { profileStore } = useServices().assistant;
   const profile = useUserProfile();
   const [name, setName] = useState(profile.name);
@@ -20,14 +25,11 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
   const [confirming, setConfirming] = useState(false);
   const [restartMessage, setRestartMessage] = useState('');
   const dirty = name.trim() !== profile.name || greeting.trim() !== profile.greeting;
-  const preview = formatGreeting({
-    name: name.trim(),
-    greeting: greeting.trim() || DEFAULT_GREETING,
-  });
+  const preview = formatGreeting({ name: name.trim(), greeting: greeting.trim() }, locale);
 
   function save(): void {
     profileStore.save({ name, greeting });
-    setMessage('已保存，名字与问候语会立即显示在工作台与对话空态。');
+    setMessage(t('settings.general.savedMessage'));
   }
 
   function clearChats(): void {
@@ -38,9 +40,9 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
     }
     if (onClearChats) {
       onClearChats();
-      setMessage('已清空全部对话历史。');
+      setMessage(t('settings.general.clearedMessage'));
     } else {
-      setMessage('当前环境未注入对话会话，无法清空。');
+      setMessage(t('settings.general.noChatsMessage'));
     }
     setConfirming(false);
   }
@@ -49,21 +51,46 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
     <div className="settings-panel" data-testid="settings-panel-general">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">您的名字与问候语</h3>
-          <p className="settings-card__desc">
-            对应 AnythingLLM
-            的「您的名字」：名字用于工作台与对话空态的个性化问候；名字留空则自动省略称呼，不显示占位符。
-          </p>
+          <h3 className="settings-card__title">{t('settings.general.languageTitle')}</h3>
+          <p className="settings-card__desc">{t('settings.general.languageDesc')}</p>
+        </div>
+        <div className="settings-inline-actions">
+          <div
+            className="seg"
+            role="group"
+            aria-label={t('settings.general.languageGroup')}
+            data-testid="general-locale-group"
+          >
+            {LOCALES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="seg__btn"
+                aria-pressed={locale === id}
+                data-testid={`general-locale-${id}`}
+                onClick={() => setLocale(id)}
+              >
+                {LOCALE_LABELS[id]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-card__head">
+          <h3 className="settings-card__title">{t('settings.general.profileTitle')}</h3>
+          <p className="settings-card__desc">{t('settings.general.profileDesc')}</p>
         </div>
         <div className="settings-form-grid">
           <label className="settings-field">
-            <span>您的名字</span>
+            <span>{t('settings.general.nameLabel')}</span>
             <input
               className="input"
-              aria-label="您的名字"
+              aria-label={t('settings.general.nameLabel')}
               data-testid="general-profile-name"
               maxLength={40}
-              placeholder="例如：TheViviana（留空关闭个性化称呼）"
+              placeholder={t('settings.general.namePlaceholder')}
               value={name}
               onChange={(event) => {
                 setName(event.target.value);
@@ -72,13 +99,13 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
             />
           </label>
           <label className="settings-field">
-            <span>问候语（支持 {'{{name}}'} 占位符）</span>
+            <span>{t('settings.general.greetingLabel')}</span>
             <input
               className="input"
-              aria-label="问候语"
+              aria-label={t('settings.general.greetingAriaLabel')}
               data-testid="general-greeting"
               maxLength={200}
-              placeholder={DEFAULT_GREETING}
+              placeholder={defaultGreeting(locale)}
               value={greeting}
               onChange={(event) => {
                 setGreeting(event.target.value);
@@ -88,7 +115,7 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
           </label>
         </div>
         <div className="settings-preview" data-testid="general-greeting-preview">
-          <span className="settings-hint">问候预览</span>
+          <span className="settings-hint">{t('settings.general.greetingPreview')}</span>
           <p className="empty-welcome">{preview}</p>
         </div>
         <div className="settings-inline-actions">
@@ -99,7 +126,7 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
             disabled={!dirty}
             onClick={save}
           >
-            保存个人资料
+            {t('settings.general.saveProfile')}
           </button>
           <button
             type="button"
@@ -112,7 +139,7 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
               setMessage('');
             }}
           >
-            还原
+            {t('settings.general.reset')}
           </button>
           {message ? (
             <span className="settings-hint" role="status">
@@ -124,10 +151,8 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">对话历史记录</h3>
-          <p className="settings-card__desc">
-            对话会话保存在本次运行内；清空会移除全部会话与分组，不影响笔记、提示词、回忆与知识库。
-          </p>
+          <h3 className="settings-card__title">{t('settings.general.chatsTitle')}</h3>
+          <p className="settings-card__desc">{t('settings.general.chatsDesc')}</p>
         </div>
         <div className="settings-inline-actions">
           <button
@@ -136,7 +161,9 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
             data-testid="general-clear-chats"
             onClick={clearChats}
           >
-            {confirming ? '确认清空全部对话' : '清空对话历史'}
+            {confirming
+              ? t('settings.general.confirmClearChats')
+              : t('settings.general.clearChats')}
           </button>
           {confirming ? (
             <button
@@ -144,19 +171,17 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
               className="button button--ghost"
               onClick={() => setConfirming(false)}
             >
-              取消
+              {t('settings.general.cancel')}
             </button>
           ) : null}
-          <span className="settings-hint">需要二次确认；清空后无法恢复本次会话记录。</span>
+          <span className="settings-hint">{t('settings.general.clearChatsHint')}</span>
         </div>
       </section>
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">首次使用引导</h3>
-          <p className="settings-card__desc">
-            重新打开首次配置向导：清空引导完成标记，不会重置模型配置、密钥与笔记。
-          </p>
+          <h3 className="settings-card__title">{t('settings.general.onboardingTitle')}</h3>
+          <p className="settings-card__desc">{t('settings.general.onboardingDesc')}</p>
         </div>
         <div className="settings-inline-actions">
           <button
@@ -166,10 +191,10 @@ export function GeneralPanel({ onClearChats }: GeneralPanelProps) {
             onClick={() => {
               clearOnboardingPref();
               requestOnboardingRestart();
-              setRestartMessage('已重新打开首次使用引导。');
+              setRestartMessage(t('settings.general.restartMessage'));
             }}
           >
-            重新打开初始引导
+            {t('settings.general.restartOnboarding')}
           </button>
           {restartMessage ? (
             <span className="settings-hint" role="status" data-testid="general-restart-message">

@@ -1,7 +1,11 @@
 import type { AppConfigValues, SettingsService } from '@services';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { detectModelProvider } from '../settings/model-providers';
 import { requestOpenSettings } from '../settings/settings-events';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { Icon } from '../shell/Icon';
 
 export interface ModelPickerProps {
@@ -25,12 +29,14 @@ export function ModelPicker({
   routedModel = '',
   disabled,
 }: ModelPickerProps) {
+  const t = useT();
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [models, setModels] = useState<string[]>([]);
-  const [providerLabel, setProviderLabel] = useState('当前模型服务');
+  const [providerLabel, setProviderLabel] = useState<string | null>(null);
   const [config, setConfig] = useState<AppConfigValues | null>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<ErrorDisplay | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   // 路由优先（与写作一致）：配置了对话路由时真正生效的是路由模型，触发器要如实显示。
   const shown = routedModel || value;
@@ -48,7 +54,7 @@ export function ModelPicker({
     if (!settings) return;
     const request = ++requestRef.current;
     setLoading(true);
-    setMessage('');
+    setMessage(null);
     try {
       const loaded = await settings.loadConfig();
       if (request !== requestRef.current) return;
@@ -61,12 +67,12 @@ export function ModelPicker({
       }
     } catch (error) {
       if (request === requestRef.current) {
-        setMessage(error instanceof Error ? error.message : '无法获取模型列表');
+        setMessage(errorDisplay(error, t, 'chat.modelPicker.listFailed', locale));
       }
     } finally {
       if (request === requestRef.current) setLoading(false);
     }
-  }, [settings]);
+  }, [locale, settings, t]);
 
   useEffect(() => {
     void loadModels();
@@ -79,14 +85,14 @@ export function ModelPicker({
     const model = rawModel.trim();
     onChange(model);
     setOpen(false);
-    setMessage('');
+    setMessage(null);
     if (!settings) return;
     try {
       const base = config ?? (await settings.loadConfig());
       const saved = await settings.saveConfig({ ...base, llmModel: model });
       setConfig(saved);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '保存模型选择失败');
+      setMessage(errorDisplay(error, t, 'chat.modelPicker.saveFailed', locale));
     }
   }
 
@@ -98,9 +104,13 @@ export function ModelPicker({
         data-testid="chat-model-picker"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`对话模型：${shown || '自动选择'}`}
+        aria-label={t('chat.modelPicker.triggerAria', {
+          model: shown || t('chat.modelPicker.autoAria'),
+        })}
         disabled={disabled || !settings}
-        title={settings ? '切换对话模型' : '当前环境未接入模型服务设置'}
+        title={
+          settings ? t('chat.modelPicker.triggerTitle') : t('chat.modelPicker.noSettingsTitle')
+        }
         onClick={() => {
           const next = !open;
           setOpen(next);
@@ -109,27 +119,41 @@ export function ModelPicker({
       >
         <span className="model-picker__dot" aria-hidden="true" />
         <span className="model-picker__name">
-          {shown ? (routedModel ? `${routedModel} · 路由` : shown) : '自动模型 · RAG 桥'}
+          {shown
+            ? routedModel
+              ? t('chat.modelPicker.routedSuffix', { model: routedModel })
+              : shown
+            : t('chat.modelPicker.autoLabel')}
         </span>
         <span className="model-picker__chevron" aria-hidden="true">
           ▾
         </span>
       </button>
       {message && !open ? (
-        <span className="model-picker__error" role="status">
-          {message}
-        </span>
+        <ErrorBanner
+          className="model-picker__error"
+          testId="chat-model-error"
+          message={message.message}
+          code={message.code}
+          detail={message.detail}
+        />
       ) : null}
       {open ? (
-        <div className="model-picker__menu" role="listbox" aria-label="选择对话模型">
+        <div
+          className="model-picker__menu"
+          role="listbox"
+          aria-label={t('chat.modelPicker.menuAria')}
+        >
           <div className="model-picker__head">
             <div className="model-picker__head-main">
               <span className="model-picker__head-icon" aria-hidden="true">
                 <Icon name="logo" size={14} />
               </span>
               <span className="model-picker__titles">
-                <span className="model-picker__title">选择模型</span>
-                <span className="model-picker__provider">{providerLabel}</span>
+                <span className="model-picker__title">{t('chat.modelPicker.pickTitle')}</span>
+                <span className="model-picker__provider">
+                  {providerLabel ?? t('chat.modelPicker.providerDefault')}
+                </span>
               </span>
             </div>
             <div className="model-picker__head-actions">
@@ -141,19 +165,19 @@ export function ModelPicker({
                 onClick={() => void loadModels()}
               >
                 <Icon name="refresh" size={12} />
-                {loading ? '检测中…' : '重新检测'}
+                {loading ? t('chat.modelPicker.detecting') : t('chat.modelPicker.redetect')}
               </button>
               <button
                 type="button"
                 className="model-picker__manage"
-                aria-label="管理模型"
+                aria-label={t('chat.modelPicker.manage')}
                 onClick={() => {
                   setOpen(false);
                   requestOpenSettings('models');
                 }}
               >
                 <Icon name="sliders" size={12} />
-                管理模型
+                {t('chat.modelPicker.manage')}
               </button>
             </div>
           </div>
@@ -169,7 +193,7 @@ export function ModelPicker({
               <span className="model-picker__option-icon" aria-hidden="true">
                 <Icon name="logo" size={11} />
               </span>
-              <span className="model-picker__option-label">自动选择（RAG 桥默认，推荐）</span>
+              <span className="model-picker__option-label">{t('chat.modelPicker.autoOption')}</span>
             </span>
             {value === '' ? (
               <span className="model-picker__check" aria-hidden="true">
@@ -179,15 +203,24 @@ export function ModelPicker({
           </button>
           {routedModel ? (
             <p className="model-picker__hint" data-testid="chat-model-route-hint">
-              对话路由已设为「{routedModel}
-              」，优先于此处选择；要改用其他模型请到设置里清空对话模型路由。
+              {t('chat.modelPicker.routeHint', { model: routedModel })}
             </p>
           ) : null}
-          {loading ? <p className="model-picker__hint">正在读取可用模型…</p> : null}
+          {loading ? (
+            <p className="model-picker__hint">{t('chat.modelPicker.loadingModels')}</p>
+          ) : null}
           {!loading && models.length === 0 ? (
-            <p className="model-picker__hint">
-              {message || '未发现可选模型，可在设置里检查服务地址与 API Key'}
-            </p>
+            message ? (
+              <ErrorBanner
+                className="model-picker__error"
+                testId="chat-model-error"
+                message={message.message}
+                code={message.code}
+                detail={message.detail}
+              />
+            ) : (
+              <p className="model-picker__hint">{t('chat.modelPicker.noModels')}</p>
+            )
           ) : null}
           {value && !models.includes(value) ? (
             <button
@@ -202,7 +235,9 @@ export function ModelPicker({
                 <span className="model-picker__option-icon" aria-hidden="true">
                   <Icon name="logo" size={11} />
                 </span>
-                <span className="model-picker__option-label">{value}（已保存选择）</span>
+                <span className="model-picker__option-label">
+                  {t('chat.modelPicker.savedOption', { model: value })}
+                </span>
               </span>
               <span className="model-picker__check" aria-hidden="true">
                 <Icon name="check" size={11} />
@@ -232,7 +267,15 @@ export function ModelPicker({
               ) : null}
             </button>
           ))}
-          {message && models.length > 0 ? <p className="model-picker__hint">{message}</p> : null}
+          {message && models.length > 0 ? (
+            <ErrorBanner
+              className="model-picker__error"
+              testId="chat-model-error"
+              message={message.message}
+              code={message.code}
+              detail={message.detail}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>

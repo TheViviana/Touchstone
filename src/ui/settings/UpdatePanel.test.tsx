@@ -80,7 +80,9 @@ describe('设置页更新区', () => {
     render(<UpdatePanel updater={updater} />);
     await screen.findByTestId('update-current-version');
     fireEvent.click(screen.getByTestId('update-check'));
-    expect(await screen.findByTestId('update-error')).toHaveTextContent('无法连接更新服务');
+    expect(await screen.findByTestId('update-error')).toHaveTextContent(
+      'unable to reach the update service',
+    );
     shouldFail = false;
     fireEvent.click(screen.getByTestId('update-retry'));
     expect(await screen.findByTestId('update-status')).toHaveTextContent('当前已是最新版本');
@@ -94,7 +96,9 @@ describe('设置页更新区', () => {
     await screen.findByTestId('update-current-version');
     fireEvent.click(screen.getByTestId('update-check'));
     fireEvent.click(await screen.findByTestId('update-download'));
-    expect(await screen.findByTestId('update-error')).toHaveTextContent('签名校验失败');
+    expect(await screen.findByTestId('update-error')).toHaveTextContent(
+      'signature verification failed',
+    );
     expect(screen.getByTestId('update-retry')).toBeEnabled();
   });
 
@@ -169,7 +173,7 @@ describe('设置页更新区', () => {
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     fireEvent.click(screen.getByTestId('update-rollback'));
-    expect(await screen.findByTestId('update-rollback-error')).toHaveTextContent('回滚失败');
+    expect(await screen.findByTestId('update-rollback-error')).toHaveTextContent('文件或目录只读');
     expect(failed.port.calls).toContain('rollback');
     cleanup();
 
@@ -240,7 +244,7 @@ describe('设置页更新区', () => {
     fireEvent.click(screen.getByTestId('update-check'));
     fireEvent.click(await screen.findByTestId('update-download'));
     fireEvent.click(await screen.findByTestId('update-restart'));
-    expect(await screen.findByTestId('update-error')).toHaveTextContent('更新失败');
+    expect(await screen.findByTestId('update-error')).toHaveTextContent('内部错误，请稍后重试');
   });
 });
 
@@ -258,7 +262,7 @@ it('更新失败横幅提供查看帮助并折叠展示脱敏详情', async () =
   await screen.findByTestId('update-current-version');
   fireEvent.click(screen.getByTestId('update-check'));
   const alert = await screen.findByTestId('update-error');
-  expect(alert).toHaveTextContent('更新失败');
+  expect(alert).toHaveTextContent('Update check failed');
   expect(alert).toHaveTextContent('<home>/updates/feed.json');
   expect(alert).not.toHaveTextContent('/Users/alice');
   await userEvent.click(screen.getByTestId('error-help'));

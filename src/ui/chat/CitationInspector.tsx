@@ -1,5 +1,6 @@
 import type { AskCitation } from '@services';
 import { useEffect, useRef } from 'react';
+import { useT } from '../i18n/locale-context';
 
 export interface CitationInspectorProps {
   /** 兼容单条调用：未传 citations 时按一条引用处理。 */
@@ -34,6 +35,7 @@ export function CitationInspector({
   onOpenNote,
   hidden,
 }: CitationInspectorProps) {
+  const t = useT();
   const list = citations ?? (citation ? [citation] : []);
   const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
 
@@ -47,19 +49,19 @@ export function CitationInspector({
     <aside
       className="citation-inspector"
       hidden={hidden}
-      aria-label="引用详情"
+      aria-label={t('chat.citation.inspectorAria')}
       data-testid="citation-inspector"
     >
       <h2 className="card-title">
-        引用
+        {t('chat.citation.title')}
         {list.length > 0 ? (
-          <span className="citation-inspector__count">{list.length} 条</span>
+          <span className="citation-inspector__count">
+            {t('chat.citation.count', { count: list.length })}
+          </span>
         ) : null}
       </h2>
       {list.length === 0 ? (
-        <p className="empty-hint">
-          回答完成后，全部引用会显示在这里；点选答案里的引用编号可定位到对应条目。
-        </p>
+        <p className="empty-hint">{t('chat.citation.empty')}</p>
       ) : (
         <ol className="citation-inspector__list">
           {list.map((item, index) => {
@@ -77,7 +79,7 @@ export function CitationInspector({
                 data-testid="citation-item"
                 data-active={active ? 'true' : 'false'}
                 aria-current={active ? 'true' : undefined}
-                title={target ? '点击打开原文笔记' : undefined}
+                title={target ? t('chat.citation.clickToOpenTitle') : undefined}
                 onClick={() => {
                   if (target) onOpenNote(target);
                 }}
@@ -91,7 +93,7 @@ export function CitationInspector({
                       type="button"
                       className="citation-inspector__title-button"
                       data-testid="citation-title-button"
-                      title="打开原文笔记"
+                      title={t('chat.citation.openNoteTitle')}
                       onClick={(event) => {
                         event.stopPropagation();
                         onOpenNote(target);
@@ -105,7 +107,7 @@ export function CitationInspector({
                 </div>
                 <dl className="citation-inspector__facts">
                   <div className="citation-inspector__field">
-                    <dt>章节</dt>
+                    <dt>{t('chat.citation.section')}</dt>
                     <dd>
                       {item.section ? (
                         target ? (
@@ -113,7 +115,7 @@ export function CitationInspector({
                             type="button"
                             className="citation-inspector__section-button"
                             data-testid="citation-section-button"
-                            title="打开原文笔记"
+                            title={t('chat.citation.openNoteTitle')}
                             onClick={(event) => {
                               event.stopPropagation();
                               onOpenNote(target);
@@ -129,11 +131,16 @@ export function CitationInspector({
                       )}
                     </dd>
                   </div>
-                  {field('块 ID', item.chunkId)}
-                  {field('重排分', item.rrScore === undefined ? null : item.rrScore.toFixed(3))}
+                  {field(t('chat.citation.chunkId'), item.chunkId)}
+                  {field(
+                    t('chat.citation.rrScore'),
+                    item.rrScore === undefined ? null : item.rrScore.toFixed(3),
+                  )}
                 </dl>
                 {item.historical ? (
-                  <p className="citation-inspector__notice">历史文档，无对应笔记</p>
+                  <p className="citation-inspector__notice">
+                    {t('chat.citation.historicalNotice')}
+                  </p>
                 ) : (
                   <button
                     type="button"
@@ -144,19 +151,23 @@ export function CitationInspector({
                       onOpenNote(item.noteId!);
                     }}
                   >
-                    打开原文
+                    {t('chat.citation.openSource')}
                   </button>
                 )}
                 {item.stale && (
-                  <p className="citation-inspector__notice">正文已改动，当前展示基于旧版本</p>
+                  <p className="citation-inspector__notice">{t('chat.citation.staleNotice')}</p>
                 )}
                 <div className="citation-inspector__snippet">
-                  <h3 className="citation-inspector__snippet-title">原文</h3>
+                  <h3 className="citation-inspector__snippet-title">
+                    {t('chat.citation.snippetTitle')}
+                  </h3>
                   {item.snippet ? (
                     <pre className="citation-inspector__pre">{item.text ?? '—'}</pre>
                   ) : (
                     <p className="empty-hint">
-                      原文未定位：{item.text ?? '桥未返回片段内容，仅能核对元数据。'}
+                      {t('chat.citation.snippetMissing', {
+                        text: item.text ?? t('chat.citation.snippetFallback'),
+                      })}
                     </p>
                   )}
                 </div>

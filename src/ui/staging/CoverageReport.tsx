@@ -1,11 +1,23 @@
 import { useState } from 'react';
-import type { CoverageMetric, CoverageReport, RemovedBlock } from '@kernel';
+import type {
+  CoverageBlockType,
+  CoverageMetric,
+  CoverageReport,
+  MessageKey,
+  RemovedBlock,
+} from '@kernel';
 import {
-  BLOCK_TYPE_LABEL,
   BLOCK_TYPE_ORDER,
   CLEANING_THRESHOLDS,
+  DEFAULT_LOCALE,
+  METRIC_LABEL,
   STRUCTURE_CONFIRM_MIN_RATIO,
+  translate,
 } from '@kernel';
+import type { Locale } from '@kernel';
+import { useT } from '../i18n/locale-context';
+
+type Translate = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;
 
 export interface CoverageReportProps {
   report: CoverageReport;
@@ -19,11 +31,46 @@ export interface CoverageReportProps {
   onBaselineToggle?(next: boolean): void;
 }
 
+const METRIC_KEYS: Record<CoverageMetric, MessageKey> = {
+  chars: 'staging.coverage.metric.chars',
+  headings: 'staging.coverage.metric.headings',
+  links: 'staging.coverage.metric.links',
+  images: 'staging.coverage.metric.images',
+  tables: 'staging.coverage.metric.tables',
+  tableRows: 'staging.coverage.metric.tableRows',
+  tableCells: 'staging.coverage.metric.tableCells',
+  footnotes: 'staging.coverage.metric.footnotes',
+};
+
+const BLOCK_TYPE_KEYS: Record<CoverageBlockType, MessageKey> = {
+  text: 'staging.coverage.blockType.text',
+  heading: 'staging.coverage.blockType.heading',
+  table: 'staging.coverage.blockType.table',
+  image: 'staging.coverage.blockType.image',
+  formula: 'staging.coverage.blockType.formula',
+  header: 'staging.coverage.blockType.header',
+  footer: 'staging.coverage.blockType.footer',
+  unknown: 'staging.coverage.blockType.unknown',
+};
+
+const VERDICT_KEYS: Record<CoverageReport['verdict'], MessageKey> = {
+  pass: 'staging.coverage.verdict.pass',
+  fail: 'staging.coverage.verdict.fail',
+  'needs-confirmation': 'staging.coverage.verdict.needsConfirmation',
+};
+
+const UNMEASURED_KEYS: Record<'absent' | 'unreachable', MessageKey> = {
+  absent: 'staging.coverage.unmeasured.absent',
+  unreachable: 'staging.coverage.unmeasured.unreachable',
+};
+
 /** 进入审核的阻断原因；面板与报告共用同一套判定，避免两处口径漂移。 */
 export function enterReviewBlocked(
   report: CoverageReport,
-  options: { baselineConfirmed?: boolean; blockedHint?: string } = {},
+  options: { baselineConfirmed?: boolean; blockedHint?: string; locale?: Locale } = {},
 ): string {
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const metricLabel = (metric: CoverageMetric): string => translate(locale, METRIC_KEYS[metric]);
   const threshold = CLEANING_THRESHOLDS[report.mode] ?? CLEANING_THRESHOLDS.fidelity;
   const gaps = report.limitations ?? [];
   const removedBlocks = report.removedBlocks ?? [];
@@ -47,25 +94,37 @@ export function enterReviewBlocked(
   const reasons: string[] = [];
   if (report.verdict === 'fail') {
     const detail = failures.length
-      ? `失败项：${failures.map((metric) => METRIC_LABEL[metric]).join('、')}`
-      : '报告未给出失败项';
-    reasons.push(`覆盖报告未通过（${detail}），不能进入审核`);
+      ? translate(locale, 'staging.coverage.blocked.failDetail', {
+          items: failures
+            .map(metricLabel)
+            .join(translate(locale, 'staging.coverage.listSeparator')),
+        })
+      : translate(locale, 'staging.coverage.blocked.noFailDetail');
+    reasons.push(translate(locale, 'staging.coverage.blocked.fail', { detail }));
   }
   if (report.verdict === 'needs-confirmation') {
     const unconfirmed = removedBlocks.filter((block) => !block.confirmed).length;
-    if (unconfirmed > 0) reasons.push(`还有 ${unconfirmed} 个删除块未确认，不能进入审核`);
+    if (unconfirmed > 0) {
+      reasons.push(
+        translate(locale, 'staging.coverage.blocked.unconfirmedBlocks', { count: unconfirmed }),
+      );
+    }
     if (pendingMetrics.length > 0) {
-      reasons.push(`还有 ${pendingMetrics.length} 个覆盖指标未确认，不能进入审核`);
+      reasons.push(
+        translate(locale, 'staging.coverage.blocked.pendingMetrics', {
+          count: pendingMetrics.length,
+        }),
+      );
     }
     if (unconfirmed === 0 && pendingMetrics.length === 0) {
-      reasons.push('报告待确认，不能进入审核');
+      reasons.push(translate(locale, 'staging.coverage.blocked.pending'));
     }
   }
   if (report.origin === 'manual' && !options.baselineConfirmed) {
-    reasons.push('手写笔记需先勾选"我已核对保真基线"，才能进入审核');
+    reasons.push(translate(locale, 'staging.coverage.blocked.baseline'));
   }
   if (options.blockedHint) reasons.push(options.blockedHint);
-  return reasons.join('；');
+  return reasons.join(translate(locale, 'staging.coverage.blockedSeparator'));
 }
 
 const METRICS: readonly CoverageMetric[] = [
@@ -79,23 +138,6 @@ const METRICS: readonly CoverageMetric[] = [
   'footnotes',
 ];
 
-const METRIC_LABEL: Record<CoverageMetric, string> = {
-  chars: '字符',
-  headings: '标题',
-  links: '链接',
-  images: '图片',
-  tables: '表格',
-  tableRows: '表格行',
-  tableCells: '表格单元格',
-  footnotes: '脚注',
-};
-
-const VERDICT_LABEL: Record<CoverageReport['verdict'], string> = {
-  pass: '通过',
-  fail: '不通过',
-  'needs-confirmation': '待确认',
-};
-
 const STRUCTURE_METRICS: readonly CoverageMetric[] = [
   'links',
   'images',
@@ -104,33 +146,34 @@ const STRUCTURE_METRICS: readonly CoverageMetric[] = [
   'tableCells',
 ];
 
-const UNMEASURED_LABEL: Record<'absent' | 'unreachable', string> = {
-  absent: '该格式没有这种结构',
-  unreachable: '可能有但测不到',
-};
-
 function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-const ENGINE_LABEL: Record<'builtin' | 'mineru', string> = {
-  builtin: '内置解析',
-  mineru: 'MinerU',
-};
-
 /** 引擎必须可追溯：同一份报告的源计数口径由它决定，版本与档位一起显示。 */
-function engineLabel(engine: CoverageReport['engine']): string {
-  if (!engine) return '引擎未记录';
-  return `${ENGINE_LABEL[engine.id]} ${engine.version}${engine.mode ? ` · ${engine.mode}` : ''}`;
+function engineLabel(engine: CoverageReport['engine'], t: Translate): string {
+  if (!engine) return t('staging.coverage.engineUnknown');
+  const name = engine.id === 'builtin' ? t('staging.coverage.engineBuiltin') : 'MinerU';
+  return `${name} ${engine.version}${engine.mode ? ` · ${engine.mode}` : ''}`;
 }
 
 /** 删除块的位置：内置模式是字符偏移，MinerU 模式是页号 + 坐标。 */
-function blockPosition(block: RemovedBlock): string {
-  if (block.sourceOffset) return `源偏移 ${block.sourceOffset[0]}-${block.sourceOffset[1]}`;
-  if (block.page !== undefined) {
-    return `第 ${block.page} 页${block.bbox ? ` · 坐标 ${block.bbox.join(',')}` : ''}`;
+function blockPosition(block: RemovedBlock, t: Translate): string {
+  if (block.sourceOffset) {
+    return t('staging.coverage.sourceOffset', {
+      start: block.sourceOffset[0],
+      end: block.sourceOffset[1],
+    });
   }
-  return '位置未记录';
+  if (block.page !== undefined) {
+    return block.bbox
+      ? t('staging.coverage.pageWithBbox', {
+          page: block.page,
+          bbox: block.bbox.join(','),
+        })
+      : t('staging.coverage.page', { page: block.page });
+  }
+  return t('staging.coverage.positionUnknown');
 }
 
 /**
@@ -146,6 +189,7 @@ export function CoverageReportView({
   baselineConfirmed = false,
   onBaselineToggle,
 }: CoverageReportProps) {
+  const t = useT();
   const [ackReasons, setAckReasons] = useState<Partial<Record<CoverageMetric, string>>>({});
   const threshold = CLEANING_THRESHOLDS[report.mode] ?? CLEANING_THRESHOLDS.fidelity;
   const removedBlocks = report.removedBlocks ?? [];
@@ -173,19 +217,31 @@ export function CoverageReportView({
   });
 
   return (
-    <section className="coverage-report" aria-label="覆盖报告">
+    <section className="coverage-report" aria-label={t('staging.coverage.title')}>
       <p className="coverage-report__meta">
         <span
           className={`coverage-report__verdict coverage-report__verdict--${report.verdict}`}
           data-testid="coverage-verdict"
         >
-          {VERDICT_LABEL[report.verdict]}
+          {t(VERDICT_KEYS[report.verdict])}
         </span>
-        <span data-testid="coverage-origin">{report.origin === 'manual' ? '手写' : '导入'}</span>
-        <span>{report.mode === 'fidelity' ? '保真模式' : '清洗模式'}</span>
-        <span data-testid="coverage-engine">{engineLabel(report.engine)}</span>
+        <span data-testid="coverage-origin">
+          {t(
+            report.origin === 'manual'
+              ? 'staging.coverage.origin.manual'
+              : 'staging.coverage.origin.import',
+          )}
+        </span>
+        <span>
+          {t(
+            report.mode === 'fidelity'
+              ? 'staging.coverage.mode.fidelity'
+              : 'staging.coverage.mode.clean',
+          )}
+        </span>
+        <span data-testid="coverage-engine">{engineLabel(report.engine, t)}</span>
       </p>
-      <ul className="coverage-ratios" aria-label="覆盖比例">
+      <ul className="coverage-ratios" aria-label={t('staging.coverage.ratiosAria')}>
         {METRICS.map((metric) => (
           <li
             key={metric}
@@ -195,17 +251,23 @@ export function CoverageReportView({
                 : 'coverage-ratios__item'
             }
           >
-            <span className="coverage-ratios__label">{METRIC_LABEL[metric]}</span>
+            <span className="coverage-ratios__label">{t(METRIC_KEYS[metric])}</span>
             <span data-testid={`coverage-${metric}`}>{percent(report.ratios[metric])}</span>
-            <span className="coverage-ratios__threshold">阈值 {percent(threshold[metric])}</span>
+            <span className="coverage-ratios__threshold">
+              {t('staging.coverage.threshold', { value: percent(threshold[metric]) })}
+            </span>
           </li>
         ))}
       </ul>
       {failures.length > 0 && (
-        <ul className="coverage-failures" data-testid="coverage-failures" aria-label="未达阈值项">
+        <ul
+          className="coverage-failures"
+          data-testid="coverage-failures"
+          aria-label={t('staging.coverage.failuresAria')}
+        >
           {failures.map((metric) => (
             <li key={metric}>
-              {METRIC_LABEL[metric]} {percent(report.ratios[metric])} &lt;{' '}
+              {t(METRIC_KEYS[metric])} {percent(report.ratios[metric])} &lt;{' '}
               {percent(threshold[metric])}
             </li>
           ))}
@@ -213,21 +275,34 @@ export function CoverageReportView({
       )}
       {report.blockTypes && Object.keys(report.blockTypes).length > 0 && (
         <div className="coverage-block-types" data-testid="coverage-block-types">
-          <h4 className="coverage-block-types__title">按块类型计数</h4>
-          <ul className="coverage-block-types__list" aria-label="按块类型计数">
+          <h4 className="coverage-block-types__title">{t('staging.coverage.blockTypesTitle')}</h4>
+          <ul
+            className="coverage-block-types__list"
+            aria-label={t('staging.coverage.blockTypesTitle')}
+          >
             {BLOCK_TYPE_ORDER.filter((type) => (report.blockTypes?.[type] ?? 0) > 0).map((type) => (
               <li key={type} data-testid={`coverage-block-type-${type}`}>
-                {BLOCK_TYPE_LABEL[type]}：{report.blockTypes?.[type] ?? 0} 块
+                {t('staging.coverage.blockTypeCount', {
+                  label: t(BLOCK_TYPE_KEYS[type]),
+                  count: report.blockTypes?.[type] ?? 0,
+                })}
               </li>
             ))}
           </ul>
         </div>
       )}
       {unmeasured.length > 0 && (
-        <ul className="coverage-unmeasured" data-testid="coverage-unmeasured" aria-label="未测指标">
+        <ul
+          className="coverage-unmeasured"
+          data-testid="coverage-unmeasured"
+          aria-label={t('staging.coverage.unmeasuredAria')}
+        >
           {unmeasured.map((item) => (
             <li key={`${item.metric}-${item.reason}`}>
-              {METRIC_LABEL[item.metric]}：{UNMEASURED_LABEL[item.reason]}
+              {t('staging.coverage.itemWithDetail', {
+                label: t(METRIC_KEYS[item.metric]),
+                detail: t(UNMEASURED_KEYS[item.reason]),
+              })}
             </li>
           ))}
         </ul>
@@ -236,29 +311,36 @@ export function CoverageReportView({
         <ul
           className="coverage-limitations"
           data-testid="coverage-limitations"
-          aria-label="转换能力缺口"
+          aria-label={t('staging.coverage.limitationsAria')}
         >
           {gaps.map((item) => (
             <li key={`${item.metric}-${item.detail}`}>
-              {METRIC_LABEL[item.metric]}：{item.detail}
+              {t('staging.coverage.itemWithDetail', {
+                label: t(METRIC_KEYS[item.metric]),
+                detail: item.detail,
+              })}
             </li>
           ))}
         </ul>
       )}
       {pendingMetrics.length > 0 && (
         <div className="coverage-ack" data-testid="coverage-ack">
-          <h4 className="coverage-ack__title">待确认指标 {pendingMetrics.length} 项</h4>
-          <p className="coverage-ack__hint">确认前必须先看上面的能力缺口；理由为空不能确认。</p>
+          <h4 className="coverage-ack__title">
+            {t('staging.coverage.pendingTitle', { count: pendingMetrics.length })}
+          </h4>
+          <p className="coverage-ack__hint">{t('staging.coverage.ackHint')}</p>
           <ul className="coverage-ack__list">
             {pendingMetrics.map((metric) => (
               <li key={metric} className="coverage-ack__row" data-testid={`coverage-ack-${metric}`}>
                 <span className="coverage-ack__metric">
-                  {METRIC_LABEL[metric]} {percent(report.ratios[metric])}
+                  {t(METRIC_KEYS[metric])} {percent(report.ratios[metric])}
                 </span>
                 <input
                   className="input coverage-ack__reason"
-                  aria-label={`确认理由-${METRIC_LABEL[metric]}`}
-                  placeholder="写清这次缺失为什么可接受"
+                  aria-label={t('staging.coverage.ackReasonAria', {
+                    metric: t(METRIC_KEYS[metric]),
+                  })}
+                  placeholder={t('staging.coverage.ackReasonPlaceholder')}
                   value={ackReasons[metric] ?? ''}
                   disabled={busy || !onAcknowledge}
                   onChange={(event) =>
@@ -270,7 +352,7 @@ export function CoverageReportView({
                   disabled={busy || !onAcknowledge || (ackReasons[metric] ?? '').trim() === ''}
                   onClick={() => onAcknowledge?.(metric, ackReasons[metric] ?? '')}
                 >
-                  确认该指标
+                  {t('staging.coverage.ackConfirm')}
                 </button>
               </li>
             ))}
@@ -279,7 +361,9 @@ export function CoverageReportView({
       )}
       {removedBlocks.length > 0 && (
         <div className="coverage-blocks">
-          <h4 className="coverage-blocks__title">删除块 {removedBlocks.length} 处</h4>
+          <h4 className="coverage-blocks__title">
+            {t('staging.coverage.removedBlocksTitle', { count: removedBlocks.length })}
+          </h4>
           <ul className="coverage-blocks__list">
             {removedBlocks.map((block, index) => (
               <li
@@ -289,8 +373,8 @@ export function CoverageReportView({
               >
                 <p className="coverage-block__text">{block.text}</p>
                 <p className="coverage-block__meta">
-                  {block.kind} · {block.reason} · {blockPosition(block)}
-                  {block.confirmed ? ' · 已确认' : ''}
+                  {block.kind} · {block.reason} · {blockPosition(block, t)}
+                  {block.confirmed ? t('staging.coverage.blockConfirmed') : ''}
                 </p>
                 {(onConfirmBlock || onRestoreBlock) && (
                   <div className="coverage-block__actions">
@@ -300,7 +384,7 @@ export function CoverageReportView({
                         disabled={busy || block.confirmed}
                         onClick={() => onConfirmBlock(index)}
                       >
-                        确认
+                        {t('common.confirm')}
                       </button>
                     )}
                     {onRestoreBlock && (
@@ -309,7 +393,7 @@ export function CoverageReportView({
                         disabled={busy}
                         onClick={() => onRestoreBlock(index)}
                       >
-                        恢复
+                        {t('staging.coverage.restoreBlock')}
                       </button>
                     )}
                   </div>
@@ -320,7 +404,11 @@ export function CoverageReportView({
         </div>
       )}
       {warnings.length > 0 && (
-        <ul className="coverage-warnings" data-testid="coverage-warnings" aria-label="导入警告">
+        <ul
+          className="coverage-warnings"
+          data-testid="coverage-warnings"
+          aria-label={t('staging.coverage.warningsAria')}
+        >
           {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
@@ -333,7 +421,7 @@ export function CoverageReportView({
             checked={baselineConfirmed}
             onChange={(event) => onBaselineToggle?.(event.target.checked)}
           />
-          我已核对保真基线
+          {t('staging.coverage.baselineCheckbox')}
         </label>
       )}
     </section>

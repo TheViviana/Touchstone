@@ -13,7 +13,8 @@ import type {
   TableRow,
 } from 'mdast';
 import { Fragment, type ReactNode } from 'react';
-import type { WikiLinkData } from '@kernel';
+import { DEFAULT_LOCALE, translate } from '@kernel';
+import type { Locale, MessageKey, WikiLinkData } from '@kernel';
 import { CodeBlock } from './CodeBlock';
 import { renderSafeHtml } from './html';
 import { MarkdownImage } from './MarkdownImage';
@@ -29,6 +30,15 @@ export interface RenderContext {
   resolveAsset?: (path: string) => Promise<string | null>;
   definitions: Map<string, Definition>;
   footnoteNumbers: Map<string, number>;
+  locale?: Locale;
+}
+
+function tr(
+  ctx: RenderContext,
+  key: MessageKey,
+  params?: Readonly<Record<string, string | number>>,
+): string {
+  return translate(ctx.locale ?? DEFAULT_LOCALE, key, params);
 }
 
 function alignStyle(align: 'left' | 'right' | 'center' | null | undefined) {
@@ -67,7 +77,9 @@ function renderListItem(
           checked={checked}
           readOnly
           tabIndex={-1}
-          aria-label={checked ? '已完成' : '未完成'}
+          aria-label={
+            checked ? tr(ctx, 'content.markdown.taskDone') : tr(ctx, 'content.markdown.taskTodo')
+          }
         />
       )}
       {children}
@@ -140,7 +152,7 @@ function renderLink(node: Link | LinkReference, ctx: RenderContext, key: string)
         type="button"
         className="citation-inline-badge"
         data-testid="citation-inline"
-        aria-label={`查看引用 ${index}`}
+        aria-label={tr(ctx, 'content.markdown.citationView', { index })}
         onClick={() => ctx.onCitation?.(index - 1)}
       >
         {index}

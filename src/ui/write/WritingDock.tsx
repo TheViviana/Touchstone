@@ -4,6 +4,7 @@
  */
 import type { WorkspaceStore, WritingService } from '@services';
 import { useRef, useState } from 'react';
+import { useT } from '../i18n/locale-context';
 import { Icon } from '../shell/Icon';
 import { Popover } from '../shell/Popover';
 import { WritingPanel } from './WritingPanel';
@@ -14,17 +15,18 @@ export interface WritingToggleProps {
 }
 
 export function WritingToggle({ open, onToggle }: WritingToggleProps) {
+  const t = useT();
   return (
     <button
       type="button"
       className="button button--ghost"
-      aria-label="AI 写作"
+      aria-label={t('verdict.write.title')}
       aria-pressed={open}
-      title="提示词包与差异预览"
+      title={t('verdict.write.toggleTitle')}
       onClick={onToggle}
     >
       <Icon name="pencil" />
-      写作
+      {t('verdict.write.toggle')}
     </button>
   );
 }
@@ -48,6 +50,7 @@ export interface WritingToolProps {
 }
 
 export function WritingTool({ service, store, noteId, body, onNotice }: WritingToolProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
   return (
@@ -57,7 +60,7 @@ export function WritingTool({ service, store, noteId, body, onNotice }: WritingT
         open={open}
         onClose={() => setOpen(false)}
         anchorRef={anchorRef}
-        label="AI 写作"
+        label={t('verdict.write.title')}
         className="popover--writing"
       >
         <WritingDock
@@ -74,6 +77,7 @@ export function WritingTool({ service, store, noteId, body, onNotice }: WritingT
 }
 
 export function WritingDock({ service, store, noteId, body, onClose, onNotice }: WritingDockProps) {
+  const t = useT();
   return (
     <WritingPanel
       key={noteId}
@@ -83,7 +87,7 @@ export function WritingDock({ service, store, noteId, body, onClose, onNotice }:
       onAccept={(text) => {
         store.updateBody(text);
         void store.save().then((ok) => {
-          onNotice(ok ? '已接受生成内容并写入正文' : '已接受内容，但保存失败，请检查磁盘状态');
+          onNotice(ok ? t('verdict.write.accepted') : t('verdict.write.acceptedSaveFailed'));
         });
       }}
       onClose={onClose}

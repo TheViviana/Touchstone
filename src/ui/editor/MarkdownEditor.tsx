@@ -2,7 +2,9 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
+import { translate } from '@kernel';
 import { useEffect, useRef } from 'react';
+import { useLocale, useT } from '../i18n/locale-context';
 import type { WikiNote } from './completion';
 import { setActiveEditorView } from './active-editor';
 import { editorExtensions } from './extensions';
@@ -33,6 +35,10 @@ export function MarkdownEditor({
   onScrollRatio,
   showLineNumbers = true,
 }: MarkdownEditorProps) {
+  const locale = useLocale();
+  const t = useT();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const lineNumberCompartment = useRef(new Compartment());
   const lineNumbersRef = useRef(showLineNumbers);
@@ -75,7 +81,10 @@ export function MarkdownEditor({
           if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
         }),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', spellcheck: 'false' }),
+        EditorView.contentAttributes.of({
+          'aria-label': translate(localeRef.current, 'content.editor.ariaLabel'),
+          spellcheck: 'false',
+        }),
       ],
     });
     const view = new EditorView({ state, parent: host });
@@ -116,6 +125,12 @@ export function MarkdownEditor({
       effects: lineNumberCompartment.current.reconfigure(showLineNumbers ? lineNumbers() : []),
     });
   }, [showLineNumbers]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.contentDOM?.setAttribute('aria-label', t('content.editor.ariaLabel'));
+  }, [locale, t]);
 
   return <div className="markdown-editor" data-testid="markdown-editor" ref={hostRef} />;
 }

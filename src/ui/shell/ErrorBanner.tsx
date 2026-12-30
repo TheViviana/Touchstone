@@ -1,4 +1,5 @@
 import { describeError, isErrorCode, redactHomePath } from '@kernel';
+import { useLocale, useT } from '../i18n/locale-context';
 
 export interface ErrorBannerProps {
   message: string;
@@ -31,7 +32,9 @@ export function ErrorBanner({
   className,
   testId,
 }: ErrorBannerProps) {
-  const guidance = code ? (isErrorCode(code) ? describeError(code) : undefined) : undefined;
+  const t = useT();
+  const locale = useLocale();
+  const guidance = code && isErrorCode(code) ? describeError(code, locale) : undefined;
   const showRetry = retryable === true && onRetry !== undefined;
   const resolvedAction = actionLabel ?? guidance?.actionLabel;
   const showAction = onAction !== undefined;
@@ -43,19 +46,30 @@ export function ErrorBanner({
       data-testid={testId ?? 'error-banner'}
     >
       <span className="error-banner__message">
-        {code && guidance ? (
+        {code ? (
           <>
-            <span data-testid="error-code">{code}</span> ｜ {guidance.message}：
+            <span data-testid="error-code">{code}</span>
+            {t('shell.separator.guide')}
+            {guidance ? (
+              <>
+                {guidance.message}
+                {message !== guidance.message ? (
+                  <>
+                    {t('shell.separator.colon')}
+                    <span className="error-banner__text">{message}</span>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <span className="error-banner__text">{message}</span>
+            )}
           </>
-        ) : code ? (
-          <>
-            <span data-testid="error-code">{code}</span> ｜{' '}
-          </>
-        ) : null}
-        <span className="error-banner__text">{message}</span>
+        ) : (
+          <span className="error-banner__text">{message}</span>
+        )}
         {detail ? (
           <details className="error-banner__detail" data-testid="error-detail">
-            <summary>详情</summary>
+            <summary>{t('shell.errorBanner.details')}</summary>
             <span>{redactHomePath(detail)}</span>
           </details>
         ) : null}
@@ -67,7 +81,7 @@ export function ErrorBanner({
           data-testid="error-retry"
           onClick={onRetry}
         >
-          重试
+          {t('shell.errorBanner.retry')}
         </button>
       )}
       {showAction && (
@@ -77,7 +91,7 @@ export function ErrorBanner({
           data-testid="error-action"
           onClick={onAction}
         >
-          {resolvedAction ?? '处理'}
+          {resolvedAction ?? t('shell.errorBanner.defaultAction')}
         </button>
       )}
       {showHelp && (
@@ -87,7 +101,7 @@ export function ErrorBanner({
           data-testid="error-help"
           onClick={onHelp}
         >
-          查看帮助
+          {t('shell.errorBanner.viewHelp')}
         </button>
       )}
     </div>

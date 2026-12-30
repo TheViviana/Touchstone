@@ -2,6 +2,10 @@ import { filterSpeechModels } from '@kernel';
 import { TTS_FORMAT_OPTIONS, TTS_SPEED_MAX, TTS_SPEED_MIN, TTS_VOICE_OPTIONS } from '@services';
 import type { SettingsService, SpeechService, SttService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { playAudioPreview } from '../speech/speech-runtime';
 import { SttSection } from './SttSection';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
@@ -14,22 +18,22 @@ export interface SpeechPanelProps {
   config: ConfigFormState;
 }
 
-const PREVIEW_TEXT = '你好，这是砚的语音试听。';
-
 /** 语音设置：OpenAI 兼容 /v1/audio/speech 服务、自动发现的语音模型、音色与试听。 */
 export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const key = useSecretKey(settings, 'tts');
   const values = config.values;
   const [models, setModels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
   const [notice, setNotice] = useState('');
 
   const discover = useCallback(async () => {
     if (!speech) return;
     setBusy(true);
-    setError('');
+    setError(null);
     setMessage('');
     try {
       const list = await speech.listModels();
@@ -37,16 +41,16 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
       const filtered = filterSpeechModels(list);
       setMessage(
         filtered.length > 0
-          ? `已发现 ${filtered.length} 个语音模型（共 ${list.length} 个模型）`
-          : `服务返回了 ${list.length} 个模型，但没有匹配到语音模型`,
+          ? t('settings.speech.discoverFound', { count: filtered.length, total: list.length })
+          : t('settings.speech.discoverNone', { count: list.length }),
       );
     } catch (cause) {
       setModels([]);
-      setError(cause instanceof Error ? cause.message : '模型发现失败');
+      setError(errorDisplay(cause, t, 'settings.speech.discoverFailed', locale));
     } finally {
       setBusy(false);
     }
-  }, [speech]);
+  }, [speech, t, locale]);
 
   useEffect(() => {
     void discover();
@@ -55,13 +59,13 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
   async function probeConnection(): Promise<void> {
     if (!speech || busy) return;
     setBusy(true);
-    setError('');
+    setError(null);
     setNotice('');
     try {
       const result = await speech.probe();
-      setNotice(`连接正常，将使用模型：${result.model}`);
+      setNotice(t('settings.speech.probeOk', { model: result.model }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '连接检测失败');
+      setError(errorDisplay(cause, t, 'settings.speech.probeFailed', locale));
     } finally {
       setBusy(false);
     }
@@ -70,19 +74,24 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
   async function preview(): Promise<void> {
     if (!speech || busy || !values) return;
     setBusy(true);
-    setError('');
+    setError(null);
     setNotice('');
     try {
-      const audio = await speech.synthesize({
-        text: PREVIEW_TEXT,
-        voice: values.ttsVoice,
-        speed: values.ttsSpeed,
-        format: values.ttsFormat,
-      });
+      const audio = await speech.synthesize(
+        {
+          text: t('settings.speech.previewText'),
+          voice: values.ttsVoice,
+          speed: values.ttsSpeed,
+          format: values.ttsFormat,
+        },
+        locale,
+      );
       await playAudioPreview(audio.bytes, audio.mediaType);
-      setNotice(`试听已播放（${audio.format}，${audio.mediaType}）`);
+      setNotice(
+        t('settings.speech.previewOk', { format: audio.format, mediaType: audio.mediaType }),
+      );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '试听失败');
+      setError(errorDisplay(cause, t, 'settings.speech.previewFailed', locale));
     } finally {
       setBusy(false);
     }
@@ -92,7 +101,9 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
     return (
       <div className="settings-panel" data-testid="settings-panel-speech">
         <p className="settings-hint">
-          {config.loading ? '正在读取配置…' : config.error || '当前环境不支持读写 config.toml'}
+          {config.loading
+            ? t('settings.speech.loadingConfig')
+            : config.error || t('settings.speech.noConfig')}
         </p>
       </div>
     );
@@ -108,34 +119,31 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
     <div className="settings-panel" data-testid="settings-panel-speech">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">语音合成（朗读）</h3>
-          <p className="settings-card__desc">
-            兼容 OpenAI
-            语音接口（/v1/models、/v1/audio/speech）的本地或自定义服务；试听只在点击按钮时发送请求，不依赖系统原生语音。
-          </p>
+          <h3 className="settings-card__title">{t('settings.speech.ttsTitle')}</h3>
+          <p className="settings-card__desc">{t('settings.speech.ttsDesc')}</p>
         </div>
         <div className="settings-form-grid">
           <label className="settings-field settings-field--wide">
-            <span>服务地址（留空跟随模型服务地址）</span>
+            <span>{t('settings.speech.urlLabel')}</span>
             <input
               className="input"
-              aria-label="语音服务地址"
+              aria-label={t('settings.speech.urlAria')}
               data-testid="tts-url"
-              placeholder={values.llmUrl || '例如 http://127.0.0.1:8000'}
+              placeholder={values.llmUrl || t('settings.speech.urlPlaceholder')}
               value={values.ttsUrl}
               onChange={(event) => config.update({ ttsUrl: event.target.value })}
             />
           </label>
           <label className="settings-field">
-            <span>模型（从 /v1/models 自动发现）</span>
+            <span>{t('settings.speech.modelLabel')}</span>
             <select
               className="input input--select"
-              aria-label="语音合成模型"
+              aria-label={t('settings.speech.modelAria')}
               data-testid="tts-model"
               value={values.ttsModel}
               onChange={(event) => config.update({ ttsModel: event.target.value })}
             >
-              <option value="">自动选择（首个可用语音模型）</option>
+              <option value="">{t('settings.speech.modelAuto')}</option>
               {selectable.map((model) => (
                 <option key={model} value={model}>
                   {model}
@@ -144,11 +152,11 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
             </select>
           </label>
           <label className="settings-field">
-            <span>音色（可从下拉选择或自定义）</span>
+            <span>{t('settings.speech.voiceLabel')}</span>
             <input
               className="input"
               list="tts-voice-options"
-              aria-label="语音音色"
+              aria-label={t('settings.speech.voiceAria')}
               data-testid="tts-voice"
               value={values.ttsVoice}
               onChange={(event) => config.update({ ttsVoice: event.target.value })}
@@ -161,7 +169,7 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
           </label>
           <label className="settings-field">
             <span>
-              语速（{TTS_SPEED_MIN}–{TTS_SPEED_MAX}）
+              {t('settings.speech.speedLabel', { min: TTS_SPEED_MIN, max: TTS_SPEED_MAX })}
             </span>
             <input
               className="input"
@@ -169,17 +177,17 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
               step={0.05}
               min={TTS_SPEED_MIN}
               max={TTS_SPEED_MAX}
-              aria-label="语音语速"
+              aria-label={t('settings.speech.speedAria')}
               data-testid="tts-speed"
               value={values.ttsSpeed}
               onChange={(event) => config.update({ ttsSpeed: Number(event.target.value) || 1 })}
             />
           </label>
           <label className="settings-field">
-            <span>输出格式</span>
+            <span>{t('settings.speech.formatLabel')}</span>
             <select
               className="input input--select"
-              aria-label="语音输出格式"
+              aria-label={t('settings.speech.formatAria')}
               data-testid="tts-format"
               value={values.ttsFormat}
               onChange={(event) => config.update({ ttsFormat: event.target.value })}
@@ -200,7 +208,7 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
             disabled={!speech || busy}
             onClick={() => void discover()}
           >
-            重新检测
+            {t('settings.speech.redetect')}
           </button>
           <button
             type="button"
@@ -209,7 +217,7 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
             disabled={!speech || busy}
             onClick={() => void probeConnection()}
           >
-            连接检测
+            {t('settings.speech.probe')}
           </button>
           <button
             type="button"
@@ -218,7 +226,7 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
             disabled={!speech || busy}
             onClick={() => void preview()}
           >
-            试听
+            {t('settings.speech.preview')}
           </button>
           <button
             type="button"
@@ -226,11 +234,11 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
             data-testid="tts-save"
             disabled={config.saving}
             onClick={() => {
-              setError('');
+              setError(null);
               void config.save();
             }}
           >
-            {config.saving ? '保存中…' : '保存配置'}
+            {config.saving ? t('settings.speech.saving') : t('settings.speech.saveConfig')}
           </button>
         </div>
         {message ? (
@@ -249,18 +257,18 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
         ) : null}
         {config.message ? <p className="settings-hint settings-message">{config.message}</p> : null}
         {error || config.error ? (
-          <p className="error-banner" role="alert">
-            {error || config.error}
-          </p>
+          <ErrorBanner
+            message={error ? error.message : config.error}
+            code={error ? error.code : config.errorCode}
+            detail={error ? error.detail : config.errorDetail}
+          />
         ) : null}
-        <p className="settings-hint">
-          检测与试听使用已保存的配置；修改地址或模型后请先点「保存配置」。阅读与对话中的「朗读」只朗读清理协议标记后的正文，长文本会自动按句分段合成。
-        </p>
+        <p className="settings-hint">{t('settings.speech.hint')}</p>
       </section>
       {settings ? (
         <div className="settings-key-block">
           <p className="settings-key-status" data-testid="tts-key-status">
-            语音合成 API Key：{keyStatusLabel(key.status)}（未配置时沿用模型服务 Key）
+            {t('settings.speech.keyStatus', { status: keyStatusLabel(key.status, t) })}
           </p>
           <form
             className="settings-key-form"
@@ -272,10 +280,10 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
             <input
               className="input"
               type="password"
-              aria-label="语音合成 API Key"
+              aria-label={t('settings.speech.keyAria')}
               autoComplete="off"
               spellCheck={false}
-              placeholder="留空使用模型服务 API Key，或粘贴专用 Key"
+              placeholder={t('settings.speech.keyPlaceholder')}
               value={key.draft}
               disabled={key.busy}
               onChange={(event) => key.setDraft(event.target.value)}
@@ -286,7 +294,7 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
                 className="button button--ghost"
                 disabled={key.busy || key.draft.trim() === ''}
               >
-                保存
+                {t('common.save')}
               </button>
               <button
                 type="button"
@@ -294,13 +302,17 @@ export function SpeechPanel({ settings, speech, stt, config }: SpeechPanelProps)
                 disabled={key.busy || key.status !== 'configured'}
                 onClick={() => void key.clear()}
               >
-                清除
+                {t('settings.speech.clear')}
               </button>
             </div>
           </form>
-          <p className="settings-hint settings-message" role="status">
-            {key.message || 'Key 只保存在本机凭据文件中，不写入 config.toml、不进入日志、不回显。'}
-          </p>
+          {key.detail ? (
+            <ErrorBanner message={key.message} detail={key.detail} />
+          ) : (
+            <p className="settings-hint settings-message" role="status">
+              {key.message || t('settings.speech.keyHint')}
+            </p>
+          )}
         </div>
       ) : null}
       <SttSection settings={settings} stt={stt} config={config} />

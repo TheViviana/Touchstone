@@ -96,8 +96,9 @@ test('失败保留错误并在点击处提示', async () => {
   act(() => result.current.start());
   await act(async () => fixture.reject(new Error('端点不可用')));
   expect(result.current.state?.status).toBe('error');
-  expect(result.current.state?.error).toBe('端点不可用');
-  expect(onNotice).toHaveBeenCalledWith('端点不可用');
+  expect(result.current.state?.error).toBe('翻译失败');
+  expect(result.current.state?.errorDetail).toBe('端点不可用');
+  expect(onNotice).toHaveBeenCalledWith('翻译失败');
 });
 
 test('非 Error 的失败给出可读兜底文案', async () => {
@@ -109,6 +110,7 @@ test('非 Error 的失败给出可读兜底文案', async () => {
   await act(async () => fixture.reject('boom'));
   expect(result.current.state?.status).toBe('error');
   expect(result.current.state?.error).toBe('翻译失败');
+  expect(result.current.state?.errorDetail).toBe('boom');
 });
 
 test('关闭后旧请求的晚归结果被忽略', async () => {
@@ -158,8 +160,9 @@ test('未开始即取消与收到服务端错误码时状态处理正确', async
   act(() => result.current.start());
   await act(async () => fixture.reject(new TouchstoneError('STATE_INVALID', '服务异常')));
   expect(result.current.state?.status).toBe('error');
-  expect(result.current.state?.error).toBe('服务异常');
-  expect(onNotice).toHaveBeenCalledWith('服务异常');
+  expect(result.current.state?.error).toBe('操作状态已变化，请刷新后重试');
+  expect(result.current.state?.errorDetail).toBe('服务异常');
+  expect(onNotice).toHaveBeenCalledWith('操作状态已变化，请刷新后重试');
 });
 
 test('未接入翻译服务时只提示，不进入翻译态', () => {

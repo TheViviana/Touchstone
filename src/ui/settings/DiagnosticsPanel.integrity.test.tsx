@@ -67,7 +67,7 @@ test('回收站恢复失败展示统一错误横幅与错误码', async () => {
   await userEvent.click(await screen.findByTestId('trash-restore-bad-id'));
   const alert = await screen.findByTestId('trash-error');
   expect(alert).toHaveTextContent('FILE_READ_ONLY');
-  expect(alert).toHaveTextContent('回收站操作失败');
+  expect(alert).toHaveTextContent('文件或目录只读');
   expect(alert).toHaveTextContent('只读');
 });
 
@@ -78,7 +78,7 @@ test('回收站列表失败展示错误横幅，缺少恢复端口时点击恢�
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash })} />);
   const alert = await screen.findByTestId('trash-error');
   expect(alert).toHaveTextContent('INTERNAL');
-  expect(alert).toHaveTextContent('回收站操作失败');
+  expect(alert).toHaveTextContent('内部错误，请稍后重试');
   expect(alert).toHaveTextContent('读取失败');
 
   const listOk = vi.fn(async () => [

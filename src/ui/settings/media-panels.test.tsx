@@ -180,12 +180,15 @@ test('SpeechPanel：自动发现语音模型、音色/语速/格式、连接检�
   await waitFor(() => expect(speech.listModels).toHaveBeenCalledTimes(2));
   await userEvent.click(screen.getByTestId('tts-preview'));
   await waitFor(() => expect(player.play).toHaveBeenCalled());
-  expect(speech.synthesize).toHaveBeenCalledWith({
-    text: '你好，这是砚的语音试听。',
-    voice: 'alloy',
-    speed: 1,
-    format: 'mp3',
-  });
+  expect(speech.synthesize).toHaveBeenCalledWith(
+    {
+      text: '你好，这是砚的语音试听。',
+      voice: 'alloy',
+      speed: 1,
+      format: 'mp3',
+    },
+    'zh-Hans',
+  );
   expect(await screen.findByTestId('tts-probe-result')).toHaveTextContent(
     '试听已播放（mp3，audio/mpeg）',
   );
@@ -441,6 +444,30 @@ test('SpeechPanel 语音输入区：无转写模型、发现/探活失败与无�
   render(<SpeechPanel config={form()} />);
   expect(screen.getByTestId('stt-redetect')).toBeDisabled();
   expect(screen.getByTestId('stt-probe')).toBeDisabled();
+});
+
+test('SpeechPanel 试听把当前 locale 传给语音合成服务', async () => {
+  const speech = fakeSpeech();
+  const player = { play: vi.fn(async () => undefined), stop: vi.fn() };
+  configureSpeech(undefined, player);
+  const local = createTestServices();
+  local.locale.set('en');
+  renderWithServices(
+    <SpeechPanel settings={fakeSettings()} speech={speech} config={form()} />,
+    local,
+  );
+  await waitFor(() => expect(speech.listModels).toHaveBeenCalled());
+  await userEvent.click(screen.getByTestId('tts-preview'));
+  await waitFor(() => expect(player.play).toHaveBeenCalled());
+  expect(speech.synthesize).toHaveBeenCalledWith(
+    {
+      text: 'Hello, this is a Touchstone speech preview.',
+      voice: 'alloy',
+      speed: 1,
+      format: 'mp3',
+    },
+    'en',
+  );
 });
 
 test('SpeechPanel 语音输入区：专用转写 Key 可保存与清除，且不串到语音合成 Key', async () => {

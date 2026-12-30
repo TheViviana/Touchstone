@@ -1,5 +1,10 @@
+import type { MessageKey } from '@kernel';
 import type { AppConfigValues, SettingsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { useServices } from '../shell/services-context';
 import type { ConfigFormState } from './useConfigForm';
 
@@ -13,34 +18,36 @@ type RouteField = 'routeChatModel' | 'routeWritingModel' | 'routeTranslateModel'
 const ROUTES: ReadonlyArray<{
   field: RouteField;
   task: 'chat' | 'writing' | 'translate';
-  label: string;
+  labelKey: MessageKey;
 }> = [
-  { field: 'routeChatModel', task: 'chat', label: '对话模型' },
-  { field: 'routeWritingModel', task: 'writing', label: '写作模型' },
-  { field: 'routeTranslateModel', task: 'translate', label: '翻译模型' },
+  { field: 'routeChatModel', task: 'chat', labelKey: 'settings.routing.route.chat' },
+  { field: 'routeWritingModel', task: 'writing', labelKey: 'settings.routing.route.writing' },
+  { field: 'routeTranslateModel', task: 'translate', labelKey: 'settings.routing.route.translate' },
 ];
 
 /** 模型路由：对话 / 写作 / 翻译分别选模型，留空跟随默认模型；并显示当前生效模型。 */
 export function RoutingPanel({ settings, config }: RoutingPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const { modelRouting } = useServices();
   const values = config.values;
   const [models, setModels] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
 
   const loadModels = useCallback(async () => {
     if (!settings?.listLlmModels) return;
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       setModels(await settings.listLlmModels());
     } catch (cause) {
       setModels([]);
-      setError(cause instanceof Error ? cause.message : '模型发现失败');
+      setError(errorDisplay(cause, t, 'settings.routing.discoverFailed', locale));
     } finally {
       setLoading(false);
     }
-  }, [settings]);
+  }, [settings, t, locale]);
 
   useEffect(() => {
     void loadModels();
@@ -49,14 +56,18 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
   if (!values) {
     return (
       <div className="settings-panel" data-testid="settings-panel-routing">
-        <p className="settings-hint">
-          {config.loading ? '正在读取配置…' : config.error || '当前环境不支持读写 config.toml'}
-        </p>
+        {config.loading ? (
+          <p className="settings-hint">{t('settings.routing.loadingConfig')}</p>
+        ) : config.error ? (
+          <ErrorBanner message={config.error} code={config.errorCode} detail={config.errorDetail} />
+        ) : (
+          <p className="settings-hint">{t('settings.routing.configUnsupported')}</p>
+        )}
       </div>
     );
   }
 
-  const fallbackLabel = values.llmModel.trim() || '自动选择';
+  const fallbackLabel = values.llmModel.trim() || t('settings.routing.autoSelect');
   const effective = (route: string): string => route.trim() || fallbackLabel;
 
   async function saveRoutes(): Promise<void> {
@@ -74,27 +85,29 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
     <div className="settings-panel" data-testid="settings-panel-routing">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">模型路由</h3>
+          <h3 className="settings-card__title">{t('settings.routing.title')}</h3>
           <p className="settings-card__desc">
-            为对话、写作、翻译分别指定模型；对话路由优先于对话页的临时选择，其余任务未配置时回退默认模型（当前默认：
-            {fallbackLabel}）。保存后立即进入对应服务调用，无需重启。
+            {t('settings.routing.desc', { fallback: fallbackLabel })}
           </p>
         </div>
         <div className="settings-form-grid">
           {ROUTES.map((route) => {
             const current = values[route.field];
             const options = current && !models.includes(current) ? [current, ...models] : models;
+            const label = t(route.labelKey);
             return (
               <label key={route.field} className="settings-field">
-                <span>{route.label}</span>
+                <span>{label}</span>
                 <select
                   className="input input--select"
-                  aria-label={route.label}
+                  aria-label={label}
                   data-testid={`routing-${route.task}`}
                   value={current}
                   onChange={(event) => config.update({ [route.field]: event.target.value })}
                 >
-                  <option value="">跟随默认（{fallbackLabel}）</option>
+                  <option value="">
+                    {t('settings.routing.followDefault', { fallback: fallbackLabel })}
+                  </option>
                   {options.map((model) => (
                     <option key={model} value={model}>
                       {model}
@@ -102,7 +115,7 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
                   ))}
                 </select>
                 <span className="settings-hint" data-testid={`routing-effective-${route.task}`}>
-                  当前生效：{effective(current)}
+                  {t('settings.routing.effective', { model: effective(current) })}
                 </span>
               </label>
             );
@@ -116,7 +129,7 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
             disabled={!settings?.listLlmModels || loading}
             onClick={() => void loadModels()}
           >
-            {loading ? '正在检测…' : '重新检测模型'}
+            {loading ? t('settings.routing.redetecting') : t('settings.routing.redetect')}
           </button>
           <button
             type="button"
@@ -125,19 +138,23 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
             disabled={config.saving}
             onClick={() => void saveRoutes()}
           >
-            {config.saving ? '保存中…' : '保存路由'}
+            {config.saving ? t('settings.routing.saving') : t('settings.routing.save')}
           </button>
         </div>
         {config.message ? <p className="settings-hint settings-message">{config.message}</p> : null}
         {error || config.error ? (
-          <p className="error-banner" role="alert">
-            {error || config.error}
-          </p>
+          error ? (
+            <ErrorBanner message={error.message} code={error.code} detail={error.detail} />
+          ) : (
+            <ErrorBanner
+              message={config.error}
+              code={config.errorCode}
+              detail={config.errorDetail}
+            />
+          )
         ) : null}
         {!loading && models.length === 0 && !error ? (
-          <p className="settings-hint">
-            未发现可选模型；仍可「跟随默认」，或先到「模型与翻译」检查服务地址与 API Key。
-          </p>
+          <p className="settings-hint">{t('settings.routing.noModels')}</p>
         ) : null}
       </section>
     </div>

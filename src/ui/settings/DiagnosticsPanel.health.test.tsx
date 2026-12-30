@@ -205,7 +205,6 @@ test('注入 ragAdmin 时可在体检总览重建索引并刷新，失败展示�
   const alert = await screen.findByTestId('rag-index-error');
   expect(alert).toHaveTextContent('FILE_NOT_FOUND');
   expect(alert).toHaveTextContent('文件不存在');
-  expect(alert).toHaveTextContent('重建索引失败');
   expect(alert).toHaveTextContent('<home>/tools/rebuild.py');
   expect(alert).not.toHaveTextContent('/Users/alice');
   await userEvent.click(screen.getByTestId('error-help'));

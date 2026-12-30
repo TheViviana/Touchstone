@@ -132,7 +132,7 @@ test('索引重建失败可重试：显示重试按钮并重新发起重建', as
 
   await userEvent.click(screen.getByTestId('rag-rebuild'));
   const rebuildAlert = await screen.findByRole('alert');
-  expect(rebuildAlert).toHaveTextContent('重建失败');
+  expect(rebuildAlert).toHaveTextContent('模型服务暂不可用');
   expect(rebuildAlert).toHaveTextContent('嵌入服务繁忙');
   expect(screen.getByTestId('error-code')).toHaveTextContent('LLM_UNAVAILABLE');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
@@ -170,7 +170,7 @@ test('连接失败可重试：重试后重新查询状态', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: '测试连接' }));
   const connectAlert = await screen.findByRole('alert');
-  expect(connectAlert).toHaveTextContent('连接失败');
+  expect(connectAlert).toHaveTextContent('检索服务暂不可用');
   expect(connectAlert).toHaveTextContent('桥未启动');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('连接成功')).toBeInTheDocument();
@@ -188,7 +188,7 @@ test('索引重载失败可重试：重试后重新加载并显示指纹', async
 
   await userEvent.click(screen.getByTestId('rag-reload'));
   const reloadAlert = await screen.findByRole('alert');
-  expect(reloadAlert).toHaveTextContent('重载失败');
+  expect(reloadAlert).toHaveTextContent('检索服务暂不可用');
   expect(reloadAlert).toHaveTextContent('桥忙');
   await userEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('索引已重载（指纹 fp-2）')).toBeInTheDocument();

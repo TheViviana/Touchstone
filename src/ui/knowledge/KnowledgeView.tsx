@@ -1,3 +1,4 @@
+import type { MessageKey } from '@kernel';
 import type {
   CitationVerifyResult,
   KnowledgeHit,
@@ -6,7 +7,11 @@ import type {
   PanoramaService,
 } from '@services';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { PanoramaPanel } from '../panorama/PanoramaPanel';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { SettingsShortcut } from '../settings/SettingsShortcut';
 import { loadRagTopK } from '../settings/rag-prefs';
 import { KnowledgeDocsSection } from './KnowledgeDocsSection';
@@ -21,18 +26,14 @@ export interface KnowledgeViewProps {
   tagsForDocument?: (doc: string) => readonly string[];
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 function formatScore(value: number | undefined): string {
   return typeof value === 'number' ? value.toFixed(3) : '—';
 }
 
-function verdictLabel(verdict: string): string {
-  if (verdict === 'accept') return '通过';
-  if (verdict === 'partial') return '部分未溯源';
-  if (verdict === 'refuse') return '拒绝：证据不足';
+function verdictLabel(verdict: string, t: (key: MessageKey) => string): string {
+  if (verdict === 'accept') return t('knowledge.verify.verdict.accept');
+  if (verdict === 'partial') return t('knowledge.verify.verdict.partial');
+  if (verdict === 'refuse') return t('knowledge.verify.verdict.refuse');
   return verdict;
 }
 
@@ -46,13 +47,15 @@ export function KnowledgeView({
   onOpenDocument,
   tagsForDocument,
 }: KnowledgeViewProps) {
+  const t = useT();
+  const locale = useLocale();
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
   const [docs, setDocs] = useState<string[] | null>(null);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<ErrorDisplay | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<KnowledgeHit[] | null>(null);
-  const [searchError, setSearchError] = useState('');
+  const [searchError, setSearchError] = useState<ErrorDisplay | null>(null);
   const [searching, setSearching] = useState(false);
   const [expand, setExpand] = useState(false);
   const [filters, setFilters] = useState(true);
@@ -61,7 +64,7 @@ export function KnowledgeView({
   const [verifyMode, setVerifyMode] = useState<'balanced' | 'strict'>('balanced');
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<CitationVerifyResult | null>(null);
-  const [verifyError, setVerifyError] = useState('');
+  const [verifyError, setVerifyError] = useState<ErrorDisplay | null>(null);
   const [panoramaOpen, setPanoramaOpen] = useState(false);
   const searchSeq = useRef(0);
   const refreshSeq = useRef(0);
@@ -69,7 +72,7 @@ export function KnowledgeView({
   const refresh = useCallback(async () => {
     const seq = ++refreshSeq.current;
     setLoading(true);
-    setLoadError('');
+    setLoadError(null);
     try {
       const [nextStatus, nextDocs] = await Promise.all([knowledge.status(), knowledge.documents()]);
       // 服务切换或重复点刷新时，旧请求晚到不能覆盖新结果。
@@ -77,11 +80,13 @@ export function KnowledgeView({
       setStatus(nextStatus);
       setDocs(nextDocs);
     } catch (error) {
-      if (refreshSeq.current === seq) setLoadError(errorMessage(error, '无法读取知识库状态'));
+      if (refreshSeq.current === seq) {
+        setLoadError(errorDisplay(error, t, 'knowledge.errors.loadFailed', locale));
+      }
     } finally {
       if (refreshSeq.current === seq) setLoading(false);
     }
-  }, [knowledge]);
+  }, [knowledge, t, locale]);
 
   useEffect(() => {
     void refresh();
@@ -92,13 +97,13 @@ export function KnowledgeView({
     if (searching) return;
     const seq = ++searchSeq.current;
     setSearching(true);
-    setSearchError('');
+    setSearchError(null);
     try {
-      const next = await knowledge.search(query, { expand, filters, topK: loadRagTopK() });
+      const next = await knowledge.search(query, { expand, filters, topK: loadRagTopK() }, locale);
       if (searchSeq.current === seq) setHits(next);
     } catch (error) {
       if (searchSeq.current === seq) {
-        setSearchError(errorMessage(error, '检索失败，请稍后重试'));
+        setSearchError(errorDisplay(error, t, 'knowledge.errors.searchFailed', locale));
       }
     } finally {
       if (searchSeq.current === seq) setSearching(false);
@@ -109,31 +114,38 @@ export function KnowledgeView({
     event.preventDefault();
     if (verifying) return;
     setVerifying(true);
-    setVerifyError('');
+    setVerifyError(null);
     setVerifyResult(null);
     try {
-      const result = await knowledge.verify({
-        answer: verifyAnswer,
-        query: verifyQuery,
-        mode: verifyMode,
-      });
+      const result = await knowledge.verify(
+        {
+          answer: verifyAnswer,
+          query: verifyQuery,
+          mode: verifyMode,
+        },
+        locale,
+      );
       setVerifyResult(result);
     } catch (error) {
-      setVerifyError(errorMessage(error, '答案校验失败，请稍后重试'));
+      setVerifyError(errorDisplay(error, t, 'knowledge.errors.verifyFailed', locale));
     } finally {
       setVerifying(false);
     }
   }
 
   return (
-    <section className="knowledge-view" aria-label="知识库" data-testid="knowledge-view">
+    <section
+      className="knowledge-view"
+      aria-label={t('knowledge.title')}
+      data-testid="knowledge-view"
+    >
       <header className="knowledge-head">
         <div>
-          <h2 className="card-title">知识库</h2>
-          <p className="knowledge-head__hint">知识库索引状态与原文检索，不调用生成模型。</p>
+          <h2 className="card-title">{t('knowledge.title')}</h2>
+          <p className="knowledge-head__hint">{t('knowledge.subtitle')}</p>
         </div>
         <div className="knowledge-head__actions">
-          <SettingsShortcut page="rag" label="RAG 设置" />
+          <SettingsShortcut page="rag" label={t('knowledge.settingsShortcut')} />
           {panorama ? (
             <button
               type="button"
@@ -142,7 +154,7 @@ export function KnowledgeView({
               aria-expanded={panoramaOpen}
               onClick={() => setPanoramaOpen((value) => !value)}
             >
-              {panoramaOpen ? '收起项目全景' : '项目全景'}
+              {panoramaOpen ? t('knowledge.panorama.hide') : t('knowledge.panorama.show')}
             </button>
           ) : null}
           <button
@@ -151,7 +163,7 @@ export function KnowledgeView({
             onClick={() => void refresh()}
             disabled={loading}
           >
-            {loading ? '刷新中…' : '刷新状态'}
+            {loading ? t('knowledge.refresh.loading') : t('knowledge.refresh.idle')}
           </button>
         </div>
       </header>
@@ -159,30 +171,32 @@ export function KnowledgeView({
       {panorama && panoramaOpen ? <PanoramaPanel panorama={panorama} /> : null}
 
       {loadError ? (
-        <p className="error-banner" role="alert">
-          {loadError}
-        </p>
+        <ErrorBanner message={loadError.message} detail={loadError.detail} code={loadError.code} />
       ) : null}
 
       <div className="knowledge-status" data-testid="knowledge-status">
         <div className="knowledge-stat">
-          <span className="knowledge-stat__label">索引块数</span>
+          <span className="knowledge-stat__label">{t('knowledge.stats.chunks')}</span>
           <span className="knowledge-stat__value">{status ? status.chunks : '—'}</span>
         </div>
         <div className="knowledge-stat">
-          <span className="knowledge-stat__label">索引漂移</span>
+          <span className="knowledge-stat__label">{t('knowledge.stats.drift')}</span>
           <span className="knowledge-stat__value">
-            {status ? (status.drift ? '有漂移' : '无漂移') : '—'}
+            {status
+              ? status.drift
+                ? t('knowledge.stats.driftYes')
+                : t('knowledge.stats.driftNo')
+              : '—'}
           </span>
         </div>
         <div className="knowledge-stat">
-          <span className="knowledge-stat__label">检索策略</span>
+          <span className="knowledge-stat__label">{t('knowledge.stats.strategy')}</span>
           <span className="knowledge-stat__value knowledge-stat__value--text">
             {status?.strategy || '—'}
           </span>
         </div>
         <div className="knowledge-stat">
-          <span className="knowledge-stat__label">索引指纹</span>
+          <span className="knowledge-stat__label">{t('knowledge.stats.fingerprint')}</span>
           <span className="knowledge-stat__value knowledge-stat__value--text">
             {status ? status.loadedFingerprint || status.chunksFingerprint || '—' : '—'}
           </span>
@@ -191,14 +205,14 @@ export function KnowledgeView({
 
       <form className="knowledge-search" onSubmit={(event) => void submitSearch(event)}>
         <label className="knowledge-search__label" htmlFor="knowledge-query">
-          检索原文
+          {t('knowledge.search.label')}
         </label>
         <div className="knowledge-search__row">
           <input
             id="knowledge-query"
             className="input"
             data-testid="knowledge-search-input"
-            placeholder="输入关键词或问题，例如：git rebase 和 merge 的区别"
+            placeholder={t('knowledge.search.placeholder')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -208,7 +222,7 @@ export function KnowledgeView({
             data-testid="knowledge-search-submit"
             disabled={searching || query.trim() === ''}
           >
-            {searching ? '检索中…' : '检索'}
+            {searching ? t('knowledge.search.submitting') : t('knowledge.search.submit')}
           </button>
         </div>
         <div className="knowledge-search__options">
@@ -218,7 +232,7 @@ export function KnowledgeView({
               checked={expand}
               onChange={(event) => setExpand(event.target.checked)}
             />
-            近邻扩展
+            {t('knowledge.search.expand')}
           </label>
           <label className="knowledge-search__check">
             <input
@@ -226,20 +240,29 @@ export function KnowledgeView({
               checked={filters}
               onChange={(event) => setFilters(event.target.checked)}
             />
-            桥内过滤
+            {t('knowledge.search.filters')}
           </label>
         </div>
         {searchError ? (
-          <p className="error-banner knowledge-search__error" role="alert">
-            {searchError}
-          </p>
+          <ErrorBanner
+            className="knowledge-search__error"
+            message={searchError.message}
+            detail={searchError.detail}
+            code={searchError.code}
+          />
         ) : null}
       </form>
 
       {hits !== null && (
-        <div className="knowledge-results" aria-label="检索结果" data-testid="knowledge-results">
+        <div
+          className="knowledge-results"
+          aria-label={t('knowledge.search.resultsAria')}
+          data-testid="knowledge-results"
+        >
           <p className="knowledge-results__summary">
-            {hits.length > 0 ? `命中 ${hits.length} 个知识块` : '没有命中：换个关键词再试'}
+            {hits.length > 0
+              ? t('knowledge.search.hitCount', { count: hits.length })
+              : t('knowledge.search.noHits')}
           </p>
           <ol className="knowledge-hit-list">
             {hits.map((hit, index) => (
@@ -253,7 +276,7 @@ export function KnowledgeView({
                     <button
                       type="button"
                       className="knowledge-hit__doc knowledge-hit__doc-button"
-                      title="打开对应笔记原文"
+                      title={t('knowledge.search.openDocTitle')}
                       onClick={() => onOpenDocument(hit.doc)}
                     >
                       {hit.doc}
@@ -265,7 +288,9 @@ export function KnowledgeView({
                     <span className="knowledge-hit__section">{hit.section}</span>
                   ) : null}
                   <span className="knowledge-hit__id">{hit.chunkId}</span>
-                  <span className="knowledge-hit__score">分数 {formatScore(hit.score)}</span>
+                  <span className="knowledge-hit__score">
+                    {t('knowledge.search.score', { score: formatScore(hit.score) })}
+                  </span>
                 </div>
                 <p className="knowledge-hit__text">{hit.text}</p>
               </li>
@@ -276,15 +301,15 @@ export function KnowledgeView({
 
       <form className="knowledge-verify" onSubmit={(event) => void submitVerify(event)}>
         <div className="knowledge-verify__head">
-          <h3 className="knowledge-section-title">答案溯源校验</h3>
-          <span className="knowledge-head__hint">调用 /verify 做逐句原文比对，不调用模型</span>
+          <h3 className="knowledge-section-title">{t('knowledge.verify.title')}</h3>
+          <span className="knowledge-head__hint">{t('knowledge.verify.hint')}</span>
         </div>
         <textarea
           id="knowledge-verify-answer"
           className="input knowledge-verify__answer"
           data-testid="knowledge-verify-answer"
           rows={3}
-          placeholder="粘贴待校验的回答，例如：git rebase 会重写提交历史。"
+          placeholder={t('knowledge.verify.answerPlaceholder')}
           value={verifyAnswer}
           onChange={(event) => setVerifyAnswer(event.target.value)}
         />
@@ -293,19 +318,19 @@ export function KnowledgeView({
             id="knowledge-verify-query"
             className="input"
             data-testid="knowledge-verify-query"
-            placeholder="原问题（可选，用于先检索命中）"
+            placeholder={t('knowledge.verify.queryPlaceholder')}
             value={verifyQuery}
             onChange={(event) => setVerifyQuery(event.target.value)}
           />
           <select
             className="input input--select"
-            aria-label="校验模式"
+            aria-label={t('knowledge.verify.modeAria')}
             data-testid="knowledge-verify-mode"
             value={verifyMode}
             onChange={(event) => setVerifyMode(event.target.value as 'balanced' | 'strict')}
           >
-            <option value="balanced">balanced（宽松）</option>
-            <option value="strict">strict（严格）</option>
+            <option value="balanced">{t('knowledge.verify.modeBalanced')}</option>
+            <option value="strict">{t('knowledge.verify.modeStrict')}</option>
           </select>
           <button
             type="submit"
@@ -313,13 +338,15 @@ export function KnowledgeView({
             data-testid="knowledge-verify-submit"
             disabled={verifying || verifyAnswer.trim() === ''}
           >
-            {verifying ? '校验中…' : '校验'}
+            {verifying ? t('knowledge.verify.submitting') : t('knowledge.verify.submit')}
           </button>
         </div>
         {verifyError ? (
-          <p className="error-banner" role="alert">
-            {verifyError}
-          </p>
+          <ErrorBanner
+            message={verifyError.message}
+            detail={verifyError.detail}
+            code={verifyError.code}
+          />
         ) : null}
         {verifyResult && (
           <div
@@ -327,15 +354,21 @@ export function KnowledgeView({
             data-testid="knowledge-verify-result"
           >
             <p className="knowledge-verify-result__summary">
-              判定：{verdictLabel(verifyResult.verdict)} · 覆盖 {verifyResult.coverage_pct}%（
-              {verifyResult.traceable_count}/{verifyResult.total_sentences} 句）
+              {t('knowledge.verify.summary', {
+                verdict: verdictLabel(verifyResult.verdict, t),
+                coverage: verifyResult.coverage_pct,
+                traceable: verifyResult.traceable_count,
+                total: verifyResult.total_sentences,
+              })}
             </p>
             {verifyResult.message ? (
               <p className="knowledge-verify-result__message">{verifyResult.message}</p>
             ) : null}
             {verifyResult.refuse_suggested_answer ? (
               <p className="knowledge-verify-result__suggested">
-                建议：{verifyResult.refuse_suggested_answer}
+                {t('knowledge.verify.suggested', {
+                  suggestion: verifyResult.refuse_suggested_answer,
+                })}
               </p>
             ) : null}
             {verifyResult.sentences.length > 0 && (
@@ -349,7 +382,9 @@ export function KnowledgeView({
                     data-testid="knowledge-verify-sentence"
                   >
                     <span className="knowledge-verify-sentence__badge">
-                      {item.traceable ? '可溯源' : '未溯源'}
+                      {item.traceable
+                        ? t('knowledge.verify.traceable')
+                        : t('knowledge.verify.untraceable')}
                     </span>
                     <span className="knowledge-verify-sentence__text">{item.sentence}</span>
                     {item.matched?.doc ? (

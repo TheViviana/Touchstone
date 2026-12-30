@@ -1,26 +1,50 @@
 import { renderPanoramaMarkdown, type PanoramaDiff, type PanoramaSnapshot } from '@kernel';
+import type { MessageKey } from '@kernel';
 import type { PanoramaService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : String(error);
-}
-
-function diffSummary(diff: PanoramaDiff): string {
+function diffSummary(diff: PanoramaDiff, t: ReturnType<typeof useT>): string {
   if (diff.initial) {
-    return `首次生成：${diff.addedNodes.length} 个节点、${diff.addedEdges.length} 条关系、${diff.addedInferences.length} 条推断`;
+    return t('content.panorama.diffInitial', {
+      nodes: diff.addedNodes.length,
+      edges: diff.addedEdges.length,
+      inferences: diff.addedInferences.length,
+    });
   }
-  if (diff.empty) return '与上次快照相比没有变化';
+  if (diff.empty) return t('content.panorama.diffEmpty');
   const parts: string[] = [];
-  if (diff.addedNodes.length > 0) parts.push(`新增节点 ${diff.addedNodes.length}`);
-  if (diff.removedNodes.length > 0) parts.push(`移除节点 ${diff.removedNodes.length}`);
-  if (diff.changedNodes.length > 0) parts.push(`变更节点 ${diff.changedNodes.length}`);
-  if (diff.addedEdges.length > 0) parts.push(`新增关系 ${diff.addedEdges.length}`);
-  if (diff.removedEdges.length > 0) parts.push(`移除关系 ${diff.removedEdges.length}`);
-  if (diff.changedEdges.length > 0) parts.push(`变更关系 ${diff.changedEdges.length}`);
-  if (diff.addedInferences.length > 0) parts.push(`新增推断 ${diff.addedInferences.length}`);
-  if (diff.removedInferences.length > 0) parts.push(`移除推断 ${diff.removedInferences.length}`);
-  return `与上次快照相比：${parts.join('、')}`;
+  if (diff.addedNodes.length > 0) {
+    parts.push(t('content.panorama.diffAddedNodes', { count: diff.addedNodes.length }));
+  }
+  if (diff.removedNodes.length > 0) {
+    parts.push(t('content.panorama.diffRemovedNodes', { count: diff.removedNodes.length }));
+  }
+  if (diff.changedNodes.length > 0) {
+    parts.push(t('content.panorama.diffChangedNodes', { count: diff.changedNodes.length }));
+  }
+  if (diff.addedEdges.length > 0) {
+    parts.push(t('content.panorama.diffAddedEdges', { count: diff.addedEdges.length }));
+  }
+  if (diff.removedEdges.length > 0) {
+    parts.push(t('content.panorama.diffRemovedEdges', { count: diff.removedEdges.length }));
+  }
+  if (diff.changedEdges.length > 0) {
+    parts.push(t('content.panorama.diffChangedEdges', { count: diff.changedEdges.length }));
+  }
+  if (diff.addedInferences.length > 0) {
+    parts.push(t('content.panorama.diffAddedInferences', { count: diff.addedInferences.length }));
+  }
+  if (diff.removedInferences.length > 0) {
+    parts.push(
+      t('content.panorama.diffRemovedInferences', { count: diff.removedInferences.length }),
+    );
+  }
+  return t('content.panorama.diffChanged', {
+    parts: parts.join(t('content.panorama.listSeparator')),
+  });
 }
 
 export interface PanoramaPanelProps {
@@ -32,21 +56,25 @@ export interface PanoramaPanelProps {
  * 所有节点带 note_id；可重跑看结构 diff；另存为笔记写入待审核（staging + 保真基线）。
  */
 export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [snapshot, setSnapshot] = useState<PanoramaSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown; fallback: MessageKey } | null>(null);
   const [diff, setDiff] = useState<PanoramaDiff | null>(null);
   const [message, setMessage] = useState('');
 
+  const display = failure ? errorDisplay(failure.cause, t, failure.fallback, locale) : null;
+
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setFailure(null);
     try {
       setSnapshot(await panorama.load());
     } catch (loadError) {
-      setError(errorMessage(loadError));
+      setFailure({ cause: loadError, fallback: 'content.panorama.loadFailed' });
     } finally {
       setLoading(false);
     }
@@ -59,15 +87,15 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
   async function run(): Promise<void> {
     if (running) return;
     setRunning(true);
-    setError('');
+    setFailure(null);
     setMessage('');
     try {
-      const result = await panorama.run();
+      const result = await panorama.run(undefined, locale);
       setSnapshot(result.snapshot);
       setDiff(result.diff);
-      setMessage('全景已生成并保存到 projects/default/ 目录');
+      setMessage(t('content.panorama.runSuccess'));
     } catch (runError) {
-      setError(errorMessage(runError));
+      setFailure({ cause: runError, fallback: 'content.panorama.runFailed' });
     } finally {
       setRunning(false);
     }
@@ -76,13 +104,13 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
   async function saveAsNote(): Promise<void> {
     if (saving || !snapshot) return;
     setSaving(true);
-    setError('');
+    setFailure(null);
     setMessage('');
     try {
-      const note = await panorama.saveAsNote();
-      setMessage(`已另存为《${note.title}》，进入待审核；请到工作台右栏审核后再进入知识库。`);
+      const note = await panorama.saveAsNote(undefined, locale);
+      setMessage(t('content.panorama.saveSuccess', { title: note.title }));
     } catch (saveError) {
-      setError(errorMessage(saveError));
+      setFailure({ cause: saveError, fallback: 'content.panorama.saveFailed' });
     } finally {
       setSaving(false);
     }
@@ -91,15 +119,18 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
   const nodeTitle = new Map((snapshot?.nodes ?? []).map((node) => [node.id, node.title]));
   const factEdges = (snapshot?.edges ?? []).filter((edge) => edge.origin === 'fact');
   const inferredEdges = (snapshot?.edges ?? []).filter((edge) => edge.origin === 'inferred');
+  const separator = t('content.panorama.listSeparator');
 
   return (
-    <section className="panorama-panel" aria-label="项目全景" data-testid="panorama-panel">
+    <section
+      className="panorama-panel"
+      aria-label={t('content.panorama.title')}
+      data-testid="panorama-panel"
+    >
       <header className="panorama-panel__head">
         <div>
-          <h3 className="card-title">项目全景</h3>
-          <p className="knowledge-head__hint">
-            只读已发布知识生成；知识库事实与模型推断分开标注，节点均带 note_id。
-          </p>
+          <h3 className="card-title">{t('content.panorama.title')}</h3>
+          <p className="knowledge-head__hint">{t('content.panorama.description')}</p>
         </div>
         <div className="panorama-panel__actions">
           <button
@@ -109,7 +140,11 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
             disabled={running || loading}
             onClick={() => void run()}
           >
-            {running ? '生成中…' : snapshot ? '重新生成全景' : '生成全景'}
+            {running
+              ? t('content.panorama.running')
+              : snapshot
+                ? t('content.panorama.rerun')
+                : t('content.panorama.run')}
           </button>
           <button
             type="button"
@@ -118,15 +153,18 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
             disabled={saving || !snapshot}
             onClick={() => void saveAsNote()}
           >
-            {saving ? '保存中…' : '另存为笔记'}
+            {saving ? t('content.panorama.saving') : t('content.panorama.saveAsNote')}
           </button>
         </div>
       </header>
 
-      {error ? (
-        <p className="error-banner" role="alert" data-testid="panorama-error">
-          {error}
-        </p>
+      {display ? (
+        <ErrorBanner
+          message={display.message}
+          {...(display.code ? { code: display.code } : {})}
+          {...(display.detail ? { detail: display.detail } : {})}
+          testId="panorama-error"
+        />
       ) : null}
       {message ? (
         <p className="panorama-panel__message" role="status" data-testid="panorama-message">
@@ -135,38 +173,47 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
       ) : null}
       {diff ? (
         <p className="panorama-panel__diff" data-testid="panorama-diff">
-          差异：{diffSummary(diff)}
+          {t('content.panorama.diffLabel', { summary: diffSummary(diff, t) })}
         </p>
       ) : null}
 
       {loading ? (
-        <p className="empty-hint">正在读取全景…</p>
+        <p className="empty-hint">{t('content.panorama.loading')}</p>
       ) : !snapshot ? (
         <p className="empty-hint" data-testid="panorama-empty">
-          还没有全景：点击「生成全景」从已发布知识生成。
+          {t('content.panorama.empty')}
         </p>
       ) : (
         <>
           <p className="panorama-panel__meta" data-testid="panorama-meta">
-            生成时间 {snapshot.generatedAt} · 已发布笔记 {snapshot.nodes.length} 篇 · 模型推断{' '}
-            {snapshot.modelUsed ? '已启用' : '未启用'}
+            {t('content.panorama.meta', {
+              generatedAt: snapshot.generatedAt,
+              count: snapshot.nodes.length,
+              modelStatus: snapshot.modelUsed
+                ? t('content.panorama.modelEnabled')
+                : t('content.panorama.modelDisabled'),
+            })}
           </p>
 
           <div className="panorama-panel__section" data-testid="panorama-facts">
-            <h4 className="panorama-panel__title">知识库事实</h4>
+            <h4 className="panorama-panel__title">{t('content.panorama.factsTitle')}</h4>
             {snapshot.nodes.length === 0 ? (
-              <p className="empty-hint">暂无已发布笔记。</p>
+              <p className="empty-hint">{t('content.panorama.noNotes')}</p>
             ) : (
               <ul className="panorama-node-list">
                 {snapshot.nodes.map((node) => (
                   <li key={node.id} className="panorama-node" data-testid="panorama-node">
                     <div className="panorama-node__head">
                       <span className="panorama-node__title">{node.title}</span>
-                      <span className="panorama-badge panorama-badge--fact">事实</span>
+                      <span className="panorama-badge panorama-badge--fact">
+                        {t('content.panorama.badgeFact')}
+                      </span>
                       <code className="panorama-node__id">{node.noteId}</code>
                     </div>
                     {node.tags.length > 0 ? (
-                      <p className="panorama-node__tags">标签：{node.tags.join('、')}</p>
+                      <p className="panorama-node__tags">
+                        {t('content.panorama.tags', { tags: node.tags.join(separator) })}
+                      </p>
                     ) : null}
                     {node.summary ? <p className="panorama-node__summary">{node.summary}</p> : null}
                   </li>
@@ -177,8 +224,11 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
               <ul className="panorama-edge-list" data-testid="panorama-fact-edges">
                 {factEdges.map((edge) => (
                   <li key={edge.id} className="panorama-edge" data-testid="panorama-edge">
-                    {nodeTitle.get(edge.from) ?? edge.from} → {nodeTitle.get(edge.to) ?? edge.to}（
-                    {edge.label}）
+                    {t('content.panorama.edge', {
+                      from: nodeTitle.get(edge.from) ?? edge.from,
+                      to: nodeTitle.get(edge.to) ?? edge.to,
+                      label: edge.label,
+                    })}
                   </li>
                 ))}
               </ul>
@@ -186,11 +236,11 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
           </div>
 
           <div className="panorama-panel__section" data-testid="panorama-inferred">
-            <h4 className="panorama-panel__title">模型推断（非知识库事实）</h4>
+            <h4 className="panorama-panel__title">{t('content.panorama.inferredTitle')}</h4>
             {!snapshot.modelUsed ? (
-              <p className="empty-hint">未启用模型推断，以上全部为知识库事实。</p>
+              <p className="empty-hint">{t('content.panorama.noModel')}</p>
             ) : snapshot.inferences.length === 0 && inferredEdges.length === 0 ? (
-              <p className="empty-hint">模型未给出可验证的推断。</p>
+              <p className="empty-hint">{t('content.panorama.noInference')}</p>
             ) : (
               <>
                 <ul className="panorama-inference-list">
@@ -200,10 +250,14 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
                       className="panorama-inference"
                       data-testid="panorama-inference"
                     >
-                      <span className="panorama-badge panorama-badge--inferred">推断</span>
+                      <span className="panorama-badge panorama-badge--inferred">
+                        {t('content.panorama.badgeInference')}
+                      </span>
                       <span>{item.text}</span>
                       <span className="panorama-inference__refs">
-                        note_id：{item.noteIds.join('、')}
+                        {t('content.panorama.inferenceRefs', {
+                          ids: item.noteIds.join(separator),
+                        })}
                       </span>
                     </li>
                   ))}
@@ -219,9 +273,13 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
                           className="panorama-edge panorama-edge--inferred"
                           data-testid="panorama-inferred-edge"
                         >
-                          {nodeTitle.get(edge.from) ?? fromNoteId} →{' '}
-                          {nodeTitle.get(edge.to) ?? toNoteId}（推断：{edge.label}，note_id：
-                          {fromNoteId}、{toNoteId}）
+                          {t('content.panorama.inferredEdge', {
+                            from: nodeTitle.get(edge.from) ?? fromNoteId,
+                            to: nodeTitle.get(edge.to) ?? toNoteId,
+                            label: edge.label,
+                            fromId: fromNoteId,
+                            toId: toNoteId,
+                          })}
                         </li>
                       );
                     })}
@@ -233,7 +291,7 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
 
           {snapshot.warnings.length > 0 ? (
             <div className="panorama-panel__section" data-testid="panorama-warnings">
-              <h4 className="panorama-panel__title">跳过与警告</h4>
+              <h4 className="panorama-panel__title">{t('content.panorama.warningsTitle')}</h4>
               <ul className="panorama-warning-list">
                 {snapshot.warnings.map((warning) => (
                   <li key={warning}>{warning}</li>
@@ -243,7 +301,7 @@ export function PanoramaPanel({ panorama }: PanoramaPanelProps) {
           ) : null}
 
           <details className="panorama-doc">
-            <summary data-testid="panorama-doc-summary">查看全景文档与结构图</summary>
+            <summary data-testid="panorama-doc-summary">{t('content.panorama.docSummary')}</summary>
             <pre className="panorama-doc__body" data-testid="panorama-markdown">
               {renderPanoramaMarkdown(snapshot)}
             </pre>

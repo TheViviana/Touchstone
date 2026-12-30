@@ -1,7 +1,10 @@
 /** 单篇笔记的翻译会话状态：开始 / 取消 / 关闭，切换笔记自动清空。 */
-import { isTouchstoneError } from '@kernel';
+import { isTouchstoneError, translate } from '@kernel';
+import type { MessageKey } from '@kernel';
 import type { TranslateSegment, TranslateService } from '@services';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale } from '../i18n/locale-context';
 import { loadTranslateSettings } from './translate-settings';
 
 type TranslationStatus = 'streaming' | 'done' | 'error' | 'cancelled';
@@ -11,6 +14,7 @@ export interface TranslationState {
   readonly segments: readonly TranslateSegment[];
   readonly progress: { readonly done: number; readonly total: number } | null;
   readonly error: string | null;
+  readonly errorDetail?: string | null;
 }
 
 export interface UseTranslationArgs {
@@ -35,6 +39,8 @@ export function useTranslation({
   onNotice,
   onStarted,
 }: UseTranslationArgs): TranslationControls {
+  const locale = useLocale();
+  const localeRef = useRef(locale);
   const [state, setState] = useState<TranslationState | null>(null);
   const token = useRef(0);
   const textRef = useRef(text);
@@ -47,6 +53,7 @@ export function useTranslation({
   serviceRef.current = service;
   noticeRef.current = onNotice;
   startedRef.current = onStarted;
+  localeRef.current = locale;
 
   // 切换笔记即清空译文并中止旧请求，避免把上一页的译文挂到新正文上。
   useEffect(() => {
@@ -56,9 +63,10 @@ export function useTranslation({
   }, [noteId]);
 
   const start = useCallback(() => {
+    const activeLocale = localeRef.current;
     const activeService = serviceRef.current;
     if (!activeService) {
-      noticeRef.current?.('翻译服务未接入');
+      noticeRef.current?.(translate(activeLocale, 'content.translate.notConnected'));
       return;
     }
     token.current += 1;
@@ -73,6 +81,7 @@ export function useTranslation({
         mode: settings.mode,
         targetLang: settings.targetLang,
         noteId: noteIdRef.current ?? undefined,
+        locale: activeLocale,
         handlers: {
           onSegment: (segment) => {
             if (token.current !== run) return;
@@ -88,11 +97,13 @@ export function useTranslation({
           },
           onSaved: () => {
             if (token.current !== run) return;
-            noticeRef.current?.('译文已保存');
+            noticeRef.current?.(translate(localeRef.current, 'content.translate.saved'));
           },
           onCacheHit: (reused) => {
             if (token.current !== run) return;
-            noticeRef.current?.(`已复用 ${reused} 段缓存译文`);
+            noticeRef.current?.(
+              translate(localeRef.current, 'content.translate.cacheReused', { count: reused }),
+            );
           },
         },
       })
@@ -103,17 +114,24 @@ export function useTranslation({
       .catch((error: unknown) => {
         if (token.current !== run) return;
         const cancelled = isTouchstoneError(error) && error.code === 'CANCELLED';
-        const message = error instanceof Error ? error.message : '翻译失败';
+        const active = localeRef.current;
+        const display = errorDisplay(
+          error,
+          (key: MessageKey) => translate(active, key),
+          'content.translate.failed',
+          active,
+        );
         setState((previous) =>
           previous === null
             ? previous
             : {
                 ...previous,
                 status: cancelled ? 'cancelled' : 'error',
-                error: cancelled ? null : message,
+                error: cancelled ? null : display.message,
+                errorDetail: cancelled ? null : (display.detail ?? null),
               },
         );
-        if (!cancelled) noticeRef.current?.(message);
+        if (!cancelled) noticeRef.current?.(display.message);
       });
   }, []);
 

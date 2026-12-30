@@ -1,3 +1,4 @@
+import type { MessageKey } from '@kernel';
 import { useEffect, useSyncExternalStore } from 'react';
 import { readPref, writePref } from './prefs';
 
@@ -8,14 +9,14 @@ export type ViewPreference = 'edit' | 'split' | 'read';
 
 export interface AccentPreset {
   id: AccentId;
-  label: string;
+  labelKey: MessageKey;
   light: { accent: string; hover: string; ink: string; on: string };
   dark: { accent: string; hover: string; ink: string; on: string };
 }
 
 export interface SecondaryPreset {
   id: SecondaryId;
-  label: string;
+  labelKey: MessageKey;
   light: string;
   dark: string;
 }
@@ -38,49 +39,59 @@ export interface EditorPreferences {
 export const ACCENT_PRESETS: readonly AccentPreset[] = [
   {
     id: 'orange',
-    label: '默认橙',
+    labelKey: 'settings.appearance.accent.orange',
     light: { accent: '#a85108', hover: '#8d4104', ink: '#934606', on: '#ffffff' },
     dark: { accent: '#efba7d', hover: '#f6cc9d', ink: '#f2c18b', on: '#36200c' },
   },
   {
     id: 'crimson',
-    label: '血红',
+    labelKey: 'settings.appearance.accent.crimson',
     light: { accent: '#a32633', hover: '#87202c', ink: '#93232f', on: '#ffffff' },
     dark: { accent: '#f29aa3', hover: '#f7b3ba', ink: '#f2a3ab', on: '#3b0d12' },
   },
   {
     id: 'gold',
-    label: '羊皮纸金',
+    labelKey: 'settings.appearance.accent.gold',
     light: { accent: '#8a6410', hover: '#73520a', ink: '#7a590e', on: '#ffffff' },
     dark: { accent: '#e7c26f', hover: '#efd28f', ink: '#e8c77f', on: '#2e2308' },
   },
   {
     id: 'moss',
-    label: '苔绿',
+    labelKey: 'settings.appearance.accent.moss',
     light: { accent: '#3d6b3f', hover: '#325836', ink: '#38623a', on: '#ffffff' },
     dark: { accent: '#8dc58f', hover: '#a5d6a7', ink: '#94ca96', on: '#102b12' },
   },
   {
     id: 'mist',
-    label: '雾蓝',
+    labelKey: 'settings.appearance.accent.mist',
     light: { accent: '#2f5fc4', hover: '#274fa6', ink: '#2b57b3', on: '#ffffff' },
     dark: { accent: '#9db7ff', hover: '#b5c9ff', ink: '#a7bfff', on: '#101c3a' },
   },
   {
     id: 'violet',
-    label: '紫罗兰',
+    labelKey: 'settings.appearance.accent.violet',
     light: { accent: '#6844b0', hover: '#573894', ink: '#5d3da0', on: '#ffffff' },
     dark: { accent: '#c0a4f5', hover: '#d0b9fa', ink: '#c7aef7', on: '#211338' },
   },
 ];
 
 export const SECONDARY_PRESETS: readonly SecondaryPreset[] = [
-  { id: 'blue', label: '钢蓝', light: '#2f5fc4', dark: '#9ab6ff' },
-  { id: 'teal', label: '松石', light: '#0f766e', dark: '#75d5cb' },
-  { id: 'rose', label: '玫瑰', light: '#a93670', dark: '#eca0c2' },
-  { id: 'gold', label: '琥珀', light: '#8a6a12', dark: '#efbf62' },
-  { id: 'slate', label: '石墨', light: '#5b6675', dark: '#aab4c3' },
-  { id: 'violet', label: '紫藤', light: '#6b4bb8', dark: '#bda2ff' },
+  { id: 'blue', labelKey: 'settings.appearance.secondary.blue', light: '#2f5fc4', dark: '#9ab6ff' },
+  { id: 'teal', labelKey: 'settings.appearance.secondary.teal', light: '#0f766e', dark: '#75d5cb' },
+  { id: 'rose', labelKey: 'settings.appearance.secondary.rose', light: '#a93670', dark: '#eca0c2' },
+  { id: 'gold', labelKey: 'settings.appearance.secondary.gold', light: '#8a6a12', dark: '#efbf62' },
+  {
+    id: 'slate',
+    labelKey: 'settings.appearance.secondary.slate',
+    light: '#5b6675',
+    dark: '#aab4c3',
+  },
+  {
+    id: 'violet',
+    labelKey: 'settings.appearance.secondary.violet',
+    light: '#6b4bb8',
+    dark: '#bda2ff',
+  },
 ];
 
 export const EDITOR_FONT_SIZES = [12, 13, 14, 15, 16] as const;

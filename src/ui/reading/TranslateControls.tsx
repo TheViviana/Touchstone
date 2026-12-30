@@ -1,4 +1,5 @@
 /** 编辑卡工具栏里的翻译入口：开始 / 进度 / 取消 / 关闭译文。 */
+import { useT } from '../i18n/locale-context';
 import { Icon } from '../shell/Icon';
 import type { TranslationState } from './useTranslation';
 
@@ -17,21 +18,30 @@ export function TranslateControls({
   onCancel,
   onDismiss,
 }: TranslateControlsProps) {
+  const t = useT();
   if (!available) return null;
   const streaming = state?.status === 'streaming';
   const progress = streaming ? state?.progress : null;
   const label =
     progress !== null && progress !== undefined && progress.total > 0
-      ? `翻译 ${progress.done}/${progress.total}`
-      : '翻译';
+      ? t('content.translate.progress', { done: progress.done, total: progress.total })
+      : t('content.translate.button');
+  const title = state?.error
+    ? state.errorDetail
+      ? t('content.translate.tooltipWithDetail', {
+          message: state.error,
+          detail: state.errorDetail,
+        })
+      : state.error
+    : t('content.translate.tooltip');
 
   return (
     <>
       <button
         type="button"
         className="button button--ghost"
-        aria-label="翻译正文"
-        title={state?.error ?? '逐段对照翻译当前正文'}
+        aria-label={t('content.translate.startAria')}
+        title={title}
         disabled={streaming}
         onClick={onStart}
       >
@@ -42,8 +52,8 @@ export function TranslateControls({
         <button
           type="button"
           className="button button--ghost button--icon"
-          aria-label="取消翻译"
-          title="取消翻译"
+          aria-label={t('content.translate.cancel')}
+          title={t('content.translate.cancel')}
           onClick={onCancel}
         >
           <Icon name="x" />
@@ -53,12 +63,12 @@ export function TranslateControls({
         <button
           type="button"
           className="button button--ghost"
-          aria-label="关闭译文"
-          title="关闭译文"
+          aria-label={t('content.translate.dismiss')}
+          title={t('content.translate.dismiss')}
           onClick={onDismiss}
         >
           <Icon name="eye" />
-          关闭译文
+          {t('content.translate.dismiss')}
         </button>
       )}
     </>

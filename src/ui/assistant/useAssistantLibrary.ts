@@ -7,11 +7,13 @@ import type {
   UserProfile,
   VerdictRecord,
 } from '@services';
+import { useLocale } from '../i18n/locale-context';
 import { useServices } from '../shell/services-context';
 
 export function useScopePrompts(scope: AssistantScope): LibraryPrompt[] {
   const { promptLibrary } = useServices().assistant;
-  return useSyncExternalStore(promptLibrary.subscribe, () => promptLibrary.get(scope));
+  const locale = useLocale();
+  return useSyncExternalStore(promptLibrary.subscribe, () => promptLibrary.get(scope, locale));
 }
 
 export function useScopeMemories(scope: AssistantScope): MemoryEntry[] {
@@ -21,7 +23,8 @@ export function useScopeMemories(scope: AssistantScope): MemoryEntry[] {
 
 export function useSkills(): SkillItem[] {
   const { skillLibrary } = useServices().assistant;
-  return useSyncExternalStore(skillLibrary.subscribe, () => skillLibrary.list());
+  const locale = useLocale();
+  return useSyncExternalStore(skillLibrary.subscribe, () => skillLibrary.list(locale));
 }
 
 export function useUserProfile(): UserProfile {

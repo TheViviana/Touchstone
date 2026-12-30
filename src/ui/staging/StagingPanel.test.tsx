@@ -111,7 +111,7 @@ test('拖入文件后列出待审核条目并显示覆盖报告与正文', async
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
 
   expect(await screen.findByTestId('staging-title')).toHaveTextContent('备份笔记');
-  expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md']);
+  expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md'], 'zh-Hans');
   expect(screen.getByTestId('coverage-chars')).toHaveTextContent('100.0%');
   await userEvent.click(screen.getByTestId('open-draft-editor'));
   expect((screen.getByLabelText('暂存正文') as HTMLTextAreaElement).value).toContain(
@@ -136,7 +136,7 @@ test('进入审核成功后条目移出待审核区并回调提升后的笔记',
   await waitFor(() =>
     expect(onPromoted).toHaveBeenCalledWith(expect.objectContaining({ id: 'note-1' })),
   );
-  expect(staging.enterReview).toHaveBeenCalledWith('note-1');
+  expect(staging.enterReview).toHaveBeenCalledWith('note-1', 'zh-Hans');
   expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument();
 });
 
@@ -228,7 +228,7 @@ test('原生窗口拖放订阅接入后走同一条导入流程', async () => {
   act(() => handlers?.onDrop(['/tmp/a.md']));
 
   expect(await screen.findByTestId('staging-title')).toHaveTextContent('备份笔记');
-  expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md']);
+  expect(staging.import).toHaveBeenCalledWith(['/tmp/a.md'], 'zh-Hans');
 });
 
 const REMOVED = {
@@ -251,7 +251,7 @@ test('确认删除块后条目按服务返回的报告刷新', async () => {
   await userEvent.click(screen.getByRole('button', { name: '确认' }));
 
   await waitFor(() => expect(screen.getByTestId('removed-block')).toHaveTextContent('已确认'));
-  expect(staging.confirmBlock).toHaveBeenCalledWith('note-1', 0);
+  expect(staging.confirmBlock).toHaveBeenCalledWith('note-1', 0, 'zh-Hans');
 });
 
 test('恢复删除块后块从报告里消失，并调用服务的恢复方法', async () => {
@@ -265,7 +265,7 @@ test('恢复删除块后块从报告里消失，并调用服务的恢复方法',
   await userEvent.click(screen.getByRole('button', { name: '恢复' }));
 
   await waitFor(() => expect(screen.queryByTestId('removed-block')).not.toBeInTheDocument());
-  expect(staging.restoreBlock).toHaveBeenCalledWith('note-1', 0);
+  expect(staging.restoreBlock).toHaveBeenCalledWith('note-1', 0, 'zh-Hans');
 });
 
 test('重启后从 staging 读回待审项，不只依赖本次会话', async () => {
@@ -314,6 +314,7 @@ test('逐指标确认：先展示能力缺口，理由为空时确认按钮禁�
     'note-1',
     'tableCells',
     'PDF 合并单元格未还原，跨列只写首列',
+    'zh-Hans',
   );
   expect(screen.getByRole('button', { name: '进入审核' })).toBeEnabled();
 });
@@ -333,7 +334,7 @@ test('就地编辑正文后保存并重测走服务 remeasure', async () => {
   await userEvent.type(editor, '# 改过');
   await userEvent.click(screen.getByRole('button', { name: '保存并重测' }));
 
-  expect(remeasure).toHaveBeenCalledWith('note-1', '# 改过');
+  expect(remeasure).toHaveBeenCalledWith('note-1', '# 改过', 'zh-Hans');
 });
 
 test('清洗正文后清掉落盘前草稿，保存并重测使用清洗后的新正文', async () => {
@@ -352,10 +353,10 @@ test('清洗正文后清掉落盘前草稿，保存并重测使用清洗后的�
   await userEvent.click(screen.getByTestId('close-draft-editor'));
 
   await userEvent.click(screen.getByTestId('clean-body'));
-  await waitFor(() => expect(clean).toHaveBeenCalledWith('note-1'));
+  await waitFor(() => expect(clean).toHaveBeenCalledWith('note-1', 'zh-Hans'));
 
   await userEvent.click(screen.getByRole('button', { name: '保存并重测' }));
-  expect(staging.remeasure).toHaveBeenCalledWith('note-1', '# 清洗后\n');
+  expect(staging.remeasure).toHaveBeenCalledWith('note-1', '# 清洗后\n', 'zh-Hans');
 });
 
 test('重转调用服务；丢弃后条目移出待审核区', async () => {
@@ -367,7 +368,7 @@ test('重转调用服务；丢弃后条目移出待审核区', async () => {
   await screen.findByTestId('staging-title');
 
   await userEvent.click(screen.getByRole('button', { name: '重转' }));
-  expect(retransform).toHaveBeenCalledWith('note-1');
+  expect(retransform).toHaveBeenCalledWith('note-1', 'zh-Hans');
 
   await userEvent.click(screen.getByRole('button', { name: '丢弃' }));
   await waitFor(() => expect(screen.queryByTestId('staging-title')).not.toBeInTheDocument());
@@ -468,10 +469,14 @@ test('保存并重测与重转把请求交给服务并刷新条目', async () =>
   await screen.findByTestId('staging-title');
 
   await userEvent.click(screen.getByRole('button', { name: '重转' }));
-  expect(staging.retransform).toHaveBeenCalledWith('note-1');
+  expect(staging.retransform).toHaveBeenCalledWith('note-1', 'zh-Hans');
 
   await userEvent.click(screen.getByRole('button', { name: '保存并重测' }));
-  expect(staging.remeasure).toHaveBeenCalledWith('note-1', expect.stringContaining('备份笔记'));
+  expect(staging.remeasure).toHaveBeenCalledWith(
+    'note-1',
+    expect.stringContaining('备份笔记'),
+    'zh-Hans',
+  );
 });
 
 test('无标题条目显示占位标题，丢弃失败时保留条目并报错', async () => {
@@ -523,6 +528,6 @@ test('点击清洗正文调用 staging.clean 并保持条目可见', async () =>
 
   await userEvent.click(screen.getByTestId('clean-body'));
 
-  await waitFor(() => expect(clean).toHaveBeenCalledWith('note-1'));
+  await waitFor(() => expect(clean).toHaveBeenCalledWith('note-1', 'zh-Hans'));
   expect(screen.getByTestId('staging-title')).toBeInTheDocument();
 });

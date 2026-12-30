@@ -16,6 +16,8 @@ import {
   selectedSkillAllowsGeneral,
 } from '../assistant/assistant-context';
 import { useSkills, useUserProfile } from '../assistant/useAssistantLibrary';
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { useServices } from '../shell/services-context';
 import type { CollapsiblePanel } from '../shell/useCollapsible';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -83,6 +85,8 @@ export function ChatView({
   rail,
   sidebar,
 }: ChatViewProps) {
+  const t = useT();
+  const locale = useLocale();
   const { assistant, chatPreferences, modelRouting } = useServices();
   const { memoryStore } = assistant;
   const snapshot = useSyncExternalStore(
@@ -139,10 +143,11 @@ export function ChatView({
     });
     try {
       const activeSkillIds = skillOverride === undefined ? skillIds : skillOverride;
-      const extraPrompt = buildExtraPrompt(assistant, 'chat', promptId, activeSkillIds);
+      const extraPrompt = buildExtraPrompt(assistant, 'chat', promptId, activeSkillIds, locale);
       const allowGeneral = selectedSkillAllowsGeneral(assistant, activeSkillIds);
       const memoryContext = await selectedMemoryContext(assistant, 'chat', question);
       const answer = await ask.stream(question, {
+        locale,
         signal: controller.signal,
         ...(history.length > 0 ? { history } : {}),
         ...(effectiveChatModel ? { model: effectiveChatModel } : {}),
@@ -188,7 +193,7 @@ export function ChatView({
       }
       sessions.patch(sessionId, assistantId, {
         status: 'error',
-        error: error instanceof Error ? error.message : '提问失败，请稍后重试',
+        error: error instanceof Error ? error.message : t('chat.error.askFailed'),
         retryable: toTouchstoneError(error).retryable === true,
         code: toTouchstoneError(error).code,
       });
@@ -264,9 +269,9 @@ export function ChatView({
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      onNotice?.('已复制回答');
+      onNotice?.(t('chat.notice.copied'));
     } catch {
-      onNotice?.('复制失败：请手动选中文本');
+      onNotice?.(t('chat.notice.copyFailed'));
     }
   }
 
@@ -312,9 +317,10 @@ export function ChatView({
           message.role === 'assistant' ? (message.answer?.answer ?? message.text) : message.text,
         status: message.status,
       })),
+      locale,
     );
     if (text) memoryStore.setAuto('chat', text);
-  }, [active, memoryStore]);
+  }, [active, memoryStore, locale]);
   const lastAnswered = [...messages]
     .reverse()
     .find((message) => message.answer && message.answer.citations.length > 0);
@@ -346,10 +352,11 @@ export function ChatView({
         question,
         answer: message.answer.answer,
         citations: message.answer.citations,
+        locale,
       });
       setCheckReports((current) => ({ ...current, [message.id]: report }));
     } catch (error) {
-      onNotice?.(`核验失败：${error instanceof Error ? error.message : String(error)}`);
+      onNotice?.(errorDisplay(error, t, 'chat.error.verifyFailed', locale).message);
     } finally {
       setCheckingId(null);
     }
@@ -372,7 +379,7 @@ export function ChatView({
 
   async function confirmDraft(proposal: AgentDraftProposal): Promise<void> {
     if (!ask.confirmDraft) {
-      onNotice?.('当前未接入草稿写入，无法确认');
+      onNotice?.(t('chat.notice.draftUnavailable'));
       return;
     }
     setConfirmingDraftId(proposal.callId);
@@ -381,19 +388,23 @@ export function ChatView({
       if (result.ok) {
         patchToolEvent(proposal.callId, {
           status: 'confirmed',
-          result: `已写入待审核区（staging/）：${result.title ?? proposal.title}`,
+          result: t('chat.draft.written', { title: result.title ?? proposal.title }),
         });
-        onNotice?.('草稿已写入审核台，请在待审核区查看');
+        onNotice?.(t('chat.notice.draftWritten'));
       } else {
-        patchToolEvent(proposal.callId, {
-          error: `写入草稿失败：${result.error ?? '未知错误'}`,
-        });
-        onNotice?.(`写入草稿失败：${result.error ?? '未知错误'}`);
+        const display = errorDisplay(
+          new Error(result.error ?? ''),
+          t,
+          'chat.error.draftWriteFailed',
+          locale,
+        );
+        patchToolEvent(proposal.callId, { error: display.message });
+        onNotice?.(display.message);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      patchToolEvent(proposal.callId, { error: `写入草稿失败：${message}` });
-      onNotice?.(`写入草稿失败：${message}`);
+      const display = errorDisplay(error, t, 'chat.error.draftWriteFailed', locale);
+      patchToolEvent(proposal.callId, { error: display.message });
+      onNotice?.(display.message);
     } finally {
       setConfirmingDraftId(null);
     }
@@ -408,7 +419,7 @@ export function ChatView({
         activeId={snapshot.activeId}
         onCreate={() => {
           resetInspector();
-          sessions.create();
+          sessions.create(t('chat.defaultTitle'));
         }}
         onSelect={(id) => {
           resetInspector();
@@ -424,7 +435,7 @@ export function ChatView({
       />
       <div className="chat-main">
         <header className="chat-head">
-          <h2 className="card-title">{active?.title || '新对话'}</h2>
+          <h2 className="card-title">{active?.title || t('chat.defaultTitle')}</h2>
           <ChatHeaderMenu
             promptId={promptId}
             onPrompt={setPromptId}
@@ -442,7 +453,7 @@ export function ChatView({
           onStop={stop}
           onRegenerate={regenerate}
           onCopy={(text) => void copy(text)}
-          greeting={formatGreeting(profile)}
+          greeting={formatGreeting(profile, locale)}
           reasoning={reasoning}
           checkReports={checkReports}
           checkingId={checkingId}
@@ -459,7 +470,7 @@ export function ChatView({
             : {})}
           onCollectMemory={(text) => {
             memoryStore.collect('chat', text);
-            onNotice?.('已收藏到对话回忆');
+            onNotice?.(t('chat.notice.memoryCollected'));
           }}
         />
         <Composer

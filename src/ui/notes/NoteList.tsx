@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { fnv1a64 } from '@kernel';
-import type { Note, Verdict } from '@kernel';
+import type { MessageKey, Note, Verdict } from '@kernel';
 import type { PublishStatus, VerdictRecord } from '@services';
-import { publishStatusLabel } from '@services';
+import { useLocale, useT } from '../i18n/locale-context';
 import { Icon } from '../shell/Icon';
+import { statusLabel, verdictLabel } from '../workspace-meta';
 
 interface NoteListTag {
   tag: string;
@@ -31,30 +32,31 @@ export interface NoteListProps {
   onTag: (tag: string | null) => void;
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: '草稿',
-  cleaned: '已清洗',
-  reviewed: '已审核',
-  published: '已发布',
-  withdrawn: '已撤回',
-};
-
-const VERDICT_LABEL: Record<string, string> = {
-  supported: '支持',
-  refuted: '证伪',
-  open: '待验证',
-};
-
 const TAG_PREVIEW_COUNT = 8;
 const DAY_MS = 86_400_000;
 
 export type VerdictReasonState = 'missing' | 'recorded' | 'stale';
 
-const REASON_STATE_LABEL: Record<VerdictReasonState, string> = {
-  missing: '未记录理由',
-  recorded: '已记录理由',
-  stale: '理由已过期',
+const REASON_KEYS: Record<VerdictReasonState, MessageKey> = {
+  missing: 'workspace.noteList.reason.missing',
+  recorded: 'workspace.noteList.reason.recorded',
+  stale: 'workspace.noteList.reason.stale',
 };
+
+const PUBLISH_LABEL_KEYS: Record<PublishStatus, MessageKey> = {
+  published: 'workspace.status.published',
+  withdrawn: 'workspace.status.withdrawn',
+  failed: 'workspace.publishStatus.failed',
+};
+
+const VERDICT_FILTERS: ReadonlyArray<readonly [string, MessageKey, Verdict | null]> = [
+  ['all', 'workspace.noteList.all', null],
+  ['supported', 'workspace.verdict.supported', 'supported'],
+  ['refuted', 'workspace.verdict.refuted', 'refuted'],
+  ['open', 'workspace.verdict.open', 'open'],
+];
+
+type Translate = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;
 
 /** 待验证队列的理由记录状态：未记录 / 已记录 / 正文变动导致理由已过期。 */
 export function verdictReasonState(
@@ -86,11 +88,15 @@ function openQueueLabel(
   note: Note,
   record: VerdictRecord | undefined,
   now: number,
+  t: Translate,
 ): { state: VerdictReasonState; text: string } | null {
   const state = verdictReasonState(note, record);
   const days = verdictWaitDays(note, record, now);
+  const stateText = t(REASON_KEYS[state]);
   const text =
-    days === null ? REASON_STATE_LABEL[state] : `${REASON_STATE_LABEL[state]} · 等待 ${days} 天`;
+    days === null
+      ? stateText
+      : t('workspace.noteList.queueWithWait', { state: stateText, count: days });
   return { state, text };
 }
 
@@ -102,6 +108,7 @@ interface TagFilterProps {
 
 /** 标签筛选：默认展示前 8 个，超出可展开全部；选中的标签始终可见。 */
 function TagFilter({ tags, tagFilter, onTag }: TagFilterProps) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   const collapsible = tags.length > TAG_PREVIEW_COUNT;
   const collapsedTags = tags.slice(0, TAG_PREVIEW_COUNT);
@@ -114,9 +121,9 @@ function TagFilter({ tags, tagFilter, onTag }: TagFilterProps) {
         : collapsedTags;
 
   return (
-    <section className="tag-filter" aria-label="标签筛选">
+    <section className="tag-filter" aria-label={t('workspace.noteList.tagFilterAria')}>
       <div className="tag-filter__head">
-        <span className="tag-filter__title">标签</span>
+        <span className="tag-filter__title">{t('workspace.noteList.tagsTitle')}</span>
         {collapsible && (
           <button
             type="button"
@@ -125,7 +132,9 @@ function TagFilter({ tags, tagFilter, onTag }: TagFilterProps) {
             aria-controls="note-tag-chips"
             onClick={() => setExpanded((value) => !value)}
           >
-            {expanded ? '收起标签' : `展开全部 ${tags.length} 个标签`}
+            {expanded
+              ? t('workspace.noteList.collapseTags')
+              : t('workspace.noteList.expandTags', { count: tags.length })}
           </button>
         )}
       </div>
@@ -136,7 +145,7 @@ function TagFilter({ tags, tagFilter, onTag }: TagFilterProps) {
           aria-pressed={tagFilter === null}
           onClick={() => onTag(null)}
         >
-          全部
+          {t('workspace.noteList.all')}
         </button>
         {visibleTags.map((tag) => (
           <button
@@ -172,6 +181,8 @@ export function NoteList({
   onQuery,
   onTag,
 }: NoteListProps) {
+  const t = useT();
+  const locale = useLocale();
   const [verdictFilter, setVerdictFilter] = useState<Verdict | null>(null);
   const filteredNotes = verdictFilter
     ? notes.filter((note) => note.verdict === verdictFilter)
@@ -186,14 +197,15 @@ export function NoteList({
         )
       : filteredNotes;
   const now = Date.now();
+  const untitled = t('workspace.untitledNote');
   return (
-    <aside className="sidebar" aria-label="知识库" hidden={hidden}>
+    <aside className="sidebar" aria-label={t('shell.leftNav.knowledge')} hidden={hidden}>
       <header className="sidebar-head">
-        <h1 className="sidebar-title">知识库</h1>
+        <h1 className="sidebar-title">{t('shell.leftNav.knowledge')}</h1>
         <div className="sidebar-head__actions">
           <button type="button" className="button button--soft" onClick={onCreate}>
             <Icon name="plus" />
-            新建
+            {t('workspace.noteList.new')}
           </button>
         </div>
       </header>
@@ -202,62 +214,65 @@ export function NoteList({
           <Icon name="search" className="search__icon" size={15} />
           <input
             className="input"
-            aria-label="搜索笔记"
-            placeholder="搜索标题、正文或标签"
+            aria-label={t('workspace.noteList.searchAria')}
+            placeholder={t('workspace.noteList.searchPlaceholder')}
             value={query}
             onChange={(event) => onQuery(event.target.value)}
           />
         </div>
       </div>
-      <div className="stats" aria-label="知识库统计">
+      <div className="stats" aria-label={t('workspace.noteList.statsAria')}>
         <div className="stat" data-testid="stat-notes">
           <span className="stat__value">{stats.notes}</span>{' '}
-          <span className="stat__label">笔记</span>
+          <span className="stat__label">{t('workspace.noteList.stats.notes')}</span>
         </div>
         <div className="stat" data-testid="stat-tags">
           <span className="stat__value">{stats.tags}</span>{' '}
-          <span className="stat__label">标签</span>
+          <span className="stat__label">{t('workspace.noteList.stats.tags')}</span>
         </div>
         <div className="stat" data-testid="stat-verified">
           <span className="stat__value">{stats.verified}</span>{' '}
-          <span className="stat__label">已验证</span>
+          <span className="stat__label">{t('workspace.noteList.stats.verified')}</span>
         </div>
         <div className="stat" data-testid="stat-open">
           <span className="stat__value">{stats.open}</span>{' '}
-          <span className="stat__label">待验证</span>
+          <span className="stat__label">{t('workspace.verdict.open')}</span>
         </div>
       </div>
-      <div className="verdict-filter" role="group" aria-label="按结论筛选">
-        {(
-          [
-            ['all', '全部', null],
-            ['supported', '支持', 'supported'],
-            ['refuted', '证伪', 'refuted'],
-            ['open', '待验证', 'open'],
-          ] as const
-        ).map(([key, label, value]) => (
-          <button
-            key={key}
-            type="button"
-            className="chip"
-            aria-label={`按结论筛选：${label}`}
-            data-testid={`verdict-filter-${key}`}
-            aria-pressed={verdictFilter === value}
-            onClick={() => setVerdictFilter(value)}
-          >
-            {label}
-          </button>
-        ))}
+      <div
+        className="verdict-filter"
+        role="group"
+        aria-label={t('workspace.noteList.verdictFilterAria')}
+      >
+        {VERDICT_FILTERS.map(([key, labelKey, value]) => {
+          const label = t(labelKey);
+          return (
+            <button
+              key={key}
+              type="button"
+              className="chip"
+              aria-label={t('workspace.noteList.verdictFilterOptionAria', { label })}
+              data-testid={`verdict-filter-${key}`}
+              aria-pressed={verdictFilter === value}
+              onClick={() => setVerdictFilter(value)}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
       <div className="sidebar-scroll">
         {tags.length > 0 && <TagFilter tags={tags} tagFilter={tagFilter} onTag={onTag} />}
         {issues.length > 0 && (
           <div className="error-banner" role="alert" data-testid="note-issues">
-            <p>以下笔记无法解析，已跳过（不静默修复）：</p>
+            <p>{t('workspace.noteList.issuesTitle')}</p>
             <ul>
               {issues.map((issue) => (
                 <li key={issue.path}>
-                  {issue.path}：{issue.message}
+                  {t('workspace.noteList.issueItem', {
+                    path: issue.path,
+                    message: issue.message,
+                  })}
                 </li>
               ))}
             </ul>
@@ -268,8 +283,9 @@ export function NoteList({
             const publish = publishStatus?.[note.id];
             const queue =
               verdictFilter === 'open'
-                ? openQueueLabel(note, verdictRecords?.[note.id], now)
+                ? openQueueLabel(note, verdictRecords?.[note.id], now, t)
                 : null;
+            const publishLabel = publish ? t(PUBLISH_LABEL_KEYS[publish]) : '';
             return (
               <button
                 key={note.id}
@@ -279,13 +295,12 @@ export function NoteList({
                 onClick={() => onOpen(note.id)}
               >
                 <span className="note-item__head">
-                  <span className="note-item__title" title={note.title || '未命名笔记'}>
-                    {note.title || '未命名笔记'}
+                  <span className="note-item__title" title={note.title || untitled}>
+                    {note.title || untitled}
                   </span>
                 </span>
                 <span className="note-item__meta">
-                  {STATUS_LABEL[note.status] ?? note.status} ·{' '}
-                  {VERDICT_LABEL[note.verdict] ?? note.verdict}
+                  {statusLabel(note.status, locale)} · {verdictLabel(note.verdict, locale)}
                   {queue ? ` · ${queue.text}` : ''}
                 </span>
                 {publish && (
@@ -298,9 +313,9 @@ export function NoteList({
                           : ''
                     }`}
                     data-testid="note-publish"
-                    title={`RAG ${publishStatusLabel(publish)}`}
+                    title={`RAG ${publishLabel}`}
                   >
-                    <span className="sr-only">RAG {publishStatusLabel(publish)}</span>
+                    <span className="sr-only">RAG {publishLabel}</span>
                   </span>
                 )}
               </button>
@@ -314,14 +329,14 @@ export function NoteList({
             </span>
             <p className="empty-card__hint">
               {query
-                ? '没有匹配的笔记。'
+                ? t('workspace.noteList.empty.query')
                 : tagFilter && notes.length > 0 && verdictFilter
-                  ? '当前标签与结论筛选下没有笔记。'
+                  ? t('workspace.noteList.empty.combined')
                   : tagFilter
-                    ? '该标签下没有笔记。'
+                    ? t('workspace.noteList.empty.tag')
                     : verdictFilter
-                      ? '该结论状态下没有笔记。'
-                      : '还没有笔记，点「新建」开始。'}
+                      ? t('workspace.noteList.empty.verdict')
+                      : t('workspace.noteList.empty.none')}
             </p>
           </div>
         )}

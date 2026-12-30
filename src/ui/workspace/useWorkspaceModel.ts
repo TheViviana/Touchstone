@@ -9,6 +9,7 @@ import {
 import { searchWorkspaceSnapshot } from '@services';
 import type { PublishPipeline, TranslateService, WorkspaceStore } from '@services';
 import { useEditorMemory } from '../assistant/useEditorMemory';
+import { useT } from '../i18n/locale-context';
 import { autosaveSignature, useAutosave } from '../editor/useAutosave';
 import type { ViewMode } from '../reading/ArticleStage';
 import { useTranslation } from '../reading/useTranslation';
@@ -39,6 +40,7 @@ export function useWorkspaceModel({
   onNotice,
   onTranslationStarted,
 }: WorkspaceModelInput) {
+  const t = useT();
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const inlineTagCache = useMemo(
     () => new WeakMap<object, ReturnType<typeof extractInlineTags>>(),
@@ -121,12 +123,12 @@ export function useWorkspaceModel({
   const activePublished = active ? publishStatus[active.id] === 'published' : false;
   const metaText =
     autosave.status === 'saving'
-      ? '自动保存中…'
+      ? t('workspace.autosave.saving')
       : autosave.status === 'error'
-        ? '自动保存失败'
+        ? t('workspace.autosave.error')
         : snapshot.dirty
-          ? '未保存 · 将自动保存'
-          : snapshot.message || '已保存';
+          ? t('workspace.autosave.unsaved')
+          : snapshot.message || t('workspace.autosave.saved');
   return {
     snapshot,
     active,

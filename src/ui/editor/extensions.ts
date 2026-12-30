@@ -2,6 +2,8 @@ import { autocompletion } from '@codemirror/autocomplete';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import type { Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
+import { translate } from '@kernel';
+import { documentLocale } from '../i18n/current-locale';
 import { formatKeymap } from './commands';
 import { wikiCompletionSource, type WikiNote } from './completion';
 
@@ -24,7 +26,9 @@ async function insertImages(
   for (const file of files) {
     const path = await attach(file);
     if (!path) continue;
-    const alt = file.name.replace(/\.[^.]+$/, '') || '图片';
+    const alt =
+      file.name.replace(/\.[^.]+$/, '') ||
+      translate(documentLocale(), 'content.editor.imageAltFallback');
     snippets.push(`![${alt}](${path})`);
   }
   if (snippets.length === 0) return;

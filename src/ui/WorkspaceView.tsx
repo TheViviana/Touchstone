@@ -25,6 +25,9 @@ import { NoteHeader } from './workspace/NoteHeader';
 import { useWorkspaceModel } from './workspace/useWorkspaceModel';
 import { useWorkspaceNavigation } from './workspace/useWorkspaceNavigation';
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts';
+import { ErrorBanner } from './shell/ErrorBanner';
+import { errorDisplay } from './i18n/error-display';
+import { useLocale, useT } from './i18n/locale-context';
 import { initialView } from './workspace-meta';
 
 /** 底部操作提示（toast）自动收起时长，毫秒。 */
@@ -91,6 +94,8 @@ export function WorkspaceView({
   theme,
   onToggleTheme,
 }: WorkspaceViewProps) {
+  const t = useT();
+  const locale = useLocale();
   const [pendingDelete, setPendingDelete] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
@@ -129,6 +134,10 @@ export function WorkspaceView({
     setPendingDelete(false);
   }, [active?.id]);
 
+  useEffect(() => {
+    store.setLocale?.(locale);
+  }, [store, locale]);
+
   // 操作提示走底部 toast，不占用自动保存状态位；2.6 秒后自动收起，换新提示时重新计时。
   useEffect(() => {
     if (!notice) return undefined;
@@ -166,40 +175,42 @@ export function WorkspaceView({
     const list: PaletteAction[] = [
       {
         id: 'new',
-        title: '新建笔记',
+        title: t('workspace.view.newNote'),
         hint: 'Mod-N',
         icon: 'file-plus',
         run: createNote,
       },
       {
         id: 'save',
-        title: '保存当前笔记',
+        title: t('workspace.palette.saveCurrent'),
         hint: 'Mod-S',
         icon: 'check',
         run: () => void store.save(),
       },
       {
         id: 'theme',
-        title: '切换主题',
-        hint: theme === 'light' ? '浅色 → 深色' : '深色 → 浅色',
+        title: t('shell.titleBar.toggleTheme'),
+        hint: t(
+          theme === 'light' ? 'workspace.palette.themeToDark' : 'workspace.palette.themeToLight',
+        ),
         icon: 'sun',
         run: onToggleTheme,
       },
       {
         id: 'view',
-        title: '切换分栏预览',
+        title: t('workspace.palette.toggleSplit'),
         icon: 'columns',
         run: () => setViewMode((value) => (value === 'split' ? 'edit' : 'split')),
       },
       {
         id: 'outline',
-        title: '显示/隐藏大纲',
+        title: t('workspace.palette.toggleOutline'),
         icon: 'outline',
         run: () => setShowOutline((value) => !value),
       },
       {
         id: 'copy-link',
-        title: '复制当前笔记双链',
+        title: t('workspace.palette.copyWikiLink'),
         icon: 'command',
         run: () => void copyWikiLink(),
       },
@@ -207,13 +218,15 @@ export function WorkspaceView({
     for (const note of snapshot.notes.slice(0, 30)) {
       list.push({
         id: `open-${note.id}`,
-        title: `打开：${note.title || '未命名笔记'}`,
+        title: t('workspace.palette.openNote', {
+          title: note.title || t('workspace.untitledNote'),
+        }),
         icon: 'pencil',
         run: () => openFresh(note.id),
       });
     }
     return list;
-  }, [copyWikiLink, createNote, onToggleTheme, openFresh, snapshot.notes, store, theme]);
+  }, [copyWikiLink, createNote, onToggleTheme, openFresh, snapshot.notes, store, t, theme]);
 
   const verdictRecords = useVerdictRecords();
 
@@ -240,22 +253,20 @@ export function WorkspaceView({
         onTag={(tag) => setTagFilter(tag)}
       />
 
-      <main className="editor" aria-label="编辑区">
-        {snapshot.status === 'loading' && <p className="empty-hint">正在读取工作区…</p>}
+      <main className="editor" aria-label={t('workspace.view.editorAria')}>
+        {snapshot.status === 'loading' && (
+          <p className="empty-hint">{t('workspace.view.loading')}</p>
+        )}
         {snapshot.error && (
-          <div className="error-banner" role="alert">
-            <span>{snapshot.error}</span>
-            {snapshot.message === '删除失败' && snapshot.retryDeleteId && (
-              <button
-                type="button"
-                className="button button--ghost"
-                data-testid="retry-delete-cleanup"
-                onClick={() => void store.remove(snapshot.retryDeleteId ?? '')}
-              >
-                重试删除清理
-              </button>
-            )}
-          </div>
+          <ErrorBanner
+            {...errorDisplay(snapshot.error, t, 'workspace.view.errorFallback', locale)}
+            {...(snapshot.retryDeleteId
+              ? {
+                  actionLabel: t('workspace.view.retryDeleteCleanup'),
+                  onAction: () => void store.remove(snapshot.retryDeleteId ?? ''),
+                }
+              : {})}
+          />
         )}
         {active ? (
           <>
@@ -301,15 +312,15 @@ export function WorkspaceView({
               )}
             {snapshot.conflict && (
               <div className="conflict-banner" role="alert">
-                <span>磁盘文件已被外部修改，当前编辑未覆盖。</span>
+                <span>{t('workspace.view.conflict.message')}</span>
                 <button className="button" onClick={() => void store.reloadActive()}>
-                  放弃本地
+                  {t('workspace.view.conflict.discardLocal')}
                 </button>
                 <button className="button" onClick={() => void store.saveCopy()}>
-                  另存副本
+                  {t('workspace.view.conflict.saveCopy')}
                 </button>
                 <button className="button" onClick={() => void store.overwrite()}>
-                  强制覆盖
+                  {t('workspace.view.conflict.overwrite')}
                 </button>
               </div>
             )}
@@ -317,11 +328,11 @@ export function WorkspaceView({
               <div className="conflict-banner" role="alert" data-testid="delete-confirm">
                 <span>
                   {activePublished
-                    ? '这篇笔记已发布到知识库。确认删除会先自动撤回发布，再清理 RAG 索引、原件、导入记录、覆盖报告与附件引用。'
-                    : '删除后会同步清理 RAG 索引、原件、导入记录、覆盖报告与附件引用。'}
+                    ? t('workspace.view.deleteConfirm.published')
+                    : t('workspace.view.deleteConfirm.unpublished')}
                 </span>
                 <button className="button" onClick={() => setPendingDelete(false)}>
-                  取消
+                  {t('common.cancel')}
                 </button>
                 <button
                   className="button"
@@ -331,7 +342,9 @@ export function WorkspaceView({
                     void store.remove(active.id);
                   }}
                 >
-                  {activePublished ? '撤回并删除' : '确认删除'}
+                  {activePublished
+                    ? t('workspace.view.deleteConfirm.withdrawAndDelete')
+                    : t('workspace.view.deleteConfirm.confirmDelete')}
                 </button>
               </div>
             )}
@@ -360,9 +373,9 @@ export function WorkspaceView({
               <Icon name="pencil" />
             </span>
             <WelcomeHeading />
-            <p>新建一篇 Markdown 笔记，或打开已有笔记。所有内容只保存在本地工作区。</p>
+            <p>{t('workspace.view.emptyHint')}</p>
             <button className="button button--accent" onClick={createNote}>
-              新建笔记
+              {t('workspace.view.newNote')}
             </button>
           </div>
         )}

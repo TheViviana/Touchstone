@@ -1,22 +1,15 @@
-import { toTouchstoneError } from '@kernel';
+import type { MessageKey } from '@kernel';
 import type { DbBackupEntry, DbRecoveryInfo, DiagnosticsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
+import type { BannerError } from './diagnostics-utils';
+import { toBannerError } from './diagnostics-utils';
 
-interface BannerError {
-  detail: string;
-  code: string;
-}
-
-function toBannerError(error: unknown): BannerError {
-  const mapped = toTouchstoneError(error);
-  return { detail: error instanceof Error ? error.message : String(error), code: mapped.code };
-}
-
-const KIND_LABEL: Record<string, string> = {
-  state: '自动备份',
-  corrupt: '损坏隔离（仅保留供排查）',
+const KIND_KEY: Record<string, MessageKey> = {
+  state: 'settings.diagnostics.backups.kind.state',
+  corrupt: 'settings.diagnostics.backups.kind.corrupt',
 };
 
 /**
@@ -30,6 +23,8 @@ export function DiagnosticsBackups({
   diagnostics: DiagnosticsService;
   onOpenExternal?: (url: string) => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const [backups, setBackups] = useState<DbBackupEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState('');
@@ -48,7 +43,7 @@ export function DiagnosticsBackups({
     try {
       setBackups(await diagnostics.listDbBackups());
     } catch (failure) {
-      const mapped = toBannerError(failure);
+      const mapped = toBannerError(failure, t, 'settings.diagnostics.backups.actionFailed', locale);
       if (mapped.code === 'STATE_INVALID') {
         setBackups([]);
       } else {
@@ -57,7 +52,7 @@ export function DiagnosticsBackups({
     } finally {
       setLoading(false);
     }
-  }, [diagnostics]);
+  }, [diagnostics, t, locale]);
 
   const loadRecovery = useCallback(async () => {
     if (!diagnostics.recoveryNotice) {
@@ -83,10 +78,10 @@ export function DiagnosticsBackups({
     setMessage('');
     try {
       const result = await diagnostics.restoreDbBackup(name);
-      setMessage(`已恢复备份 ${result.restored}，请重启应用生效`);
+      setMessage(t('settings.diagnostics.backups.restored', { name: result.restored }));
       await refresh();
     } catch (failure) {
-      setError(toBannerError(failure));
+      setError(toBannerError(failure, t, 'settings.diagnostics.backups.actionFailed', locale));
     } finally {
       setRestoring('');
     }
@@ -95,13 +90,16 @@ export function DiagnosticsBackups({
   return (
     <>
       <p className="settings-card__title" data-testid="db-backups-title">
-        数据库备份与恢复
+        {t('settings.diagnostics.backups.title')}
       </p>
       {recovery ? (
         <p className="settings-diagnostics__line" data-testid="db-recovery-notice" role="status">
-          检测到数据库损坏，已隔离为 <code>{recovery.quarantinedFile}</code> 并从 Markdown 重建{' '}
-          {recovery.rebuiltNotes} 篇笔记（{recovery.recoveredAt}）；损坏文件保留在
-          .touchstone/backups/ 供排查。
+          {t('settings.diagnostics.backups.recoveryPrefix')}
+          <code>{recovery.quarantinedFile}</code>
+          {t('settings.diagnostics.backups.recoverySuffix', {
+            count: recovery.rebuiltNotes,
+            time: recovery.recoveredAt,
+          })}
         </p>
       ) : null}
       <button
@@ -111,13 +109,15 @@ export function DiagnosticsBackups({
         disabled={loading}
         onClick={() => void refresh()}
       >
-        {loading ? '读取中…' : '刷新数据库备份'}
+        {loading
+          ? t('settings.diagnostics.panel.loading')
+          : t('settings.diagnostics.backups.refresh')}
       </button>
       {error ? (
         <ErrorBanner
           testId="db-backup-error"
           code={error.code}
-          message="数据库备份操作失败"
+          message={error.message ?? ''}
           detail={error.detail}
           onHelp={errorHelpHandler(error.code, onOpenExternal)}
         />
@@ -129,34 +129,43 @@ export function DiagnosticsBackups({
       ) : null}
       {backups.length === 0 && !loading ? (
         <p className="settings-diagnostics__line" data-testid="db-backup-empty">
-          暂无数据库备份。
+          {t('settings.diagnostics.backups.empty')}
         </p>
       ) : null}
       {backups.length > 0 ? (
         <ul className="settings-diagnostics__list" data-testid="db-backup-list">
-          {backups.slice(0, 20).map((entry) => (
-            <li
-              key={entry.name}
-              className="settings-diagnostics__item"
-              data-testid="db-backup-item"
-            >
-              <span>
-                {entry.name} · {KIND_LABEL[entry.kind] ?? entry.kind} · {entry.modifiedAt} ·{' '}
-                {entry.size} 字节
-              </span>
-              {entry.kind === 'state' ? (
-                <button
-                  type="button"
-                  className="button button--ghost"
-                  data-testid={`db-backup-restore-${entry.name}`}
-                  disabled={restoring === entry.name}
-                  onClick={() => void restore(entry.name)}
-                >
-                  {restoring === entry.name ? '恢复中…' : '恢复'}
-                </button>
-              ) : null}
-            </li>
-          ))}
+          {backups.slice(0, 20).map((entry) => {
+            const kindKey = KIND_KEY[entry.kind];
+            return (
+              <li
+                key={entry.name}
+                className="settings-diagnostics__item"
+                data-testid="db-backup-item"
+              >
+                <span>
+                  {t('settings.diagnostics.backups.entry', {
+                    name: entry.name,
+                    kind: kindKey ? t(kindKey) : entry.kind,
+                    time: entry.modifiedAt,
+                    size: entry.size,
+                  })}
+                </span>
+                {entry.kind === 'state' ? (
+                  <button
+                    type="button"
+                    className="button button--ghost"
+                    data-testid={`db-backup-restore-${entry.name}`}
+                    disabled={restoring === entry.name}
+                    onClick={() => void restore(entry.name)}
+                  >
+                    {restoring === entry.name
+                      ? t('settings.diagnostics.panel.restoring')
+                      : t('settings.diagnostics.panel.restore')}
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </>

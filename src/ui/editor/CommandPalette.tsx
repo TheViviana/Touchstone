@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '../i18n/locale-context';
 import { Icon, type IconName } from '../shell/Icon';
 
 export interface PaletteAction {
@@ -35,6 +36,7 @@ export function filterActions(actions: PaletteAction[], query: string): PaletteA
 
 /** 命令面板：输入过滤 + 键盘上下选择 + 回车执行，Esc 关闭。 */
 export function CommandPalette({ actions, onClose }: CommandPaletteProps) {
+  const t = useT();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -60,14 +62,14 @@ export function CommandPalette({ actions, onClose }: CommandPaletteProps) {
         className="palette"
         role="dialog"
         aria-modal="true"
-        aria-label="命令面板"
+        aria-label={t('content.commandPalette.ariaLabel')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <input
           ref={inputRef}
           className="input palette__input"
-          aria-label="命令"
-          placeholder="输入命令或笔记标题"
+          aria-label={t('content.commandPalette.inputLabel')}
+          placeholder={t('content.commandPalette.placeholder')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -94,7 +96,11 @@ export function CommandPalette({ actions, onClose }: CommandPaletteProps) {
             }
           }}
         />
-        <ul className="palette__list" role="listbox" aria-label="命令列表">
+        <ul
+          className="palette__list"
+          role="listbox"
+          aria-label={t('content.commandPalette.listLabel')}
+        >
           {matches.map((action, index) => (
             <li key={action.id} role="option" aria-selected={index === active}>
               <button
@@ -111,7 +117,9 @@ export function CommandPalette({ actions, onClose }: CommandPaletteProps) {
               </button>
             </li>
           ))}
-          {matches.length === 0 && <li className="empty-hint">没有匹配的命令。</li>}
+          {matches.length === 0 && (
+            <li className="empty-hint">{t('content.commandPalette.empty')}</li>
+          )}
         </ul>
       </div>
     </div>

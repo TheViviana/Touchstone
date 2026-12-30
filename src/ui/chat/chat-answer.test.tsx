@@ -279,7 +279,7 @@ test('引用核验失败不打断对话，只提示原因', async () => {
   await ask('问题');
   await screen.findByTestId('answer-check-button');
   await userEvent.click(screen.getByTestId('answer-check-button'));
-  await waitFor(() => expect(onNotice).toHaveBeenCalledWith('核验失败：核验服务不可用'));
+  await waitFor(() => expect(onNotice).toHaveBeenCalledWith('核验失败'));
   expect(screen.getByTestId('answer-check-button')).toHaveTextContent('核验引用');
 });
 

@@ -1,14 +1,19 @@
 import { toTouchstoneError } from '@kernel';
 import type { AppConfigValues, SettingsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 
 /** 设置窗口共享的一份 config.toml 表单状态；保存成功后才更新基线。 */
 export function useConfigForm(settings?: SettingsService) {
+  const t = useT();
+  const locale = useLocale();
   const [values, setValues] = useState<AppConfigValues | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [errorCode, setErrorCode] = useState('');
+  const [errorDetail, setErrorDetail] = useState('');
   const [message, setMessage] = useState('');
 
   const reload = useCallback(async () => {
@@ -16,15 +21,18 @@ export function useConfigForm(settings?: SettingsService) {
     setLoading(true);
     setError('');
     setErrorCode('');
+    setErrorDetail('');
     try {
       setValues(await settings.loadConfig());
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : '读取配置失败');
-      setErrorCode(toTouchstoneError(loadError).code);
+      const display = errorDisplay(loadError, t, 'common.configForm.loadFailed', locale);
+      setError(display.message);
+      setErrorCode(display.code ?? toTouchstoneError(loadError).code);
+      setErrorDetail(display.detail ?? '');
     } finally {
       setLoading(false);
     }
-  }, [settings]);
+  }, [settings, t, locale]);
 
   useEffect(() => {
     void reload();
@@ -40,24 +48,36 @@ export function useConfigForm(settings?: SettingsService) {
     setSaving(true);
     setError('');
     setErrorCode('');
+    setErrorDetail('');
     setMessage('');
     try {
       const saved = await settings.saveConfig(values);
       setValues(saved);
-      setMessage(
-        '配置已保存到 config.toml；模型服务地址、默认模型与模型路由即时生效，解析引擎等其余项重启后生效',
-      );
+      setMessage(t('common.configForm.saved'));
       return saved;
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : '保存配置失败');
-      setErrorCode(toTouchstoneError(saveError).code);
+      const display = errorDisplay(saveError, t, 'common.configForm.saveFailed', locale);
+      setError(display.message);
+      setErrorCode(display.code ?? toTouchstoneError(saveError).code);
+      setErrorDetail(display.detail ?? '');
       return null;
     } finally {
       setSaving(false);
     }
-  }, [settings, values, saving]);
+  }, [settings, values, saving, t, locale]);
 
-  return { values, loading, saving, error, errorCode, message, reload, update, save };
+  return {
+    values,
+    loading,
+    saving,
+    error,
+    errorCode,
+    errorDetail,
+    message,
+    reload,
+    update,
+    save,
+  };
 }
 
 export type ConfigFormState = ReturnType<typeof useConfigForm>;

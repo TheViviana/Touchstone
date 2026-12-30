@@ -1,6 +1,8 @@
+import type { MessageKey } from '@kernel';
 import type { FileDropHandlers, FileDropSubscribe, FilePicker } from '@services';
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
+import { useT } from '../i18n/locale-context';
 
 export interface ImportDropZoneProps {
   onImport(paths: string[]): void | Promise<void>;
@@ -15,6 +17,11 @@ interface DroppedFile {
   path?: unknown;
 }
 
+interface Notice {
+  key: MessageKey;
+  params?: Readonly<Record<string, string | number>>;
+}
+
 export function pathsFromFiles(files: ArrayLike<unknown> | null | undefined): string[] {
   if (!files) return [];
   return Array.from(files)
@@ -26,8 +33,6 @@ export function pathsFromFiles(files: ArrayLike<unknown> | null | undefined): st
     .filter((path): path is string => typeof path === 'string' && path.trim() !== '');
 }
 
-const DEFAULT_MESSAGE = '点击选择，或拖入 PDF / HTML / EPUB / Markdown';
-const BUSY_MESSAGE = '正在导入，请等当前文件处理完成';
 const IMPORT_EXTENSIONS = ['pdf', 'html', 'htm', 'epub', 'md', 'markdown', 'txt'];
 
 /**
@@ -40,8 +45,9 @@ export function ImportDropZone({
   subscribe,
   picker,
 }: ImportDropZoneProps) {
+  const t = useT();
   const [over, setOver] = useState(false);
-  const [message, setMessage] = useState(DEFAULT_MESSAGE);
+  const [notice, setNotice] = useState<Notice>({ key: 'staging.dropzone.default' });
 
   // 订阅只建一次，回调经由 ref 取最新值，避免父组件重渲染导致反复订阅。
   const latest = useRef({ onImport, disabled });
@@ -50,19 +56,19 @@ export function ImportDropZone({
   async function deliver(paths: string[]) {
     const { onImport: run, disabled: locked } = latest.current;
     if (locked) {
-      setMessage(BUSY_MESSAGE);
+      setNotice({ key: 'staging.dropzone.busy' });
       return;
     }
     if (paths.length === 0) {
-      setMessage('未取得文件路径，请重新选择文件');
+      setNotice({ key: 'staging.dropzone.noPaths' });
       return;
     }
-    setMessage(`已接收 ${paths.length} 个文件，正在导入…`);
+    setNotice({ key: 'staging.dropzone.received', params: { count: paths.length } });
     try {
       await run(paths);
-      setMessage('导入处理完成，结果见下方待审核区');
+      setNotice({ key: 'staging.dropzone.done' });
     } catch {
-      setMessage('导入失败，请查看下方错误信息');
+      setNotice({ key: 'staging.dropzone.failed' });
     }
   }
 
@@ -99,7 +105,7 @@ export function ImportDropZone({
     event.preventDefault();
     setOver(false);
     if (disabled) {
-      setMessage(BUSY_MESSAGE);
+      setNotice({ key: 'staging.dropzone.busy' });
       return;
     }
     void deliver(pathsFromFiles(event.dataTransfer?.files));
@@ -107,11 +113,11 @@ export function ImportDropZone({
 
   async function pickFiles() {
     if (latest.current.disabled) {
-      setMessage(BUSY_MESSAGE);
+      setNotice({ key: 'staging.dropzone.busy' });
       return;
     }
     if (!picker) {
-      setMessage('浏览器预览无法打开系统文件框，请把文件拖入此区域');
+      setNotice({ key: 'staging.dropzone.noPicker' });
       return;
     }
     try {
@@ -119,7 +125,7 @@ export function ImportDropZone({
       if (paths.length === 0) return;
       await deliver(paths);
     } catch {
-      setMessage('打开文件选择框失败，请把文件拖入此区域');
+      setNotice({ key: 'staging.dropzone.pickerFailed' });
     }
   }
 
@@ -136,7 +142,7 @@ export function ImportDropZone({
       data-disabled={disabled ? 'true' : 'false'}
       role="button"
       tabIndex={0}
-      aria-label="选择或拖入要导入的文件"
+      aria-label={t('staging.dropzone.aria')}
       aria-disabled={disabled}
       onClick={() => void pickFiles()}
       onKeyDown={handleKeyDown}
@@ -147,10 +153,8 @@ export function ImportDropZone({
       onDragLeave={() => setOver(false)}
       onDrop={handleDrop}
     >
-      <p className="import-dropzone__title">{message}</p>
-      <p className="import-dropzone__hint">
-        原件按 SHA-256 留存，导入后先进入待审核区；拖入同样有效。
-      </p>
+      <p className="import-dropzone__title">{t(notice.key, notice.params)}</p>
+      <p className="import-dropzone__hint">{t('staging.dropzone.hint')}</p>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { Note } from '@kernel';
+import type { MessageKey, Note } from '@kernel';
 import type {
   ImageService,
   PublishPipeline,
@@ -8,6 +8,7 @@ import type {
   WritingService,
 } from '@services';
 import { NoteTools } from '../editor/NoteTools';
+import { useLocale, useT } from '../i18n/locale-context';
 import { PublishPanel } from '../publish/PublishPanel';
 import { TranslateControls } from '../reading/TranslateControls';
 import type { ViewMode } from '../reading/ArticleStage';
@@ -16,7 +17,7 @@ import { Icon } from '../shell/Icon';
 import { SentencePanel } from '../verdict/SentencePanel';
 import { VerdictBar } from '../verdict/VerdictBar';
 import { WritingTool } from '../write/WritingDock';
-import { STATUS_LABEL } from '../workspace-meta';
+import { statusLabel } from '../workspace-meta';
 
 export interface NoteHeaderDocument {
   store: WorkspaceStore;
@@ -57,10 +58,10 @@ export interface NoteHeaderProps {
   actions: NoteHeaderActions;
 }
 
-const VIEW_MODES: ReadonlyArray<readonly [ViewMode, string, string]> = [
-  ['edit', '编辑', '编辑模式'],
-  ['split', '分栏', '分栏模式'],
-  ['read', '阅读', '阅读模式'],
+const VIEW_MODES: ReadonlyArray<readonly [ViewMode, MessageKey, MessageKey]> = [
+  ['edit', 'workspace.noteHeader.viewMode.edit', 'workspace.noteHeader.viewMode.editAria'],
+  ['split', 'workspace.noteHeader.viewMode.split', 'workspace.noteHeader.viewMode.splitAria'],
+  ['read', 'workspace.noteHeader.viewMode.read', 'workspace.noteHeader.viewMode.readAria'],
 ];
 
 /**
@@ -70,6 +71,8 @@ const VIEW_MODES: ReadonlyArray<readonly [ViewMode, string, string]> = [
  * 低频操作（笔记设置、生成配图、语音转写、朗读）收进「⋯」菜单，见 `NoteTools`。
  */
 export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
+  const t = useT();
+  const locale = useLocale();
   const { store, active, dirty, metaText, viewMode, onViewMode, showOutline, onToggleOutline } =
     document;
   const {
@@ -89,7 +92,7 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
       <div className="note-header__row note-header__row--main">
         <input
           className="input input--title"
-          aria-label="笔记标题"
+          aria-label={t('workspace.noteHeader.titleAria')}
           value={active.title}
           onChange={(event) => store.updateTitle(event.target.value)}
         />
@@ -97,30 +100,30 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
           <span className="status-pill status-pill--editable">
             <select
               className="status-pill__select"
-              aria-label="笔记状态"
+              aria-label={t('workspace.noteHeader.statusAria')}
               value={active.status}
               onChange={(event) => store.setStatus(event.target.value as typeof active.status)}
             >
-              <option value="draft">草稿</option>
-              <option value="cleaned">已清洗</option>
+              <option value="draft">{statusLabel('draft', locale)}</option>
+              <option value="cleaned">{statusLabel('cleaned', locale)}</option>
             </select>
           </span>
         ) : (
           <span className="status-pill" data-testid="status-locked">
-            {STATUS_LABEL[active.status] ?? active.status}
+            {statusLabel(active.status, locale)}
           </span>
         )}
-        <div className="seg" role="group" aria-label="视图模式">
-          {VIEW_MODES.map(([mode, text, label]) => (
+        <div className="seg" role="group" aria-label={t('workspace.noteHeader.viewModeGroupAria')}>
+          {VIEW_MODES.map(([mode, textKey, labelKey]) => (
             <button
               key={mode}
               type="button"
               className="seg__btn"
-              aria-label={label}
+              aria-label={t(labelKey)}
               aria-pressed={viewMode === mode}
               onClick={() => onViewMode(mode)}
             >
-              {text}
+              {t(textKey)}
             </button>
           ))}
         </div>
@@ -133,7 +136,9 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
           {...(onOpenNoteRef ? { onOpenNoteRef } : {})}
           {...(onOpenExternal ? { onOpenExternal } : {})}
           {...(writing
-            ? { onSuggest: (args: VerdictSuggestionArgs) => writing.suggestVerdict(args) }
+            ? {
+                onSuggest: (args: VerdictSuggestionArgs) => writing.suggestVerdict(args, locale),
+              }
             : {})}
         />
         <button
@@ -141,7 +146,7 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
           disabled={!dirty}
           onClick={() => void store.save()}
         >
-          保存
+          {t('common.save')}
         </button>
       </div>
       <div className="note-header__row note-header__row--sub">
@@ -161,9 +166,9 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
             <button
               type="button"
               className="button button--ghost button--icon"
-              aria-label="切换大纲"
+              aria-label={t('workspace.noteHeader.toggleOutline')}
               aria-pressed={showOutline}
-              title="切换大纲"
+              title={t('workspace.noteHeader.toggleOutline')}
               onClick={onToggleOutline}
             >
               <Icon name="outline" />
@@ -192,8 +197,8 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
             <button
               type="button"
               className="button button--ghost button--icon button--danger-hover"
-              aria-label="删除笔记"
-              title="删除笔记"
+              aria-label={t('workspace.noteHeader.deleteNote')}
+              title={t('workspace.noteHeader.deleteNote')}
               data-testid="delete-note"
               onClick={onDelete}
             >

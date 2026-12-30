@@ -160,3 +160,25 @@ test('未传 onReload 时点击重新加载触发 window.location.reload', async
   vi.unstubAllGlobals();
   errSpy.mockRestore();
 });
+
+test('dataset.locale 为 en 时崩溃页输出英文标题、错误码主文案与按钮', () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  document.documentElement.dataset.locale = 'en';
+  try {
+    render(
+      <AppErrorBoundary onExportDiagnostics={vi.fn()} onReload={vi.fn()}>
+        <CodedBomb />
+      </AppErrorBoundary>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Application error' })).toBeInTheDocument();
+    expect(screen.getByTestId('app-crash-message')).toHaveTextContent(
+      'STATE_INVALID ｜ The operation state has changed. Refresh and try again.',
+    );
+    expect(screen.getByRole('button', { name: 'Export diagnostics' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  } finally {
+    delete document.documentElement.dataset.locale;
+    spy.mockRestore();
+  }
+});

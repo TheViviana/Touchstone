@@ -1,38 +1,44 @@
+import { DEFAULT_LOCALE, translate } from '@kernel';
+import type { MessageKey } from '@kernel';
 import type { SettingsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 
 export type KeyStatus = 'checking' | 'configured' | 'missing' | 'error';
 
-export function keyStatusLabel(status: KeyStatus): string {
+export function keyStatusLabel(
+  status: KeyStatus,
+  t: (key: MessageKey) => string = (key) => translate(DEFAULT_LOCALE, key),
+): string {
   switch (status) {
     case 'configured':
-      return '已配置';
+      return t('common.keyStatus.configured');
     case 'missing':
-      return '未配置';
+      return t('common.keyStatus.missing');
     case 'error':
-      return '读取失败';
+      return t('common.keyStatus.error');
     default:
-      return '检查中';
+      return t('common.keyStatus.checking');
   }
 }
 
 /** 本地凭据字段的状态与保存/清除；界面只拿状态，不读取明文 Key。 */
-const KEY_LABELS: Record<'llm' | 'mineru' | 'image' | 'tts' | 'stt', string> = {
-  llm: 'oMLX API Key',
-  mineru: 'MinerU API Key',
-  image: '图像生成 API Key',
-  tts: '语音合成 API Key',
-  stt: '语音转写 API Key',
-};
+export type SecretKeyKind = 'llm' | 'mineru' | 'image' | 'tts' | 'stt';
 
-export type SecretKeyKind = keyof typeof KEY_LABELS;
+function secretKeyLabel(kind: SecretKeyKind, t: (key: MessageKey) => string): string {
+  return t(`common.secretKey.${kind}` as MessageKey);
+}
 
 export function useSecretKey(settings: SettingsService | undefined, kind: SecretKeyKind) {
+  const t = useT();
+  const locale = useLocale();
   const [status, setStatus] = useState<KeyStatus>('checking');
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const label = KEY_LABELS[kind];
+  const [detail, setDetail] = useState('');
+  const label = secretKeyLabel(kind, t);
 
   const refresh = useCallback(async () => {
     if (!settings) return;
@@ -55,6 +61,7 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
 
   useEffect(() => {
     setMessage('');
+    setDetail('');
     void refresh();
   }, [refresh]);
 
@@ -62,6 +69,7 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
     if (!settings || busy) return;
     setBusy(true);
     setMessage('');
+    setDetail('');
     try {
       if (kind === 'llm') await settings.saveLlmKey(draft);
       else if (kind === 'mineru') await settings.saveMineruKey(draft);
@@ -70,18 +78,26 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
       else await settings.saveSttKey(draft);
       setDraft('');
       setStatus('configured');
-      setMessage('API Key 已保存到本地凭据文件');
+      setMessage(t('common.secretKey.saved'));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : `保存 ${label} 失败`);
+      const display = errorDisplay(
+        error,
+        (key) => t(key, { label }),
+        'common.secretKey.saveFailed',
+        locale,
+      );
+      setMessage(display.message);
+      setDetail(display.detail ?? '');
     } finally {
       setBusy(false);
     }
-  }, [settings, busy, kind, draft, label]);
+  }, [settings, busy, kind, draft, label, t, locale]);
 
   const clear = useCallback(async () => {
     if (!settings || busy) return;
     setBusy(true);
     setMessage('');
+    setDetail('');
     try {
       if (kind === 'llm') await settings.clearLlmKey();
       else if (kind === 'mineru') await settings.clearMineruKey();
@@ -89,13 +105,20 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
       else if (kind === 'tts') await settings.clearTtsKey();
       else await settings.clearSttKey();
       setStatus('missing');
-      setMessage('已清除本地保存的 API Key');
+      setMessage(t('common.secretKey.cleared'));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : `清除 ${label} 失败`);
+      const display = errorDisplay(
+        error,
+        (key) => t(key, { label }),
+        'common.secretKey.clearFailed',
+        locale,
+      );
+      setMessage(display.message);
+      setDetail(display.detail ?? '');
     } finally {
       setBusy(false);
     }
-  }, [settings, busy, kind, label]);
+  }, [settings, busy, kind, label, t, locale]);
 
-  return { status, draft, setDraft, busy, message, save, clear, refresh };
+  return { status, draft, setDraft, busy, message, detail, label, save, clear, refresh };
 }

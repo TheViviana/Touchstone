@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkspaceStore } from '@services';
+import { useT } from '../i18n/locale-context';
 
 export interface ReturnStack {
   /** 栈顶是「上一站」，用于展示返回按钮文案。 */
@@ -18,6 +19,7 @@ export interface ReturnStack {
  * 用 ref 保存最新栈与笔记 id，避免每次导航都重建回调。
  */
 export function useReturnStack(store: WorkspaceStore, activeId: string | null): ReturnStack {
+  const t = useT();
   const [returnStack, setReturnStack] = useState<string[]>([]);
   const stackRef = useRef<string[]>(returnStack);
   stackRef.current = returnStack;
@@ -60,8 +62,8 @@ export function useReturnStack(store: WorkspaceStore, activeId: string | null): 
 
   const createNote = useCallback(() => {
     setReturnStack([]);
-    void store.create();
-  }, [store]);
+    void store.create({ title: t('workspace.untitledNote') });
+  }, [store, t]);
 
   useEffect(() => {
     if (!activeId) setReturnStack([]);

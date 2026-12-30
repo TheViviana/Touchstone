@@ -106,12 +106,15 @@ test('完整流程：请求权限 → 录音计时 → 停止转写 → 回传�
   stopDictation();
   expect(getDictationSnapshot()).toMatchObject({ scope: 'chat', status: 'transcribing' });
   await vi.waitFor(() => expect(rec.stop).toHaveBeenCalledTimes(1));
-  expect(svc.transcribe).toHaveBeenCalledWith({
-    audio: AUDIO.bytes,
-    mediaType: 'audio/webm',
-    filename: 'audio.webm',
-    signal: expect.any(AbortSignal),
-  });
+  expect(svc.transcribe).toHaveBeenCalledWith(
+    {
+      audio: AUDIO.bytes,
+      mediaType: 'audio/webm',
+      filename: 'audio.webm',
+      signal: expect.any(AbortSignal),
+    },
+    'zh-Hans',
+  );
   transcribe.resolve({ text: ' 你好世界 ', model: 'whisper-1' });
   await vi.waitFor(() => expect(getDictationSnapshot().status).toBe('idle'));
   expect(getDictationSnapshot()).toMatchObject({ scope: null, available: true });

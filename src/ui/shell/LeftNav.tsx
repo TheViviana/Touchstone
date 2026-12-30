@@ -1,3 +1,4 @@
+import type { MessageKey } from '@kernel';
 import type {
   DiagnosticsService,
   ImageService,
@@ -8,6 +9,7 @@ import type {
   SttService,
   UpdaterService,
 } from '@services';
+import { useT } from '../i18n/locale-context';
 import type { AppRoute } from '../router';
 import { navigate } from '../router';
 import { Icon, type IconName } from './Icon';
@@ -35,9 +37,24 @@ export interface LeftNavProps {
   knowledgeAvailable?: boolean;
 }
 
-const ITEMS: Array<{ route: AppRoute; label: string; icon: IconName; hint: string }> = [
-  { route: 'workspace', label: '工作台', icon: 'home', hint: '笔记、编辑与导入' },
-  { route: 'chat', label: '对话', icon: 'message', hint: '向知识库提问并查看引用' },
+const ITEMS: Array<{
+  route: AppRoute;
+  labelKey: MessageKey;
+  icon: IconName;
+  hintKey: MessageKey;
+}> = [
+  {
+    route: 'workspace',
+    labelKey: 'shell.leftNav.workspace',
+    icon: 'home',
+    hintKey: 'shell.leftNav.workspaceHint',
+  },
+  {
+    route: 'chat',
+    labelKey: 'shell.leftNav.chat',
+    icon: 'message',
+    hintKey: 'shell.leftNav.chatHint',
+  },
 ];
 
 /** 52px 导航卡：品牌块 + 线性 SVG 导航项，图标下不放文字。 */
@@ -55,8 +72,9 @@ export function LeftNav({
   onClearChats,
   knowledgeAvailable = false,
 }: LeftNavProps) {
+  const t = useT();
   return (
-    <nav className="left-nav" aria-label="主导航">
+    <nav className="left-nav" aria-label={t('shell.leftNav.mainNav')}>
       <span className="left-nav__brand" aria-hidden="true">
         <Icon name="logo" size={18} />
       </span>
@@ -66,9 +84,9 @@ export function LeftNav({
           type="button"
           className={`left-nav__item${route === item.route ? ' left-nav__item--active' : ''}`}
           data-testid={`nav-${item.route}`}
-          aria-label={item.label}
+          aria-label={t(item.labelKey)}
           aria-current={route === item.route ? 'page' : undefined}
-          title={item.hint}
+          title={t(item.hintKey)}
           onClick={() => navigate(item.route)}
         >
           <Icon name={item.icon} size={18} />
@@ -80,9 +98,13 @@ export function LeftNav({
           knowledgeAvailable ? '' : ' left-nav__item--disabled'
         }`}
         data-testid="nav-knowledge"
-        aria-label="知识库"
+        aria-label={t('shell.leftNav.knowledge')}
         aria-current={route === 'knowledge' ? 'page' : undefined}
-        title={knowledgeAvailable ? '知识库索引与原文检索' : '知识库服务未接入'}
+        title={
+          knowledgeAvailable
+            ? t('shell.leftNav.knowledgeReady')
+            : t('shell.leftNav.knowledgeUnavailable')
+        }
         disabled={!knowledgeAvailable}
         onClick={() => navigate('knowledge')}
       >

@@ -1,3 +1,6 @@
+import { translate } from '@kernel';
+import { documentLocale } from '../i18n/current-locale';
+
 export interface TextEdit {
   from: number;
   to: number;
@@ -41,7 +44,7 @@ export function toggleWrap(value: string, from: number, to: number, marker: stri
 
 /** 插入 `[文字](url)`，选中 url 便于直接粘贴地址。 */
 export function insertLink(value: string, from: number, to: number): TextEdit {
-  const text = value.slice(from, to) || '链接文字';
+  const text = value.slice(from, to) || translate(documentLocale(), 'content.editor.linkText');
   const insert = `[${text}](url)`;
   const anchor = from + text.length + 3;
   return { from, to, insert, anchor, head: anchor + 3 };

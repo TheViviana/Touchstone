@@ -1,6 +1,9 @@
 import { badgeOf } from '@kernel';
+import type { MessageKey } from '@kernel';
 import type { AgentDraftProposal, AgentToolEvent, AnswerCheckReport, ChatMessage } from '@services';
 import { useEffect, useRef } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { MarkdownView } from '../markdown/MarkdownView';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
@@ -10,6 +13,13 @@ import { stripModelProtocolXml } from './protocol-xml';
 import { ToolCallCards } from './ToolCallCards';
 import { Icon } from '../shell/Icon';
 import { skillVisual } from './skill-identity';
+
+const CLAIM_LABEL_KEYS: Record<string, MessageKey> = {
+  supported: 'chat.answerCheck.claim.supported',
+  partial: 'chat.answerCheck.claim.partial',
+  unsupported: 'chat.answerCheck.claim.unsupported',
+  uncited: 'chat.answerCheck.claim.uncited',
+};
 
 export interface MessageListProps {
   messages: ChatMessage[];
@@ -64,6 +74,8 @@ export function MessageList({
   confirmingDraftId,
   onConfirmDraft,
 }: MessageListProps) {
+  const t = useT();
+  const locale = useLocale();
   const endRef = useRef<HTMLDivElement | null>(null);
   const last = messages[messages.length - 1];
 
@@ -73,15 +85,13 @@ export function MessageList({
 
   if (messages.length === 0) {
     return (
-      <section className="chat-messages chat-messages--empty" aria-label="对话消息">
+      <section className="chat-messages chat-messages--empty" aria-label={t('chat.messages.aria')}>
         {greeting ? (
           <h3 className="chat-empty__greeting" data-testid="chat-greeting">
             {greeting}
           </h3>
         ) : null}
-        <p className="empty-hint">
-          向已发布的知识库提问。答案会逐段返回，引用编号可点开查看原文并回到笔记。
-        </p>
+        <p className="empty-hint">{t('chat.messages.emptyHint')}</p>
       </section>
     );
   }
@@ -89,7 +99,7 @@ export function MessageList({
   return (
     <section
       className="chat-messages"
-      aria-label="对话消息"
+      aria-label={t('chat.messages.aria')}
       data-testid="chat-messages"
       onClick={(event) => {
         const target = event.target as HTMLElement | null;
@@ -116,7 +126,7 @@ export function MessageList({
                   key={skill.id}
                   className="chat-message__skill"
                   data-testid="chat-inline-skill"
-                  title={`使用的技能：${skill.name}`}
+                  title={t('chat.skill.usedTitle', { name: skill.name })}
                 >
                   <span className="chat-message__skill-icon" aria-hidden="true">
                     <Icon name={skillVisual(skill).icon} size={13} />
@@ -135,7 +145,7 @@ export function MessageList({
           >
             {reasoning && reasoning.messageId === message.id && reasoning.text.trim() !== '' && (
               <details className="reasoning-fold" data-testid="chat-reasoning">
-                <summary>思考过程</summary>
+                <summary>{t('chat.reasoning.title')}</summary>
                 <div className="reasoning-fold__text">{reasoning.text}</div>
               </details>
             )}
@@ -153,18 +163,27 @@ export function MessageList({
                     onOpenExternal={onOpenExternal}
                   />
                 ) : (
-                  <p className="chat-message__text">检索中…</p>
+                  <p className="chat-message__text">{t('chat.messages.retrieving')}</p>
                 )}
                 <span className="chat-message__cursor" aria-hidden="true" />
               </div>
             ) : message.status === 'error' ? (
-              <ErrorBanner
-                message={message.error ?? '提问失败，请稍后重试'}
-                retryable={message.retryable}
-                code={message.code}
-                onHelp={errorHelpHandler(message.code ?? '', onOpenExternal)}
-                onRetry={() => onRegenerate(message)}
-              />
+              (() => {
+                const raw = Object.assign(new Error(message.error ?? ''), {
+                  ...(message.code ? { code: message.code } : {}),
+                });
+                const display = errorDisplay(raw, t, 'chat.error.askFailed', locale);
+                return (
+                  <ErrorBanner
+                    message={display.message}
+                    detail={display.detail}
+                    retryable={message.retryable}
+                    code={display.code ?? message.code}
+                    onHelp={errorHelpHandler(message.code ?? '', onOpenExternal)}
+                    onRetry={() => onRegenerate(message)}
+                  />
+                );
+              })()
             ) : (
               <>
                 <MarkdownView
@@ -176,7 +195,9 @@ export function MessageList({
                   onOpenExternal={onOpenExternal}
                   onCitation={(index) => onSelectCitation(message.id, index)}
                 />
-                {message.status === 'stopped' && <p className="chat-message__meta">已停止生成</p>}
+                {message.status === 'stopped' && (
+                  <p className="chat-message__meta">{t('chat.messages.stopped')}</p>
+                )}
                 {message.answer && (
                   <CitationChips
                     citations={message.answer.citations}
@@ -222,6 +243,7 @@ function AnswerCheckPanel({
   onCheck(): void;
   onSelectCitation(index: number): void;
 }) {
+  const t = useT();
   return (
     <section className="answer-check" data-testid="answer-check">
       <div className="answer-check__head">
@@ -232,13 +254,21 @@ function AnswerCheckPanel({
           disabled={checking}
           onClick={onCheck}
         >
-          {checking ? '核验中…' : report ? '重新核验引用' : '核验引用'}
+          {checking
+            ? t('chat.answerCheck.checking')
+            : report
+              ? t('chat.answerCheck.recheck')
+              : t('chat.answerCheck.check')}
         </button>
         {report && (
           <span className="answer-check__summary" data-testid="answer-check-summary">
-            已核验 {report.counts.supported} · 部分支持 {report.counts.partial} · 未通过{' '}
-            {report.counts.unsupported} · 未标注 {report.counts.uncited} · 未核验{' '}
-            {report.counts.unverified}
+            {t('chat.answerCheck.summary', {
+              supported: report.counts.supported,
+              partial: report.counts.partial,
+              unsupported: report.counts.unsupported,
+              uncited: report.counts.uncited,
+              unverified: report.counts.unverified,
+            })}
           </span>
         )}
       </div>
@@ -246,7 +276,9 @@ function AnswerCheckPanel({
         <>
           {report.degraded && (
             <p className="answer-check__notice" data-testid="answer-check-degraded">
-              核验降级：{report.degradedReason ?? '引用核验模型不可用'}（结论仅作参考）
+              {t('chat.answerCheck.degraded', {
+                reason: report.degradedReason ?? t('chat.answerCheck.degradedReasonFallback'),
+              })}
             </p>
           )}
           {report.mode === 'blocking' && !report.canAdopt && (
@@ -254,13 +286,14 @@ function AnswerCheckPanel({
               className="answer-check__notice answer-check__notice--block"
               data-testid="answer-check-blocked"
             >
-              核验未通过：blocking 模式下禁止把本回答写入待验证
+              {t('chat.answerCheck.blocked')}
             </p>
           )}
           {report.claims.length > 0 && (
             <ol className="answer-check__claims">
               {report.claims.map((claim) => {
                 const badge = badgeOf(claim.level);
+                const labelKey = CLAIM_LABEL_KEYS[claim.level];
                 return (
                   <li
                     key={claim.index}
@@ -272,12 +305,17 @@ function AnswerCheckPanel({
                       type="button"
                       className={`claim-badge claim-badge--${badge.tone}`}
                       disabled={claim.markers.length === 0}
-                      title={claim.reason ?? (claim.markers.length > 0 ? '定位到引用' : undefined)}
+                      title={
+                        claim.reason ??
+                        (claim.markers.length > 0
+                          ? t('chat.answerCheck.locateCitation')
+                          : undefined)
+                      }
                       onClick={() => {
                         if (claim.markers.length > 0) onSelectCitation(claim.markers[0]! - 1);
                       }}
                     >
-                      {badge.label}
+                      {labelKey ? t(labelKey) : badge.label}
                     </button>
                     <span className="answer-check__claim-text">{claim.text}</span>
                   </li>

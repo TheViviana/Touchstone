@@ -1,5 +1,10 @@
 import { createBrowserKeyValueStore } from '../adapters/browser/key-value';
-import { createAssistantStores, createChatPreferences, createModelRouting } from '../services';
+import {
+  createAssistantStores,
+  createChatPreferences,
+  createLocaleStore,
+  createModelRouting,
+} from '../services';
 import type { AppServices } from '../ui/shell/services-context';
 
 /**
@@ -12,5 +17,6 @@ export function createTestServices(): AppServices {
     assistant: createAssistantStores(backend),
     chatPreferences: createChatPreferences(backend),
     modelRouting: createModelRouting(backend),
+    locale: createLocaleStore(backend),
   };
 }

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { resolveWikiNote } from '@kernel';
 import type { KnowledgeIndex, Note } from '@kernel';
 import type { WorkspaceStore } from '@services';
+import { useT } from '../i18n/locale-context';
 import { useReturnStack } from './useReturnStack';
 
 export interface WorkspaceNavigationInput {
@@ -22,44 +23,45 @@ export function useWorkspaceNavigation({
   activeId,
   setNotice,
 }: WorkspaceNavigationInput) {
+  const t = useT();
   const { previousId, navigate, goBack, openFresh, createNote } = useReturnStack(store, activeId);
   const openWiki = useCallback(
     (target: string) => {
       const note = resolveWikiNote(knowledge, target);
       if (!note) {
-        setNotice(`未找到笔记「${target}」`);
+        setNotice(t('workspace.nav.noteNotFound', { target }));
         return;
       }
       void navigate(note.id);
     },
-    [knowledge, navigate, setNotice],
+    [knowledge, navigate, setNotice, t],
   );
   const openNoteRef = useCallback(
     (ref: string): boolean => {
       const target = resolveWikiNote(knowledge, ref);
       if (!target) {
-        setNotice(`未找到笔记「${ref}」`);
+        setNotice(t('workspace.nav.noteNotFound', { target: ref }));
         return false;
       }
       void navigate(target.id);
       return true;
     },
-    [knowledge, navigate, setNotice],
+    [knowledge, navigate, setNotice, t],
   );
   const previousNote = useMemo(
     () => (previousId ? notes.find((note) => note.id === previousId) : undefined),
     [previousId, notes],
   );
-  const backTitle = previousId ? previousNote?.title || '未命名笔记' : null;
+  const backTitle = previousId ? previousNote?.title || t('workspace.untitledNote') : null;
   const copyWikiLink = useCallback(async () => {
     if (!active) return;
     try {
       await navigator.clipboard?.writeText(`[[${active.title}]]`);
-      setNotice('已复制双链');
+      setNotice(t('workspace.nav.linkCopied'));
     } catch {
-      setNotice('复制失败');
+      setNotice(t('workspace.nav.copyFailed'));
     }
-  }, [active, setNotice]);
+  }, [active, setNotice, t]);
   return {
     navigate,
     goBack,

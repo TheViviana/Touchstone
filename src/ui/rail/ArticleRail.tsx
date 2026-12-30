@@ -9,6 +9,7 @@ import { articleSummary, buildArticleInsights, extractInlineTags } from '@kernel
 import type { ConceptNotesService } from '@services';
 import type { ReactNode } from 'react';
 import { useDeferredValue, useMemo, useState } from 'react';
+import { useT } from '../i18n/locale-context';
 import { ConceptsPanel } from './ConceptsPanel';
 import { LocalGraphPanel } from './LocalGraphPanel';
 
@@ -67,6 +68,7 @@ function SummaryBlock({
   auto: string;
   onSummaryChange?: (summary: string | undefined) => void;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const hasCustom = custom !== undefined && custom.trim() !== '';
@@ -87,7 +89,7 @@ function SummaryBlock({
       <div className="rail-summary-edit">
         <textarea
           className="rail-summary__input"
-          aria-label="编辑文章简介"
+          aria-label={t('knowledge.article.editSummaryAria')}
           rows={4}
           maxLength={600}
           value={draft}
@@ -96,14 +98,14 @@ function SummaryBlock({
         />
         <div className="rail-summary__actions">
           <button type="button" className="button rail-summary__btn" onClick={save}>
-            保存
+            {t('common.save')}
           </button>
           <button
             type="button"
             className="button rail-summary__btn"
             onClick={() => setEditing(false)}
           >
-            取消
+            {t('common.cancel')}
           </button>
         </div>
       </div>
@@ -115,17 +117,17 @@ function SummaryBlock({
       {effective ? (
         <p className="rail-summary">{effective}</p>
       ) : (
-        <p className="rail-empty">正文还没有可摘要的段落。</p>
+        <p className="rail-empty">{t('knowledge.article.emptySummary')}</p>
       )}
       {onSummaryChange && (
         <div className="rail-summary__actions">
           <button
             type="button"
             className="rail-summary__link rail-summary__link--accent"
-            aria-label="编辑文章简介"
+            aria-label={t('knowledge.article.editSummaryAria')}
             onClick={startEdit}
           >
-            编辑
+            {t('knowledge.article.editSummary')}
           </button>
           {hasCustom && (
             <button
@@ -133,7 +135,7 @@ function SummaryBlock({
               className="rail-summary__link"
               onClick={() => onSummaryChange(undefined)}
             >
-              恢复自动摘要
+              {t('knowledge.article.restoreSummary')}
             </button>
           )}
         </div>
@@ -153,6 +155,7 @@ export function ArticleRail({
   onSummaryChange,
   onTagAdd,
 }: ArticleRailProps) {
+  const t = useT();
   const deferredBody = useDeferredValue(note.body);
   const insights = useMemo(() => buildArticleInsights(knowledge, note.id), [knowledge, note.id]);
   const summary = useMemo(() => articleSummary(deferredBody), [deferredBody]);
@@ -175,23 +178,28 @@ export function ArticleRail({
   };
 
   return (
-    <div className="rail-article" role="region" aria-label="文章关联">
+    <div className="rail-article" role="region" aria-label={t('knowledge.article.region')}>
       {backTitle && (
         <button
           type="button"
           className="rail-article__back"
-          aria-label="返回上一篇"
-          title={`返回：${backTitle}`}
+          aria-label={t('knowledge.article.backAria')}
+          title={t('knowledge.article.backTitle', { title: backTitle })}
           onClick={onBack}
         >
           <span aria-hidden="true">←</span>
           {backTitle}
         </button>
       )}
-      <Section title="双链" count={insights.outgoing.length + insights.backlinks.length}>
-        <p className="rail-sub">指向 · {insights.outgoing.length}</p>
+      <Section
+        title={t('knowledge.section.outgoing')}
+        count={insights.outgoing.length + insights.backlinks.length}
+      >
+        <p className="rail-sub">
+          {t('knowledge.article.outgoingCount', { count: insights.outgoing.length })}
+        </p>
         {insights.outgoing.length === 0 ? (
-          <p className="rail-empty">正文里还没有 [[双链]]。</p>
+          <p className="rail-empty">{t('knowledge.article.emptyOutgoing')}</p>
         ) : (
           <ul className="rail-links">
             {insights.outgoing.map((item) => (
@@ -212,9 +220,11 @@ export function ArticleRail({
             ))}
           </ul>
         )}
-        <p className="rail-sub">来自 · {insights.backlinks.length}</p>
+        <p className="rail-sub">
+          {t('knowledge.article.backlinkCount', { count: insights.backlinks.length })}
+        </p>
         {insights.backlinks.length === 0 ? (
-          <p className="rail-empty">还没有其他笔记链接到本篇。</p>
+          <p className="rail-empty">{t('knowledge.article.emptyBacklinks')}</p>
         ) : (
           <ul className="rail-links">
             {insights.backlinks.map((item) => (
@@ -224,7 +234,9 @@ export function ArticleRail({
                   className="rail-link"
                   onClick={() => onOpenNote(item.sourceId)}
                 >
-                  <span className="rail-link__title">{item.sourceTitle || '未命名笔记'}</span>
+                  <span className="rail-link__title">
+                    {item.sourceTitle || t('knowledge.article.untitledNote')}
+                  </span>
                   <span className="rail-link__meta">{item.snippet}</span>
                 </button>
               </li>
@@ -233,16 +245,24 @@ export function ArticleRail({
         )}
       </Section>
 
-      <Section title="二度关联" count={insights.secondDegree.length} hint="与当前笔记相隔两跳">
+      <Section
+        title={t('knowledge.section.secondDegree')}
+        count={insights.secondDegree.length}
+        hint={t('knowledge.article.secondDegreeHint')}
+      >
         {insights.secondDegree.length === 0 ? (
-          <p className="rail-empty">还没有二度关联笔记。</p>
+          <p className="rail-empty">{t('knowledge.article.emptySecondDegree')}</p>
         ) : (
           <ul className="rail-links">
             {insights.secondDegree.map((item) => (
               <li key={item.id}>
                 <button type="button" className="rail-link" onClick={() => onOpenNote(item.id)}>
                   <span className="rail-link__title">{item.title}</span>
-                  {item.via && <span className="rail-link__meta">经 {item.via}</span>}
+                  {item.via && (
+                    <span className="rail-link__meta">
+                      {t('knowledge.article.via', { via: item.via })}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -250,10 +270,10 @@ export function ArticleRail({
         )}
       </Section>
 
-      <Section title="标签" count={tags.length}>
+      <Section title={t('knowledge.section.tags')} count={tags.length}>
         <div className="rail-tags-row">
           {tags.length === 0 ? (
-            <p className="rail-empty">本篇还没有标签。</p>
+            <p className="rail-empty">{t('knowledge.article.emptyTags')}</p>
           ) : (
             <div className="rail-tags">
               {tags.map((tag) => (
@@ -261,7 +281,7 @@ export function ArticleRail({
                   key={tag}
                   type="button"
                   className="rail-tag"
-                  aria-label={`筛选标签 ${tag}`}
+                  aria-label={t('knowledge.article.filterTagAria', { tag })}
                   onClick={() => onOpenTag(tag)}
                 >
                   #{tag}
@@ -273,8 +293,8 @@ export function ArticleRail({
             <button
               type="button"
               className="rail-tag-add"
-              aria-label="添加标签"
-              title="添加标签"
+              aria-label={t('knowledge.article.addTag')}
+              title={t('knowledge.article.addTag')}
               onClick={() => setAddingTag(true)}
             >
               <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true">
@@ -299,8 +319,8 @@ export function ArticleRail({
           >
             <input
               className="input rail-tag-form__input"
-              aria-label="新标签"
-              placeholder="输入标签，回车添加"
+              aria-label={t('knowledge.article.newTagAria')}
+              placeholder={t('knowledge.article.newTagPlaceholder')}
               maxLength={48}
               autoFocus
               value={tagDraft}
@@ -311,16 +331,16 @@ export function ArticleRail({
               className="button rail-summary__btn"
               disabled={tagDraft.trim() === ''}
             >
-              添加
+              {t('knowledge.action.add')}
             </button>
             <button type="button" className="button rail-summary__btn" onClick={closeTagEditor}>
-              取消
+              {t('common.cancel')}
             </button>
           </form>
         )}
       </Section>
 
-      <Section title="文章简介">
+      <Section title={t('knowledge.section.summary')}>
         <SummaryBlock
           key={note.id}
           custom={note.summary}
@@ -329,20 +349,26 @@ export function ArticleRail({
         />
       </Section>
 
-      <Section title="主要概念">
+      <Section title={t('knowledge.section.concepts')}>
         <ConceptsPanel noteId={note.id} {...(concepts ? { concepts } : {})} />
       </Section>
 
-      <Section title="未链接提及" count={insights.mentions.length} hint="正文提到但还没有双链">
+      <Section
+        title={t('knowledge.section.mentions')}
+        count={insights.mentions.length}
+        hint={t('knowledge.article.mentionsHint')}
+      >
         {insights.mentions.length === 0 ? (
-          <p className="rail-empty">没有发现未链接的提及。</p>
+          <p className="rail-empty">{t('knowledge.article.emptyMentions')}</p>
         ) : (
           <ul className="rail-links">
             {insights.mentions.map((item) => (
               <li key={item.noteId}>
                 <button type="button" className="rail-link" onClick={() => onOpenNote(item.noteId)}>
                   <span className="rail-link__title">{item.title}</span>
-                  <span className="rail-link__meta">出现 {item.count} 次</span>
+                  <span className="rail-link__meta">
+                    {t('knowledge.article.mentionCount', { count: item.count })}
+                  </span>
                 </button>
               </li>
             ))}
@@ -350,7 +376,7 @@ export function ArticleRail({
         )}
       </Section>
 
-      <Section title="图谱分析">
+      <Section title={t('knowledge.section.graph')}>
         <LocalGraphPanel graph={insights.graph} onOpenNote={onOpenNote} />
       </Section>
     </div>

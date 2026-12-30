@@ -13,19 +13,20 @@
 import type { CSSProperties, RefObject, WheelEvent as ReactWheelEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ArticleOutlineItem } from '@kernel';
+import { useT } from '../i18n/locale-context';
 
 type OutlineSurface = 'edit' | 'read';
 
 const SCROLLER_SELECTOR = '.cm-scroller';
 /** 阅读线：标题顶部越过滚动容器顶部 32px 即视为当前章节。 */
 const READING_LINE_OFFSET = 32;
-const LEVEL_LABELS = [
-  '一级标题',
-  '二级标题',
-  '三级标题',
-  '四级标题',
-  '五级标题',
-  '六级标题',
+const LEVEL_KEYS = [
+  'content.outline.level1',
+  'content.outline.level2',
+  'content.outline.level3',
+  'content.outline.level4',
+  'content.outline.level5',
+  'content.outline.level6',
 ] as const;
 
 export interface ArticleOutlineProps {
@@ -57,8 +58,9 @@ function scrollElementFor(host: HTMLElement, mode: OutlineSurface): HTMLElement 
   return mode === 'read' ? host : host.querySelector<HTMLElement>(SCROLLER_SELECTOR);
 }
 
-function levelLabel(depth: number): string {
-  return LEVEL_LABELS[Math.min(Math.max(depth, 1), 6) - 1] ?? '标题';
+function levelLabel(depth: number, t: ReturnType<typeof useT>): string {
+  const key = LEVEL_KEYS[Math.min(Math.max(depth, 1), 6) - 1];
+  return key ? t(key) : t('content.outline.levelFallback');
 }
 
 export function ArticleOutline({
@@ -68,6 +70,7 @@ export function ArticleOutline({
   onJumpToLine,
   getLineTop,
 }: ArticleOutlineProps) {
+  const t = useT();
   const [visible, setVisible] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -226,7 +229,11 @@ export function ArticleOutline({
       }}
       onWheel={handleWheel}
     >
-      <nav className="outline-rail" data-visible={visible ? 'true' : 'false'} aria-label="文章大纲">
+      <nav
+        className="outline-rail"
+        data-visible={visible ? 'true' : 'false'}
+        aria-label={t('content.outline.label')}
+      >
         <div
           ref={dotListRef}
           className="outline-dot-list"
@@ -237,7 +244,7 @@ export function ArticleOutline({
             const clarity = items.length <= 1 ? 1 : 0.3 + 0.7 * (index / (items.length - 1));
             const activeDot = activeId === item.id;
             const hovered = hoveredId === item.id;
-            const level = levelLabel(item.depth);
+            const level = levelLabel(item.depth, t);
             const coreStyle = { '--dot-clarity': String(clarity) } as CSSProperties;
             return (
               <button
@@ -250,7 +257,7 @@ export function ArticleOutline({
                 className="outline-dot"
                 data-active={activeDot ? 'true' : 'false'}
                 data-hovered={hovered ? 'true' : 'false'}
-                aria-label={`${level}：${item.text}`}
+                aria-label={t('content.outline.dotLabel', { level, text: item.text })}
                 aria-current={activeDot ? 'location' : undefined}
                 onPointerEnter={(event) => showTip(item.id, event.currentTarget)}
                 onPointerLeave={() =>
@@ -268,7 +275,7 @@ export function ArticleOutline({
       </nav>
       {hoveredItem !== null ? (
         <span className="outline-tip" style={{ top: `${tipTop}px` }} aria-hidden="true">
-          <span className="outline-tip__level">{levelLabel(hoveredItem.depth)}</span>
+          <span className="outline-tip__level">{levelLabel(hoveredItem.depth, t)}</span>
           <span className="outline-tip__text">{hoveredItem.text}</span>
         </span>
       ) : null}

@@ -1,15 +1,22 @@
+import { DEFAULT_LOCALE, parseLocale, translate } from '@kernel';
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
-import type { AssistantStores, ChatPreferencesStore, ModelRoutingStore } from '@services';
+import type {
+  AssistantStores,
+  ChatPreferencesStore,
+  LocaleStore,
+  ModelRoutingStore,
+} from '@services';
 
 /**
  * 组合根装配的应用服务（ADR 0049）：界面只经上下文取用，不再 import 模块级单例。
- * 三个域都是实例：测试与预览壳可以各建一套，互不覆盖。
+ * 四个域都是实例：测试与预览壳可以各建一套，互不覆盖。
  */
 export interface AppServices {
   assistant: AssistantStores;
   chatPreferences: ChatPreferencesStore;
   modelRouting: ModelRoutingStore;
+  locale: LocaleStore;
 }
 
 const ServicesContext = createContext<AppServices | null>(null);
@@ -28,7 +35,8 @@ export function AppServicesProvider({
 export function useServices(): AppServices {
   const services = useContext(ServicesContext);
   if (!services) {
-    throw new Error('缺少 AppServicesProvider：应用服务必须由组合根注入（ADR 0049）');
+    const locale = parseLocale(document.documentElement.dataset.locale) ?? DEFAULT_LOCALE;
+    throw new Error(translate(locale, 'shell.services.missingProvider'));
   }
   return services;
 }

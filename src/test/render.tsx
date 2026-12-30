@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
+import { LocaleProvider } from '../ui/i18n/locale-context';
 import { AppServicesProvider } from '../ui/shell/services-context';
 import type { AppServices } from '../ui/shell/services-context';
 import { createTestServices } from './services';
@@ -9,12 +10,17 @@ import { createTestServices } from './services';
  * `rerender` 也会重新包一层 Provider，避免第二次渲染丢掉服务域。
  */
 export function renderWithServices(ui: ReactElement, services: AppServices = createTestServices()) {
-  const result = render(<AppServicesProvider services={services}>{ui}</AppServicesProvider>);
+  const tree = (child: ReactElement) => (
+    <AppServicesProvider services={services}>
+      <LocaleProvider store={services.locale}>{child}</LocaleProvider>
+    </AppServicesProvider>
+  );
+  const result = render(tree(ui));
   return {
     ...result,
     services,
     rerender(next: ReactElement) {
-      result.rerender(<AppServicesProvider services={services}>{next}</AppServicesProvider>);
+      result.rerender(tree(next));
     },
   };
 }

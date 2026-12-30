@@ -6,6 +6,7 @@ import {
   type MarkdownDocument,
   type TranslateParagraph,
 } from '@kernel';
+import { useLocale, useT } from '../i18n/locale-context';
 import { MarkdownErrorBoundary } from './MarkdownErrorBoundary';
 import {
   collectDefinitions,
@@ -74,6 +75,8 @@ function MarkdownViewInner({
   translation = null,
   className,
 }: MarkdownViewProps) {
+  const t = useT();
+  const locale = useLocale();
   const doc = useMemo(() => document ?? parseMarkdownDocument(source), [document, source]);
 
   const analysis = useMemo(() => {
@@ -95,8 +98,9 @@ function MarkdownViewInner({
       resolveAsset,
       definitions: analysis.definitions,
       footnoteNumbers: analysis.numbers,
+      locale,
     }),
-    [analysis, onOpenWiki, onOpenTag, onOpenExternal, onCitation, resolveAsset],
+    [analysis, onOpenWiki, onOpenTag, onOpenExternal, onCitation, resolveAsset, locale],
   );
 
   const body = doc.root.children.filter((node) => node.type !== 'footnoteDefinition');
@@ -128,7 +132,11 @@ function MarkdownViewInner({
               <Fragment key={`paragraph-${group.span.index}`}>
                 {renderChildren(group.nodes, ctx, `p-${index}`)}
                 {translated.length > 0 && (
-                  <div className="md-translation" role="note" aria-label="译文">
+                  <div
+                    className="md-translation"
+                    role="note"
+                    aria-label={t('content.markdown.translationLabel')}
+                  >
                     {translated.map((segment, segmentIndex) => (
                       <p key={`${group.span.index}-${segmentIndex}`}>{segment.text}</p>
                     ))}
@@ -138,7 +146,7 @@ function MarkdownViewInner({
             );
           })}
       {analysis.footnotes.order.length > 0 && (
-        <section className="md-footnotes" aria-label="脚注">
+        <section className="md-footnotes" aria-label={t('content.markdown.footnotesLabel')}>
           <ol>
             {analysis.footnotes.order.map((id) => {
               const definition = analysis.footnotes.definitions.get(id);
@@ -147,7 +155,11 @@ function MarkdownViewInner({
               return (
                 <li key={id} id={`fn-${encoded}`}>
                   {renderChildren(definition.children, ctx, `fn-${id}`)}
-                  <a href={`#fnref-${encoded}`} className="md-fn-back" aria-label="返回正文">
+                  <a
+                    href={`#fnref-${encoded}`}
+                    className="md-fn-back"
+                    aria-label={t('content.markdown.backToBody')}
+                  >
                     ↩
                   </a>
                 </li>

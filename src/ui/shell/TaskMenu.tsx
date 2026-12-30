@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { JobQueue } from '@services';
+import { useT } from '../i18n/locale-context';
 import { JobLogPanel } from '../staging/JobLogPanel';
 import { readJsonPref, writeJsonPref } from '../settings/prefs';
 import { Icon } from './Icon';
@@ -30,6 +31,7 @@ function writeSeenIds(ids: string[]): void {
 
 /** 顶栏右侧的最近任务入口：28px 图标按钮 + 未读计数角标 + 向下浮层。 */
 export function TaskMenu({ jobs, jobsRefresh = 0 }: TaskMenuProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Array<{ id: string }>>([]);
   const [seenIds, setSeenIds] = useState<string[]>(() => readSeenIds());
@@ -89,8 +91,8 @@ export function TaskMenu({ jobs, jobsRefresh = 0 }: TaskMenuProps) {
       <button
         type="button"
         className="button button--ghost button--icon task-menu__button"
-        aria-label="最近任务"
-        title="最近任务"
+        aria-label={t('shell.taskMenu.recentTasks')}
+        title={t('shell.taskMenu.recentTasks')}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => {
@@ -106,7 +108,11 @@ export function TaskMenu({ jobs, jobsRefresh = 0 }: TaskMenuProps) {
         )}
       </button>
       {open && (
-        <div className="task-menu__popover" role="dialog" aria-label="最近任务">
+        <div
+          className="task-menu__popover"
+          role="dialog"
+          aria-label={t('shell.taskMenu.recentTasks')}
+        >
           <JobLogPanel jobs={jobs} refreshToken={jobsRefresh} />
         </div>
       )}

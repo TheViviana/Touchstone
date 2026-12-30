@@ -1,16 +1,6 @@
 import type { HealthActionKind, HealthReport, HealthStatus } from '@kernel';
-
-const STATUS_LABEL: Record<HealthStatus, string> = {
-  ok: '正常',
-  warn: '注意',
-  fail: '异常',
-};
-
-const OVERALL_LABEL: Record<HealthStatus, string> = {
-  ok: '整体正常',
-  warn: '需要留意',
-  fail: '需要处理',
-};
+import type { MessageKey } from '@kernel';
+import { useT } from '../i18n/locale-context';
 
 export interface HealthOverviewProps {
   report: HealthReport;
@@ -19,17 +9,30 @@ export interface HealthOverviewProps {
   disabledActions?: readonly HealthActionKind[];
 }
 
+function statusKey(status: HealthStatus): MessageKey {
+  return `settings.diagnostics.overview.status.${status}` as MessageKey;
+}
+
+function overallKey(status: HealthStatus): MessageKey {
+  return `settings.diagnostics.overview.overall.${status}` as MessageKey;
+}
+
 /** 诊断与维护页顶部体检总览（T4 · E1）：只读汇总三态 + 一句人话 + 至多一个真实动作。 */
 export function HealthOverview({ report, onAction, disabledActions = [] }: HealthOverviewProps) {
+  const t = useT();
   return (
-    <section className="health-overview" data-testid="health-overview" aria-label="体检总览">
+    <section
+      className="health-overview"
+      data-testid="health-overview"
+      aria-label={t('settings.diagnostics.overview.title')}
+    >
       <div className="health-overview__head">
-        <p className="settings-card__title">体检总览</p>
+        <p className="settings-card__title">{t('settings.diagnostics.overview.title')}</p>
         <span
           className={`health-overview__overall health-overview__overall--${report.overall}`}
           data-testid="health-overall"
         >
-          {OVERALL_LABEL[report.overall]}
+          {t(overallKey(report.overall))}
         </span>
       </div>
       <ul className="health-overview__list">
@@ -49,7 +52,7 @@ export function HealthOverview({ report, onAction, disabledActions = [] }: Healt
               />
               <span className="health-overview__text">
                 <span className="health-overview__label">{item.label}</span>
-                <span className="health-overview__status">{STATUS_LABEL[item.status]}</span>
+                <span className="health-overview__status">{t(statusKey(item.status))}</span>
                 <span className="health-overview__summary">{item.summary}</span>
               </span>
               {showAction && action ? (

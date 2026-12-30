@@ -75,18 +75,21 @@ test('生成成功显示预览，确认后保存到 attachments 并插入 Markdo
   expect(preview.getAttribute('src')).toBe(
     `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`,
   );
-  expect(svc.generate).toHaveBeenCalledWith({
-    prompt: '一只橘猫',
-    size: '1024x1024',
-    count: 1,
-    signal: expect.any(AbortSignal),
-  });
-  expect(svc.save).toHaveBeenCalledWith(PREVIEW);
+  expect(svc.generate).toHaveBeenCalledWith(
+    {
+      prompt: '一只橘猫',
+      size: '1024x1024',
+      count: 1,
+      signal: expect.any(AbortSignal),
+    },
+    'zh-Hans',
+  );
+  expect(svc.save).toHaveBeenCalledWith(PREVIEW, 'zh-Hans');
   expect(onInsert).not.toHaveBeenCalled();
   expect(screen.getByTestId('image-gen-status')).toHaveTextContent('已生成 1 张');
 
   await userEvent.click(screen.getByTestId('image-gen-confirm'));
-  expect(svc.markdown).toHaveBeenCalledWith('attachments/abc.png', '橘猫插画');
+  expect(svc.markdown).toHaveBeenCalledWith('attachments/abc.png', '橘猫插画', 'zh-Hans');
   expect(onInsert).toHaveBeenCalledWith('![橘猫插画](attachments/abc.png)');
   expect(onNotice).toHaveBeenCalledWith('已保存 1 张配图到 attachments/ 并插入正文');
   expect(onClose).toHaveBeenCalledTimes(1);
@@ -227,12 +230,15 @@ test('尺寸与数量可手动选择，数量按 1–4 发给服务', async () =
   fireEvent.change(screen.getByTestId('image-gen-count'), { target: { value: '4' } });
   await userEvent.click(screen.getByTestId('image-gen-generate'));
   await screen.findByTestId('image-gen-preview');
-  expect(svc.generate).toHaveBeenCalledWith({
-    prompt: '猫',
-    size: '512x512',
-    count: 4,
-    signal: expect.any(AbortSignal),
-  });
+  expect(svc.generate).toHaveBeenCalledWith(
+    {
+      prompt: '猫',
+      size: '512x512',
+      count: 4,
+      signal: expect.any(AbortSignal),
+    },
+    'zh-Hans',
+  );
 });
 
 test('默认值读取失败不影响生成；保存期间取消会中断并丢弃结果', async () => {

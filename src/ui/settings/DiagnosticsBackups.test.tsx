@@ -80,7 +80,7 @@ test('列表失败展示错误横幅；STATE_INVALID 视为当前环境不支持
   );
   const alert = await screen.findByTestId('db-backup-error');
   expect(alert).toHaveTextContent('INTERNAL');
-  expect(alert).toHaveTextContent('数据库备份操作失败');
+  expect(alert).toHaveTextContent('内部错误，请稍后重试');
   expect(alert).toHaveTextContent('读取失败');
   unmount();
 
@@ -148,7 +148,6 @@ test('错误横幅展示错误码人话与查看帮助，详情主目录路径�
   const alert = await screen.findByTestId('db-backup-error');
   expect(alert).toHaveTextContent('INTERNAL');
   expect(alert).toHaveTextContent('内部错误，请稍后重试');
-  expect(alert).toHaveTextContent('数据库备份操作失败');
   expect(alert).toHaveTextContent('<home>/Documents/vault.db');
   expect(alert).not.toHaveTextContent('/Users/alice');
   await userEvent.click(screen.getByTestId('error-help'));

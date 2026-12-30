@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { Note } from '@kernel';
-import { toTouchstoneError } from '@kernel';
 import type { BaselineReview, CleanService } from '@services';
+import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { CoverageReportView, enterReviewBlocked } from './CoverageReport';
 
 export interface BaselinePanelProps {
@@ -17,15 +20,17 @@ export interface BaselinePanelProps {
  * 报告由服务回读，界面不猜"应该通过"；按钮与报告分开放，报告变长也不会把按钮推走。
  */
 export function BaselinePanel({ cleaning, noteId, dirty, onPromoted }: BaselinePanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [review, setReview] = useState<BaselineReview | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
   const [busy, setBusy] = useState(false);
   const [baselineConfirmed, setBaselineConfirmed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setReview(null);
-    setError('');
+    setError(null);
     setBaselineConfirmed(false);
     cleaning
       .reviewBaseline(noteId)
@@ -33,21 +38,23 @@ export function BaselinePanel({ cleaning, noteId, dirty, onPromoted }: BaselineP
         if (!cancelled) setReview(next);
       })
       .catch((failure: unknown) => {
-        if (!cancelled) setError(toTouchstoneError(failure).message);
+        if (!cancelled) {
+          setError(errorDisplay(failure, t, 'staging.baseline.loadFailed', locale));
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [cleaning, noteId]);
+  }, [cleaning, noteId, t, locale]);
 
   async function handleEnterReview() {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const promoted = await cleaning.enterReview(noteId);
       onPromoted?.(promoted);
     } catch (failure) {
-      setError(toTouchstoneError(failure).message);
+      setError(errorDisplay(failure, t, 'staging.baseline.enterReviewFailed', locale));
     } finally {
       setBusy(false);
     }
@@ -57,21 +64,25 @@ export function BaselinePanel({ cleaning, noteId, dirty, onPromoted }: BaselineP
   const blocked = report
     ? enterReviewBlocked(report, {
         baselineConfirmed,
-        blockedHint: dirty ? '有未保存修改，先保存再进入审核' : undefined,
+        blockedHint: dirty ? t('staging.baseline.dirtyHint') : undefined,
+        locale,
       })
     : '';
 
   return (
-    <section className="baseline" aria-label="手写保真基线">
-      {error !== '' && (
-        <p className="error-banner baseline-error" role="alert">
-          {error}
-        </p>
+    <section className="baseline" aria-label={t('staging.baseline.aria')}>
+      {error && (
+        <ErrorBanner
+          className="baseline-error"
+          message={error.message}
+          code={error.code}
+          detail={error.detail}
+        />
       )}
       {report ? (
         <>
           <details className="coverage-card" open>
-            <summary className="coverage-card__summary">覆盖报告</summary>
+            <summary className="coverage-card__summary">{t('staging.coverage.title')}</summary>
             <CoverageReportView
               report={report}
               busy={busy}
@@ -79,14 +90,14 @@ export function BaselinePanel({ cleaning, noteId, dirty, onPromoted }: BaselineP
               onBaselineToggle={setBaselineConfirmed}
             />
           </details>
-          <div className="staging-actions" aria-label="审核操作">
+          <div className="staging-actions" aria-label={t('staging.actions.reviewAria')}>
             <button
               className="button button--accent"
               data-testid="enter-review"
               disabled={blocked !== '' || busy}
               onClick={() => void handleEnterReview()}
             >
-              进入审核
+              {t('staging.baseline.enterReview')}
             </button>
           </div>
           {blocked !== '' && (
@@ -98,10 +109,10 @@ export function BaselinePanel({ cleaning, noteId, dirty, onPromoted }: BaselineP
       ) : null}
       {review && !report && (
         <p className="empty-hint" data-testid="baseline-missing">
-          该笔记还没有保真基线，无法进入审核。
+          {t('staging.baseline.missing')}
         </p>
       )}
-      {!review && error === '' && <p className="empty-hint">正在读取保真基线…</p>}
+      {!review && !error && <p className="empty-hint">{t('staging.baseline.loading')}</p>}
     </section>
   );
 }

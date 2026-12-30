@@ -1,5 +1,4 @@
-import type { AskCitation, ChatMessage, SkillItem } from '@services';
-import { stripModelProtocolXml } from './protocol-xml';
+import type { SkillItem } from '@services';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ClipboardEvent as ReactClipboardEvent,
@@ -11,10 +10,11 @@ import type {
 } from 'react';
 import { Icon } from '../shell/Icon';
 import { useSkills } from '../assistant/useAssistantLibrary';
-import { useSpeechSnapshot } from '../speech/useSpeech';
-import { toggleSpeech } from '../speech/speech-runtime';
+import { useT } from '../i18n/locale-context';
 import { DictationButton } from '../dictation/DictationButton';
 import { skillVisual } from './skill-identity';
+export { CitationChips, MessageActions } from './MessageActions';
+export type { CitationChipsProps, MessageActionsProps } from './MessageActions';
 import {
   appendPlainText,
   bindSlashDismiss,
@@ -71,6 +71,7 @@ export function Composer({
   toolbar,
   controls,
 }: ComposerProps) {
+  const t = useT();
   const skills = useSkills();
   const [value, setValue] = useState('');
   const [slash, setSlash] = useState<SlashToken | null>(null);
@@ -343,14 +344,16 @@ export function Composer({
             id="chat-slash-menu"
             className="chat-slash-menu"
             role="listbox"
-            aria-label="调用技能"
+            aria-label={t('chat.composer.skillMenuAria')}
             data-testid="chat-slash-menu"
           >
             <p className="chat-slash-menu__hint">
-              / 调用技能{slash.query ? ` · 匹配「${slash.query}」` : ' · 输入名称筛选'}
+              {slash.query
+                ? t('chat.composer.slashHintQuery', { query: slash.query })
+                : t('chat.composer.slashHint')}
             </p>
             {matches.length === 0 ? (
-              <p className="chat-slash-menu__empty">没有匹配的技能</p>
+              <p className="chat-slash-menu__empty">{t('chat.composer.slashEmpty')}</p>
             ) : (
               <ul className="chat-slash-menu__list">
                 {matches.map((skill, index) => (
@@ -367,7 +370,7 @@ export function Composer({
                     >
                       <span className="chat-slash-menu__name">/{skill.name}</span>
                       <span className="chat-slash-menu__desc">
-                        {skill.description || '未填写用途说明'}
+                        {skill.description || t('chat.composer.skillNoDescription')}
                       </span>
                     </button>
                   </li>
@@ -393,15 +396,13 @@ export function Composer({
           className="chat-composer__input"
           data-testid="chat-input"
           role="textbox"
-          aria-label="向知识库提问"
+          aria-label={t('chat.composer.inputAria')}
           aria-multiline="true"
           aria-expanded={slash !== null}
           aria-controls={slash ? 'chat-slash-menu' : undefined}
           aria-disabled={disabled}
           data-placeholder={
-            disabled
-              ? '生成中，可先停止再继续提问'
-              : '问点什么…输入 / 调用技能，Enter 发送，Shift+Enter 换行'
+            disabled ? t('chat.composer.placeholderDisabled') : t('chat.composer.placeholder')
           }
           data-empty={value.length === 0 ? 'true' : 'false'}
           contentEditable={!disabled}
@@ -436,8 +437,8 @@ export function Composer({
             type="submit"
             className="chat-composer__send"
             data-testid="chat-send"
-            aria-label="发送"
-            title="发送"
+            aria-label={t('chat.composer.send')}
+            title={t('chat.composer.send')}
             disabled={disabled || value.trim().length === 0}
           >
             <Icon name="send" />
@@ -448,146 +449,16 @@ export function Composer({
         className="chat-composer__resize"
         role="separator"
         aria-orientation="horizontal"
-        aria-label="调整输入框高度"
+        aria-label={t('chat.composer.resizeAria')}
         aria-valuemin={INPUT_MIN_HEIGHT}
         aria-valuemax={INPUT_MAX_HEIGHT}
         aria-valuenow={inputHeight}
-        title="拖动调整输入框高度"
+        title={t('chat.composer.resizeTitle')}
         tabIndex={0}
         data-testid="chat-composer-resize"
         onPointerDown={beginResize}
         onKeyDown={handleResizeKeyDown}
       />
     </form>
-  );
-}
-
-export interface MessageActionsProps {
-  message: ChatMessage;
-  streaming: boolean;
-  onStop(): void;
-  onRegenerate(message: ChatMessage): void;
-  onCopy(text: string): void;
-  onCollectMemory?(text: string): void;
-}
-
-/** 单条助手消息的操作区：停止 / 重新生成 / 复制。 */
-export function MessageActions({
-  message,
-  streaming,
-  onStop,
-  onRegenerate,
-  onCopy,
-  onCollectMemory,
-}: MessageActionsProps) {
-  const speech = useSpeechSnapshot();
-  if (message.role !== 'assistant') return null;
-  const speechTask = `chat:${message.id}`;
-  const speechText = stripModelProtocolXml(message.answer?.answer ?? message.text);
-  const speaking = speech.taskId === speechTask;
-  const speechActive =
-    speaking && (speech.status === 'synthesizing' || speech.status === 'playing');
-  return (
-    <div className="chat-message__actions">
-      {streaming && (
-        <button
-          type="button"
-          className="button button--ghost"
-          data-testid="chat-stop"
-          onClick={onStop}
-        >
-          停止生成
-        </button>
-      )}
-      {message.status !== 'streaming' && message.question && (
-        <button
-          type="button"
-          className="button button--ghost"
-          data-testid="chat-regenerate"
-          onClick={() => onRegenerate(message)}
-        >
-          重新生成
-        </button>
-      )}
-      {message.status === 'done' && (
-        <button
-          type="button"
-          className="button button--ghost"
-          onClick={() => onCopy(stripModelProtocolXml(message.answer?.answer ?? message.text))}
-        >
-          复制
-        </button>
-      )}
-      {message.status === 'done' && (
-        <button
-          type="button"
-          className="button button--ghost"
-          data-testid="chat-speak"
-          disabled={speechText.trim() === ''}
-          onClick={() => toggleSpeech(speechTask, speechText)}
-        >
-          {speechActive ? '停止朗读' : '朗读'}
-        </button>
-      )}
-      {speaking && speech.status !== 'idle' ? (
-        <span
-          className="settings-hint chat-message__speech"
-          role="status"
-          data-testid="chat-speech-status"
-        >
-          {speech.status === 'error'
-            ? `朗读失败：${speech.error}。下一步：到设置 → 语音检查服务地址、语音模型与 API Key 后重试`
-            : speech.message}
-        </span>
-      ) : null}
-      {message.status === 'done' && onCollectMemory && (
-        <button
-          type="button"
-          className="button button--ghost"
-          data-testid="chat-collect-memory"
-          onClick={() =>
-            onCollectMemory(stripModelProtocolXml(message.answer?.answer ?? message.text))
-          }
-        >
-          收藏到回忆
-        </button>
-      )}
-    </div>
-  );
-}
-
-export interface CitationChipsProps {
-  citations: AskCitation[];
-  /** 当前高亮的引用序号（0 起始）；未选中任何一条时为 null。 */
-  selectedIndex: number | null;
-  onSelect(index: number): void;
-}
-
-/**
- * 回答底部的来源区（AnythingLLM 形制）：左侧「来源」，右侧圆形文档图标按钮。
- * 编号只保留在正文行内徽标中，底部不显示数字；点选后定位右侧对应引用并高亮。
- */
-export function CitationChips({ citations, selectedIndex, onSelect }: CitationChipsProps) {
-  if (citations.length === 0) return null;
-  return (
-    <div className="chat-message__sources" aria-label="来源">
-      <span className="chat-message__sources-label">来源</span>
-      <div className="chat-message__citations">
-        {citations.map((citation, index) => (
-          <button
-            key={`${citation.doc}-${citation.chunkId ?? ''}-${index}`}
-            type="button"
-            className="citation-doc-chip"
-            aria-label={`引用 ${index + 1}：${citation.doc}`}
-            title={`引用 ${index + 1}：${citation.doc}`}
-            aria-pressed={selectedIndex === index}
-            data-testid="citation-chip"
-            onClick={() => onSelect(index)}
-          >
-            <Icon name="file-text" size={14} />
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }

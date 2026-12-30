@@ -1,6 +1,9 @@
+import { DEFAULT_LOCALE, translate } from '@kernel';
+import type { Locale } from '@kernel';
 import type { ChatGroup, ChatSession } from '@services';
 import { useState } from 'react';
 import type { DragEvent, FormEvent } from 'react';
+import { useLocale, useT } from '../i18n/locale-context';
 import { Icon } from '../shell/Icon';
 
 export interface SessionListProps {
@@ -27,13 +30,17 @@ export interface SessionGroup {
 const DAY = 86_400_000;
 
 /** 按最近活动把会话分成「今天 / 昨天 / 本周 / 更早」，供折叠分组使用。 */
-export function groupSessions(sessions: ChatSession[], now = new Date()): SessionGroup[] {
+export function groupSessions(
+  sessions: ChatSession[],
+  now = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
+): SessionGroup[] {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const buckets: SessionGroup[] = [
-    { key: 'today', label: '今天', sessions: [] },
-    { key: 'yesterday', label: '昨天', sessions: [] },
-    { key: 'week', label: '本周', sessions: [] },
-    { key: 'older', label: '更早', sessions: [] },
+    { key: 'today', label: translate(locale, 'chat.sessionGroup.today'), sessions: [] },
+    { key: 'yesterday', label: translate(locale, 'chat.sessionGroup.yesterday'), sessions: [] },
+    { key: 'week', label: translate(locale, 'chat.sessionGroup.week'), sessions: [] },
+    { key: 'older', label: translate(locale, 'chat.sessionGroup.older'), sessions: [] },
   ];
   for (const session of sessions) {
     const time = new Date(session.updatedAt || session.createdAt).getTime();
@@ -67,6 +74,8 @@ export function SessionList({
   onMoveSession,
   hidden,
 }: SessionListProps) {
+  const t = useT();
+  const locale = useLocale();
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -75,7 +84,7 @@ export function SessionList({
   const ungrouped = sessions.filter(
     (session) => !session.groupId || !groupedIds.has(session.groupId),
   );
-  const timeGroups = groupSessions(ungrouped);
+  const timeGroups = groupSessions(ungrouped, new Date(), locale);
   const canOrganize = Boolean(onCreateGroup || onRemoveGroup || onMoveSession);
 
   function submitGroup(event: FormEvent<HTMLFormElement>): void {
@@ -126,7 +135,11 @@ export function SessionList({
         }}
       >
         {onMoveSession ? (
-          <span className="chat-sessions__grip" aria-hidden="true" title="拖动到分组">
+          <span
+            className="chat-sessions__grip"
+            aria-hidden="true"
+            title={t('chat.sessions.dragToGroup')}
+          >
             <Icon name="grip" size={12} />
           </span>
         ) : null}
@@ -140,14 +153,16 @@ export function SessionList({
           onClick={() => onSelect(session.id)}
         >
           <span className="chat-sessions__title">{session.title}</span>
-          <span className="chat-sessions__meta">{session.messages.length} 条</span>
+          <span className="chat-sessions__meta">
+            {t('chat.session.messageCount', { count: session.messages.length })}
+          </span>
         </button>
         <button
           type="button"
           className="button button--ghost button--icon button--danger-hover"
           data-testid="chat-delete"
-          aria-label={`删除对话 ${session.title}`}
-          title="删除对话"
+          aria-label={t('chat.session.deleteAria', { title: session.title })}
+          title={t('chat.session.deleteTitle')}
           onClick={() => onRemove(session.id)}
         >
           <Icon name="x" />
@@ -157,17 +172,17 @@ export function SessionList({
   }
 
   return (
-    <aside className="chat-sessions" aria-label="对话历史" hidden={hidden}>
+    <aside className="chat-sessions" aria-label={t('chat.sessions.historyAria')} hidden={hidden}>
       <div className="chat-sessions__head">
-        <h2 className="card-title">对话</h2>
+        <h2 className="card-title">{t('chat.sessions.title')}</h2>
         <div className="chat-sessions__head-actions">
           {canOrganize ? (
             <button
               type="button"
               className="button button--ghost button--icon"
               data-testid="chat-new-group"
-              aria-label="新建分组"
-              title="新建分组"
+              aria-label={t('chat.sessions.newGroup')}
+              title={t('chat.sessions.newGroup')}
               aria-expanded={creatingGroup}
               onClick={() => setCreatingGroup((value) => !value)}
             >
@@ -181,7 +196,7 @@ export function SessionList({
             onClick={onCreate}
           >
             <Icon name="plus" />
-            新对话
+            {t('chat.defaultTitle')}
           </button>
         </div>
       </div>
@@ -190,8 +205,8 @@ export function SessionList({
         <form className="chat-group-create" data-testid="chat-group-form" onSubmit={submitGroup}>
           <input
             className="input"
-            aria-label="分组名称"
-            placeholder="分组名称"
+            aria-label={t('chat.sessions.groupName')}
+            placeholder={t('chat.sessions.groupName')}
             value={groupName}
             autoFocus
             onChange={(event) => setGroupName(event.target.value)}
@@ -208,7 +223,7 @@ export function SessionList({
             data-testid="chat-group-create-submit"
             disabled={groupName.trim() === ''}
           >
-            添加
+            {t('chat.sessions.addGroup')}
           </button>
         </form>
       ) : null}
@@ -238,15 +253,15 @@ export function SessionList({
                   type="button"
                   className="chat-folder__delete"
                   data-testid="chat-group-delete"
-                  title="删除分组，组内对话回到未分组"
+                  title={t('chat.sessions.deleteGroupTitle')}
                   onClick={() => onRemoveGroup(group.id)}
                 >
-                  删除分组
+                  {t('chat.sessions.deleteGroup')}
                 </button>
               </div>
             ) : null}
             {items.length === 0 ? (
-              <p className="chat-group__empty">拖动对话标题到这里</p>
+              <p className="chat-group__empty">{t('chat.sessions.dropHint')}</p>
             ) : (
               <ul className="chat-sessions__list">{items.map(renderSession)}</ul>
             )}
@@ -274,7 +289,7 @@ export function SessionList({
       })}
 
       {timeGroups.length === 0 && groups.length === 0 ? (
-        <p className="empty-hint">还没有对话，问第一个问题就会自动创建。</p>
+        <p className="empty-hint">{t('chat.sessions.empty')}</p>
       ) : null}
     </aside>
   );

@@ -1,7 +1,11 @@
 import type { DiagnosticsService, SettingsService } from '@services';
+import type { HealthState } from '@services';
+import { useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
-import { useState } from 'react';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
 import type { ConfigFormState } from './useConfigForm';
 
@@ -15,26 +19,40 @@ export interface ImportPanelProps {
 
 /** 导入与解析：默认 PDF 引擎、MinerU 本地档位/OCR，以及官方 API 模式与上传授权。 */
 export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: ImportPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const key = useSecretKey(settings, 'mineru');
   const [probeBusy, setProbeBusy] = useState(false);
   const [probeMessage, setProbeMessage] = useState('');
+  const [probeError, setProbeError] = useState<ErrorDisplay | null>(null);
   const values = config.values;
   const official = values?.mineruMode === 'official';
+
+  function statusLabel(status: HealthState): string {
+    if (status === 'ok') return t('settings.import.probeOk');
+    if (status === 'warn') return t('settings.import.probeWarn');
+    return t('settings.import.probeOff');
+  }
 
   async function probe(): Promise<void> {
     if (!diagnostics || probeBusy) return;
     setProbeBusy(true);
     setProbeMessage('');
+    setProbeError(null);
     try {
       const snapshot = await diagnostics.snapshot();
       const mineru = snapshot.services.find((service) => service.id === 'mineru');
       setProbeMessage(
         mineru
-          ? `${mineru.name}：${mineru.status === 'ok' ? '正常' : mineru.status === 'warn' ? '异常' : '未启用'} · ${mineru.detail}`
-          : '未找到 MinerU 状态',
+          ? t('settings.import.probeResult', {
+              name: mineru.name,
+              status: statusLabel(mineru.status),
+              detail: mineru.detail,
+            })
+          : t('settings.import.probeNotFound'),
       );
-    } catch (error) {
-      setProbeMessage(error instanceof Error ? error.message : '检测失败');
+    } catch (cause) {
+      setProbeError(errorDisplay(cause, t, 'settings.import.probeFailed', locale));
     } finally {
       setProbeBusy(false);
     }
@@ -44,34 +62,32 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
     <div className="settings-panel" data-testid="settings-panel-import">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">PDF 解析引擎</h3>
-          <p className="settings-card__desc">
-            内置解析器永远保留作兜底；外部引擎需本机安装 MinerU。
-          </p>
+          <h3 className="settings-card__title">{t('settings.import.title')}</h3>
+          <p className="settings-card__desc">{t('settings.import.desc')}</p>
         </div>
         {values ? (
           <div className="settings-form-grid">
             <label className="settings-field">
-              <span>默认引擎</span>
+              <span>{t('settings.import.engineLabel')}</span>
               <select
                 className="input input--select"
-                aria-label="默认 PDF 引擎"
+                aria-label={t('settings.import.engineAria')}
                 value={values.pdfEngine}
                 disabled={config.saving}
                 onChange={(event) =>
                   config.update({ pdfEngine: event.target.value as typeof values.pdfEngine })
                 }
               >
-                <option value="builtin">内置解析器</option>
-                <option value="auto">自动（探测通过才用 MinerU）</option>
-                <option value="mineru">强制 MinerU</option>
+                <option value="builtin">{t('settings.import.engineBuiltin')}</option>
+                <option value="auto">{t('settings.import.engineAuto')}</option>
+                <option value="mineru">{t('settings.import.engineMineru')}</option>
               </select>
             </label>
             <label className="settings-field settings-field--wide">
-              <span>MinerU 可执行文件路径（留空按 PATH 探测 mineru-kit）</span>
+              <span>{t('settings.import.binLabel')}</span>
               <input
                 className="input"
-                aria-label="MinerU 路径"
+                aria-label={t('settings.import.binAria')}
                 placeholder="/opt/homebrew/bin/mineru-kit"
                 value={values.mineruBin}
                 disabled={config.saving}
@@ -79,27 +95,27 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
               />
             </label>
             <label className="settings-field">
-              <span>解析档位</span>
+              <span>{t('settings.import.tierLabel')}</span>
               <select
                 className="input input--select"
-                aria-label="MinerU 档位"
+                aria-label={t('settings.import.tierAria')}
                 value={values.mineruTier}
                 disabled={config.saving}
                 onChange={(event) =>
                   config.update({ mineruTier: event.target.value as typeof values.mineruTier })
                 }
               >
-                <option value="flash">flash（最快）</option>
+                <option value="flash">{t('settings.import.tierFlash')}</option>
                 <option value="basic">basic</option>
-                <option value="standard">standard（默认）</option>
-                <option value="advanced">advanced（最精确）</option>
+                <option value="standard">{t('settings.import.tierStandard')}</option>
+                <option value="advanced">{t('settings.import.tierAdvanced')}</option>
               </select>
             </label>
             <label className="settings-field">
-              <span>OCR 模式</span>
+              <span>{t('settings.import.ocrLabel')}</span>
               <select
                 className="input input--select"
-                aria-label="MinerU OCR 模式"
+                aria-label={t('settings.import.ocrAria')}
                 value={values.mineruOcrMode}
                 disabled={config.saving}
                 onChange={(event) =>
@@ -108,38 +124,37 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
                   })
                 }
               >
-                <option value="auto">auto（自动，文本层更快）</option>
-                <option value="txt">txt（文本层优先）</option>
-                <option value="ocr">ocr（强制 OCR，质量优先）</option>
+                <option value="auto">{t('settings.import.ocrAuto')}</option>
+                <option value="txt">{t('settings.import.ocrTxt')}</option>
+                <option value="ocr">{t('settings.import.ocrOcr')}</option>
               </select>
             </label>
           </div>
         ) : (
           <p className="settings-hint">
-            {config.loading ? '正在读取配置…' : config.error || '当前环境不支持读取 config.toml'}
+            {config.loading
+              ? t('settings.import.loadingConfig')
+              : config.error || t('settings.import.noConfig')}
           </p>
         )}
-        <p className="settings-hint">
-          文本层 PDF 选 auto 明显更快；扫描件或需要找回漏句时选强制 OCR。当前默认 ocr
-          保持既有质量口径。
-        </p>
+        <p className="settings-hint">{t('settings.import.ocrHint')}</p>
         <p className="settings-hint" data-testid="mineru-version-hint">
-          支持 MinerU 1.x–4.x；版本过低、超出区间或无法识别时请手动升级
-          mineru-kit（应用不会自动下载或联网检查版本）。
+          {t('settings.import.versionHint')}
         </p>
       </section>
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">MinerU 官方 API（mineru-kit --remote）</h3>
-          <p className="settings-card__desc">
-            与本机已安装的 mineru-kit 配合，经官方远程解析接口处理大文档；提交后云端排队解析并回传
-            zip。
-          </p>
+          <h3 className="settings-card__title">{t('settings.import.officialTitle')}</h3>
+          <p className="settings-card__desc">{t('settings.import.officialDesc')}</p>
         </div>
         {values ? (
           <>
-            <div className="settings-choice-row" role="radiogroup" aria-label="MinerU 运行方式">
+            <div
+              className="settings-choice-row"
+              role="radiogroup"
+              aria-label={t('settings.import.modeGroupAria')}
+            >
               <button
                 type="button"
                 role="radio"
@@ -147,7 +162,7 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
                 className="settings-choice"
                 onClick={() => config.update({ mineruMode: 'local' })}
               >
-                本地解析
+                {t('settings.import.modeLocal')}
               </button>
               <button
                 type="button"
@@ -156,23 +171,22 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
                 className="settings-choice"
                 onClick={() => config.update({ mineruMode: 'official' })}
               >
-                官方 API
+                {t('settings.import.modeOfficial')}
               </button>
             </div>
             {official ? (
               <label className="settings-switch settings-switch--warning">
                 <input
                   type="checkbox"
-                  aria-label="允许上传文档到 mineru.net"
+                  aria-label={t('settings.import.consentAria')}
                   checked={values.mineruUploadConsent}
                   onChange={(event) => config.update({ mineruUploadConsent: event.target.checked })}
                 />
                 <span>
-                  <span className="settings-switch__title">允许上传文档到 mineru.net</span>
-                  <span className="settings-switch__desc">
-                    官方精准解析 API 单文件 ≤200MB、≤600 页，每天约 2000 页优先额度；超出 200MB
-                    会提前拒绝，不会自动回退到本地上传。不勾选授权无法保存官方模式。
+                  <span className="settings-switch__title">
+                    {t('settings.import.consentTitle')}
                   </span>
+                  <span className="settings-switch__desc">{t('settings.import.consentDesc')}</span>
                 </span>
               </label>
             ) : null}
@@ -181,7 +195,7 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
         {settings ? (
           <div className="settings-key-block">
             <p className="settings-key-status" data-testid="mineru-key-status">
-              MinerU API Key：{keyStatusLabel(key.status)}
+              {t('settings.import.keyStatus', { status: keyStatusLabel(key.status, t) })}
             </p>
             <form
               className="settings-key-form"
@@ -194,10 +208,10 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
                 id="mineru-api-key"
                 className="input"
                 type="password"
-                aria-label="MinerU API Key"
+                aria-label={t('settings.import.keyAria')}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="粘贴 mineru.net API Token"
+                placeholder={t('settings.import.keyPlaceholder')}
                 value={key.draft}
                 disabled={key.busy}
                 onChange={(event) => key.setDraft(event.target.value)}
@@ -208,7 +222,7 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
                   className="button button--ghost"
                   disabled={key.busy || key.draft.trim() === ''}
                 >
-                  保存 Key
+                  {t('settings.import.saveKey')}
                 </button>
                 <button
                   type="button"
@@ -216,32 +230,44 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
                   disabled={key.busy || key.status !== 'configured'}
                   onClick={() => void key.clear()}
                 >
-                  清除 Key
+                  {t('settings.import.clearKey')}
                 </button>
               </div>
             </form>
-            <p className="settings-hint settings-message" role="status">
-              {key.message ||
-                'Token 保存于本地凭据文件，调用时由 Rust 侧注入 MINERU_API_KEY 环境变量，不进入 argv。'}
-            </p>
+            {key.detail ? (
+              <ErrorBanner message={key.message} detail={key.detail} />
+            ) : (
+              <p className="settings-hint settings-message" role="status">
+                {key.message || t('settings.import.keyHint')}
+              </p>
+            )}
           </div>
         ) : null}
         {diagnostics ? (
-          <div className="settings-inline-actions">
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={probeBusy}
-              onClick={() => void probe()}
-            >
-              {probeBusy ? '检测中…' : '检测 MinerU'}
-            </button>
-            {probeMessage ? (
-              <span className="settings-hint" role="status">
-                {probeMessage}
-              </span>
+          <>
+            <div className="settings-inline-actions">
+              <button
+                type="button"
+                className="button button--ghost"
+                disabled={probeBusy}
+                onClick={() => void probe()}
+              >
+                {probeBusy ? t('settings.import.probeBusy') : t('settings.import.probe')}
+              </button>
+              {probeMessage ? (
+                <span className="settings-hint" role="status">
+                  {probeMessage}
+                </span>
+              ) : null}
+            </div>
+            {probeError ? (
+              <ErrorBanner
+                message={probeError.message}
+                code={probeError.code}
+                detail={probeError.detail}
+              />
             ) : null}
-          </div>
+          </>
         ) : null}
         {values ? (
           <div className="settings-inline-actions">
@@ -251,12 +277,13 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
               disabled={config.saving}
               onClick={() => void config.save()}
             >
-              {config.saving ? '保存中…' : '保存解析配置'}
+              {config.saving ? t('settings.import.saving') : t('settings.import.saveConfig')}
             </button>
             {config.error ? (
               <ErrorBanner
                 message={config.error}
                 code={config.errorCode}
+                detail={config.errorDetail}
                 onHelp={errorHelpHandler(config.errorCode, onOpenExternal)}
               />
             ) : null}

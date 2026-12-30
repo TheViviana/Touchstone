@@ -188,7 +188,7 @@ test('稍后配置跳过保存直接到第二步；保存失败只提示并可�
   );
   await userEvent.type(screen.getByTestId('onboarding-llm-url'), '/v1');
   await userEvent.click(screen.getByTestId('onboarding-next'));
-  expect(await screen.findByTestId('onboarding-save-error')).toHaveTextContent('服务地址保存失败');
+  expect(await screen.findByTestId('onboarding-save-error')).toHaveTextContent('文件或目录只读');
   expect(await screen.findByTestId('onboarding-step-2')).toBeInTheDocument();
   await userEvent.click(screen.getByTestId('onboarding-prev'));
   expect(await screen.findByTestId('onboarding-step-1')).toBeInTheDocument();

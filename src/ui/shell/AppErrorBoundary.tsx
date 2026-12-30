@@ -1,4 +1,12 @@
-import { describeError, isErrorCode, redactHomePath } from '@kernel';
+import {
+  DEFAULT_LOCALE,
+  describeError,
+  isErrorCode,
+  parseLocale,
+  redactHomePath,
+  translate,
+} from '@kernel';
+import type { Locale } from '@kernel';
 import { Component, type ErrorInfo, type ReactNode, useState } from 'react';
 
 export interface AppErrorBoundaryProps {
@@ -14,9 +22,9 @@ interface AppErrorBoundaryState {
 }
 
 /** 导出失败时给出可读且脱敏的原因，避免按钮静默失败。 */
-function exportFailureText(error: unknown): string {
+function exportFailureText(error: unknown, locale: Locale): string {
   const message = error instanceof Error ? error.message : String(error);
-  return redactHomePath(message || '未知错误');
+  return redactHomePath(message || translate(locale, 'shell.crash.unknownError'));
 }
 
 /** 崩溃降级 UI：顶层装配失败或子树渲染抛错时展示，避免白屏且给出诊断出口。 */
@@ -29,23 +37,30 @@ export function CrashFallback({
   onExportDiagnostics?: () => void | Promise<void>;
   onReload?: () => void;
 }) {
+  const locale = parseLocale(document.documentElement.dataset.locale) ?? DEFAULT_LOCALE;
   const [exportBusy, setExportBusy] = useState(false);
   const [exportNotice, setExportNotice] = useState('');
   const reload = onReload ?? (() => window.location.reload());
   const rawCode = (error as { code?: unknown }).code;
   const code = typeof rawCode === 'string' && isErrorCode(rawCode) ? rawCode : null;
   const detail = redactHomePath(error.message);
-  const message = code ? `${code} ｜ ${describeError(code).message}` : detail;
+  const message = code
+    ? `${code}${translate(locale, 'shell.separator.guide')}${describeError(code, locale).message}`
+    : detail;
 
   async function exportDiagnostics(): Promise<void> {
     if (!onExportDiagnostics || exportBusy) return;
     setExportBusy(true);
-    setExportNotice('正在导出诊断包…');
+    setExportNotice(translate(locale, 'shell.crash.exporting'));
     try {
       await onExportDiagnostics();
-      setExportNotice('已导出诊断包');
+      setExportNotice(translate(locale, 'shell.crash.exported'));
     } catch (error) {
-      setExportNotice(`导出失败：${exportFailureText(error)}`);
+      setExportNotice(
+        translate(locale, 'shell.crash.exportFailed', {
+          reason: exportFailureText(error, locale),
+        }),
+      );
     } finally {
       setExportBusy(false);
     }
@@ -53,7 +68,7 @@ export function CrashFallback({
 
   return (
     <div className="app-crash-fallback" role="alert" data-testid="app-crash-fallback">
-      <h1>应用遇到错误</h1>
+      <h1>{translate(locale, 'shell.crash.title')}</h1>
       <p data-testid="app-crash-message">{message}</p>
       {detail && detail !== message ? (
         <p className="app-crash-detail" data-testid="app-crash-detail">
@@ -68,11 +83,13 @@ export function CrashFallback({
             disabled={exportBusy}
             onClick={() => void exportDiagnostics()}
           >
-            {exportBusy ? '正在导出…' : '导出诊断包'}
+            {exportBusy
+              ? translate(locale, 'shell.crash.exportBusy')
+              : translate(locale, 'shell.action.exportDiagnostics')}
           </button>
         ) : null}
         <button type="button" className="button button--accent" onClick={reload}>
-          重新加载
+          {translate(locale, 'shell.crash.reload')}
         </button>
       </div>
       {exportNotice ? (
@@ -93,7 +110,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('[AppErrorBoundary] 渲染错误：', error, info.componentStack);
+    console.error('[AppErrorBoundary] Render error:', error, info.componentStack);
   }
 
   override render(): ReactNode {

@@ -1,6 +1,9 @@
 import { toTouchstoneError } from '@kernel';
+import type { MessageKey } from '@kernel';
 import type { KnowledgeService, KnowledgeStatus, RagAdminService } from '@services';
 import { useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
 import { RagIndexParamsCard } from './RagIndexParamsCard';
@@ -28,6 +31,8 @@ export interface RagPanelProps {
 type RagAction = 'test' | 'reload' | 'rebuild';
 
 export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [status, setStatus] = useState<KnowledgeStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -47,19 +52,14 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
     setFailure(null);
   }
 
-  function recordFailure(error: unknown, message: string, action: RagAction): void {
+  function recordFailure(error: unknown, fallbackKey: MessageKey, action: RagAction): void {
     const mapped = toTouchstoneError(error);
-    const detail =
-      error instanceof Error && error.message
-        ? error.message
-        : typeof error === 'string'
-          ? error
-          : '';
+    const display = errorDisplay(error, t, fallbackKey, locale);
     setFailure({
-      message,
-      detail,
+      message: display.message,
+      detail: display.detail ?? '',
       retryable: mapped.retryable === true,
-      code: mapped.code,
+      code: display.code ?? mapped.code,
       action,
     });
   }
@@ -70,9 +70,9 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
     clearFeedback();
     try {
       setStatus(await knowledge.status());
-      setMessage('连接成功');
+      setMessage(t('settings.rag.messages.connected'));
     } catch (error) {
-      recordFailure(error, '连接失败', 'test');
+      recordFailure(error, 'settings.rag.messages.connectFailed', 'test');
     } finally {
       setBusy(false);
     }
@@ -84,10 +84,14 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
     clearFeedback();
     try {
       const result = await ragAdmin.reload();
-      setMessage(`索引已重载${result.loadedFp ? `（指纹 ${result.loadedFp}）` : ''}`);
+      setMessage(
+        result.loadedFp
+          ? t('settings.rag.messages.reloadedWithFp', { fp: result.loadedFp })
+          : t('settings.rag.messages.reloaded'),
+      );
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
-      recordFailure(error, '重载失败', 'reload');
+      recordFailure(error, 'settings.rag.messages.reloadFailed', 'reload');
     } finally {
       setBusy(false);
     }
@@ -101,14 +105,22 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
       const result = await ragAdmin.rebuild();
       const detail =
         typeof result.chunks === 'number'
-          ? `：${result.docs ?? 0} 篇 / ${result.chunks} 块 / ${result.dim ?? 0} 维` +
-            (typeof result.rebuiltDocs === 'number' ? `（重建 ${result.rebuiltDocs} 篇）` : '') +
-            (typeof result.elapsedMs === 'number' ? `，耗时 ${result.elapsedMs} ms` : '')
+          ? t('settings.rag.messages.rebuildDetail', {
+              docs: result.docs ?? 0,
+              chunks: result.chunks,
+              dim: result.dim ?? 0,
+            }) +
+            (typeof result.rebuiltDocs === 'number'
+              ? t('settings.rag.messages.rebuiltDocs', { count: result.rebuiltDocs })
+              : '') +
+            (typeof result.elapsedMs === 'number'
+              ? t('settings.rag.messages.rebuiltElapsed', { ms: result.elapsedMs })
+              : '')
           : '';
-      setMessage(`索引重建完成${detail}（退出码 ${result.exitCode}）`);
+      setMessage(t('settings.rag.messages.rebuildDone', { detail, code: result.exitCode }));
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
-      recordFailure(error, '重建失败', 'rebuild');
+      recordFailure(error, 'settings.rag.messages.rebuildFailed', 'rebuild');
     } finally {
       setBusy(false);
     }
@@ -133,58 +145,55 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
     <div className="settings-panel" data-testid="settings-panel-rag">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">检索引擎与连接</h3>
-          <p className="settings-card__desc">
-            默认使用内置检索引擎（不依赖 RAG2 桥 / AnythingLLM）；external 仅过渡期兼容旧 8010
-            桥，off 关闭检索。引擎与参数写入 config.toml，保存后重启应用生效。
-          </p>
+          <h3 className="settings-card__title">{t('settings.rag.engine.title')}</h3>
+          <p className="settings-card__desc">{t('settings.rag.engine.desc')}</p>
         </div>
         {config.values ? (
           <div className="settings-form-grid">
             <label className="settings-field">
-              <span>检索引擎</span>
+              <span>{t('settings.rag.engine.label')}</span>
               <select
                 className="input"
-                aria-label="检索引擎"
+                aria-label={t('settings.rag.engine.label')}
                 value={values?.ragEngine ?? 'builtin'}
                 disabled={config.saving}
                 onChange={(event) =>
                   config.update({ ragEngine: event.target.value as 'builtin' | 'external' | 'off' })
                 }
               >
-                <option value="builtin">内置（builtin，推荐）</option>
-                <option value="external">外部 RAG2 桥（external，过渡）</option>
-                <option value="off">关闭检索（off）</option>
+                <option value="builtin">{t('settings.rag.engine.option.builtin')}</option>
+                <option value="external">{t('settings.rag.engine.option.external')}</option>
+                <option value="off">{t('settings.rag.engine.option.off')}</option>
               </select>
             </label>
             {(values?.ragEngine ?? 'builtin') === 'external' ? (
               <>
                 <label className="settings-field settings-field--wide">
-                  <span>RAG2 桥地址（仅 external 使用）</span>
+                  <span>{t('settings.rag.bridgeUrlLabel')}</span>
                   <input
                     className="input"
-                    aria-label="RAG2 桥地址"
+                    aria-label={t('settings.rag.bridgeUrlAria')}
                     value={values?.ragUrl ?? ''}
                     disabled={config.saving}
                     onChange={(event) => config.update({ ragUrl: event.target.value })}
                   />
                 </label>
                 <label className="settings-field settings-field--wide">
-                  <span>索引重建脚本目录（index_build.py 所在目录）</span>
+                  <span>{t('settings.rag.toolsDirLabel')}</span>
                   <input
                     className="input"
-                    aria-label="索引重建脚本目录"
-                    placeholder="留空表示未配置；发布重建不可用"
+                    aria-label={t('settings.rag.toolsDirAria')}
+                    placeholder={t('settings.rag.toolsDirPlaceholder')}
                     value={values?.ragToolsDir ?? ''}
                     disabled={config.saving}
                     onChange={(event) => config.update({ ragToolsDir: event.target.value })}
                   />
                 </label>
                 <label className="settings-field">
-                  <span>Python 解释器</span>
+                  <span>{t('settings.rag.pythonLabel')}</span>
                   <input
                     className="input"
-                    aria-label="Python 解释器"
+                    aria-label={t('settings.rag.pythonLabel')}
                     value={values?.ragPython ?? ''}
                     disabled={config.saving}
                     onChange={(event) => config.update({ ragPython: event.target.value })}
@@ -192,15 +201,14 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
                 </label>
               </>
             ) : (
-              <p className="settings-hint settings-field--wide">
-                内置引擎完全在本机运行，不读取 RAG2 桥地址、重建脚本或 Python 解释器；
-                旧桥相关字段已隐藏，仅在临时切到 external 时显示。
-              </p>
+              <p className="settings-hint settings-field--wide">{t('settings.rag.builtinHint')}</p>
             )}
           </div>
         ) : (
           <p className="settings-hint">
-            {config.loading ? '正在读取配置…' : config.error || '当前环境不支持读取 config.toml'}
+            {config.loading
+              ? t('settings.rag.loadingConfig')
+              : config.error || t('settings.rag.configUnsupported')}
           </p>
         )}
         {values ? (
@@ -211,9 +219,16 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
               disabled={config.saving}
               onClick={() => void config.save()}
             >
-              {config.saving ? '保存中…' : '保存 RAG 配置'}
+              {config.saving ? t('settings.rag.saving') : t('settings.rag.saveConfig')}
             </button>
-            {config.error ? <span className="error-banner">{config.error}</span> : null}
+            {config.error ? (
+              <ErrorBanner
+                code={config.errorCode || undefined}
+                message={config.error}
+                detail={config.errorDetail || undefined}
+                onHelp={errorHelpHandler(config.errorCode, onOpenExternal)}
+              />
+            ) : null}
             {config.message ? (
               <span className="settings-hint" role="status">
                 {config.message}
@@ -227,11 +242,8 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">索引状态与维护</h3>
-          <p className="settings-card__desc">
-            检测当前检索引擎；内置引擎重建会扫描已发布文档、调用嵌入端点并原子提交本地索引（ADR
-            0045）。
-          </p>
+          <h3 className="settings-card__title">{t('settings.rag.index.title')}</h3>
+          <p className="settings-card__desc">{t('settings.rag.index.desc')}</p>
         </div>
         <div className="settings-inline-actions">
           <button
@@ -241,7 +253,7 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
             disabled={!knowledge || busy}
             onClick={() => void testConnection()}
           >
-            {busy ? '处理中…' : '测试连接'}
+            {busy ? t('settings.rag.status.testing') : t('settings.rag.status.test')}
           </button>
           {ragAdmin ? (
             <>
@@ -252,7 +264,7 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
                 disabled={busy}
                 onClick={() => void reloadIndex()}
               >
-                重载索引
+                {t('settings.rag.status.reload')}
               </button>
               <button
                 type="button"
@@ -261,7 +273,7 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
                 disabled={busy}
                 onClick={() => void rebuildIndex()}
               >
-                重建索引
+                {t('settings.rag.status.rebuild')}
               </button>
             </>
           ) : null}
@@ -289,37 +301,35 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
             }
           />
         ) : null}
-        {!knowledge ? <p className="settings-hint">当前环境未注入知识库服务。</p> : null}
+        {!knowledge ? <p className="settings-hint">{t('settings.rag.noKnowledge')}</p> : null}
       </section>
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">检索与知识库展示偏好</h3>
-          <p className="settings-card__desc">
-            知识库每次检索都会读取默认召回条数；没有显式标签的文章按目录自动分组。
-          </p>
+          <h3 className="settings-card__title">{t('settings.rag.prefs.title')}</h3>
+          <p className="settings-card__desc">{t('settings.rag.prefs.desc')}</p>
         </div>
         <div className="settings-form-grid">
           <label className="settings-field settings-field--narrow">
             <span>
-              默认召回条数（{MIN_RAG_TOPK}–{MAX_RAG_TOPK}）
+              {t('settings.rag.prefs.defaultTopK', { min: MIN_RAG_TOPK, max: MAX_RAG_TOPK })}
             </span>
             <input
               className="input"
               type="number"
               min={MIN_RAG_TOPK}
               max={MAX_RAG_TOPK}
-              aria-label="默认召回条数"
+              aria-label={t('settings.rag.prefs.defaultTopKAria')}
               value={topK}
               onChange={(event) => changeTopK(event.target.value)}
               onBlur={commitTopK}
             />
           </label>
           <label className="settings-field settings-field--narrow">
-            <span>目录自动标签</span>
+            <span>{t('settings.rag.prefs.directoryTag')}</span>
             <select
               className="input"
-              aria-label="目录自动标签"
+              aria-label={t('settings.rag.prefs.directoryTag')}
               value={directoryTagMode}
               onChange={(event) =>
                 setDirectoryTagMode(
@@ -327,8 +337,8 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
                 )
               }
             >
-              <option value="leaf">末级目录（推荐）</option>
-              <option value="full">完整目录路径</option>
+              <option value="leaf">{t('settings.rag.prefs.directoryTagLeaf')}</option>
+              <option value="full">{t('settings.rag.prefs.directoryTagFull')}</option>
             </select>
           </label>
         </div>

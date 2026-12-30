@@ -2,6 +2,10 @@ import { filterImageModels } from '@kernel';
 import { IMAGE_SIZE_OPTIONS } from '@services';
 import type { ImageService, SettingsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
 import type { ConfigFormState } from './useConfigForm';
 
@@ -13,18 +17,20 @@ export interface ImagePanelProps {
 
 /** 图像生成设置：OpenAI 兼容服务地址、凭据、自动发现的图像模型与默认参数。 */
 export function ImagePanel({ settings, image, config }: ImagePanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const key = useSecretKey(settings, 'image');
   const values = config.values;
   const [models, setModels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
   const [notice, setNotice] = useState('');
 
   const discover = useCallback(async () => {
     if (!image) return;
     setBusy(true);
-    setError('');
+    setError(null);
     setMessage('');
     try {
       const list = await image.listModels();
@@ -32,16 +38,16 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
       const filtered = filterImageModels(list);
       setMessage(
         filtered.length > 0
-          ? `已发现 ${filtered.length} 个图像模型（共 ${list.length} 个模型）`
-          : `服务返回了 ${list.length} 个模型，但没有匹配到图像模型`,
+          ? t('settings.image.discoverFound', { count: filtered.length, total: list.length })
+          : t('settings.image.discoverNone', { count: list.length }),
       );
     } catch (cause) {
       setModels([]);
-      setError(cause instanceof Error ? cause.message : '模型发现失败');
+      setError(errorDisplay(cause, t, 'settings.image.discoverFailed', locale));
     } finally {
       setBusy(false);
     }
-  }, [image]);
+  }, [image, t, locale]);
 
   useEffect(() => {
     void discover();
@@ -50,13 +56,13 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
   async function probeConnection(): Promise<void> {
     if (!image || busy) return;
     setBusy(true);
-    setError('');
+    setError(null);
     setNotice('');
     try {
       const result = await image.probe();
-      setNotice(`连接正常，将使用模型：${result.model}`);
+      setNotice(t('settings.image.probeOk', { model: result.model }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '连接检测失败');
+      setError(errorDisplay(cause, t, 'settings.image.probeFailed', locale));
     } finally {
       setBusy(false);
     }
@@ -66,7 +72,9 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
     return (
       <div className="settings-panel" data-testid="settings-panel-image">
         <p className="settings-hint">
-          {config.loading ? '正在读取配置…' : config.error || '当前环境不支持读写 config.toml'}
+          {config.loading
+            ? t('settings.image.loadingConfig')
+            : config.error || t('settings.image.noConfig')}
         </p>
       </div>
     );
@@ -82,34 +90,31 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
     <div className="settings-panel" data-testid="settings-panel-image">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">图像生成服务</h3>
-          <p className="settings-card__desc">
-            兼容 OpenAI
-            图像接口（/v1/models、/v1/images/generations）的本地或自定义服务；连接检测只查模型列表，不会自动生成图片。
-          </p>
+          <h3 className="settings-card__title">{t('settings.image.title')}</h3>
+          <p className="settings-card__desc">{t('settings.image.desc')}</p>
         </div>
         <div className="settings-form-grid">
           <label className="settings-field settings-field--wide">
-            <span>服务地址（留空跟随模型服务地址）</span>
+            <span>{t('settings.image.urlLabel')}</span>
             <input
               className="input"
-              aria-label="图像生成服务地址"
+              aria-label={t('settings.image.urlAria')}
               data-testid="image-url"
-              placeholder={values.llmUrl || '例如 http://127.0.0.1:8000'}
+              placeholder={values.llmUrl || t('settings.image.urlPlaceholder')}
               value={values.imageUrl}
               onChange={(event) => config.update({ imageUrl: event.target.value })}
             />
           </label>
           <label className="settings-field">
-            <span>模型（从 /v1/models 自动发现）</span>
+            <span>{t('settings.image.modelLabel')}</span>
             <select
               className="input input--select"
-              aria-label="图像生成模型"
+              aria-label={t('settings.image.modelAria')}
               data-testid="image-model"
               value={values.imageModel}
               onChange={(event) => config.update({ imageModel: event.target.value })}
             >
-              <option value="">自动选择（首个可用图像模型）</option>
+              <option value="">{t('settings.image.modelAuto')}</option>
               {selectable.map((model) => (
                 <option key={model} value={model}>
                   {model}
@@ -118,10 +123,10 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
             </select>
           </label>
           <label className="settings-field">
-            <span>默认尺寸 / 比例</span>
+            <span>{t('settings.image.sizeLabel')}</span>
             <select
               className="input input--select"
-              aria-label="默认图像尺寸"
+              aria-label={t('settings.image.sizeAria')}
               data-testid="image-size"
               value={values.imageSize}
               onChange={(event) => config.update({ imageSize: event.target.value })}
@@ -134,26 +139,26 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
             </select>
           </label>
           <label className="settings-field">
-            <span>每次生成数量（1–4）</span>
+            <span>{t('settings.image.countLabel')}</span>
             <input
               className="input"
               type="number"
               min={1}
               max={4}
-              aria-label="每次生成数量"
+              aria-label={t('settings.image.countAria')}
               data-testid="image-count"
               value={values.imageCount}
               onChange={(event) => config.update({ imageCount: Number(event.target.value) || 1 })}
             />
           </label>
           <label className="settings-field">
-            <span>请求超时（秒，10–300）</span>
+            <span>{t('settings.image.timeoutLabel')}</span>
             <input
               className="input"
               type="number"
               min={10}
               max={300}
-              aria-label="图像请求超时"
+              aria-label={t('settings.image.timeoutAria')}
               data-testid="image-timeout"
               value={Math.round(values.imageTimeoutMs / 1000)}
               onChange={(event) =>
@@ -170,7 +175,7 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
             disabled={!image || busy}
             onClick={() => void discover()}
           >
-            重新检测
+            {t('settings.image.redetect')}
           </button>
           <button
             type="button"
@@ -179,7 +184,7 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
             disabled={!image || busy}
             onClick={() => void probeConnection()}
           >
-            连接检测
+            {t('settings.image.probe')}
           </button>
           <button
             type="button"
@@ -187,11 +192,11 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
             data-testid="image-save"
             disabled={config.saving}
             onClick={() => {
-              setError('');
+              setError(null);
               void config.save();
             }}
           >
-            {config.saving ? '保存中…' : '保存配置'}
+            {config.saving ? t('settings.image.saving') : t('settings.image.saveConfig')}
           </button>
         </div>
         {message ? (
@@ -210,18 +215,18 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
         ) : null}
         {config.message ? <p className="settings-hint settings-message">{config.message}</p> : null}
         {error || config.error ? (
-          <p className="error-banner" role="alert">
-            {error || config.error}
-          </p>
+          <ErrorBanner
+            message={error ? error.message : config.error}
+            code={error ? error.code : config.errorCode}
+            detail={error ? error.detail : config.errorDetail}
+          />
         ) : null}
-        <p className="settings-hint">
-          检测与生成使用已保存的配置；修改地址或模型后请先点「保存配置」。
-        </p>
+        <p className="settings-hint">{t('settings.image.hint')}</p>
       </section>
       {settings ? (
         <div className="settings-key-block">
           <p className="settings-key-status" data-testid="image-key-status">
-            图像生成 API Key：{keyStatusLabel(key.status)}（未配置时沿用模型服务 Key）
+            {t('settings.image.keyStatus', { status: keyStatusLabel(key.status, t) })}
           </p>
           <form
             className="settings-key-form"
@@ -233,10 +238,10 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
             <input
               className="input"
               type="password"
-              aria-label="图像生成 API Key"
+              aria-label={t('settings.image.keyAria')}
               autoComplete="off"
               spellCheck={false}
-              placeholder="留空使用模型服务 API Key，或粘贴专用 Key"
+              placeholder={t('settings.image.keyPlaceholder')}
               value={key.draft}
               disabled={key.busy}
               onChange={(event) => key.setDraft(event.target.value)}
@@ -247,7 +252,7 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
                 className="button button--ghost"
                 disabled={key.busy || key.draft.trim() === ''}
               >
-                保存
+                {t('common.save')}
               </button>
               <button
                 type="button"
@@ -255,13 +260,17 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
                 disabled={key.busy || key.status !== 'configured'}
                 onClick={() => void key.clear()}
               >
-                清除
+                {t('settings.image.clear')}
               </button>
             </div>
           </form>
-          <p className="settings-hint settings-message" role="status">
-            {key.message || 'Key 只保存在本机凭据文件中，不写入 config.toml、不进入日志、不回显。'}
-          </p>
+          {key.detail ? (
+            <ErrorBanner message={key.message} detail={key.detail} />
+          ) : (
+            <p className="settings-hint settings-message" role="status">
+              {key.message || t('settings.image.keyHint')}
+            </p>
+          )}
         </div>
       ) : null}
     </div>

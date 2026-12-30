@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import type { StagingOriginal } from '@services';
+import { useT } from '../i18n/locale-context';
 import { Icon } from '../shell/Icon';
 import type { LineDiff } from './preview-diff';
 
@@ -38,11 +39,12 @@ export function StagingDiffPreview({
   onOpenEditor,
   onCloseEditor,
 }: StagingDiffPreviewProps) {
+  const t = useT();
   return (
     <>
       <div className="staging-diff">
         <div className="staging-diff__head">
-          <p className="column-title">差异 · 与原件对比</p>
+          <p className="column-title">{t('staging.diff.title')}</p>
           {diff && (
             <span className="staging-diff__stats" data-testid="staging-diff-stats">
               +{diff.additions} −{diff.removals}
@@ -52,7 +54,7 @@ export function StagingDiffPreview({
         {hasReport && (
           <ul className="staging-diff__summary" data-testid="staging-diff-summary">
             {summary.length === 0 ? (
-              <li className="diff-item diff-item--ok">指标与原件一致，无删除块与告警</li>
+              <li className="diff-item diff-item--ok">{t('staging.diff.identical')}</li>
             ) : (
               summary.map((item) => (
                 <li key={item.key} className={`diff-item diff-item--${item.tone}`}>
@@ -63,20 +65,24 @@ export function StagingDiffPreview({
             )}
           </ul>
         )}
-        {original === undefined && <p className="empty-hint">正在读取原件…</p>}
+        {original === undefined && (
+          <p className="empty-hint">{t('staging.diff.loadingOriginal')}</p>
+        )}
         {original === null && (
           <p className="empty-hint" data-testid="staging-diff-unavailable">
-            没有可读的原件记录，无法逐行对比；请以上方覆盖报告为准。
+            {t('staging.diff.unavailable')}
           </p>
         )}
         {original && original.text === null && (
           <p className="empty-hint" data-testid="staging-diff-unavailable">
-            {original.reason ?? '原件不是可读文本'}；请以上方覆盖报告与删除块为准。
+            {t('staging.diff.unavailableWithReason', {
+              reason: original.reason ?? t('staging.diff.notReadable'),
+            })}
           </p>
         )}
         {diff && diff.lines.length === 0 && (
           <p className="empty-hint" data-testid="staging-diff-empty">
-            未发现文字差异，结构指标见上方覆盖报告。
+            {t('staging.diff.noTextDiff')}
           </p>
         )}
         {diff && diff.lines.length > 0 && (
@@ -101,15 +107,13 @@ export function StagingDiffPreview({
             ))}
           </ol>
         )}
-        {diff?.truncated && (
-          <p className="empty-hint">差异较多，仅展示前 240 行；完整内容见下方暂存正文。</p>
-        )}
+        {diff?.truncated && <p className="empty-hint">{t('staging.diff.truncated')}</p>}
         <div className="staging-draft">
-          <span className="staging-draft__label">暂存正文</span>
-          <span className="staging-draft__hint">
-            改完点上方「保存并重测」，覆盖报告会按新正文重新计算。
+          <span className="staging-draft__label">{t('staging.diff.draftLabel')}</span>
+          <span className="staging-draft__hint">{t('staging.diff.draftHint')}</span>
+          <span className="staging-draft__size">
+            {t('staging.diff.charCount', { count: draftText.length })}
           </span>
-          <span className="staging-draft__size">{draftText.length} 字符</span>
           <button
             type="button"
             className="button button--soft"
@@ -117,7 +121,7 @@ export function StagingDiffPreview({
             disabled={busy}
             onClick={onOpenEditor}
           >
-            编辑正文
+            {t('staging.diff.editDraft')}
           </button>
         </div>
       </div>
@@ -134,14 +138,14 @@ export function StagingDiffPreview({
                 className="editor-modal__panel"
                 role="dialog"
                 aria-modal="true"
-                aria-label="编辑暂存正文"
+                aria-label={t('staging.diff.editorTitle')}
               >
                 <header className="editor-modal__head">
-                  <span className="editor-modal__title">编辑暂存正文</span>
+                  <span className="editor-modal__title">{t('staging.diff.editorTitle')}</span>
                   <button
                     type="button"
                     className="button button--ghost button--icon"
-                    aria-label="关闭编辑器"
+                    aria-label={t('staging.diff.closeEditorAria')}
                     onClick={onCloseEditor}
                   >
                     <Icon name="x" />
@@ -149,21 +153,21 @@ export function StagingDiffPreview({
                 </header>
                 <textarea
                   className="input staging-editor editor-modal__body"
-                  aria-label="暂存正文"
+                  aria-label={t('staging.diff.draftLabel')}
                   autoFocus
                   disabled={busy}
                   value={draftText}
                   onChange={(event) => onDraftChange(event.target.value)}
                 />
                 <footer className="editor-modal__foot">
-                  <span className="empty-hint">浮窗里可以铺满屏幕高度，改完点「保存并重测」。</span>
+                  <span className="empty-hint">{t('staging.diff.editorHint')}</span>
                   <button
                     type="button"
                     className="button"
                     data-testid="close-draft-editor"
                     onClick={onCloseEditor}
                   >
-                    完成
+                    {t('staging.diff.done')}
                   </button>
                 </footer>
               </div>

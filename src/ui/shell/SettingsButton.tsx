@@ -10,6 +10,7 @@ import type {
 } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '../i18n/locale-context';
 import { readPref, writePref } from '../settings/prefs';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { subscribeOpenSettings, type SettingsPage } from '../settings/settings-events';
@@ -76,6 +77,7 @@ export function SettingsButton({
   onOpenExternal,
   onClearChats,
 }: SettingsButtonProps = {}) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<SettingsPage>(readLastPage);
 
@@ -101,11 +103,11 @@ export function SettingsButton({
       <button
         type="button"
         className="left-nav__item"
-        aria-label="设置"
+        aria-label={t('shell.settingsButton.label')}
         data-testid="open-settings"
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="设置"
+        title={t('shell.settingsButton.label')}
         onClick={() => {
           if (!open) setPage(readLastPage());
           setOpen((value) => !value);

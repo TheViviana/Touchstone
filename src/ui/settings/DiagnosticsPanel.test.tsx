@@ -233,9 +233,9 @@ test('模型提供商与模型：自动发现问题并按推荐默认选中，�
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
   await userEvent.click(screen.getByTestId('settings-nav-models'));
   await userEvent.click(await screen.findByTestId('omlx-fetch-models'));
-  expect(await screen.findByTestId('omlx-models-message')).toHaveTextContent(
-    '获取模型失败：oMLX 返回 404',
-  );
+  const modelsError = await screen.findByTestId('omlx-models-message');
+  expect(modelsError).toHaveTextContent('获取模型失败');
+  expect(modelsError).toHaveTextContent('oMLX 返回 404');
 });
 
 test('模型设置只允许下拉选择，不再提供手工输入框', async () => {

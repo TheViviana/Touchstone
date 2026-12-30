@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useT } from '../i18n/locale-context';
 import {
   loadDirectoryTagMode,
   subscribeRagPrefs,
@@ -32,6 +33,7 @@ export function KnowledgeDocsSection({
   tagsForDocument,
   onOpenDocument,
 }: KnowledgeDocsSectionProps) {
+  const t = useT();
   const [docQuery, setDocQuery] = useState('');
   const [docView, setDocView] = useState<KnowledgeGroupView>(() => loadKnowledgeView());
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -103,9 +105,13 @@ export function KnowledgeDocsSection({
   return (
     <div className="knowledge-docs" data-testid="knowledge-docs">
       <p className="knowledge-docs__summary">
-        已索引文档：{docs ? docs.length : '—'} 篇
+        {t('knowledge.docs.summaryCount', { count: docs ? docs.length : '—' })}
         {docs && docs.length > 0
-          ? ` · ${docGroups.length} 个标签${isFiltering ? ` · 匹配 ${visibleEntries.length} 篇` : ''} · 点击标签折叠，点击文件名打开笔记阅读或修改`
+          ? `${t('knowledge.docs.summaryTags', { count: docGroups.length })}${
+              isFiltering
+                ? t('knowledge.docs.summaryMatched', { count: visibleEntries.length })
+                : ''
+            }${t('knowledge.docs.summaryHint')}`
           : ''}
       </p>
       {docs && docs.length > 0 ? (
@@ -113,12 +119,16 @@ export function KnowledgeDocsSection({
           <input
             className="input knowledge-doc-search"
             type="search"
-            aria-label="搜索已索引文档"
-            placeholder="搜索文档名或标签"
+            aria-label={t('knowledge.docs.searchAria')}
+            placeholder={t('knowledge.docs.searchPlaceholder')}
             value={docQuery}
             onChange={(event) => setDocQuery(event.target.value)}
           />
-          <div className="knowledge-doc-views" role="group" aria-label="文档分组方式">
+          <div
+            className="knowledge-doc-views"
+            role="group"
+            aria-label={t('knowledge.docs.viewGroupAria')}
+          >
             <button
               type="button"
               className="button knowledge-doc-view-btn"
@@ -126,7 +136,7 @@ export function KnowledgeDocsSection({
               aria-pressed={docView === 'primary'}
               onClick={() => switchView('primary')}
             >
-              按主标签
+              {t('knowledge.docs.viewPrimary')}
             </button>
             <button
               type="button"
@@ -135,7 +145,7 @@ export function KnowledgeDocsSection({
               aria-pressed={docView === 'all'}
               onClick={() => switchView('all')}
             >
-              按全部标签
+              {t('knowledge.docs.viewAll')}
             </button>
           </div>
           <button
@@ -145,7 +155,7 @@ export function KnowledgeDocsSection({
             disabled={isFiltering}
             onClick={() => setAllGroups(true)}
           >
-            全部展开
+            {t('knowledge.docs.expandAll')}
           </button>
           <button
             type="button"
@@ -154,28 +164,29 @@ export function KnowledgeDocsSection({
             disabled={isFiltering}
             onClick={() => setAllGroups(false)}
           >
-            全部收起
+            {t('knowledge.docs.collapseAll')}
           </button>
         </div>
       ) : null}
       {tagFilter ? (
         <div className="knowledge-doc-filter" data-testid="knowledge-doc-filter">
           <span>
-            当前标签：<span className="knowledge-doc-filter__tag">#{tagFilter}</span>
+            {t('knowledge.docs.currentTag')}
+            <span className="knowledge-doc-filter__tag">#{tagFilter}</span>
           </span>
           <button
             type="button"
             className="button button--ghost"
-            aria-label="清除标签筛选"
+            aria-label={t('knowledge.docs.clearFilterAria')}
             onClick={() => setTagFilter(null)}
           >
-            清除筛选
+            {t('knowledge.docs.clearFilter')}
           </button>
         </div>
       ) : null}
       {docs && docs.length > 0 && docGroups.length === 0 ? (
         <p className="knowledge-docs__empty" data-testid="knowledge-docs-empty">
-          没有匹配「{docQuery.trim() || tagFilter}」的已索引文档。
+          {t('knowledge.docs.empty', { query: docQuery.trim() || tagFilter || '' })}
         </p>
       ) : null}
       {docGroups.map((entry, index) => {
@@ -205,10 +216,12 @@ export function KnowledgeDocsSection({
                     {entry.source === 'explicit' ? '#' : '·'}
                   </span>
                 )}
-                <span data-testid="knowledge-doc-group-name">{entry.group}</span>
+                <span data-testid="knowledge-doc-group-name">
+                  {entry.source === 'none' ? t('knowledge.untagged') : entry.group}
+                </span>
               </span>
               <span className="knowledge-doc-group__count" data-testid="knowledge-doc-group-count">
-                {entry.docs.length} 篇
+                {t('knowledge.docs.groupCount', { count: entry.docs.length })}
               </span>
             </button>
             {open ? (
@@ -224,7 +237,7 @@ export function KnowledgeDocsSection({
                       <button
                         type="button"
                         className="knowledge-doc-item__name"
-                        title="在笔记中打开"
+                        title={t('knowledge.docs.openInNote')}
                         onClick={() => onOpenDocument?.(doc)}
                       >
                         {doc}
@@ -237,7 +250,9 @@ export function KnowledgeDocsSection({
                               type="button"
                               className="knowledge-doc-tag-chip"
                               data-testid="knowledge-doc-tag-chip"
-                              aria-label={`筛选标签 ${tag.name}`}
+                              aria-label={t('knowledge.article.filterTagAria', {
+                                tag: tag.name,
+                              })}
                               aria-pressed={tagFilter === tag.name}
                               onClick={() => setTagFilter(tag.name)}
                             >

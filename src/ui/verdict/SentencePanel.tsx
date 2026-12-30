@@ -5,8 +5,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServices } from '../shell/services-context';
 import { useVerdictRecords } from '../assistant/useAssistantLibrary';
 import { getActiveEditorView } from '../editor/active-editor';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { Popover } from '../shell/Popover';
-import { VERDICT_LABEL } from '../workspace-meta';
+import { verdictLabel } from '../workspace-meta';
 
 const VERDICTS: readonly Verdict[] = ['supported', 'refuted', 'open'];
 const NO_ANNOTATIONS: readonly VerdictAnnotation[] = [];
@@ -23,10 +27,6 @@ export interface SentencePanelProps {
   noteId: string;
   body: string;
   verdict: Verdict;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message !== '' ? error.message : '操作失败，请重试';
 }
 
 function readEditorSelection(): AnnotationDraft | null {
@@ -53,12 +53,14 @@ function readEditorSelection(): AnnotationDraft | null {
  * 数据挂在结论记录的 annotations 字段，随工作区保存和笔记删除联动清理。
  */
 export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const { verdictRecords } = useServices().assistant;
   const records = useVerdictRecords();
   const record = records[noteId] ?? null;
   const annotations = record?.annotations ?? NO_ANNOTATIONS;
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
   const [draft, setDraft] = useState<AnnotationDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState('');
@@ -66,7 +68,7 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
 
   useEffect(() => {
     setOpen(false);
-    setError('');
+    setError(null);
     setDraft(null);
     setSaving(false);
     setBusyId('');
@@ -82,14 +84,14 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
   );
 
   function beginAnnotation(): void {
-    setError('');
+    setError(null);
     if (!getActiveEditorView()) {
-      setError('当前没有可用的编辑区，请切到编辑或分栏视图并选中句子');
+      setError({ message: t('verdict.sentence.noEditor') });
       return;
     }
     const selection = readEditorSelection();
     if (!selection) {
-      setError('请先在正文中选中要标注的句子或段落');
+      setError({ message: t('verdict.sentence.noSelection') });
       return;
     }
     setDraft({ ...selection, verdict });
@@ -98,7 +100,7 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
   async function saveDraft(): Promise<void> {
     if (!draft || saving) return;
     setSaving(true);
-    setError('');
+    setError(null);
     try {
       await verdictRecords.saveAnnotation(
         noteId,
@@ -110,10 +112,11 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
           reason: draft.reason,
         },
         verdict,
+        locale,
       );
       setDraft(null);
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError(errorDisplay(caught, t, 'verdict.sentence.saveFailed', locale));
     } finally {
       setSaving(false);
     }
@@ -122,15 +125,15 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
   function locateInEditor(annotation: VerdictAnnotation): void {
     const range = locateAnnotation(body, annotation.quote, annotation.start);
     if (!range) {
-      setError('原文已被改动或删除，无法定位该标注；可以直接删除这条标注');
+      setError({ message: t('verdict.sentence.staleCannotLocate') });
       return;
     }
     const view = getActiveEditorView();
     if (!view) {
-      setError('当前没有可用的编辑区，请切到编辑或分栏视图后再定位');
+      setError({ message: t('verdict.sentence.noEditorLocate') });
       return;
     }
-    setError('');
+    setError(null);
     view.dispatch({
       selection: { anchor: range.start, head: range.end },
       effects: EditorView.scrollIntoView(range.start),
@@ -142,11 +145,11 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
   async function removeAnnotation(annotationId: string): Promise<void> {
     if (busyId !== '') return;
     setBusyId(annotationId);
-    setError('');
+    setError(null);
     try {
-      await verdictRecords.removeAnnotation(noteId, annotationId);
+      await verdictRecords.removeAnnotation(noteId, annotationId, locale);
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError(errorDisplay(caught, t, 'verdict.sentence.deleteFailed', locale));
     } finally {
       setBusyId('');
     }
@@ -161,42 +164,50 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        句级标注{annotations.length > 0 ? ` · ${annotations.length}` : ''}
+        {t('verdict.sentence.title')}
+        {annotations.length > 0 ? ` · ${annotations.length}` : ''}
       </button>
       <Popover
         open={open}
         onClose={() => setOpen(false)}
-        label="句级标注"
+        label={t('verdict.sentence.title')}
         anchorRef={anchorRef}
         align="left"
         className="popover--sentence"
       >
         <section className="sentence-panel" data-testid="sentence-panel">
           <div className="sentence-panel__head">
-            <span className="sentence-panel__title">句级标注（{annotations.length}）</span>
+            <span className="sentence-panel__title">
+              {t('verdict.sentence.panelTitle', { count: annotations.length })}
+            </span>
             <button
               type="button"
               className="button button--ghost"
               data-testid="sentence-begin"
               onClick={beginAnnotation}
             >
-              标注选中文本
+              {t('verdict.sentence.begin')}
             </button>
           </div>
-          <p className="settings-hint">
-            在正文中选中一句话或一段话，再点「标注选中文本」。正文改动后按原文自动重新定位。
-          </p>
+          <p className="settings-hint">{t('verdict.sentence.hint')}</p>
           {error ? (
-            <p className="error-banner" role="alert" data-testid="sentence-error">
-              {error}
-            </p>
+            <ErrorBanner
+              message={error.message}
+              detail={error.detail}
+              code={error.code}
+              testId="sentence-error"
+            />
           ) : null}
           {draft ? (
             <div className="sentence-panel__draft" data-testid="sentence-draft">
               <blockquote className="sentence-panel__quote" data-testid="sentence-draft-quote">
                 {draft.quote}
               </blockquote>
-              <div className="sentence-panel__verdicts" role="group" aria-label="句级判定">
+              <div
+                className="sentence-panel__verdicts"
+                role="group"
+                aria-label={t('verdict.sentence.verdictGroupAria')}
+              >
                 {VERDICTS.map((item) => (
                   <button
                     key={item}
@@ -206,18 +217,18 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
                     aria-pressed={draft.verdict === item}
                     onClick={() => setDraft({ ...draft, verdict: item })}
                   >
-                    {VERDICT_LABEL[item]}
+                    {verdictLabel(item, locale)}
                   </button>
                 ))}
               </div>
               <label className="settings-field">
-                <span>标注理由（可选）</span>
+                <span>{t('verdict.sentence.reasonLabel')}</span>
                 <textarea
                   className="input"
                   rows={2}
                   maxLength={500}
-                  aria-label="句级标注理由"
-                  placeholder="为什么这样标注这句话？"
+                  aria-label={t('verdict.sentence.reasonAria')}
+                  placeholder={t('verdict.sentence.reasonPlaceholder')}
                   value={draft.reason}
                   onChange={(event) => setDraft({ ...draft, reason: event.target.value })}
                 />
@@ -230,7 +241,7 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
                   disabled={saving}
                   onClick={() => void saveDraft()}
                 >
-                  {saving ? '保存中…' : '保存标注'}
+                  {saving ? t('verdict.sentence.saving') : t('verdict.sentence.save')}
                 </button>
                 <button
                   type="button"
@@ -239,17 +250,17 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
                   disabled={saving}
                   onClick={() => {
                     setDraft(null);
-                    setError('');
+                    setError(null);
                   }}
                 >
-                  取消
+                  {t('common.cancel')}
                 </button>
               </div>
             </div>
           ) : null}
           {located.length === 0 ? (
             <p className="settings-hint" data-testid="sentence-empty">
-              还没有句级标注。选中正文中的一句话，再点「标注选中文本」。
+              {t('verdict.sentence.empty')}
             </p>
           ) : (
             <ul className="sentence-panel__list" data-testid="sentence-list">
@@ -264,11 +275,11 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
                     <span
                       className={`sentence-panel__badge sentence-panel__badge--${annotation.verdict}`}
                     >
-                      {VERDICT_LABEL[annotation.verdict]}
+                      {verdictLabel(annotation.verdict, locale)}
                     </span>
                     {range === null ? (
                       <span className="sentence-panel__stale" data-testid="sentence-stale">
-                        原文已变化
+                        {t('verdict.sentence.stale')}
                       </span>
                     ) : null}
                     <span className="sentence-panel__item-actions">
@@ -277,10 +288,14 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
                         className="button button--ghost"
                         data-testid="sentence-locate"
                         disabled={range === null}
-                        title={range === null ? '原文已变化，无法定位' : '在编辑区选中这段原文'}
+                        title={
+                          range === null
+                            ? t('verdict.sentence.locateTitleStale')
+                            : t('verdict.sentence.locateTitle')
+                        }
                         onClick={() => locateInEditor(annotation)}
                       >
-                        定位
+                        {t('verdict.sentence.locate')}
                       </button>
                       <button
                         type="button"
@@ -289,13 +304,18 @@ export function SentencePanel({ noteId, body, verdict }: SentencePanelProps) {
                         disabled={busyId !== ''}
                         onClick={() => void removeAnnotation(annotation.id)}
                       >
-                        {busyId === annotation.id ? '删除中…' : '删除'}
+                        {busyId === annotation.id
+                          ? t('verdict.sentence.deleting')
+                          : t('common.delete')}
                       </button>
                     </span>
                   </div>
                   <blockquote className="sentence-panel__quote">{annotation.quote}</blockquote>
                   {annotation.reason !== '' ? (
-                    <p className="sentence-panel__reason">理由：{annotation.reason}</p>
+                    <p className="sentence-panel__reason">
+                      {t('verdict.reasonPrefix')}
+                      {annotation.reason}
+                    </p>
                   ) : null}
                 </li>
               ))}

@@ -1,5 +1,6 @@
 import type { ImageService, WorkspaceStore } from '@services';
 import { useRef, useSyncExternalStore, useState } from 'react';
+import { useT } from '../i18n/locale-context';
 import { useSpeechScope, useSpeechSnapshot } from '../speech/useSpeech';
 import { stopSpeechScope, toggleSpeech } from '../speech/speech-runtime';
 import { insertMarkdownAtCursor, selectedTextForSpeech } from './active-editor';
@@ -22,6 +23,7 @@ export interface NoteToolsProps {
  * 朗读进行中时，在「⋯」旁浮出停止按钮（`note-speak-stop`），避免停止入口藏进两层菜单。
  */
 export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
+  const t = useT();
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const speech = useSpeechSnapshot();
   useSpeechScope('note');
@@ -53,7 +55,7 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
   }
 
   function insert(markdown: string): void {
-    appendAtCursor(markdown, '当前为阅读视图，已把配图追加到文末');
+    appendAtCursor(markdown, t('content.noteTools.readingAppendImage'));
   }
 
   function toggleMenu(): void {
@@ -69,8 +71,8 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
           type="button"
           className="button button--ghost button--icon"
           data-testid="note-more"
-          aria-label="更多笔记操作"
-          title="更多"
+          aria-label={t('content.noteTools.moreAria')}
+          title={t('content.noteTools.moreTitle')}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={toggleMenu}
@@ -81,12 +83,16 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
           anchorRef={anchorRef}
-          label="更多笔记操作"
+          label={t('content.noteTools.moreAria')}
           align="right"
           className="popover--menu"
         >
-          <div className="note-menu" role="menu" aria-label="更多笔记操作">
-            <div className="note-menu__group" role="group" aria-label="面板">
+          <div className="note-menu" role="menu" aria-label={t('content.noteTools.moreAria')}>
+            <div
+              className="note-menu__group"
+              role="group"
+              aria-label={t('content.noteTools.groupPanels')}
+            >
               <button
                 type="button"
                 role="menuitem"
@@ -98,7 +104,7 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
                 }}
               >
                 <Icon name="sliders" size={16} />
-                <span>笔记设置</span>
+                <span>{t('content.noteTools.noteSettings')}</span>
               </button>
               {image ? (
                 <button
@@ -113,17 +119,23 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
                   }}
                 >
                   <Icon name="image" size={16} />
-                  <span>生成配图</span>
+                  <span>{t('content.imageGen.title')}</span>
                 </button>
               ) : null}
             </div>
             <span className="note-menu__sep" aria-hidden="true" />
-            <div className="note-menu__group" role="group" aria-label="语音">
+            <div
+              className="note-menu__group"
+              role="group"
+              aria-label={t('content.noteTools.groupSpeech')}
+            >
               <DictationButton
                 scope="note"
                 variant="menu"
                 testId="note-dictation"
-                onText={(text) => appendAtCursor(text, '当前为阅读视图，已将语音转写追加到文末')}
+                onText={(text) =>
+                  appendAtCursor(text, t('content.noteTools.readingAppendDictation'))
+                }
               />
               <button
                 type="button"
@@ -137,7 +149,11 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
                 }}
               >
                 <Icon name={speakingFull ? 'stop' : 'speaker'} size={16} />
-                <span>{speakingFull ? '停止朗读' : '朗读全文'}</span>
+                <span>
+                  {speakingFull
+                    ? t('content.noteTools.stopSpeaking')
+                    : t('content.noteTools.speakFull')}
+                </span>
               </button>
               <button
                 type="button"
@@ -145,14 +161,22 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
                 className="note-menu__item"
                 data-testid="note-speak-selection"
                 disabled={!hasSelection && !speakingSelection}
-                title={hasSelection || speakingSelection ? undefined : '先在正文中选中要朗读的文字'}
+                title={
+                  hasSelection || speakingSelection
+                    ? undefined
+                    : t('content.noteTools.selectionHint')
+                }
                 onClick={() => {
                   setMenuOpen(false);
                   speakSelection();
                 }}
               >
                 <Icon name={speakingSelection ? 'stop' : 'speaker'} size={16} />
-                <span>{speakingSelection ? '停止朗读' : '朗读选中'}</span>
+                <span>
+                  {speakingSelection
+                    ? t('content.noteTools.stopSpeaking')
+                    : t('content.noteTools.speakSelection')}
+                </span>
               </button>
             </div>
           </div>
@@ -161,7 +185,7 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
           open={genOpen}
           onClose={() => setGenOpen(false)}
           anchorRef={anchorRef}
-          label="生成配图"
+          label={t('content.imageGen.title')}
           align="right"
           className="popover--image"
         >
@@ -182,8 +206,8 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
           type="button"
           className="button button--ghost button--icon"
           data-testid="note-speak-stop"
-          aria-label="停止朗读"
-          title="停止朗读"
+          aria-label={t('content.noteTools.stopSpeaking')}
+          title={t('content.noteTools.stopSpeaking')}
           onClick={() => stopSpeechScope('note')}
         >
           <Icon name="stop" />
@@ -195,7 +219,9 @@ export function NoteTools({ store, image, onNotice }: NoteToolsProps) {
           role="status"
           data-testid="note-speech-status"
         >
-          {speech.status === 'error' ? `朗读失败：${speech.error}` : speech.message}
+          {speech.status === 'error'
+            ? t('content.noteTools.speakFailed', { reason: speech.error ?? '' })
+            : speech.message}
         </p>
       ) : null}
     </div>

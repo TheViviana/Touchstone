@@ -3,8 +3,10 @@
  * 同一时间只允许一个录音任务；开始录音前先停掉朗读，避免把朗读声录回去；
  * 取消、切换页面或卸载时立即停止麦克风并中断转写请求；单次录音上限 120 秒 / 25MB。
  */
+import { translate } from '@kernel';
 import { STT_MAX_RECORD_SECONDS } from '@services';
 import type { SttService } from '@services';
+import { documentLocale } from '../i18n/current-locale';
 import { stopSpeech } from '../speech/speech-runtime';
 
 export type DictationStatus = 'idle' | 'starting' | 'recording' | 'transcribing' | 'error';
@@ -72,7 +74,8 @@ async function readBlob(blob: Blob): Promise<Uint8Array> {
   return new Promise<Uint8Array>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-    reader.onerror = () => reject(new Error('读取录音数据失败'));
+    reader.onerror = () =>
+      reject(new Error(translate(documentLocale(), 'runtime.dictation.readFailed')));
     reader.readAsArrayBuffer(blob);
   });
 }
@@ -80,19 +83,20 @@ async function readBlob(blob: Blob): Promise<Uint8Array> {
 function microphoneError(error: unknown): string {
   const name = error instanceof Error ? error.name : '';
   const message = error instanceof Error ? error.message : '';
+  const locale = documentLocale();
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
-    return '麦克风权限被拒绝：请在系统「隐私与安全性 → 麦克风」中允许砚访问，然后重试';
+    return translate(locale, 'runtime.dictation.mic.denied');
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return '未检测到可用的麦克风设备';
+    return translate(locale, 'runtime.dictation.mic.notFound');
   }
   if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return '麦克风被其他应用占用或无法启动，请关闭占用后重试';
+    return translate(locale, 'runtime.dictation.mic.busy');
   }
   if (name === 'NotSupportedError') {
-    return '当前环境不支持麦克风录音';
+    return translate(locale, 'runtime.dictation.mic.unsupported');
   }
-  return message || '无法开始录音';
+  return message || translate(locale, 'runtime.dictation.mic.startFailed');
 }
 
 /** 默认录音器：navigator.mediaDevices.getUserMedia + MediaRecorder（无需额外权限或依赖）。 */
@@ -118,16 +122,19 @@ export function createBrowserRecorder(): VoiceRecorder {
     async start() {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         throw Object.assign(
-          new Error('当前环境不支持麦克风录音（需要桌面 WebView 或安全上下文）'),
+          new Error(translate(documentLocale(), 'runtime.dictation.unsupported.context')),
           {
             name: 'NotSupportedError',
           },
         );
       }
       if (typeof MediaRecorder === 'undefined') {
-        throw Object.assign(new Error('当前环境不支持录音编码（MediaRecorder 不可用）'), {
-          name: 'NotSupportedError',
-        });
+        throw Object.assign(
+          new Error(translate(documentLocale(), 'runtime.dictation.unsupported.encoder')),
+          {
+            name: 'NotSupportedError',
+          },
+        );
       }
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const preferred = mimeType();
@@ -170,7 +177,11 @@ export function createBrowserRecorder(): VoiceRecorder {
           void readBlob(data).then(
             (bytes) => resolve({ bytes, mediaType, filename: filenameForType(mediaType) }),
             (error: unknown) =>
-              reject(error instanceof Error ? error : new Error('读取录音数据失败')),
+              reject(
+                error instanceof Error
+                  ? error
+                  : new Error(translate(documentLocale(), 'runtime.dictation.readFailed')),
+              ),
           );
         };
         try {
@@ -300,13 +311,15 @@ export async function startDictation(
       status: 'error',
       elapsedMs: 0,
       message: null,
-      error: '语音转写服务未接入：请在「设置 → 语音」中配置语音转写',
+      error: translate(documentLocale(), 'runtime.dictation.notConfigured'),
     });
     return;
   }
   const recorder = recorderFactory();
   activeRecorder = recorder;
-  emit(activeSnapshot('starting', 0, '正在请求麦克风权限…'));
+  emit(
+    activeSnapshot('starting', 0, translate(documentLocale(), 'runtime.dictation.status.starting')),
+  );
   try {
     await recorder.start();
   } catch (error) {
@@ -330,7 +343,13 @@ export async function startDictation(
     return;
   }
   startedAt = Date.now();
-  emit(activeSnapshot('recording', 0, '正在录音…'));
+  emit(
+    activeSnapshot(
+      'recording',
+      0,
+      translate(documentLocale(), 'runtime.dictation.status.recording'),
+    ),
+  );
   ticker = setInterval(() => {
     if (myToken !== token || !activeRecorder) return;
     const elapsed = Date.now() - startedAt;
@@ -339,7 +358,13 @@ export async function startDictation(
       void finalize(myToken);
       return;
     }
-    emit(activeSnapshot('recording', elapsed, '正在录音…'));
+    emit(
+      activeSnapshot(
+        'recording',
+        elapsed,
+        translate(documentLocale(), 'runtime.dictation.status.recording'),
+      ),
+    );
   }, 250);
 }
 
@@ -351,7 +376,13 @@ async function finalize(myToken: number): Promise<void> {
   const elapsed = Date.now() - startedAt;
   const scope = activeScope ?? '';
   const onText = activeOnText;
-  emit(activeSnapshot('transcribing', elapsed, '正在转写…'));
+  emit(
+    activeSnapshot(
+      'transcribing',
+      elapsed,
+      translate(documentLocale(), 'runtime.dictation.status.transcribing'),
+    ),
+  );
   const controller = new AbortController();
   activeController = controller;
   try {
@@ -367,15 +398,19 @@ async function finalize(myToken: number): Promise<void> {
       emit(idleSnapshot());
       return;
     }
+    const locale = documentLocale();
     if (!configured) {
-      throw new Error('语音转写服务未接入：请在「设置 → 语音」中配置语音转写');
+      throw new Error(translate(locale, 'runtime.dictation.notConfigured'));
     }
-    const result = await configured.transcribe({
-      audio: audio.bytes,
-      mediaType: audio.mediaType,
-      filename: audio.filename,
-      signal: controller.signal,
-    });
+    const result = await configured.transcribe(
+      {
+        audio: audio.bytes,
+        mediaType: audio.mediaType,
+        filename: audio.filename,
+        signal: controller.signal,
+      },
+      locale,
+    );
     if (myToken !== token) return;
     activeController = null;
     activeRecorder = null;
@@ -411,7 +446,10 @@ async function finalize(myToken: number): Promise<void> {
       status: 'error',
       elapsedMs: 0,
       message: null,
-      error: error instanceof Error ? error.message : '转写失败',
+      error:
+        error instanceof Error
+          ? error.message
+          : translate(documentLocale(), 'runtime.dictation.failed'),
     });
   }
 }

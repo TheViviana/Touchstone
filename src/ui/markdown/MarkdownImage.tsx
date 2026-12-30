@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '../i18n/locale-context';
 
 export interface MarkdownImageProps {
   src: string;
@@ -25,6 +26,7 @@ function isWorkspacePath(path: string): boolean {
 }
 
 export function MarkdownImage({ src, alt = '', title, resolveAsset }: MarkdownImageProps) {
+  const t = useT();
   const [state, setState] = useState<ImageState>('loading');
   const [url, setUrl] = useState<string | null>(null);
   const [zoomed, setZoomed] = useState(false);
@@ -74,7 +76,9 @@ export function MarkdownImage({ src, alt = '', title, resolveAsset }: MarkdownIm
   if (state === 'external') {
     return (
       <span className="md-image-external">
-        <span className="md-image-external__label">外部图片：{label}</span>
+        <span className="md-image-external__label">
+          {t('content.markdown.image.external', { label })}
+        </span>
         <button
           type="button"
           className="button"
@@ -83,7 +87,7 @@ export function MarkdownImage({ src, alt = '', title, resolveAsset }: MarkdownIm
             setState('ready');
           }}
         >
-          加载
+          {t('content.markdown.image.load')}
         </button>
       </span>
     );
@@ -92,13 +96,13 @@ export function MarkdownImage({ src, alt = '', title, resolveAsset }: MarkdownIm
   if (state === 'missing') {
     return (
       <span className="md-image-missing" role="img" aria-label={label}>
-        图片未找到：{src}
+        {t('content.markdown.image.missing', { src })}
       </span>
     );
   }
 
   if (state === 'loading' || !url) {
-    return <span className="md-image-loading">正在载入图片…</span>;
+    return <span className="md-image-loading">{t('content.markdown.image.loading')}</span>;
   }
 
   return (
@@ -107,7 +111,7 @@ export function MarkdownImage({ src, alt = '', title, resolveAsset }: MarkdownIm
         type="button"
         className="md-image__button"
         onClick={() => setZoomed(true)}
-        aria-label={`查看图片：${label}`}
+        aria-label={t('content.markdown.image.view', { label })}
       >
         <img src={url} alt={alt} title={title} loading="lazy" />
       </button>
@@ -118,9 +122,9 @@ export function MarkdownImage({ src, alt = '', title, resolveAsset }: MarkdownIm
               type="button"
               className="md-lightbox__close"
               onClick={() => setZoomed(false)}
-              aria-label="关闭图片"
+              aria-label={t('content.markdown.image.close')}
             >
-              关闭
+              {t('common.close')}
             </button>
             <img src={url} alt={alt} title={title} />
           </div>,

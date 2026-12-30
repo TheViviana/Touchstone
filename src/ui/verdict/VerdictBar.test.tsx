@@ -358,6 +358,7 @@ test('AI 建议草稿只显示预览不自动保存，确认填入后才改判�
         reason: '与来源矛盾',
         evidence: ['第 3 页', '[[另一篇]] 反例'],
       }),
+      'zh-Hans',
     ),
   );
   saveSpy.mockRestore();

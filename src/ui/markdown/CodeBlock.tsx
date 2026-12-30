@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n/locale-context';
 import { highlightCode } from './highlight';
 
 export interface CodeBlockProps {
@@ -13,6 +14,7 @@ export function codeDownloadName(lang?: string): string {
 }
 
 export function CodeBlock({ code, lang }: CodeBlockProps) {
+  const t = useT();
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,10 +65,10 @@ export function CodeBlock({ code, lang }: CodeBlockProps) {
         <span className="md-code__lang">{lang || 'text'}</span>
         <div className="md-code__actions">
           <button type="button" className="md-code__copy" onClick={() => void copy()}>
-            {copied ? '已复制' : '复制'}
+            {copied ? t('content.markdown.code.copied') : t('common.copy')}
           </button>
           <button type="button" className="md-code__copy" onClick={download}>
-            下载
+            {t('content.markdown.code.download')}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
+import { useT } from '../i18n/locale-context';
 import { readTextFile } from './read-md';
 
 export interface MarkdownImportButtonProps {
@@ -16,6 +17,7 @@ export function MarkdownImportButton({
   testId,
   disabled,
 }: MarkdownImportButtonProps) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
 
@@ -26,13 +28,13 @@ export function MarkdownImportButton({
     void readTextFile(file)
       .then((text) => {
         if (!text.trim()) {
-          setError('文件内容为空');
+          setError(t('chat.markdownImport.empty'));
           return;
         }
         setError('');
         onImport(file.name, text);
       })
-      .catch(() => setError('读取文件失败，请重试'));
+      .catch(() => setError(t('chat.markdownImport.readFailed')));
   }
 
   return (

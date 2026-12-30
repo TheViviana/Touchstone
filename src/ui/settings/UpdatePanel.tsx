@@ -1,23 +1,12 @@
-import { toTouchstoneError } from '@kernel';
 import type { RollbackInfo, UpdateInfo, UpdateProgress, UpdaterService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
+import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
+import type { BannerError } from './diagnostics-utils';
+import { toBannerError } from './diagnostics-utils';
 import type { PrefStorage } from './prefs';
 import { readStartupUpdateCheck, writeStartupUpdateCheck } from './prefs';
-
-interface BannerError {
-  code: string;
-  detail: string;
-}
-
-function toBannerError(error: unknown): BannerError {
-  const mapped = toTouchstoneError(error);
-  return {
-    code: mapped.code,
-    detail: error instanceof Error && error.message ? error.message : mapped.message,
-  };
-}
 
 type UpdatePhase = 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'error';
 
@@ -35,6 +24,8 @@ export interface UpdatePanelProps {
  * 「启动时检查更新」默认关；存在上一版备份时提供二次确认的手动回滚入口。仅复用既有样式 class。
  */
 export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [currentVersion, setCurrentVersion] = useState('');
   const [phase, setPhase] = useState<UpdatePhase>('idle');
   const [info, setInfo] = useState<UpdateInfo | null>(null);
@@ -52,14 +43,14 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
     try {
       setCurrentVersion(await updater.currentVersion());
     } catch (failure) {
-      setError(toBannerError(failure));
+      setError(toBannerError(failure, t, 'settings.diagnostics.update.checkFailed', locale));
     }
     try {
       setRollback(await updater.rollbackInfo());
     } catch {
       setRollback({ available: false });
     }
-  }, [updater]);
+  }, [updater, t, locale]);
 
   useEffect(() => {
     void loadBasics();
@@ -78,7 +69,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
       }
       setPhase(result.available ? 'available' : 'latest');
     } catch (failure) {
-      setError(toBannerError(failure));
+      setError(toBannerError(failure, t, 'settings.diagnostics.update.checkFailed', locale));
       setPhase('error');
     }
   }
@@ -91,7 +82,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
       await updater.download((step) => setProgress(step));
       setPhase('ready');
     } catch (failure) {
-      setError(toBannerError(failure));
+      setError(toBannerError(failure, t, 'settings.diagnostics.update.downloadFailed', locale));
       setPhase('error');
     }
   }
@@ -101,7 +92,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
     try {
       await updater.relaunch();
     } catch (failure) {
-      setError(toBannerError(failure));
+      setError(toBannerError(failure, t, 'settings.diagnostics.update.relaunchFailed', locale));
     }
   }
 
@@ -117,11 +108,15 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
     setRollbackMessage('');
     try {
       const result = await updater.rollback();
-      setRollbackMessage(`已回滚到 ${result.version}，正在重启…`);
+      setRollbackMessage(
+        t('settings.diagnostics.update.rollbackDone', { version: result.version }),
+      );
       setRollbackConfirm(false);
       await updater.relaunch();
     } catch (failure) {
-      setRollbackError(toBannerError(failure));
+      setRollbackError(
+        toBannerError(failure, t, 'settings.diagnostics.update.rollbackFailed', locale),
+      );
     } finally {
       setRollbackBusy(false);
     }
@@ -131,7 +126,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
     setStartupCheck(enabled);
     writeStartupUpdateCheck(enabled, storage);
     setPrefMessage(
-      enabled ? '已开启，下次启动时静默检查（仅提示，不自动下载）' : '已关闭启动时检查',
+      enabled ? t('settings.diagnostics.update.prefOn') : t('settings.diagnostics.update.prefOff'),
     );
   }
 
@@ -140,22 +135,29 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
     progress?.percent !== undefined
       ? `${Math.round(progress.percent)}%`
       : progress !== null
-        ? `${progress.downloaded} 字节`
+        ? t('settings.diagnostics.update.bytes', { bytes: progress.downloaded })
         : '';
 
   return (
-    <section className="settings-card" data-testid="update-panel" aria-label="应用更新">
+    <section
+      className="settings-card"
+      data-testid="update-panel"
+      aria-label={t('settings.diagnostics.update.title')}
+    >
       <div className="settings-card__head">
-        <h3 className="settings-card__title">应用更新</h3>
+        <h3 className="settings-card__title">{t('settings.diagnostics.update.title')}</h3>
         <p className="settings-card__desc">
-          手动检查 GitHub Releases 上的新版本，经 minisign
-          签名校验后下载安装；不会静默下载或自动重启。 当前版本：
-          <code data-testid="update-current-version">{currentVersion || '读取中…'}</code>
+          {t('settings.diagnostics.update.desc')}{' '}
+          <code data-testid="update-current-version">
+            {currentVersion || t('settings.diagnostics.panel.loading')}
+          </code>
         </p>
       </div>
       {rollback?.rolledBackTo ? (
         <p className="settings-diagnostics__line" data-testid="update-rolled-back" role="status">
-          已回滚到上一版本 <code>{rollback.rolledBackTo}</code>。
+          {t('settings.diagnostics.update.rolledBackPrefix')}
+          <code>{rollback.rolledBackTo}</code>
+          {t('settings.diagnostics.update.rolledBackSuffix')}
         </p>
       ) : null}
       {rollback?.failureReason ? (
@@ -164,7 +166,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
           data-testid="update-rollback-failure"
           role="status"
         >
-          自动回滚未完成：{rollback.failureReason}；可先手动重启应用或检查应用目录写权限。
+          {t('settings.diagnostics.update.rollbackFailure', { reason: rollback.failureReason })}
         </p>
       ) : null}
       <div className="settings-inline-actions">
@@ -175,29 +177,34 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
           disabled={busy}
           onClick={() => void runCheck()}
         >
-          {phase === 'checking' ? '检查中…' : '检查更新'}
+          {phase === 'checking'
+            ? t('settings.diagnostics.update.checking')
+            : t('settings.diagnostics.update.check')}
         </button>
         {phase === 'latest' ? (
           <span className="settings-hint" data-testid="update-status" role="status">
-            当前已是最新版本。
+            {t('settings.diagnostics.update.latest')}
           </span>
         ) : null}
         {phase === 'downloading' ? (
           <span className="settings-hint" data-testid="update-progress" role="status">
-            下载中 {percentText}
+            {t('settings.diagnostics.update.downloading', { progress: percentText })}
           </span>
         ) : null}
         {phase === 'ready' ? (
           <span className="settings-hint" data-testid="update-status" role="status">
-            更新已下载，点击「重启并更新」后生效。
+            {t('settings.diagnostics.update.readyHint')}
           </span>
         ) : null}
       </div>
       {phase === 'available' && info?.version ? (
         <div className="settings-diagnostics__result" data-testid="update-available" role="status">
           <p>
-            发现新版本 <strong>{info.version}</strong>
-            {info.publishedAt ? `（${info.publishedAt}）` : ''}
+            {t('settings.diagnostics.update.foundVersion')}
+            <strong>{info.version}</strong>
+            {info.publishedAt
+              ? t('settings.diagnostics.update.publishedAt', { date: info.publishedAt })
+              : ''}
           </p>
           {info.notes ? <p data-testid="update-notes">{info.notes}</p> : null}
           <div className="settings-inline-actions">
@@ -207,7 +214,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
               data-testid="update-download"
               onClick={() => void runDownload()}
             >
-              下载更新
+              {t('settings.diagnostics.update.download')}
             </button>
           </div>
         </div>
@@ -220,7 +227,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
             data-testid="update-restart"
             onClick={() => void runRelaunch()}
           >
-            重启并更新
+            {t('settings.diagnostics.update.restartAndUpdate')}
           </button>
         </div>
       ) : null}
@@ -229,7 +236,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
           <ErrorBanner
             testId="update-error"
             code={error.code}
-            message="更新失败"
+            message={error.message ?? ''}
             detail={error.detail}
             onHelp={errorHelpHandler(error.code, onOpenExternal)}
           />
@@ -241,7 +248,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
               disabled={busy}
               onClick={() => void runCheck()}
             >
-              重试检查
+              {t('settings.diagnostics.update.retry')}
             </button>
           </div>
         </>
@@ -255,7 +262,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
             checked={startupCheck}
             onChange={(event) => toggleStartupCheck(event.target.checked)}
           />{' '}
-          启动时检查更新（默认关闭；开启后仅静默检查并提示，不自动下载、不自动重启）
+          {t('settings.diagnostics.update.startupLabel')}
         </span>
       </label>
       {prefMessage ? (
@@ -273,10 +280,16 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
           onClick={() => void runRollback()}
         >
           {rollbackBusy
-            ? '回滚中…'
+            ? t('settings.diagnostics.update.rollingBack')
             : rollbackConfirm
-              ? `确认回滚到 ${rollback?.version ?? '上一版本'}`
-              : `回滚到上一版本${rollback?.version ? `（${rollback.version}）` : ''}`}
+              ? t('settings.diagnostics.update.confirmRollback', {
+                  version: rollback?.version ?? t('settings.diagnostics.update.previousVersion'),
+                })
+              : rollback?.version
+                ? t('settings.diagnostics.update.rollbackToWithVersion', {
+                    version: rollback.version,
+                  })
+                : t('settings.diagnostics.update.rollbackTo')}
         </button>
         {rollbackConfirm ? (
           <button
@@ -286,20 +299,20 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
             disabled={rollbackBusy}
             onClick={() => setRollbackConfirm(false)}
           >
-            取消
+            {t('common.cancel')}
           </button>
         ) : null}
         <span className="settings-hint" data-testid="update-rollback-hint">
           {rollback?.available
-            ? '回滚会保留当前工作区与数据，但旧版本遇到新数据库时仍会明确拒绝写入。'
-            : '暂无可回滚的上一版本应用包。'}
+            ? t('settings.diagnostics.update.rollbackHintAvailable')
+            : t('settings.diagnostics.update.rollbackHintUnavailable')}
         </span>
       </div>
       {rollbackError ? (
         <ErrorBanner
           testId="update-rollback-error"
           code={rollbackError.code}
-          message="回滚失败"
+          message={rollbackError.message ?? ''}
           detail={rollbackError.detail}
           onHelp={errorHelpHandler(rollbackError.code, onOpenExternal)}
         />

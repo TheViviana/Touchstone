@@ -1,5 +1,6 @@
 import type { PointerEvent } from 'react';
 import type { JobQueue } from '@services';
+import { useT } from '../i18n/locale-context';
 import { Icon } from './Icon';
 import { TaskMenu } from './TaskMenu';
 import type { Theme } from './useTheme';
@@ -40,6 +41,7 @@ export function TitleBar({
   rail,
   onOpenPalette,
 }: TitleBarProps) {
+  const t = useT();
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !onDragStart) return;
     void onDragStart();
@@ -59,9 +61,17 @@ export function TitleBar({
           <button
             type="button"
             className="button button--ghost button--icon"
-            aria-label={sidebar.collapsed ? '展开知识库' : '收起知识库'}
+            aria-label={
+              sidebar.collapsed
+                ? t('shell.titleBar.expandKnowledge')
+                : t('shell.titleBar.collapseKnowledge')
+            }
             aria-pressed={!sidebar.collapsed}
-            title={sidebar.collapsed ? '展开知识库' : '收起知识库'}
+            title={
+              sidebar.collapsed
+                ? t('shell.titleBar.expandKnowledge')
+                : t('shell.titleBar.collapseKnowledge')
+            }
             onClick={sidebar.toggle}
           >
             <Icon name={sidebar.collapsed ? 'panel-left' : 'panel-left-open'} />
@@ -71,9 +81,13 @@ export function TitleBar({
           <button
             type="button"
             className="button button--ghost button--icon"
-            aria-label={rail.collapsed ? '展开阅读与审核' : '收起阅读与审核'}
+            aria-label={
+              rail.collapsed ? t('shell.titleBar.expandReview') : t('shell.titleBar.collapseReview')
+            }
             aria-pressed={!rail.collapsed}
-            title={rail.collapsed ? '展开阅读与审核' : '收起阅读与审核'}
+            title={
+              rail.collapsed ? t('shell.titleBar.expandReview') : t('shell.titleBar.collapseReview')
+            }
             onClick={rail.toggle}
           >
             <Icon name={rail.collapsed ? 'panel-right' : 'panel-right-open'} />
@@ -82,8 +96,8 @@ export function TitleBar({
         <button
           type="button"
           className="button button--ghost button--icon"
-          aria-label="切换主题"
-          title={theme === 'light' ? '切换到深色' : '切换到浅色'}
+          aria-label={t('shell.titleBar.toggleTheme')}
+          title={theme === 'light' ? t('shell.titleBar.toDark') : t('shell.titleBar.toLight')}
           onClick={onToggleTheme}
         >
           <Icon name={theme === 'light' ? 'sun' : 'moon'} />
@@ -94,8 +108,8 @@ export function TitleBar({
             type="button"
             className="button button--ghost button--icon"
             data-testid="open-palette"
-            aria-label="命令面板"
-            title="命令面板（⌘K）"
+            aria-label={t('shell.titleBar.commandPalette')}
+            title={t('shell.titleBar.commandPaletteHint')}
             onClick={onOpenPalette}
           >
             <Icon name="command" />

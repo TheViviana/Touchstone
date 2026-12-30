@@ -1,10 +1,11 @@
-import type { Note } from '@kernel';
-import { describeError, isErrorCode, toTouchstoneError } from '@kernel';
+import type { Locale, Note } from '@kernel';
+import { describeError, isErrorCode, toTouchstoneError, translate } from '@kernel';
 import type { PublishOutcome, PublishPipeline, PublishRecordView } from '@services';
 import { canPublish, publishStatusLabel } from '@services';
 import { useEffect, useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
+import { useLocale, useT } from '../i18n/locale-context';
 
 export interface PublishPanelProps {
   pipeline: PublishPipeline;
@@ -21,46 +22,67 @@ interface FailureView {
   cause: unknown;
 }
 
-/** 失败码 → 可操作中文文案（`Prompt.md` 6.6：面向用户的文案必须能指导下一步）。 */
-function guidanceOf(code: string, cause: unknown): string {
+/** 失败码 → 可操作文案（`Prompt.md` 6.6：面向用户的文案必须能指导下一步）。 */
+function guidanceOf(code: string, cause: unknown, locale: Locale): string {
   if (code === 'RAG_PUBLISH_FAILED' && cause === 'LLM_UNAVAILABLE') {
-    return 'oMLX 暂不可用：请先启动本地模型服务或检查 llm_url 配置，然后重试；本次没有写入任何发布文件。';
+    return translate(locale, 'staging.publish.guidance.llmUnavailable');
   }
   switch (code) {
     case 'LLM_UNAVAILABLE':
     case 'LLM_AUTH_FAILED':
       return code === 'LLM_AUTH_FAILED'
-        ? 'oMLX 鉴权失败：请检查 API Key（只存 Keychain）后重试；本次没有写入任何发布文件。'
-        : 'oMLX 暂不可用：请先启动本地模型服务或检查 llm_url 配置，然后重试；本次没有写入任何发布文件。';
+        ? translate(locale, 'staging.publish.guidance.llmAuthFailed')
+        : translate(locale, 'staging.publish.guidance.llmUnavailable');
     case 'RAG_ROLLBACK_FAILED':
-      return '回滚失败，知识库已标记为不一致：请先人工核对 custom-documents 与 publish-log，再重试；在此之前不要继续发布。';
+      return translate(locale, 'staging.publish.guidance.rollbackFailed');
     case 'RAG_VERIFY_FAILED':
-      return '发布校验未通过（索引漂移或文档未命中）：已按回滚流程恢复旧版本，请检查 /health 与索引后重试。';
+      return translate(locale, 'staging.publish.guidance.verifyFailed');
     case 'RAG_PUBLISH_FAILED':
-      return 'RAG 桥不可用或索引重建/重载失败：请确认桥服务与索引脚本可用后重试；重建失败时不会重载索引。';
+      return translate(locale, 'staging.publish.guidance.publishFailed');
     case 'STATE_INVALID':
-      return '操作被拒绝：发布锁被占用、笔记状态不允许或知识库处于不一致状态，请检查后重试。';
+      return translate(locale, 'staging.publish.guidance.stateInvalid');
     default:
       return isErrorCode(code)
-        ? `${describeError(code).message}；请查看任务日志与 RAG 桥状态后重试。`
-        : '请查看任务日志与 RAG 桥状态后重试。';
+        ? translate(locale, 'staging.publish.guidance.unknownWithCode', {
+            message: describeError(code, locale).message,
+          })
+        : translate(locale, 'staging.publish.guidance.unknown');
   }
 }
 
-function successSummary(outcome: PublishOutcome): string {
+function successSummary(outcome: PublishOutcome, locale: Locale): string {
   const parts: string[] = [];
-  if (outcome.steps.rebuild) parts.push(`重建完成（退出码 ${outcome.steps.rebuild.exitCode}）`);
+  if (outcome.steps.rebuild) {
+    parts.push(
+      translate(locale, 'staging.publish.success.rebuild', {
+        exitCode: outcome.steps.rebuild.exitCode,
+      }),
+    );
+  }
   if (outcome.steps.reload) {
-    const fingerprint = outcome.steps.reload.loadedFp
-      ? `，指纹 ${outcome.steps.reload.loadedFp}`
-      : '';
-    parts.push(`重载完成${fingerprint}`);
+    parts.push(
+      outcome.steps.reload.loadedFp
+        ? translate(locale, 'staging.publish.success.reloadFp', {
+            fp: outcome.steps.reload.loadedFp,
+          })
+        : translate(locale, 'staging.publish.success.reload'),
+    );
   }
   if (outcome.steps.verify) {
     parts.push(`drift=${outcome.steps.verify.drift ? 'true' : 'false'}`);
-    parts.push(outcome.action === 'publish' ? '文档命中 /docs' : '已确认移出 /docs');
+    parts.push(
+      outcome.action === 'publish'
+        ? translate(locale, 'staging.publish.success.docHit')
+        : translate(locale, 'staging.publish.success.docRemoved'),
+    );
   }
-  return `${outcome.action === 'publish' ? '发布成功' : '撤回成功'}：${parts.join(' · ')}`;
+  return translate(
+    locale,
+    outcome.action === 'publish'
+      ? 'staging.publish.success.publish'
+      : 'staging.publish.success.withdraw',
+    { summary: parts.join(' · ') },
+  );
 }
 
 /**
@@ -68,6 +90,8 @@ function successSummary(outcome: PublishOutcome): string {
  * 只经 `PublishPipeline` 说话，不直接接触 RAG 桥或文件系统；状态以 publish-log 为准。
  */
 export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: PublishPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [record, setRecord] = useState<PublishRecordView | null>(null);
   const [busy, setBusy] = useState<'publish' | 'withdraw' | null>(null);
   const [outcome, setOutcome] = useState<PublishOutcome | null>(null);
@@ -95,7 +119,9 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
     setFailure(null);
     try {
       const result =
-        action === 'publish' ? await pipeline.publish(note) : await pipeline.withdraw(note.id);
+        action === 'publish'
+          ? await pipeline.publish(note, locale)
+          : await pipeline.withdraw(note.id, locale);
       setOutcome(result);
       setRecord({
         noteId: result.record.noteId,
@@ -120,11 +146,18 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
   const publishable = canPublish(note.status);
   const withdrawable = record?.status === 'published';
   const statusText = record
-    ? `${publishStatusLabel(record.status)}（${record.publishedTitle}）`
-    : '未发布';
+    ? t('staging.publish.statusWithTitle', {
+        status: publishStatusLabel(record.status, locale),
+        title: record.publishedTitle,
+      })
+    : t('staging.publish.unpublished');
 
   return (
-    <section className="publish-panel" aria-label="发布到知识库" data-testid="publish-panel">
+    <section
+      className="publish-panel"
+      aria-label={t('staging.publish.aria')}
+      data-testid="publish-panel"
+    >
       <div className="publish-panel__row">
         <span
           className={`publish-pill${withdrawable ? ' publish-pill--published' : ''}`}
@@ -142,7 +175,7 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
             disabled={busy !== null}
             onClick={() => void run('withdraw')}
           >
-            撤回
+            {t('staging.publish.withdraw')}
           </button>
         ) : (
           <button
@@ -152,23 +185,23 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
             disabled={busy !== null || !publishable}
             onClick={() => void run('publish')}
           >
-            发布
+            {t('staging.publish.publish')}
           </button>
         )}
         {!publishable && !withdrawable && (
-          <span className="publish-panel__hint">需先审核通过才能发布</span>
+          <span className="publish-panel__hint">{t('staging.publish.needReview')}</span>
         )}
       </div>
       {busy && (
         <p className="publish-panel__progress" data-testid="publish-progress" role="status">
           {busy === 'publish'
-            ? '发布中：预检 → 写入 → 重建 → 重载 → 校验…'
-            : '撤回中：移出文档 → 重建 → 重载 → 校验…'}
+            ? t('staging.publish.progress.publish')
+            : t('staging.publish.progress.withdraw')}
         </p>
       )}
       {!busy && outcome && (
         <p className="publish-panel__ok" data-testid="publish-success">
-          {successSummary(outcome)}
+          {successSummary(outcome, locale)}
         </p>
       )}
       {!busy && failure && (
@@ -176,7 +209,7 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
           className="publish-panel__error"
           testId="publish-error"
           code={failure.code}
-          message={guidanceOf(failure.code, failure.cause)}
+          message={guidanceOf(failure.code, failure.cause, locale)}
           detail={failure.message}
           onHelp={errorHelpHandler(failure.code, onOpenExternal)}
         />

@@ -93,7 +93,10 @@ test('单块文本依次经历合成中、朗读中与回到空闲，并通知�
   await vi.waitFor(() => expect(getSpeechSnapshot().status).toBe('playing'));
   expect(getSpeechSnapshot().message).toBe('正在朗读…');
   expect(p.play).toHaveBeenCalledWith(AUDIO.bytes, AUDIO.mediaType);
-  expect(svc.synthesize).toHaveBeenCalledWith({ text: '你好。', signal: expect.any(AbortSignal) });
+  expect(svc.synthesize).toHaveBeenCalledWith(
+    { text: '你好。', signal: expect.any(AbortSignal) },
+    'zh-Hans',
+  );
   play.resolve();
   await task;
   expect(getSpeechSnapshot()).toMatchObject({ status: 'idle', taskId: null, scope: null });

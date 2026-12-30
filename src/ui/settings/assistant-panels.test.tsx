@@ -80,7 +80,7 @@ test('PromptsPanel 两套范围独立：新建、编辑、删除、导入 .md �
 
   await userEvent.click(screen.getByTestId('prompt-new'));
   await userEvent.click(screen.getByTestId('prompt-save'));
-  expect(screen.getByRole('alert')).toHaveTextContent('提示词名称和内容不能为空');
+  expect(screen.getByRole('alert')).toHaveTextContent('Prompt name and content cannot be empty');
 
   await userEvent.type(screen.getByTestId('prompt-name'), '我的问答提示');
   await userEvent.type(screen.getByTestId('prompt-description'), '常用约束');
@@ -126,7 +126,7 @@ test('SkillsPanel 内置只读技能、手工添加、编辑、导入 .md 与删
   expect(screen.getByTestId('skill-list')).toHaveTextContent('摘要提炼');
   expect(screen.queryByTestId('skill-delete')).not.toBeInTheDocument();
   await userEvent.click(screen.getByTestId('skill-save'));
-  expect(screen.getByRole('alert')).toHaveTextContent('技能名称和内容不能为空');
+  expect(screen.getByRole('alert')).toHaveTextContent('Skill name and content cannot be empty');
 
   await userEvent.type(screen.getByTestId('skill-name'), '引用规范');
   await userEvent.type(screen.getByTestId('skill-description'), '统一引用格式');

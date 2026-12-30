@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../shell/Icon';
 import { useSkills } from '../assistant/useAssistantLibrary';
+import { useT } from '../i18n/locale-context';
 import { skillVisual } from './skill-identity';
 
 export interface SkillPickerProps {
@@ -15,6 +16,7 @@ export interface SkillPickerProps {
  * 点击条目选中后自动收起（再次打开可继续叠加，或点击空白/Esc 收起）；输入 `/` 的快捷唤出继续保留（CL-369）。
  */
 export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const skills = useSkills();
@@ -75,16 +77,22 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
         aria-expanded={open}
         aria-label={
           selectedSkills.length > 0
-            ? `选择技能：已选 ${selectedSkills.map((skill) => skill.name).join('、')}`
-            : '选择技能'
+            ? t('chat.skill.selectedAria', {
+                names: selectedSkills
+                  .map((skill) => skill.name)
+                  .join(t('chat.skill.nameSeparator')),
+              })
+            : t('chat.skill.selectAria')
         }
-        title="选择本次提问使用的技能（再次打开可叠加）"
+        title={t('chat.skill.pickerTitle')}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
       >
         <Icon name="command" size={14} />
         <span className="skill-picker__trigger-label">
-          技能{selectedSkills.length > 0 ? ` ${selectedSkills.length}` : ''}
+          {selectedSkills.length > 0
+            ? t('chat.skill.labelWithCount', { count: selectedSkills.length })
+            : t('chat.skill.label')}
         </span>
         <span className="skill-picker__chevron" aria-hidden="true">
           ▾
@@ -94,12 +102,13 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
         <div
           className="skill-picker__menu"
           role="listbox"
-          aria-label="选择技能"
+          aria-label={t('chat.skill.selectAria')}
           data-testid="chat-skill-menu"
         >
           <p className="skill-picker__hint">
-            选择本次提问使用的技能（再次打开可叠加）
-            {selectedSkills.length > 0 ? ` · 已选 ${selectedSkills.length} 个` : ''}
+            {selectedSkills.length > 0
+              ? t('chat.skill.hintSelected', { count: selectedSkills.length })
+              : t('chat.skill.pickerTitle')}
           </p>
           <button
             type="button"
@@ -112,7 +121,7 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
             <span className="skill-picker__icon skill-picker__icon--muted" aria-hidden="true">
               <Icon name="x" size={13} />
             </span>
-            <span className="skill-picker__name">不使用技能</span>
+            <span className="skill-picker__name">{t('chat.skill.none')}</span>
             {selectedSkills.length === 0 ? (
               <span className="skill-picker__check" aria-hidden="true">
                 <Icon name="check" size={11} />
@@ -130,7 +139,14 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
                 aria-selected={selected}
                 className={`skill-picker__option skill-tone-${visual.tone}${selected ? ' skill-picker__option--active' : ''}`}
                 data-testid="chat-skill-option"
-                title={skill.description ? `${skill.name}：${skill.description}` : skill.name}
+                title={
+                  skill.description
+                    ? t('chat.skill.optionTitle', {
+                        name: skill.name,
+                        description: skill.description,
+                      })
+                    : skill.name
+                }
                 onClick={() => toggle(skill.id)}
               >
                 <span className="skill-picker__icon" aria-hidden="true">
@@ -138,7 +154,7 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
                 </span>
                 <span className="skill-picker__name">{skill.name}</span>
                 {skill.source === 'builtin' ? (
-                  <span className="skill-picker__badge">内置</span>
+                  <span className="skill-picker__badge">{t('chat.skill.builtin')}</span>
                 ) : null}
                 {skill.description ? (
                   <span className="skill-picker__desc">

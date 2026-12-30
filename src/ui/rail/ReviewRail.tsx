@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FileDropSubscribe, FilePicker, StagingService } from '@services';
+import { useT } from '../i18n/locale-context';
 import type { CollapsiblePanel } from '../shell/useCollapsible';
 import { StagingPanel } from '../staging/StagingPanel';
 import type { ArticleRailProps } from './ArticleRail';
@@ -40,6 +41,7 @@ export function ReviewRail({
   subscribe,
   picker,
 }: ReviewRailProps) {
+  const t = useT();
   const [tab, setTab] = useState<RailTab>('review');
   const [pending, setPending] = useState<PendingItem[]>([]);
   const [pendingOpen, setPendingOpen] = useState(false);
@@ -70,30 +72,36 @@ export function ReviewRail({
   }, [pendingOpen]);
 
   return (
-    <aside className="rail" aria-label="阅读与审核" hidden={panel.collapsed}>
+    <aside className="rail" aria-label={t('knowledge.rail.asideAria')} hidden={panel.collapsed}>
       <div className="rail__content">
         <header className="rail__head">
           <h2 className="rail__title">
-            {tab === 'article' && article ? article.note.title || '未命名笔记' : '审核台'}
+            {tab === 'article' && article
+              ? article.note.title || t('knowledge.article.untitledNote')
+              : t('knowledge.rail.titleReview')}
           </h2>
-          <div className="rail__switch" role="group" aria-label="右侧面板切换">
+          <div
+            className="rail__switch"
+            role="group"
+            aria-label={t('knowledge.rail.switchGroupAria')}
+          >
             <button
               type="button"
               className={`rail__tab${tab === 'review' ? ' rail__tab--active' : ''}`}
               aria-pressed={tab === 'review'}
               onClick={() => setTab('review')}
             >
-              待审核
+              {t('knowledge.rail.tabReview')}
             </button>
             {pending.length > 0 && (
               <div className="rail__pending" ref={pendingRef}>
                 <button
                   type="button"
                   className="rail__count"
-                  aria-label={`待审核 ${pending.length} 篇，查看标题`}
+                  aria-label={t('knowledge.rail.pendingCountAria', { count: pending.length })}
                   aria-expanded={pendingOpen}
                   aria-haspopup="dialog"
-                  title="查看待审核标题"
+                  title={t('knowledge.rail.viewPendingTitles')}
                   onClick={() => {
                     setTab('review');
                     setPendingOpen((value) => !value);
@@ -102,8 +110,14 @@ export function ReviewRail({
                   {pending.length}
                 </button>
                 {pendingOpen && (
-                  <div className="rail__pending-pop" role="dialog" aria-label="待审核标题">
-                    <p className="rail__pending-title">待审核 {pending.length} 篇</p>
+                  <div
+                    className="rail__pending-pop"
+                    role="dialog"
+                    aria-label={t('knowledge.rail.pendingDialogAria')}
+                  >
+                    <p className="rail__pending-title">
+                      {t('knowledge.rail.pendingDialogTitle', { count: pending.length })}
+                    </p>
                     <ul className="rail__pending-list">
                       {pending.map((item) => (
                         <li key={item.id}>
@@ -133,7 +147,7 @@ export function ReviewRail({
                 aria-pressed={tab === 'article'}
                 onClick={() => setTab('article')}
               >
-                文章关联
+                {t('knowledge.article.region')}
               </button>
             )}
           </div>
@@ -154,7 +168,7 @@ export function ReviewRail({
                 picker={picker}
               />
             ) : (
-              <p className="empty-hint">导入服务未接入，暂不能审核文件。</p>
+              <p className="empty-hint">{t('knowledge.rail.noStaging')}</p>
             )}
           </div>
           <div className="rail__panel rail__panel--article" hidden={tab !== 'article' || !article}>

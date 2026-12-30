@@ -1,4 +1,5 @@
 import type { IntegrityReport, TrashEntry } from '@services';
+import { useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import type { BannerError } from './diagnostics-utils';
 
@@ -8,20 +9,26 @@ export interface IntegrityReportViewProps {
 
 /** 完整性检查报告：数据库/磁盘/索引计数与缺失、未入索引、过期块列表（每类最多 10 条）。 */
 export function IntegrityReportView({ report: integrity }: IntegrityReportViewProps) {
+  const t = useT();
   return (
     <div className="settings-diagnostics__result" data-testid="integrity-report" role="status">
       <p>
-        数据库 {integrity.notesInDb} 篇 · 磁盘 {integrity.filesOnDisk} 篇 · 索引{' '}
-        {integrity.chunksInIndex} 篇
+        {t('settings.diagnostics.integrity.counts', {
+          notes: integrity.notesInDb,
+          files: integrity.filesOnDisk,
+          chunks: integrity.chunksInIndex,
+        })}
       </p>
       {integrity.missingFiles.length === 0 &&
       integrity.unindexedFiles.length === 0 &&
       integrity.staleChunks.length === 0 ? (
-        <p data-testid="integrity-clean">未发现不一致。</p>
+        <p data-testid="integrity-clean">{t('settings.diagnostics.integrity.clean')}</p>
       ) : null}
       {integrity.missingFiles.length > 0 ? (
         <div>
-          <p>数据库有但磁盘缺失（{integrity.missingFiles.length}）：</p>
+          <p>
+            {t('settings.diagnostics.integrity.missing', { count: integrity.missingFiles.length })}
+          </p>
           <ul className="settings-diagnostics__list" data-testid="integrity-missing">
             {integrity.missingFiles.slice(0, 10).map((item) => (
               <li key={item}>{item}</li>
@@ -31,7 +38,11 @@ export function IntegrityReportView({ report: integrity }: IntegrityReportViewPr
       ) : null}
       {integrity.unindexedFiles.length > 0 ? (
         <div>
-          <p>磁盘有但数据库缺失（{integrity.unindexedFiles.length}）：</p>
+          <p>
+            {t('settings.diagnostics.integrity.unindexed', {
+              count: integrity.unindexedFiles.length,
+            })}
+          </p>
           <ul className="settings-diagnostics__list" data-testid="integrity-unindexed">
             {integrity.unindexedFiles.slice(0, 10).map((item) => (
               <li key={item}>{item}</li>
@@ -41,7 +52,9 @@ export function IntegrityReportView({ report: integrity }: IntegrityReportViewPr
       ) : null}
       {integrity.staleChunks.length > 0 ? (
         <div>
-          <p>索引中的过期块（{integrity.staleChunks.length}）：</p>
+          <p>
+            {t('settings.diagnostics.integrity.stale', { count: integrity.staleChunks.length })}
+          </p>
           <ul className="settings-diagnostics__list" data-testid="integrity-stale">
             {integrity.staleChunks.slice(0, 10).map((item) => (
               <li key={item}>{item}</li>
@@ -50,7 +63,7 @@ export function IntegrityReportView({ report: integrity }: IntegrityReportViewPr
         </div>
       ) : null}
       {integrity.truncated ? (
-        <p data-testid="integrity-truncated">清单已截断，每类最多显示 10 条。</p>
+        <p data-testid="integrity-truncated">{t('settings.diagnostics.integrity.truncated')}</p>
       ) : null}
     </div>
   );
@@ -78,9 +91,10 @@ export function DiagnosticsTrash({
   onRefresh,
   onRestore,
 }: DiagnosticsTrashProps) {
+  const t = useT();
   return (
     <>
-      <p className="settings-card__title">回收站与上一版本</p>
+      <p className="settings-card__title">{t('settings.diagnostics.trash.title')}</p>
       <button
         type="button"
         className="button button--ghost settings-diagnostics__rebuild"
@@ -88,13 +102,15 @@ export function DiagnosticsTrash({
         disabled={loading}
         onClick={onRefresh}
       >
-        {loading ? '读取中…' : '刷新回收站'}
+        {loading
+          ? t('settings.diagnostics.panel.loading')
+          : t('settings.diagnostics.trash.refresh')}
       </button>
       {error ? (
         <ErrorBanner
           testId="trash-error"
           code={error.code}
-          message="回收站操作失败"
+          message={error.message ?? ''}
           detail={error.detail}
           onHelp={helpFor(error.code)}
         />
@@ -106,7 +122,7 @@ export function DiagnosticsTrash({
       ) : null}
       {entries.length === 0 && !loading ? (
         <p className="settings-diagnostics__line" data-testid="trash-empty">
-          回收站暂无备份。
+          {t('settings.diagnostics.trash.empty')}
         </p>
       ) : null}
       {entries.length > 0 ? (
@@ -123,7 +139,9 @@ export function DiagnosticsTrash({
                 disabled={restoringId === entry.id}
                 onClick={() => onRestore(entry.id)}
               >
-                {restoringId === entry.id ? '恢复中…' : '恢复'}
+                {restoringId === entry.id
+                  ? t('settings.diagnostics.panel.restoring')
+                  : t('settings.diagnostics.panel.restore')}
               </button>
             </li>
           ))}

@@ -1,6 +1,10 @@
 import { IMAGE_SIZE_OPTIONS } from '@services';
 import type { ImagePreview, ImageService } from '@services';
+import type { MessageKey } from '@kernel';
 import { useEffect, useRef, useState } from 'react';
+import { errorDisplay, type ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 
 export interface ImageGenPanelProps {
   image: ImageService;
@@ -37,6 +41,8 @@ export function ImageGenPanel({
   onNotice,
   onClose,
 }: ImageGenPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [prompt, setPrompt] = useState('');
   const [includeNote, setIncludeNote] = useState(false);
   const [alt, setAlt] = useState('');
@@ -46,7 +52,7 @@ export function ImageGenPanel({
   const [status, setStatus] = useState<'idle' | 'generating' | 'ready' | 'saving' | 'error'>(
     'idle',
   );
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
   const [previews, setPreviews] = useState<PreviewItem[]>([]);
   const controllerRef = useRef<AbortController | null>(null);
   const requestRef = useRef(0);
@@ -75,15 +81,21 @@ export function ImageGenPanel({
   );
 
   const context = noteBody.trim().slice(0, CONTEXT_CHAR_LIMIT);
+  const title = noteTitle || t('content.imageGen.unnamed');
   const finalPrompt = includeNote
-    ? [prompt.trim(), context ? `参考笔记《${noteTitle || '未命名'}》节选：\n${context}` : '']
+    ? [prompt.trim(), context ? t('content.imageGen.contextPrompt', { title, context }) : '']
         .filter(Boolean)
         .join('\n\n')
     : prompt.trim();
 
+  function fail(cause: unknown, fallback: MessageKey): void {
+    setError(errorDisplay(cause, t, fallback, locale));
+    setStatus('error');
+  }
+
   async function generate(): Promise<void> {
     if (!finalPrompt.trim()) {
-      setError('请输入提示词');
+      setError({ message: t('content.imageGen.errorPromptRequired') });
       setStatus('error');
       return;
     }
@@ -93,19 +105,26 @@ export function ImageGenPanel({
     const requestId = requestRef.current + 1;
     requestRef.current = requestId;
     setStatus('generating');
-    setError('');
+    setError(null);
     try {
-      const outcome = await image.generate({
-        prompt: finalPrompt,
-        size,
-        count,
-        signal: controller.signal,
-      });
+      const outcome = await image.generate(
+        {
+          prompt: finalPrompt,
+          size,
+          count,
+          signal: controller.signal,
+        },
+        locale,
+      );
       if (requestId !== requestRef.current || controller.signal.aborted) return;
-      if (outcome.images.length === 0) throw new Error('服务未返回任何图片');
+      if (outcome.images.length === 0) {
+        setError({ message: t('content.imageGen.errorNoImages') });
+        setStatus('error');
+        return;
+      }
       const next: PreviewItem[] = [];
       for (const draft of outcome.images as ImagePreview[]) {
-        const path = await image.save(draft);
+        const path = await image.save(draft, locale);
         if (requestId !== requestRef.current || controller.signal.aborted) return;
         next.push({ id: draft.id, path, dataUrl: toDataUrl(draft.bytes, draft.mediaType) });
       }
@@ -117,8 +136,7 @@ export function ImageGenPanel({
         setStatus('idle');
         return;
       }
-      setError(cause instanceof Error ? cause.message : '生成失败');
-      setStatus('error');
+      fail(cause, 'content.imageGen.errorGenerateFailed');
     }
   }
 
@@ -133,21 +151,26 @@ export function ImageGenPanel({
     setStatus('saving');
     try {
       const markdown = previews
-        .map((item) => image.markdown(item.path, alt.trim() || prompt.trim() || '生成配图'))
+        .map((item) =>
+          image.markdown(
+            item.path,
+            alt.trim() || prompt.trim() || t('content.imageGen.defaultAlt'),
+            locale,
+          ),
+        )
         .join('\n\n');
       onInsert(markdown);
-      onNotice?.(`已保存 ${previews.length} 张配图到 attachments/ 并插入正文`);
+      onNotice?.(t('content.imageGen.noticeSaved', { count: previews.length }));
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '保存配图失败');
-      setStatus('error');
+      fail(cause, 'content.imageGen.errorSaveFailed');
     }
   }
 
   function discard(): void {
     setPreviews([]);
     setStatus('idle');
-    setError('');
+    setError(null);
   }
 
   const busy = status === 'generating' || status === 'saving';
@@ -156,36 +179,36 @@ export function ImageGenPanel({
     <div
       className="image-gen-panel"
       role="dialog"
-      aria-label="生成配图"
+      aria-label={t('content.imageGen.title')}
       data-testid="image-gen-panel"
     >
       <div className="image-gen-panel__head">
-        <strong>生成配图</strong>
+        <strong>{t('content.imageGen.title')}</strong>
         <button
           type="button"
           className="button button--ghost"
-          aria-label="关闭生成配图"
+          aria-label={t('content.imageGen.closeAria')}
           onClick={onClose}
         >
-          关闭
+          {t('common.close')}
         </button>
       </div>
       <label className="settings-field">
-        <span>提示词</span>
+        <span>{t('content.imageGen.promptLabel')}</span>
         <textarea
           className="input"
           rows={3}
-          aria-label="配图提示词"
+          aria-label={t('content.imageGen.promptAria')}
           data-testid="image-gen-prompt"
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
         />
       </label>
       <label className="settings-field">
-        <span>图片说明（替代文本，默认同提示词）</span>
+        <span>{t('content.imageGen.altLabel')}</span>
         <input
           className="input"
-          aria-label="配图替代文本"
+          aria-label={t('content.imageGen.altAria')}
           data-testid="image-gen-alt"
           value={alt}
           onChange={(event) => setAlt(event.target.value)}
@@ -198,21 +221,27 @@ export function ImageGenPanel({
           checked={includeNote}
           onChange={(event) => setIncludeNote(event.target.checked)}
         />
-        <span>参考当前笔记</span>
+        <span>{t('content.imageGen.includeNote')}</span>
       </label>
       {includeNote ? (
         <p className="settings-hint" data-testid="image-gen-context">
           {context
-            ? `将发送：标题《${noteTitle || '未命名'}》（${(noteTitle || '').length} 字）与正文前 ${context.length} 字（共 ${noteBody.trim().length} 字）；只发送以下内容：\n${context}`
-            : `将只发送标题《${noteTitle || '未命名'}》，当前笔记正文为空。`}
+            ? t('content.imageGen.contextWithBody', {
+                title,
+                titleLength: noteTitle.length,
+                contextLength: context.length,
+                bodyLength: noteBody.trim().length,
+                context,
+              })
+            : t('content.imageGen.contextTitleOnly', { title })}
         </p>
       ) : null}
       <div className="settings-form-grid">
         <label className="settings-field settings-field--narrow">
-          <span>尺寸</span>
+          <span>{t('content.imageGen.sizeLabel')}</span>
           <select
             className="input input--select"
-            aria-label="配图尺寸"
+            aria-label={t('content.imageGen.sizeAria')}
             data-testid="image-gen-size"
             value={size}
             disabled={busy}
@@ -226,10 +255,10 @@ export function ImageGenPanel({
           </select>
         </label>
         <label className="settings-field settings-field--narrow">
-          <span>数量</span>
+          <span>{t('content.imageGen.countLabel')}</span>
           <select
             className="input input--select"
-            aria-label="配图数量"
+            aria-label={t('content.imageGen.countAria')}
             data-testid="image-gen-count"
             value={count}
             disabled={busy}
@@ -251,7 +280,11 @@ export function ImageGenPanel({
           disabled={busy}
           onClick={() => void generate()}
         >
-          {status === 'generating' ? '生成中…' : status === 'error' ? '重试生成' : '生成'}
+          {status === 'generating'
+            ? t('content.imageGen.generating')
+            : status === 'error'
+              ? t('content.imageGen.retry')
+              : t('content.imageGen.generate')}
         </button>
         {status === 'generating' ? (
           <button
@@ -260,7 +293,7 @@ export function ImageGenPanel({
             data-testid="image-gen-cancel"
             onClick={cancel}
           >
-            取消生成
+            {t('content.imageGen.cancel')}
           </button>
         ) : null}
         {previews.length > 0 ? (
@@ -272,7 +305,7 @@ export function ImageGenPanel({
               disabled={status === 'saving'}
               onClick={confirm}
             >
-              {status === 'saving' ? '保存中…' : '使用并插入'}
+              {status === 'saving' ? t('content.imageGen.saving') : t('content.imageGen.confirm')}
             </button>
             <button
               type="button"
@@ -281,26 +314,29 @@ export function ImageGenPanel({
               disabled={status === 'saving'}
               onClick={discard}
             >
-              丢弃
+              {t('content.imageGen.discard')}
             </button>
           </>
         ) : null}
       </div>
       <p className="settings-hint" data-testid="image-gen-status" role="status">
         {status === 'generating'
-          ? '正在请求图像生成服务…'
+          ? t('content.imageGen.statusGenerating')
           : status === 'ready'
-            ? `已生成 ${previews.length} 张，确认后保存到 attachments/ 并插入光标处；丢弃不会写入正文。`
+            ? t('content.imageGen.statusReady', { count: previews.length })
             : status === 'saving'
-              ? '正在保存到 attachments/…'
-              : status === 'error'
-                ? `生成失败：${error}`
-                : '生成结果先预览，不会自动写入正文。'}
+              ? t('content.imageGen.statusSaving')
+              : status === 'error' && error
+                ? t('content.imageGen.statusError', { message: error.message })
+                : t('content.imageGen.statusIdle')}
       </p>
       {status === 'error' && error ? (
-        <p className="error-banner" role="alert" data-testid="image-gen-error">
-          {error}
-        </p>
+        <ErrorBanner
+          message={error.message}
+          {...(error.code ? { code: error.code } : {})}
+          {...(error.detail ? { detail: error.detail } : {})}
+          testId="image-gen-error"
+        />
       ) : null}
       {previews.length > 0 ? (
         <div className="image-gen-panel__previews" data-testid="image-gen-previews">
@@ -308,7 +344,7 @@ export function ImageGenPanel({
             <figure key={item.id} className="image-gen-panel__figure">
               <img
                 src={item.dataUrl}
-                alt={alt.trim() || prompt.trim() || '生成配图预览'}
+                alt={alt.trim() || prompt.trim() || t('content.imageGen.previewAlt')}
                 data-testid="image-gen-preview"
               />
               <figcaption className="settings-hint">{item.path}</figcaption>

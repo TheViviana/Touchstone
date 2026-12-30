@@ -98,7 +98,7 @@ test('未接入图像服务时菜单没有「生成配图」；接入后展开�
   await userEvent.type(screen.getByTestId('image-gen-prompt'), '一只猫');
   await userEvent.click(screen.getByTestId('image-gen-generate'));
   await userEvent.click(await screen.findByTestId('image-gen-confirm'));
-  expect(image.markdown).toHaveBeenCalledWith('attachments/a.png', '一只猫');
+  expect(image.markdown).toHaveBeenCalledWith('attachments/a.png', '一只猫', 'zh-Hans');
   expect(insertMock).toHaveBeenCalledWith('![一只猫](attachments/a.png)');
   expect(updateBody).not.toHaveBeenCalled();
   await waitFor(() => expect(screen.queryByTestId('image-gen-panel')).toBeNull());
@@ -186,10 +186,13 @@ test('朗读全文：菜单项切换播放态，⋯ 旁浮出停止按钮；空�
   await userEvent.click(screen.getByTestId('note-speak-full'));
   expect(screen.getByTestId('note-speech-status')).toHaveTextContent('正在合成语音…');
   expect(screen.getByTestId('note-speak-stop')).toBeInTheDocument();
-  expect(svc.synthesize).toHaveBeenCalledWith({
-    text: '全文内容',
-    signal: expect.any(AbortSignal),
-  });
+  expect(svc.synthesize).toHaveBeenCalledWith(
+    {
+      text: '全文内容',
+      signal: expect.any(AbortSignal),
+    },
+    'zh-Hans',
+  );
   await openMenu();
   expect(screen.getByTestId('note-speak-full')).toHaveTextContent('停止朗读');
   await userEvent.click(screen.getByTestId('note-speak-stop'));
@@ -241,10 +244,13 @@ test('朗读选中：无选区时菜单项禁用并说明原因，有选区提�
   expect(enabledItem).not.toHaveAttribute('title');
   await userEvent.click(enabledItem);
   await waitFor(() => expect(svc.synthesize).toHaveBeenCalled());
-  expect(svc.synthesize).toHaveBeenCalledWith({
-    text: '选中的句子',
-    signal: expect.any(AbortSignal),
-  });
+  expect(svc.synthesize).toHaveBeenCalledWith(
+    {
+      text: '选中的句子',
+      signal: expect.any(AbortSignal),
+    },
+    'zh-Hans',
+  );
   await waitFor(() => expect(getSpeechSnapshot().status).toBe('idle'));
 
   configureSpeech(

@@ -2,8 +2,9 @@
  * 全局朗读运行时（ADR 0046）：同一时间只允许一个朗读任务；
  * 开新任务 / 停止 / 页面卸载时中断当前音频与请求；长文本按句分块逐段合成播放。
  */
-import { splitSpeechText } from '@kernel';
+import { splitSpeechText, translate } from '@kernel';
 import type { SpeechService } from '@services';
+import { documentLocale } from '../i18n/current-locale';
 
 export interface AudioPlayer {
   play(bytes: Uint8Array, mediaType: string): Promise<void>;
@@ -36,7 +37,7 @@ let token = 0;
 let controller: AbortController | null = null;
 
 function abortError(): Error {
-  const error = new Error('播放已停止');
+  const error = new Error(translate(documentLocale(), 'runtime.speech.stopped'));
   error.name = 'AbortError';
   return error;
 }
@@ -66,7 +67,7 @@ function createDefaultPlayer(): AudioPlayer {
     async play(bytes, mediaType) {
       cleanup();
       if (typeof Audio === 'undefined' || typeof URL.createObjectURL !== 'function') {
-        throw new Error('当前环境不支持音频播放');
+        throw new Error(translate(documentLocale(), 'runtime.speech.unsupported'));
       }
       url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType }));
       audio = new Audio(url);
@@ -82,14 +83,17 @@ function createDefaultPlayer(): AudioPlayer {
         };
         settlePending = settle;
         element.onended = () => settle();
-        element.onerror = () => settle(new Error('音频播放失败：格式不受支持或输出格式不匹配'));
+        element.onerror = () =>
+          settle(new Error(translate(documentLocale(), 'runtime.speech.formatError')));
         try {
           const started = element.play();
           if (started && typeof started.catch === 'function') {
-            void started.catch(() => settle(new Error('音频播放失败：浏览器拒绝了播放')));
+            void started.catch(() =>
+              settle(new Error(translate(documentLocale(), 'runtime.speech.playRejected'))),
+            );
           }
         } catch {
-          settle(new Error('音频播放失败：浏览器拒绝了播放'));
+          settle(new Error(translate(documentLocale(), 'runtime.speech.playRejected')));
         }
       });
     },
@@ -147,8 +151,15 @@ export function isSpeaking(snapshot: SpeechSnapshot, taskId: string): boolean {
 export async function speakText(taskId: string, rawText: string): Promise<void> {
   const text = rawText.trim();
   const scope = scopeOf(taskId);
+  const locale = documentLocale();
   if (text === '') {
-    emit({ taskId, scope, status: 'error', message: null, error: '没有可朗读的内容' });
+    emit({
+      taskId,
+      scope,
+      status: 'error',
+      message: null,
+      error: translate(locale, 'runtime.speech.empty'),
+    });
     return;
   }
   stopSpeech();
@@ -158,7 +169,7 @@ export async function speakText(taskId: string, rawText: string): Promise<void> 
       scope,
       status: 'error',
       message: null,
-      error: '语音服务未接入：请在「设置 → 语音」中配置语音合成服务',
+      error: translate(locale, 'runtime.speech.notConfigured'),
     });
     return;
   }
@@ -170,21 +181,30 @@ export async function speakText(taskId: string, rawText: string): Promise<void> 
   try {
     for (let index = 0; index < chunks.length; index += 1) {
       if (myToken !== token) return;
-      const progress = chunks.length > 1 ? `（${index + 1}/${chunks.length} 段）` : '';
+      const progress =
+        chunks.length > 1
+          ? translate(locale, 'runtime.speech.progress', {
+              index: index + 1,
+              total: chunks.length,
+            })
+          : '';
       emit({
         taskId,
         scope,
         status: 'synthesizing',
-        message: `正在合成语音${progress}…`,
+        message: translate(locale, 'runtime.speech.synthesizing', { progress }),
         error: null,
       });
-      const audio = await service.synthesize({ text: chunks[index]!, signal: abort.signal });
+      const audio = await service.synthesize(
+        { text: chunks[index]!, signal: abort.signal },
+        locale,
+      );
       if (myToken !== token) return;
       emit({
         taskId,
         scope,
         status: 'playing',
-        message: `正在朗读${progress}…`,
+        message: translate(locale, 'runtime.speech.playing', { progress }),
         error: null,
       });
       await activePlayer.play(audio.bytes, audio.mediaType);
@@ -208,7 +228,7 @@ export async function speakText(taskId: string, rawText: string): Promise<void> 
       scope,
       status: 'error',
       message: null,
-      error: error instanceof Error ? error.message : '朗读失败',
+      error: error instanceof Error ? error.message : translate(locale, 'runtime.speech.failed'),
     });
   }
 }

@@ -2,13 +2,17 @@
  * AI 写作面板：编辑/校验/保存提示词包 YAML，生成后先看行级差异，点「接受写入」才回填正文。
  * 每次生成展示模型、提示词哈希、耗时与 token 估算（与 `.touchstone/generations/` 记录一致）。
  */
-import { DEFAULT_PROMPT_PACK_YAML, toTouchstoneError } from '@kernel';
+import { LOCALES, defaultPromptPackYaml } from '@kernel';
 import type { PromptPackValidation } from '@kernel';
 import type { WritingPackSummary, WritingProposal, WritingService } from '@services';
 import { useEffect, useMemo, useState } from 'react';
 import { AssistantContextBar } from '../assistant/AssistantContextBar';
 import { buildExtraPrompt, selectedMemoryContext } from '../assistant/assistant-context';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { diffText } from '../staging/preview-diff';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { Icon } from '../shell/Icon';
 import { useServices } from '../shell/services-context';
 
@@ -21,11 +25,14 @@ export interface WritingPanelProps {
   onNotice?(message: string): void;
 }
 
-function validationText(validation: PromptPackValidation): string {
+function validationText(validation: PromptPackValidation, t: ReturnType<typeof useT>): string {
   if (validation.ok && validation.pack) {
-    return `校验通过：${validation.pack.name}（v${validation.pack.version}）`;
+    return t('verdict.write.validationPassed', {
+      name: validation.pack.name,
+      version: validation.pack.version,
+    });
   }
-  return validation.errors.join('；');
+  return validation.errors.join(t('verdict.write.validationSeparator'));
 }
 
 export function WritingPanel({
@@ -36,10 +43,12 @@ export function WritingPanel({
   onClose,
   onNotice,
 }: WritingPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const { assistant } = useServices();
   const [packs, setPacks] = useState<WritingPackSummary[]>([]);
   const [selectedId, setSelectedId] = useState('');
-  const [yaml, setYaml] = useState(DEFAULT_PROMPT_PACK_YAML);
+  const [yaml, setYaml] = useState(() => defaultPromptPackYaml(locale));
   const [loadingPacks, setLoadingPacks] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -48,13 +57,22 @@ export function WritingPanel({
   const [promptId, setPromptId] = useState<string | null>(null);
   const [skillId, setSkillId] = useState<string | null>(null);
   const [proposal, setProposal] = useState<WritingProposal | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ErrorDisplay | null>(null);
+  const defaultPacks = useMemo(
+    () => new Set(LOCALES.map((item) => defaultPromptPackYaml(item))),
+    [],
+  );
+
+  // 语言切换时，若编辑区仍是任一语言的默认模板（用户未改过），同步为当前语言的默认包。
+  useEffect(() => {
+    setYaml((current) => (defaultPacks.has(current) ? defaultPromptPackYaml(locale) : current));
+  }, [defaultPacks, locale]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const list = await service.listPacks();
+        const list = await service.listPacks(locale);
         if (cancelled) return;
         setPacks(list);
         const first = list[0];
@@ -63,14 +81,16 @@ export function WritingPanel({
           const raw = await service.loadPack(first.id);
           if (!cancelled) {
             if (raw === null) {
-              setError(`提示词包不存在：${first.id}`);
+              setError({ message: t('verdict.write.packMissing', { id: first.id }) });
             } else {
               setYaml(raw);
             }
           }
         }
       } catch (reason) {
-        if (!cancelled) setError(toTouchstoneError(reason).message);
+        if (!cancelled) {
+          setError(errorDisplay(reason, t, 'verdict.write.error.packsLoad', locale));
+        }
       } finally {
         if (!cancelled) setLoadingPacks(false);
       }
@@ -78,9 +98,9 @@ export function WritingPanel({
     return () => {
       cancelled = true;
     };
-  }, [service]);
+  }, [service, t, locale]);
 
-  const validation = useMemo(() => service.validatePack(yaml), [service, yaml]);
+  const validation = useMemo(() => service.validatePack(yaml, locale), [service, yaml, locale]);
   const diff = useMemo(
     () => (proposal ? diffText(proposal.original, proposal.proposal, 'markdown') : null),
     [proposal],
@@ -91,28 +111,28 @@ export function WritingPanel({
 
   async function refreshPacks(preferId: string) {
     try {
-      const list = await service.listPacks();
+      const list = await service.listPacks(locale);
       setPacks(list);
       if (list.some((item) => item.id === preferId)) setSelectedId(preferId);
     } catch (reason) {
-      setError(toTouchstoneError(reason).message);
+      setError(errorDisplay(reason, t, 'verdict.write.error.packRefresh', locale));
     }
   }
 
   async function handleSelect(id: string) {
     setSelectedId(id);
     setSaved(false);
-    setError('');
+    setError(null);
     setProposal(null);
     try {
       const raw = await service.loadPack(id);
       if (raw === null) {
-        setError(`提示词包不存在：${id}`);
+        setError({ message: t('verdict.write.packMissing', { id }) });
         return;
       }
       setYaml(raw);
     } catch (reason) {
-      setError(toTouchstoneError(reason).message);
+      setError(errorDisplay(reason, t, 'verdict.write.error.packLoad', locale));
     }
   }
 
@@ -120,17 +140,17 @@ export function WritingPanel({
     if (!validation.ok) return;
     setSaving(true);
     setSaved(false);
-    setError('');
+    setError(null);
     try {
-      const result = await service.savePack(yaml);
+      const result = await service.savePack(yaml, locale);
       setYaml(result.yaml);
       setSelectedId(result.pack.id);
       setSaved(true);
       setProposal(null);
       await refreshPacks(result.pack.id);
-      onNotice?.('提示词包已保存');
+      onNotice?.(t('verdict.write.packSaved'));
     } catch (reason) {
-      setError(toTouchstoneError(reason).message);
+      setError(errorDisplay(reason, t, 'verdict.write.error.packSave', locale));
     } finally {
       setSaving(false);
     }
@@ -139,27 +159,30 @@ export function WritingPanel({
   async function handleGenerate() {
     if (!canGenerate) return;
     setGenerating(true);
-    setError('');
+    setError(null);
     setProposal(null);
     try {
-      const extraPrompt = buildExtraPrompt(assistant, 'editor', promptId, skillId);
+      const extraPrompt = buildExtraPrompt(assistant, 'editor', promptId, skillId, locale);
       const memoryContext = await selectedMemoryContext(
         assistant,
         'editor',
         instruction.trim() !== '' ? instruction : body.slice(0, 200),
       );
-      const result = await service.generate({
-        noteId,
-        body,
-        packId: selectedId,
-        ...(instruction.trim() !== '' ? { instruction: instruction.trim() } : {}),
-        ...(extraPrompt ? { extraPrompt } : {}),
-        ...(memoryContext ? { memoryContext } : {}),
-      });
+      const result = await service.generate(
+        {
+          noteId,
+          body,
+          packId: selectedId,
+          ...(instruction.trim() !== '' ? { instruction: instruction.trim() } : {}),
+          ...(extraPrompt ? { extraPrompt } : {}),
+          ...(memoryContext ? { memoryContext } : {}),
+        },
+        locale,
+      );
       setProposal(result);
-      onNotice?.('生成完成：请查看差异预览后决定是否写入');
+      onNotice?.(t('verdict.write.generatedNotice'));
     } catch (reason) {
-      setError(toTouchstoneError(reason).message);
+      setError(errorDisplay(reason, t, 'verdict.write.error.generate', locale));
     } finally {
       setGenerating(false);
     }
@@ -173,19 +196,16 @@ export function WritingPanel({
   }
 
   return (
-    <section className="writing-panel" aria-label="AI 写作">
+    <section className="writing-panel" aria-label={t('verdict.write.title')}>
       <div className="writing-panel__head">
-        <strong>AI 写作</strong>
-        <span className="writing-panel__hint">
-          提示词包来自
-          prompts/*.yaml；可叠加长期提示词、技能与回忆，生成只进入差异预览，接受后才写入正文。
-        </span>
+        <strong>{t('verdict.write.title')}</strong>
+        <span className="writing-panel__hint">{t('verdict.write.hint')}</span>
         {onClose && (
           <button
             type="button"
             className="button button--ghost button--icon"
-            aria-label="关闭写作面板"
-            title="关闭写作面板"
+            aria-label={t('verdict.write.close')}
+            title={t('verdict.write.close')}
             onClick={onClose}
           >
             <Icon name="x" />
@@ -204,38 +224,38 @@ export function WritingPanel({
 
       <div className="writing-panel__row">
         <label className="writing-panel__label" htmlFor="writing-pack-select">
-          提示词包
+          {t('verdict.write.packLabel')}
         </label>
         <select
           id="writing-pack-select"
           className="input input--select"
-          aria-label="选择提示词包"
+          aria-label={t('verdict.write.packSelectAria')}
           value={selectedId}
           disabled={loadingPacks || packs.length === 0}
           onChange={(event) => void handleSelect(event.target.value)}
         >
-          {packs.length === 0 && <option value="">默认模板（保存后创建）</option>}
+          {packs.length === 0 && <option value="">{t('verdict.write.defaultPackOption')}</option>}
           {packs.map((pack) => (
             <option key={pack.id} value={pack.id}>
               {pack.name}
-              {pack.valid ? '' : '（校验未通过）'}
+              {pack.valid ? '' : t('verdict.write.invalidPackSuffix')}
             </option>
           ))}
         </select>
         <button
           type="button"
           className="button"
-          aria-label="保存提示词包"
+          aria-label={t('verdict.write.savePack')}
           disabled={!canSave}
           onClick={() => void handleSave()}
         >
-          {saving ? '保存中…' : '保存提示词包'}
+          {saving ? t('verdict.write.saving') : t('verdict.write.savePack')}
         </button>
       </div>
 
       <textarea
         className="input writing-panel__yaml"
-        aria-label="提示词包 YAML"
+        aria-label={t('verdict.write.yamlAria')}
         spellCheck={false}
         rows={10}
         value={yaml}
@@ -250,64 +270,69 @@ export function WritingPanel({
         data-testid="pack-validation"
         role={validation.ok ? 'status' : 'alert'}
       >
-        {validationText(validation)}
-        {saved ? ' · 已保存' : ''}
+        {validationText(validation, t)}
+        {saved ? t('verdict.write.savedSuffix') : ''}
       </p>
 
       <div className="writing-panel__row">
         <label className="writing-panel__label" htmlFor="writing-instruction">
-          写作要求
+          {t('verdict.write.instructionLabel')}
         </label>
         <input
           id="writing-instruction"
           className="input"
-          aria-label="写作要求"
-          placeholder="可选，例如：更短、保留术语、改成列表"
+          aria-label={t('verdict.write.instructionLabel')}
+          placeholder={t('verdict.write.instructionPlaceholder')}
           value={instruction}
           onChange={(event) => setInstruction(event.target.value)}
         />
         <button
           type="button"
           className="button button--accent"
-          aria-label="生成改写"
+          aria-label={t('verdict.write.generate')}
           disabled={!canGenerate}
-          title={body.trim() === '' ? '正文为空，无法生成' : undefined}
+          title={body.trim() === '' ? t('verdict.write.bodyEmptyTitle') : undefined}
           onClick={() => void handleGenerate()}
         >
-          {generating ? '生成中…' : '生成改写'}
+          {generating ? t('verdict.write.generating') : t('verdict.write.generate')}
         </button>
       </div>
 
-      {error !== '' && (
-        <p className="error-banner" role="alert" data-testid="writing-error">
-          {error}
-        </p>
-      )}
+      {error ? (
+        <ErrorBanner
+          message={error.message}
+          detail={error.detail}
+          code={error.code}
+          testId="writing-error"
+        />
+      ) : null}
 
       {proposal && diff && (
         <div className="writing-proposal" data-testid="writing-proposal">
           <div className="writing-meta" data-testid="writing-meta">
-            <span>模型：{proposal.record.model}</span>
-            <span>提示词哈希：{proposal.record.promptHash}</span>
-            <span>耗时：{proposal.record.durationMs} ms</span>
-            <span>token 估算：{proposal.record.tokenEstimate}</span>
+            <span>{t('verdict.write.model', { model: proposal.record.model })}</span>
+            <span>{t('verdict.write.promptHash', { hash: proposal.record.promptHash })}</span>
+            <span>{t('verdict.write.duration', { ms: proposal.record.durationMs })}</span>
+            <span>
+              {t('verdict.write.tokenEstimate', { tokens: proposal.record.tokenEstimate })}
+            </span>
           </div>
           {proposal.reasoning && proposal.reasoning.trim() !== '' && (
             <details className="reasoning-fold" data-testid="writing-reasoning">
-              <summary>思考过程</summary>
+              <summary>{t('verdict.write.reasoning')}</summary>
               <div className="reasoning-fold__text">{proposal.reasoning}</div>
             </details>
           )}
           <div className="staging-diff">
             <div className="staging-diff__head">
-              <span>差异预览</span>
+              <span>{t('verdict.write.diffPreview')}</span>
               <span className="staging-diff__stats" data-testid="writing-diff-stats">
                 +{diff.additions} / -{diff.removals}
               </span>
             </div>
             {diff.lines.length === 0 ? (
               <p className="empty-hint" data-testid="writing-diff-empty">
-                改写结果与原文一致
+                {t('verdict.write.diffEmpty')}
               </p>
             ) : (
               <ol className="staging-diff__list" data-testid="writing-diff">
@@ -329,18 +354,18 @@ export function WritingPanel({
             <button
               type="button"
               className="button button--accent"
-              aria-label="接受写入"
+              aria-label={t('verdict.write.accept')}
               onClick={handleAccept}
             >
-              接受写入
+              {t('verdict.write.accept')}
             </button>
             <button
               type="button"
               className="button"
-              aria-label="放弃建议"
+              aria-label={t('verdict.write.discard')}
               onClick={() => setProposal(null)}
             >
-              放弃建议
+              {t('verdict.write.discard')}
             </button>
           </div>
         </div>

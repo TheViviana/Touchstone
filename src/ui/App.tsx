@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { shouldShowOnboarding, toTouchstoneError } from '@kernel';
+import { shouldShowOnboarding, toTouchstoneError, translate } from '@kernel';
 import type {
   AppConfigValues,
   AskService,
@@ -28,6 +28,9 @@ import { readOnboardingPref } from './settings/prefs';
 import { requestOpenSettings, subscribeOnboardingRestart } from './settings/settings-events';
 import { AppServicesProvider } from './shell/services-context';
 import type { AppServices } from './shell/services-context';
+import { documentLocale } from './i18n/current-locale';
+import { errorDisplay } from './i18n/error-display';
+import { LocaleProvider, useLocale, useT } from './i18n/locale-context';
 import { TitleBar } from './shell/TitleBar';
 import { useCollapsible } from './shell/useCollapsible';
 import { useTheme } from './shell/useTheme';
@@ -78,18 +81,28 @@ export interface AppProps extends Omit<
 const chatClock = { now: () => new Date().toISOString() };
 const chatIds = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 
-const ROUTE_LABEL = {
-  workspace: '工作台',
-  chat: '对话',
-  knowledge: '知识库',
+const ROUTE_LABEL_KEYS = {
+  workspace: 'shell.leftNav.workspace',
+  chat: 'shell.leftNav.chat',
+  knowledge: 'shell.leftNav.knowledge',
 } as const;
 
 /**
  * 应用壳（P0）：36px 顶栏卡 + 「左导航卡 + 路由视图」+ 共用 28px 状态栏卡。
  * 系统标题栏隐藏后由顶栏卡承担窗口拖动（data-drag-region）；主题切换与最近任务收进顶栏右侧。
  */
-export function App({
-  services,
+export function App(props: AppProps) {
+  const { services, ...shellProps } = props;
+  return (
+    <AppServicesProvider services={services}>
+      <LocaleProvider store={services.locale}>
+        <AppShell {...shellProps} />
+      </LocaleProvider>
+    </AppServicesProvider>
+  );
+}
+
+function AppShell({
   store,
   ask,
   knowledge,
@@ -107,7 +120,9 @@ export function App({
   onDragStart,
   onOpenExternal,
   ...workspaceProps
-}: AppProps) {
+}: Omit<AppProps, 'services'>) {
+  const t = useT();
+  const locale = useLocale();
   const route = useAppRoute();
   const [theme, toggleTheme] = useTheme();
   const appearance = useAppearancePreferences();
@@ -129,7 +144,7 @@ export function App({
   const [integrityError, setIntegrityError] = useState<{
     code: string;
     message: string;
-    detail: string;
+    detail?: string;
     action: 'db' | 'index' | 'export';
   } | null>(null);
   const [onboarding, setOnboarding] = useState<{ config: AppConfigValues | null } | null>(null);
@@ -144,10 +159,19 @@ export function App({
 
   function rememberIntegrityFailure(error: unknown, action: 'db' | 'index' | 'export'): void {
     const mapped = toTouchstoneError(error);
-    const message =
-      action === 'db' ? '重建数据库失败' : action === 'index' ? '重建索引失败' : '导出诊断包失败';
-    const detail = error instanceof Error && error.message ? error.message : mapped.message;
-    setIntegrityError({ code: mapped.code, message, detail, action });
+    const fallbackKey =
+      action === 'db'
+        ? 'workspace.app.integrity.rebuildDbFailed'
+        : action === 'index'
+          ? 'workspace.app.integrity.rebuildIndexFailed'
+          : 'workspace.app.integrity.exportDiagnosticsFailed';
+    const display = errorDisplay(mapped, t, fallbackKey, locale);
+    setIntegrityError({
+      code: display.code ?? mapped.code,
+      message: display.message,
+      ...(display.detail !== undefined ? { detail: display.detail } : {}),
+      action,
+    });
   }
   // 首次配置向导（T4 · E2，ADR 0076）：只在注入设置服务的宿主判断；读取配置失败不弹，避免误扰。
   useEffect(() => {
@@ -213,7 +237,9 @@ export function App({
       .checkOnStartup()
       .then((info) => {
         if (cancelled || !info?.available || !info.version) return;
-        setNotice(`发现新版本 ${info.version}，可在设置 → 诊断与维护中更新`);
+        setNotice(
+          translate(documentLocale(), 'workspace.app.updateAvailable', { version: info.version }),
+        );
       })
       .catch(() => undefined);
     return () => {
@@ -240,7 +266,7 @@ export function App({
     setIntegrityError(null);
     try {
       const path = await diagnostics.exportBundle();
-      setNotice(`诊断包已导出：${path}`);
+      setNotice(t('workspace.app.diagnosticsExported', { path }));
     } catch (error) {
       rememberIntegrityFailure(error, 'export');
     } finally {
@@ -303,12 +329,12 @@ export function App({
   };
 
   const statusMessage =
-    notice || (route === 'chat' ? '答案与引用来自本地知识库' : '自动保存已开启');
+    notice || t(route === 'chat' ? 'workspace.app.statusChat' : 'workspace.app.statusAutosave');
 
   function openIndexedDocument(doc: string): void {
     const note = findNoteForDocument(snapshot.notes, doc);
     if (!note) {
-      setNotice(`未找到已索引文档「${doc}」对应的笔记，请先在工作区同步索引`);
+      setNotice(t('workspace.app.indexedDocMissing', { doc }));
       return;
     }
     void store.open(note.id).then(() => {
@@ -318,7 +344,7 @@ export function App({
   }
 
   return (
-    <AppServicesProvider services={services}>
+    <>
       <div
         className="app-shell"
         // 启动自检横幅独占 auto 行：避免占用 1fr 行把 app-body 挤进状态栏高度（RB-10 回归）。
@@ -379,7 +405,7 @@ export function App({
             onOpenExternal={onOpenExternal}
             onClearChats={() => {
               sessions.clear();
-              setNotice('已清空对话历史');
+              setNotice(t('workspace.app.chatsCleared'));
             }}
             knowledgeAvailable={knowledge !== undefined}
           />
@@ -400,8 +426,8 @@ export function App({
               }}
             />
           ) : route === 'chat' ? (
-            <section className="route-placeholder" aria-label="对话">
-              <p className="empty-hint">问答服务未接入。</p>
+            <section className="route-placeholder" aria-label={t('shell.leftNav.chat')}>
+              <p className="empty-hint">{t('workspace.app.chatUnavailable')}</p>
             </section>
           ) : route === 'knowledge' && knowledge ? (
             <KnowledgeView
@@ -411,8 +437,8 @@ export function App({
               tagsForDocument={(doc) => tagsForIndexedDocument(snapshot.notes, doc)}
             />
           ) : route === 'knowledge' ? (
-            <section className="route-placeholder" aria-label="知识库">
-              <p className="empty-hint">知识库服务未接入。</p>
+            <section className="route-placeholder" aria-label={t('shell.leftNav.knowledge')}>
+              <p className="empty-hint">{t('workspace.app.knowledgeUnavailable')}</p>
             </section>
           ) : (
             <WorkspaceView
@@ -429,17 +455,21 @@ export function App({
             />
           )}
         </div>
-        <footer className="app-statusbar" aria-label="状态栏">
+        <footer className="app-statusbar" aria-label={t('workspace.app.statusBarAria')}>
           <span
             className={`status-dot${snapshot.dirty ? ' status-dot--dirty' : ''}`}
             aria-hidden="true"
           />
-          <span className="statusbar__item">{snapshot.notes.length} 篇笔记</span>
           <span className="statusbar__item">
-            {snapshot.dirty ? '有未保存修改' : '已同步到磁盘'}
+            {t('workspace.app.noteCount', { count: snapshot.notes.length })}
+          </span>
+          <span className="statusbar__item">
+            {t(snapshot.dirty ? 'workspace.app.unsavedChanges' : 'workspace.app.syncedToDisk')}
           </span>
           <span className="statusbar__item">{statusMessage}</span>
-          <span className="statusbar__meta">本地 Markdown · {ROUTE_LABEL[route]}</span>
+          <span className="statusbar__meta">
+            {t('workspace.app.meta', { route: t(ROUTE_LABEL_KEYS[route]) })}
+          </span>
         </footer>
       </div>
       {onboarding ? (
@@ -450,6 +480,6 @@ export function App({
           onClose={() => setOnboarding(null)}
         />
       ) : null}
-    </AppServicesProvider>
+    </>
   );
 }

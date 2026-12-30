@@ -4,6 +4,7 @@
  */
 import { useState } from 'react';
 import type { ConceptNotesService } from '@services';
+import { useT } from '../i18n/locale-context';
 import { useConceptNotes } from './useConceptNotes';
 
 export interface ConceptsPanelProps {
@@ -13,6 +14,7 @@ export interface ConceptsPanelProps {
 }
 
 export function ConceptsPanel({ noteId, concepts }: ConceptsPanelProps) {
+  const t = useT();
   const { terms, notes, add, remove, setNote } = useConceptNotes(noteId, concepts);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -36,8 +38,8 @@ export function ConceptsPanel({ noteId, concepts }: ConceptsPanelProps) {
       >
         <input
           className="input concept-add__input"
-          aria-label="添加概念"
-          placeholder="输入概念后回车添加"
+          aria-label={t('knowledge.concepts.addAria')}
+          placeholder={t('knowledge.concepts.addPlaceholder')}
           maxLength={80}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -47,11 +49,11 @@ export function ConceptsPanel({ noteId, concepts }: ConceptsPanelProps) {
           className="button button--ghost concept-add__button"
           disabled={draft.trim() === '' || terms.includes(draft.trim())}
         >
-          添加
+          {t('knowledge.action.add')}
         </button>
       </form>
       {terms.length === 0 ? (
-        <p className="rail-empty">还没有手动添加的概念。</p>
+        <p className="rail-empty">{t('knowledge.concepts.empty')}</p>
       ) : (
         <ul className="concept-list">
           {terms.map((term) => {
@@ -64,19 +66,23 @@ export function ConceptsPanel({ noteId, concepts }: ConceptsPanelProps) {
                     type="button"
                     className="concept__term"
                     aria-expanded={open}
-                    aria-label={`概念 ${term}`}
+                    aria-label={t('knowledge.concepts.termAria', { term })}
                     onClick={() => setExpanded(open ? null : term)}
                   >
                     <span className="concept__name">{term}</span>
                     {text.trim() && (
-                      <span className="concept__dot" title="已有解释" aria-hidden="true" />
+                      <span
+                        className="concept__dot"
+                        title={t('knowledge.concepts.hasNote')}
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                   <button
                     type="button"
                     className="concept__remove"
-                    aria-label={`删除概念 ${term}`}
-                    title="删除概念"
+                    aria-label={t('knowledge.concepts.removeAria', { term })}
+                    title={t('knowledge.concepts.removeTitle')}
                     onClick={() => {
                       if (open) setExpanded(null);
                       remove(term);
@@ -88,8 +94,8 @@ export function ConceptsPanel({ noteId, concepts }: ConceptsPanelProps) {
                 {open && (
                   <textarea
                     className="concept__note"
-                    aria-label={`${term} 的解释`}
-                    placeholder="写一段自己的解释；拖拽下边缘可调整高度"
+                    aria-label={t('knowledge.concepts.noteAria', { term })}
+                    placeholder={t('knowledge.concepts.notePlaceholder')}
                     rows={2}
                     value={text}
                     onChange={(event) => setNote(term, event.target.value)}

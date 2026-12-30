@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, translate } from '@kernel';
+import type { Locale } from '@kernel';
 import type { AssistantScope, AssistantStores } from '@services';
 
 /** 本次生成/提问启用的提示词与技能正文：两者都来自本机资料库，不访问外部服务。 */
@@ -11,16 +13,20 @@ export function buildExtraPrompt(
   scope: AssistantScope,
   promptId: string | null,
   skillIds: string | readonly string[] | null,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
   const parts: string[] = [];
   const prompt = promptId
-    ? assistant.promptLibrary.get(scope).find((item) => item.id === promptId)
+    ? assistant.promptLibrary.get(scope, locale).find((item) => item.id === promptId)
     : undefined;
   if (prompt) parts.push(prompt.content);
-  const library = assistant.skillLibrary.list();
+  const library = assistant.skillLibrary.list(locale);
   for (const skillId of skillIdList(skillIds)) {
     const skill = library.find((item) => item.id === skillId);
-    if (skill) parts.push(`技能「${skill.name}」：\n${skill.content}`);
+    if (skill) {
+      const prefix = translate(locale, 'chat.skill.contextPrefix', { name: skill.name });
+      parts.push(`${prefix}\n${skill.content}`);
+    }
   }
   return parts.join('\n\n');
 }

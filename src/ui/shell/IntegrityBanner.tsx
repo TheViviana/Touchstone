@@ -1,4 +1,5 @@
 import type { IntegrityReport } from '@services';
+import { useT } from '../i18n/locale-context';
 import { ErrorBanner } from './ErrorBanner';
 import { errorHelpHandler } from './error-help';
 
@@ -32,12 +33,18 @@ export function IntegrityBanner({
   bannerError,
   onOpenExternal,
 }: IntegrityBannerProps) {
+  const t = useT();
   return (
     <div className="error-banner" role="alert" data-testid="integrity-banner">
       <span className="error-banner__message" data-testid="integrity-summary">
-        启动自检发现不一致：数据库 {report.notesInDb} 篇 · 磁盘 {report.filesOnDisk} 篇 · 索引{' '}
-        {report.chunksInIndex} 篇；未入库 {report.unindexedFiles.length} 个 · 文件缺失{' '}
-        {report.missingFiles.length} 个 · 过期索引块 {report.staleChunks.length} 个
+        {t('shell.integrity.summary', {
+          notesInDb: report.notesInDb,
+          filesOnDisk: report.filesOnDisk,
+          chunksInIndex: report.chunksInIndex,
+          unindexed: report.unindexedFiles.length,
+          missing: report.missingFiles.length,
+          stale: report.staleChunks.length,
+        })}
       </span>
       {report.unindexedFiles.length > 0 && onRebuildDatabase ? (
         <button
@@ -47,7 +54,7 @@ export function IntegrityBanner({
           disabled={busy}
           onClick={onRebuildDatabase}
         >
-          重建数据库
+          {t('shell.integrity.rebuildDatabase')}
         </button>
       ) : null}
       {report.staleChunks.length > 0 && onRebuildIndex ? (
@@ -58,7 +65,7 @@ export function IntegrityBanner({
           disabled={busy}
           onClick={onRebuildIndex}
         >
-          重建索引
+          {t('shell.integrity.rebuildIndex')}
         </button>
       ) : null}
       {bannerError ? (
@@ -74,9 +81,7 @@ export function IntegrityBanner({
       ) : null}
       {report.missingFiles.length > 0 ? (
         <>
-          <span data-testid="integrity-missing-hint">
-            文件缺失，可在 设置→诊断与维护→回收站与上一版本 找回
-          </span>
+          <span data-testid="integrity-missing-hint">{t('shell.integrity.missingHint')}</span>
           {onOpenMaintenance ? (
             <button
               type="button"
@@ -84,7 +89,7 @@ export function IntegrityBanner({
               data-testid="integrity-open-maintenance"
               onClick={onOpenMaintenance}
             >
-              打开诊断与维护
+              {t('shell.integrity.openMaintenance')}
             </button>
           ) : null}
           {onExportDiagnostics ? (
@@ -95,7 +100,7 @@ export function IntegrityBanner({
               disabled={busy}
               onClick={onExportDiagnostics}
             >
-              导出诊断包
+              {t('shell.action.exportDiagnostics')}
             </button>
           ) : null}
         </>

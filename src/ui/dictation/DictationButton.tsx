@@ -1,3 +1,6 @@
+import { errorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { Icon } from '../shell/Icon';
 import {
   cancelDictation,
@@ -26,15 +29,21 @@ export function DictationButton({
   testId = 'dictation',
   variant = 'icon',
 }: DictationButtonProps) {
+  const t = useT();
+  const locale = useLocale();
   const snapshot = useDictationSnapshot();
   useDictationScope(scope);
   if (!snapshot.available) return null;
   const mine = snapshot.scope === scope;
   const status = mine ? snapshot.status : 'idle';
+  const failure =
+    status === 'error' && snapshot.error
+      ? errorDisplay(new Error(snapshot.error), t, 'runtime.dictation.errorFallback', locale)
+      : null;
 
   if (variant === 'menu') {
     return (
-      <span className="note-menu__dictation" data-testid={`${testId}-control`}>
+      <div className="note-menu__dictation" data-testid={`${testId}-control`}>
         {status === 'recording' ? (
           <>
             <button
@@ -42,13 +51,15 @@ export function DictationButton({
               role="menuitem"
               className="note-menu__item note-menu__item--active"
               data-testid={`${testId}-mic`}
-              aria-label="停止录音并转写"
+              aria-label={t('runtime.dictation.stopAria')}
               aria-pressed="true"
-              title={`正在录音 ${formatDictationElapsed(snapshot.elapsedMs)}，点击停止并转写`}
+              title={t('runtime.dictation.recordingTitle', {
+                elapsed: formatDictationElapsed(snapshot.elapsedMs),
+              })}
               onClick={() => stopDictation()}
             >
               <Icon name="stop" size={16} />
-              <span>停止并转写</span>
+              <span>{t('runtime.dictation.stopAndTranscribe')}</span>
               <span className="note-menu__item-timer" data-testid={`${testId}-timer`}>
                 {formatDictationElapsed(snapshot.elapsedMs)}
               </span>
@@ -61,7 +72,7 @@ export function DictationButton({
               onClick={() => cancelDictation()}
             >
               <Icon name="x" size={16} />
-              <span>取消录音</span>
+              <span>{t('runtime.dictation.cancelRecording')}</span>
             </button>
           </>
         ) : status === 'starting' || status === 'transcribing' ? (
@@ -72,7 +83,11 @@ export function DictationButton({
               data-testid={`${testId}-status`}
             >
               <Icon name="mic" size={16} />
-              <span>{status === 'starting' ? '请求麦克风权限…' : '正在转写…'}</span>
+              <span>
+                {status === 'starting'
+                  ? t('runtime.dictation.status.requesting')
+                  : t('runtime.dictation.status.transcribing')}
+              </span>
             </span>
             <button
               type="button"
@@ -82,7 +97,7 @@ export function DictationButton({
               onClick={() => cancelDictation()}
             >
               <Icon name="x" size={16} />
-              <span>取消</span>
+              <span>{t('runtime.dictation.cancel')}</span>
             </button>
           </>
         ) : (
@@ -92,36 +107,42 @@ export function DictationButton({
               role="menuitem"
               className="note-menu__item"
               data-testid={`${testId}-mic`}
-              aria-label="语音输入"
-              title="语音输入：点击开始录音，再点停止并转写"
+              aria-label={t('runtime.dictation.inputAria')}
+              title={t('runtime.dictation.inputTitle')}
               disabled={disabled}
               onClick={() => void startDictation(scope, { onText })}
             >
               <Icon name="mic" size={16} />
-              <span>语音转写</span>
+              <span>{t('runtime.dictation.transcribe')}</span>
             </button>
-            {status === 'error' && snapshot.error ? (
-              <span className="note-menu__error" role="alert" data-testid={`${testId}-error`}>
-                语音输入失败：{snapshot.error}
-              </span>
+            {failure ? (
+              <ErrorBanner
+                className="note-menu__error"
+                testId={`${testId}-error`}
+                message={failure.message}
+                {...(failure.code ? { code: failure.code } : {})}
+                {...(failure.detail ? { detail: failure.detail } : {})}
+              />
             ) : null}
           </>
         )}
-      </span>
+      </div>
     );
   }
 
   if (status === 'starting' || status === 'recording' || status === 'transcribing') {
     return (
-      <span className="dictation-control" data-testid={`${testId}-control`}>
+      <div className="dictation-control" data-testid={`${testId}-control`}>
         {status === 'recording' ? (
           <button
             type="button"
             className="button button--ghost button--icon dictation-control__recording"
             data-testid={`${testId}-mic`}
-            aria-label="停止录音并转写"
+            aria-label={t('runtime.dictation.stopAria')}
             aria-pressed="true"
-            title={`正在录音 ${formatDictationElapsed(snapshot.elapsedMs)}，点击停止并转写`}
+            title={t('runtime.dictation.recordingTitle', {
+              elapsed: formatDictationElapsed(snapshot.elapsedMs),
+            })}
             onClick={() => stopDictation()}
           >
             <Icon name="mic" />
@@ -132,7 +153,9 @@ export function DictationButton({
             role="status"
             data-testid={`${testId}-status`}
           >
-            {status === 'starting' ? '请求麦克风权限…' : '正在转写…'}
+            {status === 'starting'
+              ? t('runtime.dictation.status.requesting')
+              : t('runtime.dictation.status.transcribing')}
           </span>
         )}
         {status === 'recording' ? (
@@ -144,38 +167,41 @@ export function DictationButton({
           type="button"
           className="button button--ghost"
           data-testid={`${testId}-cancel`}
-          title={status === 'recording' ? '取消并丢弃这段录音' : '取消'}
+          title={
+            status === 'recording'
+              ? t('runtime.dictation.cancelRecordingTitle')
+              : t('runtime.dictation.cancel')
+          }
           onClick={() => cancelDictation()}
         >
-          取消
+          {t('runtime.dictation.cancel')}
         </button>
-      </span>
+      </div>
     );
   }
 
   return (
-    <span className="dictation-control" data-testid={`${testId}-control`}>
+    <div className="dictation-control" data-testid={`${testId}-control`}>
       <button
         type="button"
         className="button button--ghost button--icon"
         data-testid={`${testId}-mic`}
-        aria-label="语音输入"
-        title="语音输入：点击开始录音，再点停止并转写"
+        aria-label={t('runtime.dictation.inputAria')}
+        title={t('runtime.dictation.inputTitle')}
         disabled={disabled}
         onClick={() => void startDictation(scope, { onText })}
       >
         <Icon name="mic" />
       </button>
-      {status === 'error' && snapshot.error ? (
-        <span
+      {failure ? (
+        <ErrorBanner
           className="dictation-toast"
-          role="alert"
-          title={`语音输入失败：${snapshot.error}`}
-          data-testid={`${testId}-error`}
-        >
-          <span className="dictation-toast__track">语音输入失败：{snapshot.error}</span>
-        </span>
+          testId={`${testId}-error`}
+          message={failure.message}
+          {...(failure.code ? { code: failure.code } : {})}
+          {...(failure.detail ? { detail: failure.detail } : {})}
+        />
       ) : null}
-    </span>
+    </div>
   );
 }

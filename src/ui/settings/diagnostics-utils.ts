@@ -1,27 +1,55 @@
-import { toTouchstoneError } from '@kernel';
+import { DEFAULT_LOCALE, toTouchstoneError, translate } from '@kernel';
+import type { Locale, MessageKey } from '@kernel';
 import type { DiagnosticsService, HealthState, ModuleStatus } from '@services';
+import { errorDisplay } from '../i18n/error-display';
 
-export const HEALTH_LABEL: Record<HealthState, string> = {
-  ok: '正常',
-  warn: '异常',
-  off: '未启用',
-};
+export type Translator = (
+  key: MessageKey,
+  params?: Readonly<Record<string, string | number>>,
+) => string;
 
-const MODULE_KIND_LABEL: Record<string, string> = {
-  importer: '导入器',
-  cleaner: '清洗器',
-  translator: '翻译器',
-  'rag-provider': 'RAG 提供者',
-};
+const defaultTranslator: Translator = (key, params) => translate(DEFAULT_LOCALE, key, params);
+
+const MODULE_KINDS = new Set(['importer', 'cleaner', 'translator', 'rag-provider']);
+
+/** 与 `src/services/module-registry.ts` 的 8 个内置模块 id 一一对应。 */
+const BUILTIN_MODULE_IDS = new Set([
+  'importer-markdown',
+  'importer-html',
+  'importer-epub',
+  'importer-pdf',
+  'cleaner-clean',
+  'translator-online',
+  'translator-omlx',
+  'rag-provider-rag2',
+]);
+
+export function healthLabel(status: HealthState, t: Translator = defaultTranslator): string {
+  return t(`settings.diagnostics.status.${status}` as MessageKey);
+}
 
 export interface BannerError {
   code: string;
   detail: string;
+  message?: string;
 }
 
-export function toBannerError(error: unknown): BannerError {
+export function toBannerError(
+  error: unknown,
+  t?: Translator,
+  fallbackKey?: MessageKey,
+  locale: Locale = DEFAULT_LOCALE,
+): BannerError {
   const mapped = toTouchstoneError(error);
-  return { code: mapped.code, detail: error instanceof Error ? error.message : String(error) };
+  if (!t || !fallbackKey) {
+    return { code: mapped.code, detail: error instanceof Error ? error.message : String(error) };
+  }
+  const display = errorDisplay(error, t, fallbackKey, locale);
+  return {
+    code: display.code ?? mapped.code,
+    message: display.message,
+    detail: display.detail ?? '',
+  };
 }
 
 export type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
@@ -34,11 +62,22 @@ export function settle<T>(value: T | Promise<T>): Promise<Settled<T>> {
   );
 }
 
-export function moduleSummary(module: ModuleStatus): string {
-  const kind = MODULE_KIND_LABEL[module.kind] ?? module.kind;
-  return module.enabled
-    ? `${module.name}（${kind}）· 启用`
-    : `${module.name}（${kind}）· 禁用：${module.reason ?? '未知原因'}`;
+export function moduleDisplayName(module: ModuleStatus, t: Translator = defaultTranslator): string {
+  return BUILTIN_MODULE_IDS.has(module.id)
+    ? t(`settings.diagnostics.module.${module.id}` as MessageKey)
+    : module.name;
+}
+
+export function moduleSummary(module: ModuleStatus, t: Translator = defaultTranslator): string {
+  const kind = MODULE_KINDS.has(module.kind)
+    ? t(`settings.diagnostics.module.kind.${module.kind}` as MessageKey)
+    : module.kind;
+  const name = moduleDisplayName(module, t);
+  if (module.enabled) {
+    return t('settings.diagnostics.module.summary.enabled', { name, kind });
+  }
+  const reason = module.reason ?? t('settings.diagnostics.module.unknownReason');
+  return t('settings.diagnostics.module.summary.disabled', { name, kind, reason });
 }
 
 export type DiagnosticsSnapshotLike = Awaited<ReturnType<DiagnosticsService['snapshot']>>;

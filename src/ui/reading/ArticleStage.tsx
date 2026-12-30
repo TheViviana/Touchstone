@@ -8,6 +8,7 @@ import { EditorView } from '@codemirror/view';
 import type { ArticleOutlineItem, MarkdownDocument } from '@kernel';
 import { lazy, Suspense, useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
+import { useT } from '../i18n/locale-context';
 import { MarkdownView, type MarkdownTranslation } from '../markdown/MarkdownView';
 import { useEditorPreferences } from '../settings/preferences';
 import { ArticleOutline } from './ArticleOutline';
@@ -76,6 +77,7 @@ export function ArticleStage({
   onAttachImage,
   onScrollRatio,
 }: ArticleStageProps) {
+  const t = useT();
   const editorPrefs = useEditorPreferences();
   const readScrollRef = useRef<HTMLDivElement | null>(null);
   const editorPaneRef = useRef<HTMLDivElement | null>(null);
@@ -98,7 +100,7 @@ export function ArticleStage({
   if (viewMode === 'read') {
     if (!doc) return null;
     return (
-      <div className="read-main" aria-label="阅读视图">
+      <div className="read-main" aria-label={t('content.reading.viewAria')}>
         <div className="article-frame">
           <div className="article-scroll" ref={readScrollRef}>
             <MarkdownView
@@ -122,7 +124,7 @@ export function ArticleStage({
   return (
     <div className={`work-area${viewMode === 'split' ? ' work-area--split' : ''}`}>
       <div className="editor-pane" ref={editorPaneRef}>
-        <Suspense fallback={<p className="empty-hint">正在加载编辑器…</p>}>
+        <Suspense fallback={<p className="empty-hint">{t('content.reading.loadingEditor')}</p>}>
           <MarkdownEditor
             value={body}
             onChange={onBodyChange}
@@ -145,7 +147,7 @@ export function ArticleStage({
         )}
       </div>
       {viewMode === 'split' && doc && (
-        <div className="split-preview" aria-label="分栏预览">
+        <div className="split-preview" aria-label={t('content.reading.splitPreview')}>
           <div className="article-frame">
             <div className="article-scroll" ref={splitScrollRef}>
               <MarkdownView

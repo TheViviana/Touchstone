@@ -1,4 +1,6 @@
+import type { MessageKey } from '@kernel';
 import type { AgentDraftProposal, AgentToolEvent } from '@services';
+import { useT } from '../i18n/locale-context';
 
 export interface ToolCallCardsProps {
   events: readonly AgentToolEvent[];
@@ -7,26 +9,35 @@ export interface ToolCallCardsProps {
   confirmingId?: string | null;
 }
 
-const TOOL_LABEL: Record<string, string> = {
-  search_notes: '检索笔记',
-  read_passage: '读取片段',
-  list_published: '已发布清单',
-  propose_note: '提出草稿',
+const TOOL_LABEL_KEY: Record<string, MessageKey> = {
+  search_notes: 'chat.tool.search_notes',
+  read_passage: 'chat.tool.read_passage',
+  list_published: 'chat.tool.list_published',
+  propose_note: 'chat.tool.propose_note',
 };
 
-const STATUS_LABEL: Record<AgentToolEvent['status'], string> = {
-  running: '执行中…',
-  done: '完成',
-  error: '失败',
-  'awaiting-confirm': '待确认',
-  confirmed: '已写入审核台',
+const STATUS_KEY: Record<AgentToolEvent['status'], MessageKey> = {
+  running: 'chat.tool.status.running',
+  done: 'chat.tool.status.done',
+  error: 'chat.tool.status.error',
+  'awaiting-confirm': 'chat.tool.status.awaitingConfirm',
+  confirmed: 'chat.tool.status.confirmed',
 };
 
 /** 对话内工具调用卡片：只展示当前轮临时事件（不落盘）；默认关闭时不渲染。 */
 export function ToolCallCards({ events, onConfirmDraft, confirmingId = null }: ToolCallCardsProps) {
+  const t = useT();
   if (events.length === 0) return null;
+  const toolLabel = (name: string): string => {
+    const key = TOOL_LABEL_KEY[name];
+    return key ? t(key) : name;
+  };
   return (
-    <section className="tool-calls" data-testid="tool-call-list" aria-label="工具调用">
+    <section
+      className="tool-calls"
+      data-testid="tool-call-list"
+      aria-label={t('chat.tool.listAria')}
+    >
       {events.map((event) => (
         <article
           key={event.id}
@@ -37,10 +48,10 @@ export function ToolCallCards({ events, onConfirmDraft, confirmingId = null }: T
         >
           <header className="tool-call__head">
             <span className="tool-call__name" data-testid="tool-call-name">
-              {TOOL_LABEL[event.name] ?? event.name}
+              {toolLabel(event.name)}
             </span>
             <span className="tool-call__status" data-testid="tool-call-status">
-              {STATUS_LABEL[event.status]}
+              {t(STATUS_KEY[event.status])}
             </span>
           </header>
           {event.argsSummary && (
@@ -66,7 +77,7 @@ export function ToolCallCards({ events, onConfirmDraft, confirmingId = null }: T
               disabled={confirmingId === event.id}
               onClick={() => onConfirmDraft(event.draft!)}
             >
-              {confirmingId === event.id ? '写入中…' : '确认写入草稿（仅审核台）'}
+              {confirmingId === event.id ? t('chat.tool.writing') : t('chat.tool.confirmDraft')}
             </button>
           )}
         </article>

@@ -4,6 +4,8 @@ export { ErrorBanner } from './shell/ErrorBanner';
 export { AppErrorBoundary, CrashFallback } from './shell/AppErrorBoundary';
 export { AppServicesProvider, useServices } from './shell/services-context';
 export type { AppServices } from './shell/services-context';
+export { LocaleProvider, useLocale, useSetLocale, useT } from './i18n/locale-context';
+export { documentLocale } from './i18n/current-locale';
 export { ImportDropZone, pathsFromFiles } from './staging/ImportDropZone';
 export { CoverageReportView } from './staging/CoverageReport';
 export { StagingPanel } from './staging/StagingPanel';

@@ -143,7 +143,11 @@ test('输入检索词后调用 search 并展示命中详情', async () => {
   await userEvent.click(screen.getByTestId('knowledge-search-submit'));
 
   const hit = await screen.findByTestId('knowledge-hit');
-  expect(search).toHaveBeenCalledWith('  git rebase  ', { expand: true, filters: false, topK: 8 });
+  expect(search).toHaveBeenCalledWith(
+    '  git rebase  ',
+    { expand: true, filters: false, topK: 8 },
+    'zh-Hans',
+  );
   expect(hit).toHaveTextContent('kb-git');
   expect(hit).toHaveTextContent('第三节');
   expect(hit).toHaveTextContent('c1');
@@ -162,7 +166,9 @@ test('检索无结果显示空提示，检索失败显示错误', async () => {
   expect(await screen.findByTestId('knowledge-results')).toHaveTextContent('没有命中');
 
   await userEvent.click(screen.getByTestId('knowledge-search-submit'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('无法连接 RAG');
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('检索失败，请稍后重试');
+  expect(within(alert).getByTestId('error-detail')).toHaveTextContent('无法连接 RAG');
 });
 
 test('状态加载失败显示错误且可重试', async () => {
@@ -175,7 +181,9 @@ test('状态加载失败显示错误且可重试', async () => {
   });
   render(<KnowledgeView knowledge={service({ status })} />);
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('RAG 返回 503');
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('无法读取知识库状态');
+  expect(within(alert).getByTestId('error-detail')).toHaveTextContent('RAG 返回 503');
   await userEvent.click(screen.getByRole('button', { name: '刷新状态' }));
 
   await waitFor(() => expect(screen.getByTestId('knowledge-status')).toHaveTextContent('10'));
@@ -193,11 +201,14 @@ test('答案溯源校验调用 verify 并展示判定、覆盖率与逐句依据
   await userEvent.click(screen.getByTestId('knowledge-verify-submit'));
 
   const result = await screen.findByTestId('knowledge-verify-result');
-  expect(verify).toHaveBeenCalledWith({
-    answer: 'rebase 会重写提交历史。',
-    query: 'rebase',
-    mode: 'strict',
-  });
+  expect(verify).toHaveBeenCalledWith(
+    {
+      answer: 'rebase 会重写提交历史。',
+      query: 'rebase',
+      mode: 'strict',
+    },
+    'zh-Hans',
+  );
   expect(result).toHaveTextContent('判定：通过');
   expect(result).toHaveTextContent('覆盖 100%（1/1 句）');
   const sentence = screen.getByTestId('knowledge-verify-sentence');
@@ -265,7 +276,9 @@ test('答案校验展示未溯源句子、拒绝建议与失败错误', async ()
   );
 
   await userEvent.click(screen.getByTestId('knowledge-verify-submit'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('RAG 返回 500');
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('答案校验失败，请稍后重试');
+  expect(within(alert).getByTestId('error-detail')).toHaveTextContent('RAG 返回 500');
 });
 
 test('注入全景服务后可通过「项目全景」按钮展开面板', async () => {

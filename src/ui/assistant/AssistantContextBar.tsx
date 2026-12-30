@@ -1,6 +1,7 @@
 import type { AssistantScope } from '@services';
 import { useEffect, useRef, useState } from 'react';
 import { requestOpenSettings } from '../settings/settings-events';
+import { useT } from '../i18n/locale-context';
 import { useScopeMemories, useScopePrompts, useSkills } from './useAssistantLibrary';
 
 export interface AssistantContextBarProps {
@@ -28,6 +29,7 @@ export function AssistantContextBar({
   placement = 'bar',
   disabled,
 }: AssistantContextBarProps) {
+  const t = useT();
   const [memoryOpen, setMemoryOpen] = useState(false);
   const memoryRef = useRef<HTMLDivElement | null>(null);
   const prompts = useScopePrompts(scope);
@@ -58,16 +60,16 @@ export function AssistantContextBar({
       data-testid={`assistant-context-${scope}`}
     >
       <label className="assistant-context__field">
-        <span>提示词</span>
+        <span>{t('chat.prompt.label')}</span>
         <select
           className="input input--select"
-          aria-label="本次使用的提示词"
+          aria-label={t('chat.prompt.listAria')}
           data-testid="assistant-prompt-select"
           value={promptValue}
           disabled={disabled}
           onChange={(event) => onPrompt(event.target.value || null)}
         >
-          <option value="">不使用提示词</option>
+          <option value="">{t('chat.prompt.none')}</option>
           {prompts.map((prompt) => (
             <option key={prompt.id} value={prompt.id}>
               {prompt.name}
@@ -77,16 +79,16 @@ export function AssistantContextBar({
       </label>
       {showSkill ? (
         <label className="assistant-context__field">
-          <span>技能</span>
+          <span>{t('chat.skill.label')}</span>
           <select
             className="input input--select"
-            aria-label="本次使用的技能"
+            aria-label={t('chat.skill.listAria')}
             data-testid="assistant-skill-select"
             value={skillValue}
             disabled={disabled}
             onChange={(event) => onSkill?.(event.target.value || null)}
           >
-            <option value="">不使用技能</option>
+            <option value="">{t('chat.skill.none')}</option>
             {skills.map((skill) => (
               <option key={skill.id} value={skill.id}>
                 {skill.name}
@@ -104,23 +106,25 @@ export function AssistantContextBar({
           aria-expanded={memoryOpen}
           onClick={() => setMemoryOpen((value) => !value)}
         >
-          回忆 {memories.length} 条
+          {t('chat.memory.count', { count: memories.length })}
         </button>
         {memoryOpen ? (
           <div
             className="assistant-context__memory-pop"
             role="dialog"
-            aria-label="本次对话回忆"
+            aria-label={t('chat.memory.regionAria')}
             data-testid="assistant-memory-popover"
           >
             {memories.length === 0 ? (
-              <p className="settings-hint">暂无回忆；使用界面后会自动生成，也可在设置里收集。</p>
+              <p className="settings-hint">{t('chat.memory.empty')}</p>
             ) : (
               <ul className="assistant-context__memory-list">
                 {memories.map((memory) => (
                   <li key={memory.id}>
                     <span className="assistant-context__tag">
-                      {memory.source === 'auto' ? '自动' : '收集'}
+                      {memory.source === 'auto'
+                        ? t('chat.memory.sourceAuto')
+                        : t('chat.memory.sourceCollected')}
                     </span>
                     {memory.text}
                   </li>
@@ -136,7 +140,7 @@ export function AssistantContextBar({
         data-testid="assistant-manage-prompts"
         onClick={() => requestOpenSettings('prompts')}
       >
-        管理资料库
+        {t('chat.headerMenu.manageLibrary')}
       </button>
     </div>
   );

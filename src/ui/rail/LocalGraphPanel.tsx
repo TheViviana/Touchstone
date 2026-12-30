@@ -3,6 +3,7 @@
  * 坐标由 kernel 算好（0–100），这里只做 SVG 绘制与点击跳转。
  */
 import type { LocalGraph } from '@kernel';
+import { useT } from '../i18n/locale-context';
 
 export interface LocalGraphPanelProps {
   graph: LocalGraph;
@@ -16,18 +17,24 @@ function shortTitle(title: string): string {
 }
 
 export function LocalGraphPanel({ graph, onOpenNote }: LocalGraphPanelProps) {
+  const t = useT();
   const direct = graph.nodes.filter((node) => node.ring === 1).length;
   const second = graph.nodes.filter((node) => node.ring === 2).length;
 
   if (graph.nodes.length <= 1) {
-    return <p className="rail-empty">还没有关联笔记；在正文里用 [[标题]] 建立双链后再看图谱。</p>;
+    return <p className="rail-empty">{t('knowledge.graph.empty')}</p>;
   }
 
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
 
   return (
     <div className="graph">
-      <svg className="graph__canvas" viewBox="0 0 100 100" role="img" aria-label="文章局部图谱">
+      <svg
+        className="graph__canvas"
+        viewBox="0 0 100 100"
+        role="img"
+        aria-label={t('knowledge.graph.canvasAria')}
+      >
         {graph.edges.map((edge) => {
           const from = byId.get(edge.from);
           const to = byId.get(edge.to);
@@ -52,7 +59,11 @@ export function LocalGraphPanel({ graph, onOpenNote }: LocalGraphPanelProps) {
               className={`graph__node${center ? ' graph__node--center' : ''}`}
               data-ring={node.ring}
               role={center ? 'img' : 'button'}
-              aria-label={center ? `当前笔记：${node.title}` : `打开笔记：${node.title}`}
+              aria-label={
+                center
+                  ? t('knowledge.graph.currentNoteAria', { title: node.title })
+                  : t('knowledge.graph.openNoteAria', { title: node.title })
+              }
               tabIndex={center ? undefined : 0}
               onClick={() => {
                 if (!center) onOpenNote(node.id);
@@ -75,9 +86,7 @@ export function LocalGraphPanel({ graph, onOpenNote }: LocalGraphPanelProps) {
           );
         })}
       </svg>
-      <p className="graph__legend">
-        直接关联 {direct} · 二度关联 {second}
-      </p>
+      <p className="graph__legend">{t('knowledge.graph.legend', { direct, second })}</p>
     </div>
   );
 }

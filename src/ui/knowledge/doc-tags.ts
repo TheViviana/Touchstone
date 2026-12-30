@@ -1,5 +1,5 @@
 import type { Note } from '@kernel';
-import { extractInlineTags } from '@kernel';
+import { extractInlineTags, translate } from '@kernel';
 
 export type DirectoryTagMode = 'leaf' | 'full';
 export type KnowledgeTagSource = 'explicit' | 'directory' | 'none';
@@ -24,7 +24,10 @@ export interface KnowledgeDocGroup {
   docs: string[];
 }
 
-const UNTAGGED: KnowledgeTag = { name: '未标记', source: 'none' };
+const UNTAGGED: KnowledgeTag = {
+  name: translate('zh-Hans', 'knowledge.untagged'),
+  source: 'none',
+};
 const SOURCE_RANK: Record<KnowledgeTagSource, number> = { explicit: 0, directory: 1, none: 2 };
 
 function normalizeDocKey(value: string): string {

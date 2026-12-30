@@ -1,7 +1,11 @@
 import type { DiagnosticsService, SettingsService } from '@services';
 import { TRANSLATE_LANGUAGES, type TranslateLanguage } from '@kernel';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { useTranslateSettings } from '../reading/translate-settings';
+import { ErrorBanner } from '../shell/ErrorBanner';
 import { useChatPrefsForm } from './chat-prefs-form';
 import {
   MODEL_PROVIDERS,
@@ -9,19 +13,9 @@ import {
   normalizeBaseUrl,
   pickDefaultModel,
 } from './model-providers';
+import { aiHint } from './models-helpers';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
 import type { ConfigFormState } from './useConfigForm';
-
-function aiHint(
-  settings: SettingsService | undefined,
-  status: ReturnType<typeof useSecretKey>['status'],
-): string {
-  if (!settings) return '复用本机 AI 端点与模型';
-  if (status === 'configured') return '复用本机 AI 端点与模型';
-  if (status === 'checking') return '正在检查 oMLX API Key…';
-  if (status === 'error') return '无法读取本地 API Key 存储，请重新保存';
-  return '需先保存 oMLX API Key 才能启用 AI 翻译';
-}
 
 export interface ModelsPanelProps {
   settings?: SettingsService;
@@ -31,29 +25,33 @@ export interface ModelsPanelProps {
 
 /** 模型与翻译：提供商/模型自动发现（对齐 AnythingLLM）、本地 Key、生成参数、翻译与连通性检测。 */
 export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [translateState, updateTranslate] = useTranslateSettings();
   const key = useSecretKey(settings, 'llm');
   const [probeBusy, setProbeBusy] = useState(false);
   const [probeMessage, setProbeMessage] = useState('');
+  const [probeError, setProbeError] = useState<ErrorDisplay | null>(null);
   const [modelsBusy, setModelsBusy] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [modelsMessage, setModelsMessage] = useState('');
+  const [modelsError, setModelsError] = useState<ErrorDisplay | null>(null);
   const fetchedForRef = useRef('');
-  const chatPrefs = useChatPrefsForm();
+  const chatPrefs = useChatPrefsForm(locale);
   const values = config.values;
   const provider = values ? detectModelProvider(values.llmUrl) : MODEL_PROVIDERS[0]!;
-  const providerLabel =
-    provider.id === 'omlx' ? 'oMLX API Key' : `${provider.label.replace(/（.*）/, '')} API Key`;
+  const providerLabel = t(provider.apiKeyKey);
   const aiDisabled = settings !== undefined && key.status !== 'configured';
 
   const fetchModels = useCallback(async (): Promise<void> => {
     if (modelsBusy) return;
     if (!settings?.listLlmModels) {
-      setModelsMessage('当前环境未提供模型发现接口，请检查应用装配');
+      setModelsMessage(t('settings.models.discoveryUnavailable'));
       return;
     }
     setModelsBusy(true);
     setModelsMessage('');
+    setModelsError(null);
     try {
       const list = await settings.listLlmModels();
       setModels(list);
@@ -63,21 +61,25 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
       const chatModels = list.filter(
         (model) => !/(embed|rerank|whisper|tts|speech|audio|image)/i.test(model),
       );
+      const shown = (chatModels.length > 0 ? chatModels : list).join(
+        t('settings.models.listSeparator'),
+      );
       setModelsMessage(
         list.length > 0
-          ? `可用模型：${(chatModels.length > 0 ? chatModels : list).join('、')}${
-              preferred ? `；默认已选 ${preferred}` : ''
-            }`
-          : '当前服务未返回模型列表，请检查服务地址或改用「自动选择」',
+          ? preferred
+            ? t('settings.models.availableModelsWithDefault', {
+                models: shown,
+                default: preferred,
+              })
+            : t('settings.models.availableModels', { models: shown })
+          : t('settings.models.noModelsReturned'),
       );
     } catch (error) {
-      setModelsMessage(
-        `获取模型失败：${error instanceof Error && error.message ? error.message : '无法读取 /v1/models'}`,
-      );
+      setModelsError(errorDisplay(error, t, 'settings.models.fetchFailed', locale));
     } finally {
       setModelsBusy(false);
     }
-  }, [modelsBusy, settings, values, config]);
+  }, [modelsBusy, settings, values, config, t, locale]);
 
   const llmUrl = values?.llmUrl?.trim() ?? '';
   useEffect(() => {
@@ -91,16 +93,24 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
     if (!diagnostics || probeBusy) return;
     setProbeBusy(true);
     setProbeMessage('');
+    setProbeError(null);
     try {
       const snapshot = await diagnostics.snapshot();
       const llm = snapshot.services.find((service) => service.id === 'llm');
       setProbeMessage(
         llm
-          ? `${llm.name}：${llm.status === 'ok' ? '可用' : '不可用'} · ${llm.detail}`
-          : '未找到模型状态',
+          ? t('settings.models.probe.result', {
+              name: llm.name,
+              status:
+                llm.status === 'ok'
+                  ? t('settings.models.probe.available')
+                  : t('settings.models.probe.unavailable'),
+              detail: llm.detail,
+            })
+          : t('settings.models.probe.notFound'),
       );
     } catch (error) {
-      setProbeMessage(error instanceof Error ? error.message : '检测失败');
+      setProbeError(errorDisplay(error, t, 'settings.models.probeFailed', locale));
     } finally {
       setProbeBusy(false);
     }
@@ -110,19 +120,16 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
     <div className="settings-panel" data-testid="settings-panel-models">
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">模型服务与对话模型</h3>
-          <p className="settings-card__desc">
-            像 AnythingLLM 一样先选提供商，再自动列出模型；支持本地服务与其他 OpenAI 兼容
-            API，模型从服务端列表下拉选择（不再手填）。
-          </p>
+          <h3 className="settings-card__title">{t('settings.models.title')}</h3>
+          <p className="settings-card__desc">{t('settings.models.desc')}</p>
         </div>
         {settings && values ? (
           <div className="settings-form-grid">
             <label className="settings-field settings-field--wide">
-              <span>模型提供商</span>
+              <span>{t('settings.models.providerLabel')}</span>
               <select
                 className="input input--select"
-                aria-label="模型提供商"
+                aria-label={t('settings.models.providerAria')}
                 value={provider.id}
                 disabled={config.saving}
                 onChange={(event) => {
@@ -135,18 +142,22 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               >
                 {MODEL_PROVIDERS.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.label}
+                    {t(item.labelKey)}
                   </option>
                 ))}
               </select>
-              <small className="settings-hint">{provider.hint}</small>
+              <small className="settings-hint">{t(provider.hintKey)}</small>
             </label>
             <label className="settings-field settings-field--wide">
-              <span>服务地址（OpenAI 兼容 Base URL）</span>
+              <span>{t('settings.models.baseUrlLabel')}</span>
               <input
                 className="input"
-                aria-label={provider.id === 'omlx' ? 'oMLX 服务地址' : '模型服务地址'}
-                placeholder="http://127.0.0.1:8000 或 https://api.openai.com"
+                aria-label={
+                  provider.id === 'omlx'
+                    ? t('settings.models.baseUrlAriaOmlx')
+                    : t('settings.models.baseUrlAria')
+                }
+                placeholder={t('settings.models.baseUrlPlaceholder')}
                 value={values.llmUrl}
                 disabled={config.saving}
                 onChange={(event) => {
@@ -160,10 +171,10 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               />
             </label>
             <label className="settings-field settings-field--wide">
-              <span>对话模型（下拉选择；可在对话页随时切换）</span>
+              <span>{t('settings.models.chatModelLabel')}</span>
               <select
                 className="input input--select"
-                aria-label="模型"
+                aria-label={t('settings.models.modelAria')}
                 data-testid="model-select"
                 value={values.llmModel}
                 disabled={config.saving}
@@ -171,14 +182,14 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               >
                 <option value="">
                   {modelsBusy && models.length === 0
-                    ? '正在读取服务端模型列表…'
+                    ? t('settings.models.modelOption.loading')
                     : models.length === 0
-                      ? '暂无可用模型（请检查服务地址与 Key 后点「获取可用模型」）'
-                      : '自动选择首个可用对话模型（推荐）'}
+                      ? t('settings.models.modelOption.empty')
+                      : t('settings.models.modelOption.auto')}
                 </option>
                 {values.llmModel && !models.includes(values.llmModel) ? (
                   <option value={values.llmModel}>
-                    {values.llmModel}（当前配置，未在列表中找到）
+                    {t('settings.models.modelOption.currentMissing', { model: values.llmModel })}
                   </option>
                 ) : null}
                 {models.map((model) => (
@@ -189,27 +200,36 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               </select>
               <small className="settings-hint" data-testid="model-options-status">
                 {modelsBusy
-                  ? '正在读取服务端模型列表…'
+                  ? t('settings.models.modelOption.loading')
                   : modelsMessage ||
                     (models.length > 0
-                      ? `已发现 ${models.length} 个模型`
-                      : '打开本页会自动读取服务端模型列表并选中推荐项；也可点「获取可用模型」刷新。')}
+                      ? t('settings.models.discovered', { count: models.length })
+                      : t('settings.models.optionsHint'))}
               </small>
             </label>
           </div>
+        ) : settings ? (
+          config.loading ? (
+            <p className="settings-hint">{t('settings.models.loadingConfig')}</p>
+          ) : config.error ? (
+            <ErrorBanner
+              message={config.error}
+              code={config.errorCode}
+              detail={config.errorDetail}
+            />
+          ) : (
+            <p className="settings-hint">{t('settings.models.noConfig')}</p>
+          )
         ) : (
-          <p className="settings-hint">
-            {settings
-              ? config.loading
-                ? '正在读取配置…'
-                : config.error || '暂无配置'
-              : '当前环境不支持读写 config.toml'}
-          </p>
+          <p className="settings-hint">{t('settings.models.configUnsupported')}</p>
         )}
         {settings ? (
           <div className="settings-key-block">
             <p className="settings-key-status" data-testid="llm-key-status">
-              {providerLabel}：{keyStatusLabel(key.status)}
+              {t('settings.models.keyStatus', {
+                label: providerLabel,
+                status: keyStatusLabel(key.status, t),
+              })}
             </p>
             <form
               className="settings-key-form"
@@ -222,10 +242,12 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                 id="omlx-api-key"
                 className="input"
                 type="password"
-                aria-label={provider.id === 'omlx' ? 'oMLX API Key' : '模型 API Key'}
+                aria-label={
+                  provider.id === 'omlx' ? t(provider.apiKeyKey) : t('settings.models.apiKeyAria')
+                }
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="粘贴当前模型服务的 API Key"
+                placeholder={t('settings.models.apiKeyPlaceholder')}
                 value={key.draft}
                 disabled={key.busy}
                 onChange={(event) => key.setDraft(event.target.value)}
@@ -236,7 +258,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                   className="button button--ghost"
                   disabled={key.busy || key.draft.trim() === ''}
                 >
-                  保存
+                  {t('common.save')}
                 </button>
                 <button
                   type="button"
@@ -244,14 +266,17 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                   disabled={key.busy || key.status !== 'configured'}
                   onClick={() => void key.clear()}
                 >
-                  清除
+                  {t('settings.models.clearKey')}
                 </button>
               </div>
             </form>
-            <p className="settings-hint settings-message" role="status">
-              {key.message ||
-                'Key 只保存在本机应用配置目录的凭据文件中（仅当前用户可读），不会写入工作区或页面存储。'}
-            </p>
+            {key.detail ? (
+              <ErrorBanner message={key.message} detail={key.detail} />
+            ) : (
+              <p className="settings-hint settings-message" role="status">
+                {key.message || t('settings.models.keyHint')}
+              </p>
+            )}
           </div>
         ) : null}
         {settings || diagnostics ? (
@@ -264,7 +289,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                 disabled={modelsBusy}
                 onClick={() => void fetchModels()}
               >
-                {modelsBusy ? '获取中…' : '获取可用模型'}
+                {modelsBusy ? t('settings.models.fetching') : t('settings.models.fetchModels')}
               </button>
             ) : null}
             {diagnostics ? (
@@ -274,13 +299,32 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
                 disabled={probeBusy}
                 onClick={() => void probe()}
               >
-                {probeBusy ? '检测中…' : provider.id === 'omlx' ? '检测 oMLX 连接' : '检测模型连接'}
+                {probeBusy
+                  ? t('settings.models.probing')
+                  : provider.id === 'omlx'
+                    ? t('settings.models.probeOmlx')
+                    : t('settings.models.probeModel')}
               </button>
+            ) : null}
+            {probeError ? (
+              <ErrorBanner
+                message={probeError.message}
+                code={probeError.code}
+                detail={probeError.detail}
+              />
             ) : null}
             {probeMessage ? (
               <span className="settings-hint" role="status">
                 {probeMessage}
               </span>
+            ) : null}
+            {modelsError ? (
+              <ErrorBanner
+                message={modelsError.message}
+                code={modelsError.code}
+                detail={modelsError.detail}
+                testId="omlx-models-message"
+              />
             ) : null}
             {modelsMessage ? (
               <span className="settings-hint" role="status" data-testid="omlx-models-message">
@@ -297,9 +341,15 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               disabled={config.saving}
               onClick={() => void config.save()}
             >
-              {config.saving ? '保存中…' : '保存模型配置'}
+              {config.saving ? t('settings.models.saving') : t('settings.models.saveConfig')}
             </button>
-            {config.error ? <span className="error-banner">{config.error}</span> : null}
+            {config.error ? (
+              <ErrorBanner
+                message={config.error}
+                code={config.errorCode}
+                detail={config.errorDetail}
+              />
+            ) : null}
             {config.message ? (
               <span className="settings-hint" role="status">
                 {config.message}
@@ -311,144 +361,142 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
 
       <section className="settings-card" data-testid="chat-prefs-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">对话生成参数</h3>
-          <p className="settings-card__desc">
-            AnythingLLM 工作区 Chat Settings 的默认最优值；直连模型时立即生效，可随时手动修改。
-          </p>
+          <h3 className="settings-card__title">{t('settings.models.chatPrefs.title')}</h3>
+          <p className="settings-card__desc">{t('settings.models.chatPrefs.desc')}</p>
         </div>
         <div className="settings-form-grid">
           <label className="settings-field">
-            <span>对话模式</span>
+            <span>{t('settings.models.chatPrefs.modeLabel')}</span>
             <select
               className="input input--select"
-              aria-label="对话模式"
+              aria-label={t('settings.models.chatPrefs.modeAria')}
               value={chatPrefs.draft.chatMode}
               onChange={(event) =>
                 chatPrefs.setChatMode(event.target.value === 'chat' ? 'chat' : 'query')
               }
             >
-              <option value="query">仅依据资料（Query，默认）</option>
-              <option value="chat">允许通用对话（Chat）</option>
+              <option value="query">{t('settings.models.chatPrefs.modeQuery')}</option>
+              <option value="chat">{t('settings.models.chatPrefs.modeChat')}</option>
             </select>
           </label>
           <label className="settings-field">
-            <span>单条历史消息字符上限（100–2000）</span>
+            <span>{t('settings.models.chatPrefs.historyCharLimitLabel')}</span>
             <input
               className="input"
               type="number"
               min={100}
               max={2000}
               step={50}
-              aria-label="历史消息字符上限"
+              aria-label={t('settings.models.chatPrefs.historyCharLimitAria')}
               value={chatPrefs.draft.historyCharLimit}
               onChange={(event) => chatPrefs.setHistoryCharLimit(Number(event.target.value))}
             />
           </label>
           <label className="settings-field">
-            <span>资料上下文最大字符数（500–16000）</span>
+            <span>{t('settings.models.chatPrefs.maxContextCharsLabel')}</span>
             <input
               className="input"
               type="number"
               min={500}
               max={16000}
               step={500}
-              aria-label="资料上下文最大字符数"
+              aria-label={t('settings.models.chatPrefs.maxContextCharsAria')}
               value={chatPrefs.draft.maxContextChars}
               onChange={(event) => chatPrefs.setMaxContextChars(Number(event.target.value))}
             />
           </label>
           <label className="settings-field">
-            <span>温度（0–2）</span>
+            <span>{t('settings.models.chatPrefs.temperatureLabel')}</span>
             <input
               className="input"
               type="number"
               min={0}
               max={2}
               step={0.1}
-              aria-label="对话温度"
+              aria-label={t('settings.models.chatPrefs.temperatureAria')}
               value={chatPrefs.draft.temperature}
               onChange={(event) => chatPrefs.setTemperature(Number(event.target.value))}
             />
           </label>
           <label className="settings-field">
-            <span>最大输出 tokens</span>
+            <span>{t('settings.models.chatPrefs.maxTokensLabel')}</span>
             <input
               className="input"
               type="number"
               min={64}
               max={8192}
               step={64}
-              aria-label="最大输出 tokens"
+              aria-label={t('settings.models.chatPrefs.maxTokensAria')}
               value={chatPrefs.draft.maxTokens}
               onChange={(event) => chatPrefs.setMaxTokens(Number(event.target.value))}
             />
           </label>
           <label className="settings-field">
-            <span>检索召回条数（topK）</span>
+            <span>{t('settings.models.chatPrefs.topKLabel')}</span>
             <input
               className="input"
               type="number"
               min={1}
               max={20}
-              aria-label="检索召回条数"
+              aria-label={t('settings.models.chatPrefs.topKAria')}
               value={chatPrefs.draft.topK}
               onChange={(event) => chatPrefs.setTopK(Number(event.target.value))}
             />
           </label>
           <label className="settings-field">
-            <span>检索相似度阈值（0–1，AnythingLLM 默认 0.25）</span>
+            <span>{t('settings.models.chatPrefs.similarityLabel')}</span>
             <input
               className="input"
               type="number"
               min={0}
               max={1}
               step={0.05}
-              aria-label="检索相似度阈值"
+              aria-label={t('settings.models.chatPrefs.similarityAria')}
               value={chatPrefs.draft.similarityThreshold}
               onChange={(event) => chatPrefs.setSimilarityThreshold(Number(event.target.value))}
             />
           </label>
           <label className="settings-field">
-            <span>对话历史轮数（2–20；RAG2 桥最多读取最近 6 条）</span>
+            <span>{t('settings.models.chatPrefs.historyTurnsLabel')}</span>
             <input
               className="input"
               type="number"
               min={2}
               max={20}
               step={1}
-              aria-label="对话历史轮数"
+              aria-label={t('settings.models.chatPrefs.historyTurnsAria')}
               value={chatPrefs.draft.historyTurns}
               onChange={(event) => chatPrefs.setHistoryTurns(Number(event.target.value))}
             />
           </label>
           <label className="settings-field settings-field--wide">
-            <span>默认系统提示词（Default System Prompt；留空使用内置知识库约束）</span>
+            <span>{t('settings.models.chatPrefs.systemPromptLabel')}</span>
             <textarea
               className="input"
               rows={3}
-              aria-label="系统提示词"
-              placeholder="例如：回答尽量简洁，先给结论，再引用原文"
+              aria-label={t('settings.models.chatPrefs.systemPromptAria')}
+              placeholder={t('settings.models.chatPrefs.systemPromptPlaceholder')}
               value={chatPrefs.draft.systemPrompt}
               onChange={(event) => chatPrefs.setSystemPrompt(event.target.value)}
             />
           </label>
           <label className="settings-field settings-field--wide">
-            <span>Query 模式提示词（留空使用内置严格约束；Chat 模式不使用）</span>
+            <span>{t('settings.models.chatPrefs.queryPromptLabel')}</span>
             <textarea
               className="input"
               rows={3}
-              aria-label="Query 模式提示词"
-              placeholder="仅依据参考资料回答，资料不足时明确说明未提及。"
+              aria-label={t('settings.models.chatPrefs.queryPromptAria')}
+              placeholder={t('settings.models.chatPrefs.queryPromptPlaceholder')}
               value={chatPrefs.draft.queryModePrompt}
               onChange={(event) => chatPrefs.setQueryModePrompt(event.target.value)}
             />
           </label>
           <label className="settings-field settings-field--wide">
-            <span>检索不足时的拒答文案（留空恢复默认）</span>
+            <span>{t('settings.models.chatPrefs.refusalLabel')}</span>
             <input
               className="input"
-              aria-label="拒答文案"
-              placeholder="资料中未提及该问题的确切依据。"
+              aria-label={t('settings.models.chatPrefs.refusalAria')}
+              placeholder={t('settings.models.chatPrefs.refusalPlaceholder')}
               value={chatPrefs.draft.refusalResponse}
               onChange={(event) => chatPrefs.setRefusalResponse(event.target.value)}
             />
@@ -462,7 +510,7 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
             disabled={!chatPrefs.dirty}
             onClick={chatPrefs.save}
           >
-            保存生成参数
+            {t('settings.models.chatPrefs.save')}
           </button>
           <button
             type="button"
@@ -470,11 +518,11 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
             data-testid="chat-prefs-reset"
             onClick={chatPrefs.reset}
           >
-            恢复推荐默认
+            {t('settings.models.chatPrefs.reset')}
           </button>
           {chatPrefs.savedAt ? (
             <span className="settings-hint" role="status">
-              已保存（{chatPrefs.savedAt}）
+              {t('settings.models.chatPrefs.savedAt', { time: chatPrefs.savedAt })}
             </span>
           ) : null}
         </div>
@@ -482,11 +530,13 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
 
       <section className="settings-card">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">翻译</h3>
-          <p className="settings-card__desc">翻译方式与目标语言改动即保存。</p>
+          <h3 className="settings-card__title">{t('settings.models.translate.title')}</h3>
+          <p className="settings-card__desc">{t('settings.models.translate.desc')}</p>
         </div>
         <fieldset className="settings-fieldset">
-          <legend className="settings-fieldset__legend">翻译方式</legend>
+          <legend className="settings-fieldset__legend">
+            {t('settings.models.translate.modeLegend')}
+          </legend>
           <label className="settings-radio">
             <input
               type="radio"
@@ -496,8 +546,10 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               onChange={() => updateTranslate({ mode: 'ai' })}
             />
             <span>
-              <span className="settings-radio__title">AI 翻译</span>
-              <span className="settings-radio__desc">{aiHint(settings, key.status)}</span>
+              <span className="settings-radio__title">
+                {t('settings.models.translate.aiTitle')}
+              </span>
+              <span className="settings-radio__desc">{aiHint(settings, key.status, t)}</span>
             </span>
           </label>
           <label className="settings-radio">
@@ -508,15 +560,19 @@ export function ModelsPanel({ settings, diagnostics, config }: ModelsPanelProps)
               onChange={() => updateTranslate({ mode: 'online' })}
             />
             <span>
-              <span className="settings-radio__title">联网翻译</span>
-              <span className="settings-radio__desc">Google，失败回退 MyMemory</span>
+              <span className="settings-radio__title">
+                {t('settings.models.translate.onlineTitle')}
+              </span>
+              <span className="settings-radio__desc">
+                {t('settings.models.translate.onlineDesc')}
+              </span>
             </span>
           </label>
         </fieldset>
         <label className="settings-field">
-          <span>目标语言</span>
+          <span>{t('settings.models.translate.targetLabel')}</span>
           <select
-            aria-label="目标语言"
+            aria-label={t('settings.models.translate.targetAria')}
             className="input input--select"
             value={translateState.targetLang}
             onChange={(event) =>

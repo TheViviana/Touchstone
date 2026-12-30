@@ -1,3 +1,5 @@
+import { translate } from '@kernel';
+import type { Locale, MessageKey } from '@kernel';
 import type { ViewMode } from './reading/ArticleStage';
 import { readPref } from './settings/prefs';
 import { getEditorPreferences } from './settings/preferences';
@@ -12,16 +14,36 @@ export function initialView(): ViewMode {
   return getEditorPreferences().defaultView;
 }
 
-export const STATUS_LABEL: Record<string, string> = {
-  draft: '草稿',
-  cleaned: '已清洗',
-  reviewed: '已审核',
-  published: '已发布',
-  withdrawn: '已撤回',
+const STATUS_KEYS: Record<string, MessageKey> = {
+  draft: 'workspace.status.draft',
+  cleaned: 'workspace.status.cleaned',
+  reviewed: 'workspace.status.reviewed',
+  published: 'workspace.status.published',
+  withdrawn: 'workspace.status.withdrawn',
 };
 
-export const VERDICT_LABEL: Record<string, string> = {
-  supported: '支持',
-  refuted: '证伪',
-  open: '待验证',
+const VERDICT_KEYS: Record<string, MessageKey> = {
+  supported: 'workspace.verdict.supported',
+  refuted: 'workspace.verdict.refuted',
+  open: 'workspace.verdict.open',
 };
+
+function buildLabels(keys: Record<string, MessageKey>): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const [value, key] of Object.entries(keys)) labels[value] = translate('zh-Hans', key);
+  return labels;
+}
+
+export const STATUS_LABEL: Record<string, string> = buildLabels(STATUS_KEYS);
+
+export const VERDICT_LABEL: Record<string, string> = buildLabels(VERDICT_KEYS);
+
+export function statusLabel(status: string, locale: Locale = 'zh-Hans'): string {
+  const key = STATUS_KEYS[status];
+  return key ? translate(locale, key) : status;
+}
+
+export function verdictLabel(verdict: string, locale: Locale = 'zh-Hans'): string {
+  const key = VERDICT_KEYS[verdict];
+  return key ? translate(locale, key) : verdict;
+}

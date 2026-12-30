@@ -82,9 +82,9 @@ test('录音中取消丢弃录音且不回传；转写失败显示原因', async
   await userEvent.click(screen.getByTestId('note-dictation-mic'));
   await waitFor(() => expect(getDictationSnapshot().status).toBe('recording'));
   await userEvent.click(screen.getByTestId('note-dictation-mic'));
-  expect(await screen.findByTestId('note-dictation-error')).toHaveTextContent(
-    '语音输入失败：转写服务返回 401',
-  );
+  const error = await screen.findByTestId('note-dictation-error');
+  expect(error).toHaveTextContent('语音输入失败');
+  expect(error).toHaveTextContent('转写服务返回 401');
 });
 
 test('菜单变体：整行菜单项显示图标与文案，录音中变「停止并转写」并带计时，取消与失败就地可见', async () => {
@@ -135,9 +135,9 @@ test('菜单变体：整行菜单项显示图标与文案，录音中变「停�
   await userEvent.click(screen.getByTestId('note-dictation-mic'));
   await waitFor(() => expect(getDictationSnapshot().status).toBe('recording'));
   await userEvent.click(screen.getByTestId('note-dictation-mic'));
-  expect(await screen.findByTestId('note-dictation-error')).toHaveTextContent(
-    '语音输入失败：转写服务返回 503',
-  );
+  const menuError = await screen.findByTestId('note-dictation-error');
+  expect(menuError).toHaveTextContent('语音输入失败');
+  expect(menuError).toHaveTextContent('转写服务返回 503');
   expect(onText).not.toHaveBeenCalled();
 });
 

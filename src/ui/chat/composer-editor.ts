@@ -1,3 +1,6 @@
+import { translate } from '@kernel';
+import { documentLocale } from '../i18n/current-locale';
+
 /**
  * 问答输入框的富文本行内编辑辅助（CL-368）：
  * 输入框是 contenteditable，技能是 `contenteditable=false` 的行内 token，
@@ -278,7 +281,7 @@ export function createSkillToken(
   token.dataset.skillId = skill.id;
   token.dataset.skillName = skill.name;
   token.setAttribute('data-testid', 'chat-active-skill');
-  token.title = `使用的技能：${skill.name}`;
+  token.title = translate(documentLocale(), 'chat.skill.usedTitle', { name: skill.name });
   const icon = document.createElement('span');
   icon.className = 'chat-composer__skill-icon';
   icon.setAttribute('aria-hidden', 'true');

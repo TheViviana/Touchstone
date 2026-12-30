@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { CoverageMetric, Note } from '@kernel';
-import { METRIC_LABEL, toTouchstoneError } from '@kernel';
+import type { CoverageMetric, MessageKey, Note } from '@kernel';
 import type {
   FileDropSubscribe,
   FilePicker,
@@ -9,6 +8,9 @@ import type {
   StagingService,
 } from '@services';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { errorDisplay } from '../i18n/error-display';
+import type { ErrorDisplay } from '../i18n/error-display';
+import { useLocale, useT } from '../i18n/locale-context';
 import { CoverageReportView, enterReviewBlocked } from './CoverageReport';
 import { ImportDropZone } from './ImportDropZone';
 import { diffText } from './preview-diff';
@@ -31,6 +33,28 @@ export interface StagingPanelProps {
   picker?: FilePicker;
 }
 
+const SUMMARY_METRICS: readonly CoverageMetric[] = [
+  'chars',
+  'headings',
+  'links',
+  'images',
+  'tables',
+  'tableRows',
+  'tableCells',
+  'footnotes',
+];
+
+const SUMMARY_METRIC_KEYS: Record<CoverageMetric, MessageKey> = {
+  chars: 'staging.coverage.metric.chars',
+  headings: 'staging.coverage.metric.headings',
+  links: 'staging.coverage.metric.links',
+  images: 'staging.coverage.metric.images',
+  tables: 'staging.coverage.metric.tables',
+  tableRows: 'staging.coverage.metric.tableRows',
+  tableCells: 'staging.coverage.metric.tableCells',
+  footnotes: 'staging.coverage.metric.footnotes',
+};
+
 /**
  * 待审核区：选择或拖入文件 → 列出转换结果 → 折叠覆盖报告 → 达标后「进入审核」提升进 library。
  * 条目状态只来自服务回读结果，不用界面猜测：报告缺失时不给进入审核的入口。
@@ -46,10 +70,12 @@ export function StagingPanel({
   subscribe,
   picker,
 }: StagingPanelProps) {
+  const t = useT();
+  const locale = useLocale();
   const [items, setItems] = useState<StagedReview[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; code: string } | null>(null);
+  const [error, setError] = useState<ErrorDisplay | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [editorOpen, setEditorOpen] = useState(false);
   const [baselineConfirmed, setBaselineConfirmed] = useState(false);
@@ -69,9 +95,12 @@ export function StagingPanel({
   useEffect(() => {
     onCountChange?.(items.length);
     onPendingChange?.(
-      items.map((item) => ({ id: item.note.id, title: item.note.title || '未命名导入' })),
+      items.map((item) => ({
+        id: item.note.id,
+        title: item.note.title || t('staging.panel.untitled'),
+      })),
     );
-  }, [items, onCountChange, onPendingChange]);
+  }, [items, onCountChange, onPendingChange, t]);
 
   const selected = items.find((item) => item.note.id === selectedId) ?? items[0] ?? null;
   const selectedIdValue = selected?.note.id ?? null;
@@ -96,7 +125,7 @@ export function StagingPanel({
     let cancelled = false;
     setOriginal(undefined);
     void staging
-      .originalText(selectedIdValue)
+      .originalText(selectedIdValue, locale)
       .then((value) => {
         if (!cancelled) setOriginal(value);
       })
@@ -106,7 +135,7 @@ export function StagingPanel({
     return () => {
       cancelled = true;
     };
-  }, [staging, selectedIdValue]);
+  }, [staging, selectedIdValue, locale]);
 
   const diff = useMemo(() => {
     if (!original || original.text === null) return null;
@@ -118,13 +147,13 @@ export function StagingPanel({
     const report = selected?.report;
     if (!report) return [];
     const list: DiffSummaryItem[] = [];
-    for (const metric of Object.keys(METRIC_LABEL) as CoverageMetric[]) {
+    for (const metric of SUMMARY_METRICS) {
       const from = report.source[metric];
       const to = report.output[metric];
       if (from === to) continue;
       list.push({
         key: metric,
-        label: METRIC_LABEL[metric],
+        label: t(SUMMARY_METRIC_KEYS[metric]),
         value: `${from} → ${to}`,
         tone: 'fail',
       });
@@ -132,34 +161,34 @@ export function StagingPanel({
     if (report.removedBlocks.length > 0) {
       list.push({
         key: 'blocks',
-        label: '删除块',
-        value: `${report.removedBlocks.length} 处`,
+        label: t('staging.panel.summary.blocks'),
+        value: t('staging.panel.summary.blocksValue', { count: report.removedBlocks.length }),
         tone: 'warn',
       });
     }
     if (report.limitations.length > 0) {
       list.push({
         key: 'gaps',
-        label: '能力缺口',
-        value: `${report.limitations.length} 项`,
+        label: t('staging.panel.summary.gaps'),
+        value: t('staging.panel.summary.gapsValue', { count: report.limitations.length }),
         tone: 'warn',
       });
     }
     if (report.warnings.length > 0) {
       list.push({
         key: 'warnings',
-        label: '告警',
-        value: `${report.warnings.length} 条`,
+        label: t('staging.panel.summary.warnings'),
+        value: t('staging.panel.summary.warningsValue', { count: report.warnings.length }),
         tone: 'warn',
       });
     }
     return list;
-  }, [selected]);
+  }, [selected, t]);
 
   const blocked = useMemo(() => {
     if (!selected?.report) return '';
-    return enterReviewBlocked(selected.report, { baselineConfirmed });
-  }, [selected, baselineConfirmed]);
+    return enterReviewBlocked(selected.report, { baselineConfirmed, locale });
+  }, [selected, baselineConfirmed, locale]);
 
   // 待审核区是闸门而不是漏斗：重启后从 staging/ 读回，不依赖本次会话的内存状态。
   useEffect(() => {
@@ -191,7 +220,7 @@ export function StagingPanel({
     setBusy(true);
     setError(null);
     try {
-      const imported = await staging.import(paths);
+      const imported = await staging.import(paths, locale);
       clearDraft(...imported.map((next) => next.note.id));
       setItems((current) => [
         ...current.filter((item) => !imported.some((next) => next.note.id === item.note.id)),
@@ -199,8 +228,7 @@ export function StagingPanel({
       ]);
       setSelectedId(imported[0]?.note.id ?? null);
     } catch (failure) {
-      const mapped = toTouchstoneError(failure);
-      setError({ message: mapped.message, code: mapped.code });
+      setError(errorDisplay(failure, t, 'staging.panel.importFailed', locale));
       throw failure;
     } finally {
       setBusy(false);
@@ -212,14 +240,13 @@ export function StagingPanel({
     setBusy(true);
     setError(null);
     try {
-      const promoted = await staging.enterReview(noteId);
+      const promoted = await staging.enterReview(noteId, locale);
       clearDraft(noteId);
       setItems((current) => current.filter((item) => item.note.id !== noteId));
       setSelectedId(null);
       onPromoted?.(promoted);
     } catch (failure) {
-      const mapped = toTouchstoneError(failure);
-      setError({ message: mapped.message, code: mapped.code });
+      setError(errorDisplay(failure, t, 'staging.panel.enterReviewFailed', locale));
     } finally {
       setBusy(false);
     }
@@ -242,8 +269,7 @@ export function StagingPanel({
       replaceItem(updated);
       if (options.resetDraft) clearDraft(updated.note.id);
     } catch (failure) {
-      const mapped = toTouchstoneError(failure);
-      setError({ message: mapped.message, code: mapped.code });
+      setError(errorDisplay(failure, t, 'staging.panel.actionFailed', locale));
     } finally {
       setBusy(false);
     }
@@ -258,24 +284,30 @@ export function StagingPanel({
       setItems((current) => current.filter((item) => item.note.id !== noteId));
       setSelectedId(null);
     } catch (failure) {
-      const mapped = toTouchstoneError(failure);
-      setError({ message: mapped.message, code: mapped.code });
+      setError(errorDisplay(failure, t, 'staging.panel.actionFailed', locale));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section className="staging" aria-label="导入待审核">
+    <section className="staging" aria-label={t('staging.panel.aria')}>
       <ImportDropZone
         onImport={handleImport}
         disabled={busy}
         subscribe={subscribe}
         picker={picker}
       />
-      {error && <ErrorBanner className="staging-error" message={error.message} code={error.code} />}
+      {error && (
+        <ErrorBanner
+          className="staging-error"
+          message={error.message}
+          code={error.code}
+          detail={error.detail}
+        />
+      )}
       {items.length === 0 ? (
-        <p className="empty-hint">选择或拖入文件后，转换结果与覆盖报告会出现在这里。</p>
+        <p className="empty-hint">{t('staging.panel.empty')}</p>
       ) : (
         <>
           {items.length > 1 && (
@@ -285,10 +317,12 @@ export function StagingPanel({
                   <button
                     className={`staging-item${item.note.id === selected?.note.id ? ' staging-item--active' : ''}`}
                     data-testid="staging-item"
-                    title={item.note.title || '未命名导入'}
+                    title={item.note.title || t('staging.panel.untitled')}
                     onClick={() => setSelectedId(item.note.id)}
                   >
-                    <span className="staging-item__title">{item.note.title || '未命名导入'}</span>
+                    <span className="staging-item__title">
+                      {item.note.title || t('staging.panel.untitled')}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -298,9 +332,9 @@ export function StagingPanel({
             <>
               <details className="coverage-card" open key={selected.note.id}>
                 <summary className="coverage-card__summary">
-                  覆盖报告
+                  {t('staging.coverage.title')}
                   <span className="coverage-card__note" data-testid="staging-title">
-                    {selected.note.title || '未命名导入'}
+                    {selected.note.title || t('staging.panel.untitled')}
                   </span>
                 </summary>
                 {selected.report ? (
@@ -310,31 +344,36 @@ export function StagingPanel({
                     baselineConfirmed={baselineConfirmed}
                     onBaselineToggle={setBaselineConfirmed}
                     onAcknowledge={(metric, reason) =>
-                      void handleBlock(() => staging.acknowledge(selected.note.id, metric, reason))
+                      void handleBlock(() =>
+                        staging.acknowledge(selected.note.id, metric, reason, locale),
+                      )
                     }
                     onConfirmBlock={(index) =>
-                      void handleBlock(() => staging.confirmBlock(selected.note.id, index))
+                      void handleBlock(() => staging.confirmBlock(selected.note.id, index, locale))
                     }
                     onRestoreBlock={(index) =>
-                      void handleBlock(() => staging.restoreBlock(selected.note.id, index), {
-                        resetDraft: true,
-                      })
+                      void handleBlock(
+                        () => staging.restoreBlock(selected.note.id, index, locale),
+                        {
+                          resetDraft: true,
+                        },
+                      )
                     }
                   />
                 ) : (
                   <p className="empty-hint" data-testid="staging-no-report">
-                    该条目缺少覆盖报告，无法进入审核。
+                    {t('staging.panel.noReport')}
                   </p>
                 )}
               </details>
-              <div className="staging-actions" aria-label="审核操作">
+              <div className="staging-actions" aria-label={t('staging.actions.reviewAria')}>
                 <button
                   className="button button--accent"
                   data-testid="enter-review"
                   disabled={blocked !== '' || busy || !selected.report}
                   onClick={() => void handleEnterReview(selected.note.id)}
                 >
-                  进入审核
+                  {t('staging.baseline.enterReview')}
                 </button>
                 <button
                   className="button"
@@ -345,12 +384,13 @@ export function StagingPanel({
                         staging.remeasure(
                           selected.note.id,
                           drafts[selected.note.id] ?? selected.note.body,
+                          locale,
                         ),
                       { resetDraft: true },
                     )
                   }
                 >
-                  保存并重测
+                  {t('staging.panel.saveAndRemeasure')}
                 </button>
                 <button
                   className="button"
@@ -358,28 +398,30 @@ export function StagingPanel({
                   disabled={busy || !selected.report}
                   onClick={() => {
                     setBaselineConfirmed(false);
-                    void handleBlock(() => staging.clean(selected.note.id), { resetDraft: true });
+                    void handleBlock(() => staging.clean(selected.note.id, locale), {
+                      resetDraft: true,
+                    });
                   }}
                 >
-                  清洗正文
+                  {t('staging.panel.cleanBody')}
                 </button>
                 <button
                   className="button"
                   disabled={busy}
                   onClick={() =>
-                    void handleBlock(() => staging.retransform(selected.note.id), {
+                    void handleBlock(() => staging.retransform(selected.note.id, locale), {
                       resetDraft: true,
                     })
                   }
                 >
-                  重转
+                  {t('staging.panel.retransform')}
                 </button>
                 <button
                   className="button button--danger-hover"
                   disabled={busy}
                   onClick={() => void handleDiscard(selected.note.id)}
                 >
-                  丢弃
+                  {t('staging.panel.discard')}
                 </button>
               </div>
               {blocked !== '' && (

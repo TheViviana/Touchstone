@@ -177,13 +177,15 @@ test('ChatView：确认写入失败或异常时保留草稿卡并给出提示', 
   await screen.findByText('已提出草稿，请确认。');
   await userEvent.click(screen.getByTestId('tool-confirm-draft'));
   await waitFor(() =>
-    expect(screen.getByTestId('tool-call-error')).toHaveTextContent('写入草稿失败：磁盘已满'),
+    expect(screen.getByTestId('tool-call-error')).toHaveTextContent('写入草稿失败'),
   );
-  expect(onNotice).toHaveBeenLastCalledWith('写入草稿失败：磁盘已满');
+  expect(screen.getByTestId('tool-call-error')).not.toHaveTextContent('磁盘已满');
+  expect(onNotice).toHaveBeenLastCalledWith('写入草稿失败');
   mode = 'throw';
   await userEvent.click(screen.getByTestId('tool-confirm-draft'));
   await waitFor(() =>
-    expect(screen.getByTestId('tool-call-error')).toHaveTextContent('写入草稿失败：网络断开'),
+    expect(screen.getByTestId('tool-call-error')).toHaveTextContent('写入草稿失败'),
   );
-  expect(onNotice).toHaveBeenLastCalledWith('写入草稿失败：网络断开');
+  expect(screen.getByTestId('tool-call-error')).not.toHaveTextContent('网络断开');
+  expect(onNotice).toHaveBeenLastCalledWith('写入草稿失败');
 });

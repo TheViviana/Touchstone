@@ -1,3 +1,5 @@
+import { intlLocale } from '@kernel';
+import type { Locale } from '@kernel';
 import { DEFAULT_CHAT_PREFERENCES } from '@services';
 import type { ChatPreferences } from '@services';
 import { useState } from 'react';
@@ -24,7 +26,7 @@ export interface ChatPrefsFormState {
 }
 
 /** AnythingLLM 风格的生成参数表单：默认最优值，可手动改，保存到本机偏好。 */
-export function useChatPrefsForm(): ChatPrefsFormState {
+export function useChatPrefsForm(locale: Locale = 'zh-Hans'): ChatPrefsFormState {
   const { chatPreferences } = useServices();
   const [prefs, setPrefs] = useState<ChatPreferences>(() => chatPreferences.load());
   const [draft, setDraft] = useState<ChatPreferences>(prefs);
@@ -67,14 +69,14 @@ export function useChatPrefsForm(): ChatPrefsFormState {
       const saved = chatPreferences.save(draft);
       setPrefs(saved);
       setDraft(saved);
-      setSavedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
+      setSavedAt(new Date().toLocaleTimeString(intlLocale(locale), { hour12: false }));
     },
     reset() {
       const defaults = { ...DEFAULT_CHAT_PREFERENCES };
       setDraft(defaults);
       const saved = chatPreferences.save(defaults);
       setPrefs(saved);
-      setSavedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
+      setSavedAt(new Date().toLocaleTimeString(intlLocale(locale), { hour12: false }));
     },
   };
 }
