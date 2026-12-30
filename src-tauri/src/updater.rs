@@ -61,7 +61,7 @@ where
     fallback().map_err(|error| {
         AppError::new(
             ErrorCode::Internal,
-            format!("无法定位应用数据目录：{error}"),
+            format!("Failed to locate app data directory: {error}"),
         )
     })
 }
@@ -165,7 +165,7 @@ pub fn prepare_update_snapshot(
     match current_app {
         Some(path) => rollback::snapshot_current_app(data_dir, version, path),
         None => Ok(SnapshotOutcome::SkippedNotBundle(
-            "当前运行不是 .app 应用包，跳过上一版保留".to_string(),
+            "Not running from a .app bundle; skipping previous-version snapshot".to_string(),
         )),
     }
 }
@@ -195,16 +195,18 @@ pub async fn prepare_update_environment<R: tauri::Runtime>(
 
 /// 远端无可用更新时的统一错误。
 pub fn latest_version_error() -> AppError {
-    AppError::new(ErrorCode::StateInvalid, "当前已是最新版本")
+    AppError::new(ErrorCode::StateInvalid, "Already on the latest version")
 }
 
 pub fn snapshot_outcome_report(outcome: &SnapshotOutcome) -> String {
     match outcome {
-        SnapshotOutcome::Saved(_) => "已保留上一版应用包用于回滚".to_string(),
+        SnapshotOutcome::Saved(_) => "Saved previous app bundle for rollback".to_string(),
         SnapshotOutcome::SkippedSameVersion(_) => {
-            "上一版应用包备份已存在，跳过重复复制".to_string()
+            "Previous app bundle backup already exists; skipping copy".to_string()
         }
-        SnapshotOutcome::SkippedNotBundle(reason) => format!("跳过上一版应用包保留：{reason}"),
+        SnapshotOutcome::SkippedNotBundle(reason) => {
+            format!("Skipped previous app bundle snapshot: {reason}")
+        }
     }
 }
 
@@ -235,7 +237,7 @@ pub fn manual_rollback_for(
     let current = current_app.ok_or_else(|| {
         AppError::new(
             ErrorCode::StateInvalid,
-            "当前运行不是 .app 应用包，无法手动回滚",
+            "Not running from a .app bundle; cannot roll back manually",
         )
     })?;
     let version = rollback::manual_rollback(data_dir, current, now, |_| Ok(()))?;
@@ -251,7 +253,7 @@ pub fn startup_report_message(report: &StartupReport) -> Option<String> {
         StartupAction::None => {
             if report.attempts > 0 {
                 Some(format!(
-                    "启动尚未就绪 attempts={}/{}",
+                    "Startup not ready yet: attempts={}/{}",
                     report.attempts,
                     rollback::MAX_FAILED_LAUNCHES
                 ))
@@ -260,11 +262,13 @@ pub fn startup_report_message(report: &StartupReport) -> Option<String> {
             }
         }
         StartupAction::RolledBack { version } => Some(format!(
-            "连续 {} 次启动未成功，已回滚到 {} 并重启旧版本",
+            "Startup failed {} consecutive times; rolled back to {} and restarted the previous version",
             report.attempts, version
         )),
         StartupAction::RollbackFailed { reason } => {
-            Some(format!("自动回滚未完成，已降级为应用内手动回滚：{reason}"))
+            Some(format!(
+                "Automatic rollback did not complete; falling back to in-app manual rollback: {reason}"
+            ))
         }
     }
 }
@@ -276,7 +280,7 @@ pub fn map_updater_error(error: tauri_plugin_updater::Error) -> AppError {
         UpdaterError::Reqwest(_) | UpdaterError::Network(_) | UpdaterError::ReleaseNotFound => {
             AppError::new(
                 ErrorCode::HttpTransport,
-                format!("检查更新失败：无法连接更新服务（{error}）"),
+                format!("Update check failed: cannot reach update service ({error})"),
             )
             .retryable()
         }
@@ -286,12 +290,14 @@ pub fn map_updater_error(error: tauri_plugin_updater::Error) -> AppError {
         | UpdaterError::SignedVersionMismatch { .. }
         | UpdaterError::MissingSignedVersion => AppError::new(
             ErrorCode::InvalidInput,
-            format!("更新包签名校验失败（{error}）"),
+            format!("Update signature verification failed ({error})"),
         ),
-        UpdaterError::Io(_) => {
-            AppError::new(ErrorCode::Internal, format!("写入更新失败：{error}")).retryable()
-        }
-        other => AppError::new(ErrorCode::Internal, format!("更新失败：{other}")),
+        UpdaterError::Io(_) => AppError::new(
+            ErrorCode::Internal,
+            format!("Failed to write update: {error}"),
+        )
+        .retryable(),
+        other => AppError::new(ErrorCode::Internal, format!("Update failed: {other}")),
     }
 }
 

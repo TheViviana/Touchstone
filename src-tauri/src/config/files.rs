@@ -15,8 +15,12 @@ pub fn config_dir() -> Result<PathBuf, AppError> {
     {
         return Ok(PathBuf::from(dir));
     }
-    let base = dirs::config_dir()
-        .ok_or_else(|| AppError::new(ErrorCode::ConfigInvalid, "找不到用户配置目录"))?;
+    let base = dirs::config_dir().ok_or_else(|| {
+        AppError::new(
+            ErrorCode::ConfigInvalid,
+            "Cannot locate user config directory",
+        )
+    })?;
     Ok(base.join("com.touchstone.app"))
 }
 

@@ -59,31 +59,40 @@ pub fn validate_external_url(raw: &str) -> Result<String, AppError> {
     if raw.chars().any(char::is_control) {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            "链接包含非法控制字符",
+            "Link contains illegal control characters",
         ));
     }
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_EXTERNAL_URL_BYTES {
-        return Err(AppError::new(ErrorCode::InvalidInput, "链接为空或过长"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Link is empty or too long",
+        ));
     }
     let lower = trimmed.to_ascii_lowercase();
     if lower.starts_with("mailto:") {
         let address = trimmed[7..].trim();
         if address.is_empty() || !address.contains('@') {
-            return Err(AppError::new(ErrorCode::InvalidInput, "邮件链接格式不合法"));
+            return Err(AppError::new(
+                ErrorCode::InvalidInput,
+                "Invalid mailto link",
+            ));
         }
         return Ok(trimmed.to_string());
     }
     let parsed = Url::parse(trimmed)
-        .map_err(|_| AppError::new(ErrorCode::InvalidInput, "链接格式不合法"))?;
+        .map_err(|_| AppError::new(ErrorCode::InvalidInput, "Invalid link format"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            "只允许打开 http/https/mailto 链接",
+            "Only http/https/mailto links are allowed",
         ));
     }
     if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(AppError::new(ErrorCode::InvalidInput, "链接不允许内嵌凭据"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Links must not embed credentials",
+        ));
     }
     Ok(trimmed.to_string())
 }
@@ -103,10 +112,12 @@ fn browser_command(url: &str) -> Command {
 }
 
 fn spawn_browser(command: &mut Command) -> Result<(), AppError> {
-    command
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| AppError::new(ErrorCode::Internal, format!("无法打开系统浏览器：{error}")))
+    command.spawn().map(|_| ()).map_err(|error| {
+        AppError::new(
+            ErrorCode::Internal,
+            format!("Cannot open system browser: {error}"),
+        )
+    })
 }
 
 fn open_in_system_browser(url: &str) -> Result<(), AppError> {

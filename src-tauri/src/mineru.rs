@@ -50,7 +50,7 @@ impl BusyGuard {
         if BUSY.swap(true, Ordering::SeqCst) {
             return Err(AppError::new(
                 ErrorCode::StateInvalid,
-                "MinerU 正在解析另一个文件，请稍后再试",
+                "MinerU is already parsing another file; please try again later",
             ));
         }
         Ok(Self)
@@ -73,19 +73,19 @@ pub fn validate_bin(bin: &str) -> Result<PathBuf, AppError> {
     if !path.is_absolute() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            "MinerU 路径必须是绝对路径",
+            "MinerU path must be absolute",
         ));
     }
     let metadata = fs::metadata(path).map_err(|_| {
         AppError::new(
             ErrorCode::FileNotFound,
-            format!("MinerU 不存在或不可读：{bin}"),
+            format!("MinerU does not exist or is unreadable: {bin}"),
         )
     })?;
     if !metadata.is_file() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("MinerU 不是普通文件：{bin}"),
+            format!("MinerU is not a regular file: {bin}"),
         ));
     }
     #[cfg(unix)]
@@ -94,7 +94,7 @@ pub fn validate_bin(bin: &str) -> Result<PathBuf, AppError> {
         if metadata.permissions().mode() & 0o111 == 0 {
             return Err(AppError::new(
                 ErrorCode::FileReadOnly,
-                format!("MinerU 没有执行权限：{bin}"),
+                format!("MinerU is not executable: {bin}"),
             ));
         }
     }
@@ -112,7 +112,10 @@ pub struct ParsePlan {
 }
 
 fn invalid_args() -> AppError {
-    AppError::new(ErrorCode::InvalidInput, "MinerU 参数不符合固定 argv 约定")
+    AppError::new(
+        ErrorCode::InvalidInput,
+        "MinerU arguments do not match the fixed argv contract",
+    )
 }
 
 /// argv 白名单：`parse <输入> --output <目录> --format zip`，可选
@@ -174,18 +177,21 @@ pub fn validate_input(root: &Path, input: &str) -> Result<PathBuf, AppError> {
     if !input.starts_with(ORIGINALS_PREFIX) {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            "外部引擎只允许读取原件",
+            "External engine may only read originals",
         ));
     }
     let resolved = workspace::resolve_inside(root, input)?;
     let originals = root.canonicalize()?.join(ORIGINALS_PREFIX);
-    let canonical = resolved
-        .canonicalize()
-        .map_err(|_| AppError::new(ErrorCode::FileNotFound, format!("原件不存在：{input}")))?;
+    let canonical = resolved.canonicalize().map_err(|_| {
+        AppError::new(
+            ErrorCode::FileNotFound,
+            format!("Original file not found: {input}"),
+        )
+    })?;
     if !canonical.starts_with(&originals) {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            "原件路径逃逸 inbox/originals",
+            "Original path escapes inbox/originals",
         ));
     }
     Ok(canonical)
@@ -196,13 +202,13 @@ pub fn validate_output(root: &Path, output: &str, cwd: &str) -> Result<PathBuf, 
     if !output.starts_with(TMP_PREFIX) {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            "外部引擎只允许写 .touchstone/tmp/mineru",
+            "External engine may only write to .touchstone/tmp/mineru",
         ));
     }
     if cwd != output {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            "工作目录必须是临时输出目录",
+            "Working directory must be the temporary output directory",
         ));
     }
     let path = workspace::resolve_inside(root, output)?;
@@ -338,7 +344,7 @@ fn run_spec_with_key(
     let mut child = command.spawn().map_err(|error| {
         AppError::new(
             ErrorCode::ImportParseFailed,
-            format!("无法启动 MinerU：{error}"),
+            format!("Failed to start MinerU: {error}"),
         )
     })?;
     let pid_path = pid_file_path(root);
@@ -365,7 +371,10 @@ fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<i32, AppErr
                     let _ = child.wait();
                     return Err(AppError::new(
                         ErrorCode::ImportParseFailed,
-                        format!("MinerU 解析超时（{} 秒），已终止子进程", timeout.as_secs()),
+                        format!(
+                            "MinerU parsing timed out after {}s; child process terminated",
+                            timeout.as_secs()
+                        ),
                     ));
                 }
                 std::thread::sleep(Duration::from_millis(50));
@@ -458,7 +467,7 @@ pub fn probe_bins(bins: &[String]) -> ProbeOutcome {
         version: None,
         version_output: None,
         reason: Some(format!(
-            "未找到 {}：可用 {} 指定绝对路径",
+            "{} not found; set {} to an absolute path",
             CANDIDATE_NAMES.join(" / "),
             BIN_ENV
         )),
@@ -471,7 +480,7 @@ pub fn cleanup(root: &Path, dir: &str) -> Result<bool, AppError> {
     if !trimmed.starts_with(TMP_PREFIX) || trimmed == TMP_PREFIX {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            "只允许清理 .touchstone/tmp/mineru 下的子目录",
+            "Only subdirectories under .touchstone/tmp/mineru may be cleaned up",
         ));
     }
     let path = workspace::resolve_inside(root, trimmed)?;
@@ -496,11 +505,14 @@ pub fn extract_archive_with(
     if !archive.starts_with(TMP_PREFIX) || !dest.starts_with(TMP_PREFIX) {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            "只允许在 .touchstone/tmp/mineru 下解压产物",
+            "Archives may only be extracted under .touchstone/tmp/mineru",
         ));
     }
     if !archive.ends_with(".zip") {
-        return Err(AppError::new(ErrorCode::InvalidInput, "只接受 .zip 产物"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Only .zip artifacts are accepted",
+        ));
     }
     let archive_path = workspace::resolve_inside(root, archive)?;
     let dest_path = workspace::resolve_inside(root, dest)?;
@@ -519,14 +531,14 @@ pub fn extract_archive_with(
         .map_err(|error| {
             AppError::new(
                 ErrorCode::ImportParseFailed,
-                format!("无法启动解压：{error}"),
+                format!("Failed to start extraction: {error}"),
             )
         })?;
     let code = wait_with_timeout(&mut child, Duration::from_millis(EXTRACT_TIMEOUT_MS))?;
     if code != 0 {
         return Err(AppError::new(
             ErrorCode::ImportParseFailed,
-            format!("解压产物失败（退出码 {code}）"),
+            format!("Failed to extract artifact (exit code {code})"),
         ));
     }
     ensure_within(&dest_path)?;
@@ -542,7 +554,10 @@ fn ensure_within(dest: &Path) -> Result<(), AppError> {
             let entry = entry?;
             let metadata = fs::symlink_metadata(entry.path())?;
             if metadata.file_type().is_symlink() {
-                return Err(AppError::new(ErrorCode::FileEscape, "解压产物包含符号链接"));
+                return Err(AppError::new(
+                    ErrorCode::FileEscape,
+                    "Extracted artifact contains a symlink",
+                ));
             }
             if metadata.is_dir() {
                 stack.push(entry.path());
@@ -550,7 +565,10 @@ fn ensure_within(dest: &Path) -> Result<(), AppError> {
             }
             let canonical = entry.path().canonicalize()?;
             if !canonical.starts_with(&base) {
-                return Err(AppError::new(ErrorCode::FileEscape, "解压产物跳出临时目录"));
+                return Err(AppError::new(
+                    ErrorCode::FileEscape,
+                    "Extracted artifact escapes the temp directory",
+                ));
             }
         }
     }

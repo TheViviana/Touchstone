@@ -156,14 +156,17 @@ pub fn list(root: &Path) -> Result<Vec<TrashEntry>, AppError> {
 
 fn validate_id(id: &str) -> Result<(), AppError> {
     if id.is_empty() {
-        return Err(AppError::new(ErrorCode::FileEscape, "回收站标识为空"));
+        return Err(AppError::new(
+            ErrorCode::FileEscape,
+            "Trash id must not be empty",
+        ));
     }
     let mut components = Path::new(id).components();
     match (components.next(), components.next()) {
         (Some(Component::Normal(_)), None) => Ok(()),
         _ => Err(AppError::new(
             ErrorCode::FileEscape,
-            format!("非法回收站标识：{id}"),
+            format!("Invalid trash id: {id}"),
         )),
     }
 }
@@ -179,7 +182,7 @@ pub fn restore(root: &Path, id: &str) -> Result<TrashRestoreResult, AppError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Err(AppError::new(
                 ErrorCode::FileNotFound,
-                format!("回收站备份不存在：{id}"),
+                format!("Trash backup not found: {id}"),
             ));
         }
         Err(error) => return Err(error.into()),
@@ -187,25 +190,33 @@ pub fn restore(root: &Path, id: &str) -> Result<TrashRestoreResult, AppError> {
     if meta.file_type().is_symlink() || !meta.is_dir() {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            "回收站备份不是有效目录",
+            "Trash backup is not a valid directory",
         ));
     }
     let canonical = backup.canonicalize()?;
     if canonical == trash_root || !canonical.starts_with(&trash_root) {
-        return Err(AppError::new(ErrorCode::FileEscape, "回收站备份越界"));
+        return Err(AppError::new(
+            ErrorCode::FileEscape,
+            "Trash backup is outside the trash directory",
+        ));
     }
     let mut files = Vec::new();
     collect_regular_files(&canonical, &mut files)?;
     if files.len() != 1 {
         return Err(AppError::new(
             ErrorCode::StateInvalid,
-            "回收站备份内容不完整",
+            "Trash backup is incomplete",
         ));
     }
     let payload = files[0].canonicalize()?;
     let relative = payload
         .strip_prefix(&canonical)
-        .map_err(|_| AppError::new(ErrorCode::FileEscape, "回收站备份路径越界"))?
+        .map_err(|_| {
+            AppError::new(
+                ErrorCode::FileEscape,
+                "Trash backup path is outside the trash directory",
+            )
+        })?
         .to_string_lossy()
         .replace('\\', "/");
     let target = resolve_inside(root, &relative)?;

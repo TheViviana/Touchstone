@@ -55,10 +55,13 @@ pub(crate) fn backup_state(
     connection
         .execute("VACUUM INTO ?1", [target.to_string_lossy().to_string()])
         .map_err(|error| {
-            AppError::new(ErrorCode::Internal, format!("{reason}备份失败：{error}"))
+            AppError::new(
+                ErrorCode::Internal,
+                format!("{reason} backup failed: {error}"),
+            )
         })?;
     prune_backups(&dir, KEEP_DB_BACKUPS);
-    log::info!("{reason}已备份数据库：{}", target.display());
+    log::info!("{reason} database backup saved: {}", target.display());
     Ok(target)
 }
 
@@ -125,7 +128,7 @@ fn validate_backup_name(name: &str) -> Result<(), AppError> {
     if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            format!("非法备份文件名：{name}"),
+            format!("Invalid backup file name: {name}"),
         ));
     }
     let mut components = Path::new(name).components();
@@ -135,13 +138,13 @@ fn validate_backup_name(name: &str) -> Result<(), AppError> {
     ) {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            format!("非法备份文件名：{name}"),
+            format!("Invalid backup file name: {name}"),
         ));
     }
     if kind_of(name) != Some("state") {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("只能恢复 state-*.db 自动备份：{name}"),
+            format!("Only state-*.db automatic backups can be restored: {name}"),
         ));
     }
     Ok(())
@@ -150,28 +153,32 @@ fn validate_backup_name(name: &str) -> Result<(), AppError> {
 fn validate_backup_database(path: &Path, name: &str) -> Result<(), AppError> {
     let probe =
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|error| {
-            restore_error(format!("备份无法打开：{name}")).with_detail(error.to_string())
+            restore_error(format!("Unable to open backup: {name}")).with_detail(error.to_string())
         })?;
     let check: String = probe
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .map_err(|error| {
-            restore_error(format!("备份已损坏或不是有效数据库：{name}"))
-                .with_detail(error.to_string())
+            restore_error(format!(
+                "Backup is corrupted or not a valid database: {name}"
+            ))
+            .with_detail(error.to_string())
         })?;
     if check != "ok" {
-        return Err(restore_error(format!("备份完整性校验失败：{name}")).with_detail(check));
+        return Err(
+            restore_error(format!("Backup integrity check failed: {name}")).with_detail(check),
+        );
     }
     let applied = applied_migrations(&probe).map_err(|error| {
-        restore_error(format!("备份结构无法读取：{name}")).with_detail(error.message)
+        restore_error(format!("Unable to read backup schema: {name}")).with_detail(error.message)
     })?;
     let version = schema_version_setting(&probe).map_err(|error| {
-        restore_error(format!("备份结构无法读取：{name}")).with_detail(error.message)
+        restore_error(format!("Unable to read backup schema: {name}")).with_detail(error.message)
     })?;
     let unknown = unknown_schema_versions_against(&applied, version.as_deref(), MIGRATIONS);
     if !unknown.is_empty() {
         return Err(restore_error(format!(
-            "备份来自更新版本的砚（未知结构版本：{}），当前版本 {} 无法恢复，请升级应用后再试",
-            unknown.join("、"),
+            "Backup comes from a newer version of Touchstone (unknown schema versions: {}). Current version {} cannot restore it; please upgrade the app and try again.",
+            unknown.join(", "),
             env!("CARGO_PKG_VERSION")
         )));
     }
@@ -216,23 +223,25 @@ pub fn restore_backup(root: &Path, name: &str) -> Result<RestoreResult, AppError
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Err(AppError::new(
                 ErrorCode::FileNotFound,
-                format!("备份不存在：{name}"),
+                format!("Backup not found: {name}"),
             ));
         }
         Err(error) => return Err(error.into()),
     };
     if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err(restore_error(format!("备份不是有效文件：{name}")));
+        return Err(restore_error(format!("Backup is not a valid file: {name}")));
     }
     validate_backup_database(&backup_path, name)?;
 
     let current = root.join(".touchstone/state.db");
     let backup_before = if current.is_file() {
         let connection = open_connection(&current).map_err(|error| {
-            restore_error("当前数据库无法读取，已取消恢复").with_detail(error.message)
+            restore_error("Unable to read current database; restore cancelled")
+                .with_detail(error.message)
         })?;
-        let saved = backup_state(&connection, root, "恢复前").map_err(|error| {
-            restore_error("恢复前备份当前数据库失败，已取消恢复").with_detail(error.message)
+        let saved = backup_state(&connection, root, "pre-restore").map_err(|error| {
+            restore_error("Failed to back up current database before restore; restore cancelled")
+                .with_detail(error.message)
         })?;
         drop(connection);
         Some(
@@ -247,11 +256,12 @@ pub fn restore_backup(root: &Path, name: &str) -> Result<RestoreResult, AppError
     };
 
     let bytes = fs::read(&backup_path).map_err(|error| {
-        restore_error(format!("读取备份失败：{name}")).with_detail(error.to_string())
+        restore_error(format!("Failed to read backup: {name}")).with_detail(error.to_string())
     })?;
     remove_sidecars(root);
     crate::atomic_file::write(&current, &bytes).map_err(|error| {
-        restore_error(format!("写入恢复文件失败：{name}")).with_detail(error.to_string())
+        restore_error(format!("Failed to write restored file: {name}"))
+            .with_detail(error.to_string())
     })?;
 
     let verify = (|| -> Result<(), AppError> {
@@ -262,12 +272,15 @@ pub fn restore_backup(root: &Path, name: &str) -> Result<RestoreResult, AppError
     if let Err(error) = verify {
         let rollback = rollback_restore(root, backup_before.as_deref(), &dir);
         let detail = match rollback {
-            Ok(()) => format!("校验失败：{error}"),
-            Err(rollback_error) => format!("校验失败：{error}；回滚失败：{rollback_error}"),
+            Ok(()) => format!("verification failed: {error}"),
+            Err(rollback_error) => {
+                format!("verification failed: {error}; rollback failed: {rollback_error}")
+            }
         };
-        return Err(
-            restore_error(format!("恢复备份 {name} 失败，已回滚到恢复前状态")).with_detail(detail),
-        );
+        return Err(restore_error(format!(
+            "Failed to restore backup {name}; rolled back to the pre-restore state"
+        ))
+        .with_detail(detail));
     }
     log::info!(
         "已恢复数据库备份：{name}（恢复前备份 {}）",
@@ -396,7 +409,7 @@ mod tests {
         fs::write(dir.join("state-broken.db"), b"not a sqlite database").unwrap();
         let error = restore_backup(root.path(), "state-broken.db").unwrap_err();
         assert_eq!(error.code, "DB_RESTORE_FAILED");
-        assert!(error.message.contains("损坏或不是有效数据库"));
+        assert!(error.message.contains("corrupted or not a valid database"));
         assert_eq!(note_ids(root.path()), vec!["note-keep".to_string()]);
     }
 
@@ -420,7 +433,7 @@ mod tests {
         drop(future);
         let error = restore_backup(root.path(), &name).unwrap_err();
         assert_eq!(error.code, "DB_RESTORE_FAILED");
-        assert!(error.message.contains("更新版本"));
+        assert!(error.message.contains("newer version"));
 
         #[cfg(unix)]
         {
@@ -448,7 +461,7 @@ mod tests {
         fs::write(index.join("chunks.jsonl"), "{bad").unwrap();
         let error = restore_backup(root.path(), &name).unwrap_err();
         assert_eq!(error.code, "DB_RESTORE_FAILED");
-        assert!(error.message.contains("已回滚"));
+        assert!(error.message.contains("rolled back"));
         assert!(error
             .detail
             .as_deref()

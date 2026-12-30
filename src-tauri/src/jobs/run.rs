@@ -38,12 +38,15 @@ pub fn run_program(
     timeout_ms: u64,
 ) -> Result<ProgramOutput, AppError> {
     if command.trim().is_empty() {
-        return Err(AppError::new(ErrorCode::InvalidInput, "任务命令不能为空"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Job command must not be empty",
+        ));
     }
     if timeout_ms == 0 || timeout_ms > MAX_TIMEOUT_MS {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("任务超时必须在 1..={MAX_TIMEOUT_MS} 毫秒内：{timeout_ms}"),
+            format!("Job timeout must be within 1..={MAX_TIMEOUT_MS} ms: {timeout_ms}"),
         ));
     }
 
@@ -69,7 +72,7 @@ pub fn run_program(
             let _ = std::fs::remove_file(&err_path);
             return Err(AppError::new(
                 ErrorCode::Internal,
-                format!("无法启动任务命令：{error}"),
+                format!("Failed to start job command: {error}"),
             ));
         }
     };
@@ -91,7 +94,7 @@ pub fn run_program(
                 let _ = std::fs::remove_file(&err_path);
                 return Err(AppError::new(
                     ErrorCode::Internal,
-                    format!("任务进程状态读取失败：{error}"),
+                    format!("Failed to read job process status: {error}"),
                 ));
             }
         }

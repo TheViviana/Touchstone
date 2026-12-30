@@ -72,7 +72,7 @@ fn build_log_targets() -> Vec<Target> {
     targets
 }
 
-const STARTUP_DIALOG_TITLE: &str = "砚 Touchstone 无法打开工作区";
+const STARTUP_DIALOG_TITLE: &str = "Touchstone cannot open the workspace";
 
 /// 只有数据库迁移/前向兼容拒绝才弹窗阻断；工作区/配置等其它启动错误保持无弹窗退出。
 pub(crate) fn should_show_startup_dialog(error: &AppError) -> bool {
@@ -82,7 +82,7 @@ pub(crate) fn should_show_startup_dialog(error: &AppError) -> bool {
 /// 启动失败弹窗正文（纯函数，测试不依赖真实 GUI）。
 pub(crate) fn startup_error_dialog_body(error: &AppError) -> String {
     format!(
-        "{}\n\n请升级应用或备份后从 Markdown 重建（无法打开时不要删除工作区文件）。",
+        "{}\n\nPlease upgrade the app, or back up and rebuild from Markdown (do not delete workspace files if it cannot be opened).",
         error.message
     )
 }
@@ -317,6 +317,23 @@ mod log_target_tests {
                 file_name: "touchstone".to_string()
             }
         );
+    }
+
+    #[test]
+    fn startup_dialog_uses_english_title_and_body_with_message() {
+        let error = AppError::new(
+            ErrorCode::DbMigrationFailed,
+            "Database schema is newer than this app",
+        );
+        assert!(should_show_startup_dialog(&error));
+        assert_eq!(STARTUP_DIALOG_TITLE, "Touchstone cannot open the workspace");
+        let body = startup_error_dialog_body(&error);
+        assert!(body.contains("Database schema is newer than this app"));
+        assert!(body.contains("Please upgrade the app"));
+        assert!(body.contains("rebuild from Markdown"));
+        assert!(body.contains("do not delete workspace files"));
+        let other = AppError::new(ErrorCode::WorkspaceInvalid, "Workspace directory missing");
+        assert!(!should_show_startup_dialog(&other));
     }
 
     #[test]

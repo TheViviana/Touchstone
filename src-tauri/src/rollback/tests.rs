@@ -127,14 +127,14 @@ fn missing_backup_skips_auto_rollback_and_records_reason() {
         |_| panic!("无备份时不应替换应用包"),
     );
     match report.action {
-        StartupAction::RollbackFailed { reason } => assert!(reason.contains("备份")),
+        StartupAction::RollbackFailed { reason } => assert!(reason.contains("backup")),
         other => panic!("应降级为手动回滚：{other:?}"),
     }
     assert_eq!(read_marker(&current), "new-0.5.0");
     let info = rollback_info(&data);
     assert!(!info.available);
     assert!(info.version.is_none());
-    assert!(info.failure_reason.unwrap_or_default().contains("备份"));
+    assert!(info.failure_reason.unwrap_or_default().contains("backup"));
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn rollback_failure_degrades_without_losing_current_app() {
         |_| Ok(()),
     );
     match report.action {
-        StartupAction::RollbackFailed { reason } => assert!(reason.contains("目录")),
+        StartupAction::RollbackFailed { reason } => assert!(reason.contains("Directory")),
         other => panic!("应降级：{other:?}"),
     }
     let info = rollback_info(&data);
@@ -271,7 +271,9 @@ fn write_launch_state_io_errors_and_first_run_startup_failure_are_reported() {
     fs::write(&file_as_dir, "x").expect("write file");
     let failed = write_launch_state(&file_as_dir, &state).expect_err("create dir fails");
     assert_eq!(failed.code, "INTERNAL");
-    assert!(failed.message.contains("无法创建应用数据目录"));
+    assert!(failed
+        .message
+        .contains("Failed to create app data directory"));
 
     // 启动早期写状态失败也不能 panic，仍返回首次启动结果。
     let report = startup_prepare(&file_as_dir, "0.5.0", "now", None, |_| Ok(()));
@@ -281,12 +283,16 @@ fn write_launch_state_io_errors_and_first_run_startup_failure_are_reported() {
     let data = dir.path().join("appdata");
     fs::create_dir_all(data.join("launch-state.json")).expect("mkdir state dir");
     let replace_failed = write_launch_state(&data, &state).expect_err("rename onto dir fails");
-    assert!(replace_failed.message.contains("替换启动状态失败"));
+    assert!(replace_failed
+        .message
+        .contains("Failed to replace launch state"));
 
     let tmp_blocked = dir.path().join("tmp-blocked-appdata");
     fs::create_dir_all(tmp_blocked.join("launch-state.json.tmp")).expect("mkdir tmp blocker");
     let write_failed = write_launch_state(&tmp_blocked, &state).expect_err("write fails");
-    assert!(write_failed.message.contains("写入启动状态失败"));
+    assert!(write_failed
+        .message
+        .contains("Failed to write launch state"));
 }
 
 #[test]
@@ -302,7 +308,9 @@ fn snapshot_reports_errors_and_preserves_symlinks() {
     fs::write(blocked_data.join(ROLLBACK_DIR_NAME), "file").expect("write");
     let dir_failed =
         snapshot_current_app(&blocked_data, "0.5.0", &app).expect_err("rollback dir is file");
-    assert!(dir_failed.message.contains("无法创建回滚备份目录"));
+    assert!(dir_failed
+        .message
+        .contains("Failed to create rollback backup directory"));
 
     let data = dir.path().join("appdata");
     let saved = snapshot_current_app(&data, "0.5.0", &app).expect("snapshot");
@@ -325,7 +333,9 @@ fn snapshot_reports_errors_and_preserves_symlinks() {
         fs::set_permissions(&secret, fs::Permissions::from_mode(0o000)).expect("chmod 000");
         let copy_failed = snapshot_current_app(&data, "0.6.0", &unreadable)
             .expect_err("copy unreadable file fails");
-        assert!(copy_failed.message.contains("无法保留上一版应用包"));
+        assert!(copy_failed
+            .message
+            .contains("Failed to save previous app bundle"));
         assert!(!data.join("rollback/Touchstone-0.6.0.app").exists());
         fs::set_permissions(&secret, fs::Permissions::from_mode(0o600)).expect("restore");
     }
@@ -338,14 +348,14 @@ fn perform_rollback_error_paths_keep_or_replace_app_safely() {
     fs::write(&backup_file, "not dir").expect("write file");
     assert_eq!(
         perform_rollback(Path::new("/tmp/Touchstone.app"), &backup_file, |_| Ok(())),
-        Err("回滚备份不存在或不是应用包".to_string())
+        Err("Rollback backup is missing or not an app bundle".to_string())
     );
 
     let backup = dir.path().join("backup/Touchstone-0.4.0.app");
     make_app(&backup, "old");
     let root = Path::new("/");
     let no_parent = perform_rollback(root, &backup, |_| Ok(())).expect_err("no parent");
-    assert!(no_parent.contains("没有父目录"));
+    assert!(no_parent.contains("no parent directory"));
 
     let apps = dir.path().join("Apps");
     let current = apps.join("Touchstone.app");
@@ -356,7 +366,7 @@ fn perform_rollback_error_paths_keep_or_replace_app_safely() {
     ));
     fs::write(&old_path, "occupied").expect("write old blocker");
     let blocked = perform_rollback(&current, &backup, |_| Ok(())).expect_err("rename blocked");
-    assert!(blocked.contains("无法移开当前应用包"));
+    assert!(blocked.contains("Failed to move current app bundle"));
     assert_eq!(read_marker(&current), "new");
     assert!(!apps
         .join(format!(".Touchstone-rollback-{}.app", std::process::id()))
@@ -365,7 +375,7 @@ fn perform_rollback_error_paths_keep_or_replace_app_safely() {
 
     let launch_failed = perform_rollback(&current, &backup, |_| Err("open failed".into()))
         .expect_err("launch failure reported");
-    assert!(launch_failed.contains("已替换应用包但重启失败"));
+    assert!(launch_failed.contains("App bundle replaced but restart failed"));
     assert_eq!(read_marker(&current), "old");
 
     #[cfg(unix)]
@@ -379,7 +389,7 @@ fn perform_rollback_error_paths_keep_or_replace_app_safely() {
         fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o000)).expect("chmod");
         let copy_failed = perform_rollback(&current, &broken_backup, |_| Ok(()))
             .expect_err("unreadable backup copy fails");
-        assert!(copy_failed.contains("复制回滚包失败"));
+        assert!(copy_failed.contains("Failed to copy rollback bundle"));
         fs::set_permissions(&locked_dir, fs::Permissions::from_mode(0o700)).expect("restore chmod");
         assert_eq!(read_marker(&current), "old");
     }
@@ -425,14 +435,14 @@ fn startup_without_current_app_location_degrades_to_manual_rollback() {
         panic!("无法定位应用包时不应替换")
     });
     match report.action {
-        StartupAction::RollbackFailed { reason } => assert!(reason.contains("应用包")),
+        StartupAction::RollbackFailed { reason } => assert!(reason.contains("app bundle")),
         other => panic!("应降级为手动回滚：{other:?}"),
     }
     let state = read_launch_state(&data).expect("state");
     assert!(state
         .rollback_failure
         .unwrap_or_default()
-        .contains("应用包"));
+        .contains("app bundle"));
 }
 
 #[test]

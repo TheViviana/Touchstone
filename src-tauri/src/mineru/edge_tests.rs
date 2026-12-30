@@ -40,7 +40,7 @@ fn mineru_validation_and_probe_cover_error_paths() {
     assert!(bins.len() >= 2);
     assert_eq!(
         probe_bins(&["/definitely/missing/mineru".to_string()]).reason,
-        Some("未找到 mineru-kit：可用 TOUCHSTONE_MINERU_BIN 指定绝对路径".to_string())
+        Some("mineru-kit not found; set TOUCHSTONE_MINERU_BIN to an absolute path".to_string())
     );
 
     let failing = NamedTempFile::new().unwrap();

@@ -99,8 +99,8 @@ pub(crate) fn unknown_schema_versions_against(
 /// 前向兼容拒绝消息：明确提示数据库来自更新版本、当前版本拒绝写入，并给出可操作恢复路径。
 pub(crate) fn schema_incompatible_message(unknown: &[String]) -> String {
     format!(
-        "数据库由更新版本创建（未知结构版本：{}），当前版本 {} 拒绝写入以保护数据。请升级砚到更新版本，或先备份工作区后从 Markdown 重建。",
-        unknown.join("、"),
+        "Database was created by a newer version (unknown schema versions: {}). Current version {} refuses to write to protect your data. Please upgrade Touchstone to a newer version, or back up the workspace and rebuild from Markdown.",
+        unknown.join(", "),
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -158,7 +158,7 @@ fn guard_schema_compatibility(root: &Path, migrations: &[(&str, &str)]) -> Resul
         ErrorCode::DbMigrationFailed,
         schema_incompatible_message(&unknown),
     )
-    .with_detail(format!("未知结构版本：{}", unknown.join("、"))))
+    .with_detail(format!("Unknown schema versions: {}", unknown.join(", "))))
 }
 
 fn migrate_once(root: &Path, migrations: &[(&str, &str)]) -> Result<Vec<String>, AppError> {
@@ -182,7 +182,7 @@ fn migrate_once(root: &Path, migrations: &[(&str, &str)]) -> Result<Vec<String>,
         .map(|(name, _)| *name)
         .collect();
     if !pending.is_empty() {
-        if let Err(error) = backup::backup_state(&connection, root, "迁移前") {
+        if let Err(error) = backup::backup_state(&connection, root, "pre-migration") {
             log::warn!("迁移前备份跳过：{}", error.message);
         }
     }
@@ -336,30 +336,30 @@ const VERDICTS: &[&str] = &["supported", "refuted", "open"];
 fn parse_markdown_note(raw: &str) -> Result<MarkdownNote, String> {
     let rest = raw
         .strip_prefix("---\n")
-        .ok_or_else(|| "笔记缺少 frontmatter".to_string())?;
+        .ok_or_else(|| "Note is missing frontmatter".to_string())?;
     let end = rest
         .find("\n---")
-        .ok_or_else(|| "笔记 frontmatter 未闭合".to_string())?;
+        .ok_or_else(|| "Note frontmatter is unclosed".to_string())?;
     let value: serde_json::Value = serde_json::from_str(&rest[..end])
-        .map_err(|_| "笔记 frontmatter 不是合法 JSON".to_string())?;
+        .map_err(|_| "Note frontmatter is not valid JSON".to_string())?;
     let field = |name: &str| -> Result<String, String> {
         value
             .get(name)
             .and_then(serde_json::Value::as_str)
             .map(str::to_string)
-            .ok_or_else(|| format!("frontmatter 缺少字符串字段：{name}"))
+            .ok_or_else(|| format!("Missing string field in frontmatter: {name}"))
     };
     let id = field("id")?;
     if id.is_empty() {
-        return Err("frontmatter 的 id 为空".to_string());
+        return Err("Frontmatter id is empty".to_string());
     }
     let status = field("status")?;
     if !NOTE_STATUSES.contains(&status.as_str()) {
-        return Err(format!("frontmatter 的 status 不合法：{status}"));
+        return Err(format!("Invalid frontmatter status: {status}"));
     }
     let verdict = field("verdict")?;
     if !VERDICTS.contains(&verdict.as_str()) {
-        return Err(format!("frontmatter 的 verdict 不合法：{verdict}"));
+        return Err(format!("Invalid frontmatter verdict: {verdict}"));
     }
     let body = rest[end + 4..]
         .strip_prefix('\n')
@@ -400,7 +400,7 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
             Err(error) => {
                 skipped.push(SkippedNote {
                     path: relative,
-                    reason: format!("读取失败：{error}"),
+                    reason: format!("Read failed: {error}"),
                 });
                 continue;
             }
@@ -410,7 +410,7 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
                 if !seen_ids.insert(note.id.clone()) {
                     skipped.push(SkippedNote {
                         path: relative,
-                        reason: format!("笔记 id 重复：{}", note.id),
+                        reason: format!("Duplicate note id: {}", note.id),
                     });
                     continue;
                 }
@@ -424,7 +424,7 @@ pub fn rebuild_from_markdown(root: &Path) -> Result<DbRebuildResult, AppError> {
     }
 
     let mut connection = open_connection(root.join(".touchstone/state.db"))?;
-    if let Err(error) = backup::backup_state(&connection, root, "重建前") {
+    if let Err(error) = backup::backup_state(&connection, root, "pre-rebuild") {
         log::warn!("重建前备份跳过：{}", error.message);
     }
     connection.pragma_update(None, "foreign_keys", "ON")?;

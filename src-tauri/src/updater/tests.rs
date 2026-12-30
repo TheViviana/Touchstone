@@ -15,7 +15,9 @@ fn app_data_dir_prefers_env_override_and_maps_fallback_error() {
     assert_eq!(blank, PathBuf::from("/tmp/fallback"));
     let failed = app_data_dir_from(None, || Err("no app data".into())).expect_err("should fail");
     assert_eq!(failed.code, "INTERNAL");
-    assert!(failed.message.contains("无法定位应用数据目录"));
+    assert!(failed
+        .message
+        .contains("Failed to locate app data directory"));
 }
 
 #[test]
@@ -52,7 +54,7 @@ fn updater_errors_map_to_existing_codes() {
     let network = map_updater_error(tauri_plugin_updater::Error::Network("offline".into()));
     assert_eq!(network.code, "HTTP_TRANSPORT");
     assert!(network.retryable);
-    assert!(network.message.contains("无法连接更新服务"));
+    assert!(network.message.contains("cannot reach update service"));
 
     let not_found = map_updater_error(tauri_plugin_updater::Error::ReleaseNotFound);
     assert_eq!(not_found.code, "HTTP_TRANSPORT");
@@ -62,7 +64,7 @@ fn updater_errors_map_to_existing_codes() {
         announced: "0.6.0".into(),
     });
     assert_eq!(signature.code, "INVALID_INPUT");
-    assert!(signature.message.contains("签名校验失败"));
+    assert!(signature.message.contains("signature verification failed"));
 
     let io = map_updater_error(tauri_plugin_updater::Error::Io(std::io::Error::new(
         std::io::ErrorKind::PermissionDenied,
@@ -184,10 +186,10 @@ fn prepare_update_snapshot_handles_bundle_and_non_bundle() {
 
     assert_eq!(
         snapshot_outcome_report(&saved),
-        "已保留上一版应用包用于回滚"
+        "Saved previous app bundle for rollback"
     );
-    assert!(snapshot_outcome_report(&again).contains("已存在"));
-    assert!(snapshot_outcome_report(&skipped).contains("跳过上一版"));
+    assert!(snapshot_outcome_report(&again).contains("already exists"));
+    assert!(snapshot_outcome_report(&skipped).contains("Skipped previous"));
 }
 
 #[test]
@@ -287,7 +289,7 @@ fn startup_report_message_covers_all_actions() {
     };
     assert!(startup_report_message(&rolled)
         .unwrap_or_default()
-        .contains("已回滚到 0.4.0"));
+        .contains("rolled back to 0.4.0"));
     let failed = StartupReport {
         state: base_state,
         attempts: 3,
@@ -308,7 +310,7 @@ fn join_error_and_latest_version_error_are_mapped() {
     assert!(mapped.message.contains("asset not found"));
     let latest = latest_version_error();
     assert_eq!(latest.code, "STATE_INVALID");
-    assert_eq!(latest.message, "当前已是最新版本");
+    assert_eq!(latest.message, "Already on the latest version");
 }
 
 #[test]

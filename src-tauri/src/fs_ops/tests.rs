@@ -331,3 +331,32 @@ fn write_status_change_trash_and_restore_keep_derived_rows_in_sync() {
     assert_eq!(status(), "draft");
     assert_eq!(version_count(), 1);
 }
+
+#[cfg(unix)]
+#[test]
+fn io_error_maps_unix_special_errors_to_english_messages() {
+    let loop_error = io_error(
+        "library/a.md",
+        std::io::Error::from_raw_os_error(if cfg!(target_os = "macos") { 62 } else { 40 }),
+    );
+    assert_eq!(loop_error.code, "FILE_ESCAPE");
+    assert!(loop_error
+        .message
+        .contains("Symlink loop; cannot resolve path"));
+    assert!(loop_error.detail.is_some());
+
+    let long_error = io_error(
+        "library/a.md",
+        std::io::Error::from_raw_os_error(if cfg!(target_os = "macos") { 63 } else { 36 }),
+    );
+    assert_eq!(long_error.code, "INVALID_INPUT");
+    assert!(long_error.message.contains("Path too long"));
+
+    let disk_error = io_error("library/a.md", std::io::Error::from_raw_os_error(28));
+    assert_eq!(disk_error.code, "DISK_FULL");
+    assert!(disk_error.message.contains("Insufficient disk space"));
+
+    let other_error = io_error("library/a.md", std::io::Error::other("boom"));
+    assert_eq!(other_error.code, "INTERNAL");
+    assert!(other_error.message.contains("boom"));
+}

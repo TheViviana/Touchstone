@@ -318,11 +318,11 @@ fn event_json_frames_carry_type_and_fields() {
         serde_json::from_str::<serde_json::Value>(done_event_json()).unwrap()["type"],
         "done"
     );
-    let error = AppError::new(ErrorCode::HttpTimeout, "请求超时");
+    let error = AppError::new(ErrorCode::HttpTimeout, "Request timed out");
     let frame: serde_json::Value = serde_json::from_str(&error_event_json(&error)).unwrap();
     assert_eq!(frame["type"], "error");
     assert_eq!(frame["code"], "HTTP_TIMEOUT");
-    assert_eq!(frame["message"], "请求超时");
+    assert_eq!(frame["message"], "Request timed out");
 }
 
 #[test]
@@ -478,7 +478,10 @@ fn stream_request_rejects_oversize_and_propagates_emit_errors() {
         Duration::from_secs(2),
         1024,
         |part| match part {
-            StreamPart::Chunk(_) => Err(AppError::new(ErrorCode::HttpChannelFailed, "通道断开")),
+            StreamPart::Chunk(_) => Err(AppError::new(
+                ErrorCode::HttpChannelFailed,
+                "channel closed",
+            )),
             StreamPart::Headers { .. } => Ok(()),
         },
     ))

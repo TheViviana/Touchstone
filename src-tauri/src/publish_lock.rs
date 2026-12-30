@@ -37,7 +37,7 @@ pub fn acquire_publish_lock(root: &Path, stale_ms: i64) -> Result<u32, AppError>
                 if !lock_is_stale(&path, stale_ms)? {
                     return Err(AppError::new(
                         ErrorCode::StateInvalid,
-                        "发布锁已被占用，请等待当前发布结束后重试",
+                        "Publish lock is held; wait for the current publish to finish and try again",
                     ));
                 }
                 fs::remove_file(&path)?;
@@ -47,7 +47,7 @@ pub fn acquire_publish_lock(root: &Path, stale_ms: i64) -> Result<u32, AppError>
     }
     Err(AppError::new(
         ErrorCode::StateInvalid,
-        "发布锁获取失败：锁文件反复被占用",
+        "Failed to acquire publish lock: lock file was repeatedly occupied",
     ))
 }
 

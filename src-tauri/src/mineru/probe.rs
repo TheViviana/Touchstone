@@ -17,10 +17,10 @@ pub(super) fn run_version(path: &Path) -> Result<String, String> {
     let stamp = uuid::Uuid::new_v4();
     let out_path = std::env::temp_dir().join(format!("touchstone-mineru-{stamp}.out"));
     let err_path = std::env::temp_dir().join(format!("touchstone-mineru-{stamp}.err"));
-    let stdout_file =
-        fs::File::create(&out_path).map_err(|error| format!("无法创建临时文件：{error}"))?;
-    let stderr_file =
-        fs::File::create(&err_path).map_err(|error| format!("无法创建临时文件：{error}"))?;
+    let stdout_file = fs::File::create(&out_path)
+        .map_err(|error| format!("Failed to create temp file: {error}"))?;
+    let stderr_file = fs::File::create(&err_path)
+        .map_err(|error| format!("Failed to create temp file: {error}"))?;
     let mut child = Command::new(path)
         .args(VERSION_ARGS)
         .stdin(Stdio::null())
@@ -30,7 +30,7 @@ pub(super) fn run_version(path: &Path) -> Result<String, String> {
         .map_err(|error| {
             let _ = fs::remove_file(&out_path);
             let _ = fs::remove_file(&err_path);
-            format!("无法启动：{error}")
+            format!("Failed to start: {error}")
         })?;
 
     let deadline = Instant::now() + Duration::from_millis(PROBE_TIMEOUT_MS);
@@ -40,7 +40,7 @@ pub(super) fn run_version(path: &Path) -> Result<String, String> {
             Ok(None) => {
                 if Instant::now() >= deadline {
                     kill_tree(&mut child);
-                    break Err("探测版本超时".to_string());
+                    break Err("Version probe timed out".to_string());
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }

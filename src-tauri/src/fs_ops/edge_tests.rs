@@ -96,7 +96,7 @@ fn utf8_bom_is_stripped_and_gbk_is_rejected_with_human_message() {
     assert_eq!(error.code, "INVALID_INPUT");
     assert!(error
         .message
-        .contains("文件不是 UTF-8 文本，请转换编码后重试"));
+        .contains("File is not UTF-8 text. Convert the encoding and try again"));
     assert!(!error.message.contains("stream did not contain"));
 }
 
@@ -133,10 +133,10 @@ fn overlong_path_segment_reports_path_too_long() {
     let relative = format!("library/{long_name}");
     let write_error = write_atomic(root.path(), &relative, "x").unwrap_err();
     assert_eq!(write_error.code, "INVALID_INPUT");
-    assert!(write_error.message.contains("路径过长"));
+    assert!(write_error.message.contains("Path too long"));
     let read_error = read_text(root.path(), &relative).unwrap_err();
     assert_eq!(read_error.code, "INVALID_INPUT");
-    assert!(read_error.message.contains("路径过长"));
+    assert!(read_error.message.contains("Path too long"));
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn write_atomic_maps_injected_enospc_to_disk_full_and_keeps_old_content() {
         })
         .unwrap_err();
     assert_eq!(error.code, "DISK_FULL");
-    assert!(error.message.contains("磁盘空间不足"));
+    assert!(error.message.contains("Not enough disk space"));
     assert_eq!(read_text(root.path(), "library/disk.md").unwrap(), "old");
     assert!(!has_tmp_residue(root.path()));
 }
@@ -164,7 +164,7 @@ fn icloud_placeholder_reports_file_placeholder_for_read_and_stat() {
 
     let text_error = read_text(root.path(), "library/note.md").unwrap_err();
     assert_eq!(text_error.code, "FILE_PLACEHOLDER");
-    assert!(text_error.message.contains("iCloud 下载"));
+    assert!(text_error.message.contains("iCloud"));
     let bytes_error = read_bytes(root.path(), "library/note.md").unwrap_err();
     assert_eq!(bytes_error.code, "FILE_PLACEHOLDER");
     let stat_error = stat(root.path(), "library/note.md").unwrap_err();

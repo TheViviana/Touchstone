@@ -114,7 +114,7 @@ impl AppError {
     pub fn io(code: ErrorCode, path: &Path, error: std::io::Error) -> Self {
         Self {
             code,
-            message: format!("无法访问 {}", path.display()),
+            message: format!("Cannot access {}", path.display()),
             detail: Some(error.to_string()),
             retryable: false,
         }
@@ -176,11 +176,11 @@ fn map_io_error(error: &std::io::Error) -> (ErrorCode, bool) {
 
 fn io_error_message(error: &std::io::Error) -> String {
     if is_eloop_error(error) {
-        "符号链接循环，无法解析路径".to_string()
+        "Symlink loop: cannot resolve path".to_string()
     } else if is_enametoolong_error(error) {
-        "路径过长".to_string()
+        "Path too long".to_string()
     } else if is_enospc_error(error) {
-        "磁盘空间不足".to_string()
+        "Not enough disk space".to_string()
     } else {
         error.to_string()
     }
@@ -238,26 +238,26 @@ mod tests {
 
     #[test]
     fn display_prints_code_and_message() {
-        let error = AppError::new(ErrorCode::FileEscape, "路径为空");
-        assert_eq!(error.to_string(), "FILE_ESCAPE: 路径为空");
+        let error = AppError::new(ErrorCode::FileEscape, "Path is empty");
+        assert_eq!(error.to_string(), "FILE_ESCAPE: Path is empty");
     }
 
     #[test]
     fn io_errors_map_to_precise_codes() {
         let not_found: AppError =
-            std::io::Error::new(std::io::ErrorKind::NotFound, "文件缺失").into();
+            std::io::Error::new(std::io::ErrorKind::NotFound, "missing file").into();
         assert_eq!(not_found.code, "FILE_NOT_FOUND");
-        assert!(not_found.message.contains("文件缺失"));
+        assert!(not_found.message.contains("missing file"));
 
         let denied: AppError =
-            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "只读").into();
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "read only").into();
         assert_eq!(denied.code, "FILE_READ_ONLY");
 
         let invalid: AppError =
-            std::io::Error::new(std::io::ErrorKind::InvalidData, "坏数据").into();
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "bad data").into();
         assert_eq!(invalid.code, "INVALID_INPUT");
 
-        let other: AppError = std::io::Error::other("未知").into();
+        let other: AppError = std::io::Error::other("unknown").into();
         assert_eq!(other.code, "INTERNAL");
         assert!(other.retryable);
 
@@ -265,17 +265,25 @@ mod tests {
         {
             let full: AppError = std::io::Error::from_raw_os_error(28).into();
             assert_eq!(full.code, "DISK_FULL");
+            assert_eq!(full.message, "Not enough disk space");
             let loop_err: AppError =
                 std::io::Error::from_raw_os_error(if cfg!(target_os = "macos") { 62 } else { 40 })
                     .into();
             assert_eq!(loop_err.code, "FILE_ESCAPE");
-            assert!(loop_err.message.contains("符号链接循环"));
+            assert_eq!(loop_err.message, "Symlink loop: cannot resolve path");
             let long_err: AppError =
                 std::io::Error::from_raw_os_error(if cfg!(target_os = "macos") { 63 } else { 36 })
                     .into();
             assert_eq!(long_err.code, "INVALID_INPUT");
-            assert!(long_err.message.contains("路径过长"));
+            assert_eq!(long_err.message, "Path too long");
         }
+    }
+
+    #[test]
+    fn from_io_keeps_raw_detail_and_english_messages() {
+        let error: AppError = std::io::Error::new(std::io::ErrorKind::NotFound, "missing").into();
+        assert_eq!(error.message, "missing");
+        assert!(error.detail.is_none());
     }
 
     #[test]
@@ -286,9 +294,10 @@ mod tests {
             std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),
         );
         assert_eq!(error.code, "WORKSPACE_INVALID");
+        assert_eq!(error.message, "Cannot access /tmp/vault");
         assert!(error.message.contains("/tmp/vault"));
         assert_eq!(error.detail.as_deref(), Some("missing"));
-        let with_detail = AppError::new(ErrorCode::Internal, "内部").with_detail("trace");
+        let with_detail = AppError::new(ErrorCode::Internal, "Internal error").with_detail("trace");
         assert_eq!(with_detail.detail.as_deref(), Some("trace"));
     }
 
@@ -344,12 +353,12 @@ mod tests {
 
     #[test]
     fn app_error_serializes_optional_fields() {
-        let error = AppError::new(ErrorCode::Internal, "内部").retryable();
+        let error = AppError::new(ErrorCode::Internal, "Internal error").retryable();
         let json = serde_json::to_value(&error).unwrap();
         assert_eq!(json["code"], "INTERNAL");
         assert_eq!(json["retryable"], true);
         assert!(json.get("detail").is_none());
-        let with_detail = AppError::new(ErrorCode::InvalidInput, "坏输入").with_detail("info");
+        let with_detail = AppError::new(ErrorCode::InvalidInput, "Bad input").with_detail("info");
         let detailed = serde_json::to_value(&with_detail).unwrap();
         assert_eq!(detailed["detail"], "info");
         assert_eq!(detailed["retryable"], false);

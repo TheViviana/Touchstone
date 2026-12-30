@@ -39,7 +39,9 @@ fn placeholder_path(path: &Path) -> Option<PathBuf> {
 fn placeholder_error(relative: &str) -> AppError {
     AppError::new(
         ErrorCode::FilePlaceholder,
-        format!("文件尚未从 iCloud 下载，请在访达中点击下载后重试：{relative}"),
+        format!(
+            "File has not been downloaded from iCloud. Download it in Finder and try again: {relative}"
+        ),
     )
 }
 
@@ -47,7 +49,7 @@ fn decode_utf8_text(relative: &str, bytes: Vec<u8>) -> Result<String, AppError> 
     let text = String::from_utf8(bytes).map_err(|_| {
         AppError::new(
             ErrorCode::InvalidInput,
-            format!("文件不是 UTF-8 文本，请转换编码后重试：{relative}"),
+            format!("File is not UTF-8 text. Convert the encoding and try again: {relative}"),
         )
     })?;
     Ok(match text.strip_prefix('\u{feff}') {
@@ -65,7 +67,7 @@ pub fn read_text(root: &Path, relative: &str) -> Result<String, AppError> {
         }
         return Err(AppError::new(
             ErrorCode::FileNotFound,
-            format!("文件不存在：{relative}"),
+            format!("File not found: {relative}"),
         ));
     }
     let bytes = fs::read(&path).map_err(|error| io_error(relative, error))?;
@@ -81,7 +83,7 @@ pub fn read_bytes(root: &Path, relative: &str) -> Result<Vec<u8>, AppError> {
         }
         return Err(AppError::new(
             ErrorCode::FileNotFound,
-            format!("文件不存在：{relative}"),
+            format!("File not found: {relative}"),
         ));
     }
     fs::read(path).map_err(|error| io_error(relative, error))
@@ -149,7 +151,7 @@ pub fn list(root: &Path, relative: &str) -> Result<Vec<Entry>, AppError> {
     if !directory.is_dir() {
         return Err(AppError::new(
             ErrorCode::FileNotFound,
-            format!("目录不存在：{relative}"),
+            format!("Directory not found: {relative}"),
         ));
     }
 
@@ -215,13 +217,13 @@ pub fn move_file(root: &Path, from: &str, to: &str) -> Result<(), AppError> {
     if !source.is_file() {
         return Err(AppError::new(
             ErrorCode::FileNotFound,
-            format!("文件不存在：{from}"),
+            format!("File not found: {from}"),
         ));
     }
     if destination.is_dir() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("目标不是普通文件：{to}"),
+            format!("Target is not a regular file: {to}"),
         ));
     }
     if let Some(parent) = destination.parent() {
@@ -243,7 +245,7 @@ pub fn move_to_trash(root: &Path, relative: &str) -> Result<String, AppError> {
     if !path.exists() {
         return Err(AppError::new(
             ErrorCode::FileNotFound,
-            format!("文件不存在：{relative}"),
+            format!("File not found: {relative}"),
         ));
     }
     let target = trash_path(root, relative)?;
@@ -288,7 +290,7 @@ pub fn store_original(
     if !valid_extension(extension) {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            format!("非法原件扩展名：{extension}"),
+            format!("Invalid original file extension: {extension}"),
         ));
     }
 
@@ -297,13 +299,13 @@ pub fn store_original(
     if metadata.file_type().is_symlink() {
         return Err(AppError::new(
             ErrorCode::FileEscape,
-            format!("拒绝符号链接原件：{source}"),
+            format!("Refusing symlinked original file: {source}"),
         ));
     }
     if !metadata.is_file() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("原件不是普通文件：{source}"),
+            format!("Original is not a regular file: {source}"),
         ));
     }
 
@@ -380,20 +382,29 @@ fn hex_lower(bytes: &[u8]) -> String {
 
 fn io_error(relative: &str, error: std::io::Error) -> AppError {
     if error.kind() == std::io::ErrorKind::NotFound {
-        AppError::new(ErrorCode::FileNotFound, format!("文件不存在：{relative}"))
-            .with_detail(error.to_string())
+        AppError::new(
+            ErrorCode::FileNotFound,
+            format!("File not found: {relative}"),
+        )
+        .with_detail(error.to_string())
     } else if crate::error::is_eloop_error(&error) {
         AppError::new(
             ErrorCode::FileEscape,
-            format!("符号链接循环，无法解析路径：{relative}"),
+            format!("Symlink loop; cannot resolve path: {relative}"),
         )
         .with_detail(error.to_string())
     } else if crate::error::is_enametoolong_error(&error) {
-        AppError::new(ErrorCode::InvalidInput, format!("路径过长：{relative}"))
-            .with_detail(error.to_string())
+        AppError::new(
+            ErrorCode::InvalidInput,
+            format!("Path too long: {relative}"),
+        )
+        .with_detail(error.to_string())
     } else if crate::error::is_enospc_error(&error) {
-        AppError::new(ErrorCode::DiskFull, format!("磁盘空间不足：{relative}"))
-            .with_detail(error.to_string())
+        AppError::new(
+            ErrorCode::DiskFull,
+            format!("Insufficient disk space: {relative}"),
+        )
+        .with_detail(error.to_string())
     } else {
         error.into()
     }

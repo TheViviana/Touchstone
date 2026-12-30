@@ -67,7 +67,7 @@ impl TranslateProvider {
             "mymemory" => Ok(Self::MyMemory),
             _ => Err(AppError::new(
                 ErrorCode::HttpEndpointRejected,
-                format!("未知翻译源：{value}"),
+                format!("Unknown translation provider: {value}"),
             )),
         }
     }
@@ -82,28 +82,31 @@ fn parse_http_url(raw: &str) -> Result<Url, AppError> {
     let url = Url::parse(raw).map_err(|_| {
         AppError::new(
             ErrorCode::HttpEndpointRejected,
-            format!("服务地址不合法：{raw}"),
+            format!("Invalid service URL: {raw}"),
         )
     })?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "只允许 http/https 地址",
+            "Only http/https URLs are allowed",
         ));
     }
     if url.host_str().is_none() {
-        return Err(AppError::new(ErrorCode::HttpEndpointRejected, "缺少主机名"));
+        return Err(AppError::new(
+            ErrorCode::HttpEndpointRejected,
+            "Missing host name",
+        ));
     }
     if url.query().is_some() || url.fragment().is_some() {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "服务地址不允许携带查询串或片段",
+            "Service URL must not include a query string or fragment",
         ));
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "服务地址不允许内嵌凭据",
+            "Service URL must not embed credentials",
         ));
     }
     Ok(url)
@@ -119,14 +122,14 @@ fn endpoint_with_path(base: &str, path: &str) -> Result<Url, AppError> {
     {
         return Err(AppError::new(
             ErrorCode::HttpPathRejected,
-            format!("路径不合法：{path}"),
+            format!("Invalid path: {path}"),
         ));
     }
     let mut url = parse_http_url(base.trim())?;
     if !url.path().trim_end_matches('/').is_empty() {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "服务地址不允许携带路径前缀",
+            "Service URL must not include a path prefix",
         ));
     }
     url.set_path(path);
@@ -140,7 +143,7 @@ pub fn rag_method(path: &str) -> Result<Method, AppError> {
         "/search" | "/ask" | "/reload" | "/feedback" => Ok(Method::POST),
         _ => Err(AppError::new(
             ErrorCode::HttpPathRejected,
-            format!("RAG 路径不在白名单：{path}"),
+            format!("RAG path is not in the whitelist: {path}"),
         )),
     }
 }
@@ -174,13 +177,13 @@ fn validate_json_body(body: Option<&str>) -> Result<Option<&str>, AppError> {
     if text.len() > MAX_REQUEST_BODY_BYTES {
         return Err(AppError::new(
             ErrorCode::HttpRequestTooLarge,
-            format!("请求体超过上限 {MAX_REQUEST_BODY_BYTES} 字节"),
+            format!("Request body exceeds the {MAX_REQUEST_BODY_BYTES} byte limit"),
         ));
     }
     if serde_json::from_str::<serde_json::Value>(text).is_err() {
         return Err(AppError::new(
             ErrorCode::HttpRequestInvalid,
-            "请求体不是合法 JSON",
+            "Request body is not valid JSON",
         ));
     }
     Ok(Some(text))
@@ -196,7 +199,7 @@ pub fn validate_lang_code(code: &str) -> Result<(), AppError> {
     } else {
         Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            format!("语言码不合法：{code}"),
+            format!("Invalid language code: {code}"),
         ))
     }
 }
@@ -208,12 +211,15 @@ pub fn translate_endpoint(
     target_lang: &str,
 ) -> Result<Url, AppError> {
     if text.trim().is_empty() {
-        return Err(AppError::new(ErrorCode::InvalidInput, "没有可翻译的内容"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Nothing to translate",
+        ));
     }
     if text.chars().count() > MAX_TRANSLATE_CHARS {
         return Err(AppError::new(
             ErrorCode::HttpRequestTooLarge,
-            format!("翻译文本超过单次上限 {MAX_TRANSLATE_CHARS} 字符"),
+            format!("Translation text exceeds the {MAX_TRANSLATE_CHARS} character limit"),
         ));
     }
     validate_lang_code(target_lang)?;
@@ -252,9 +258,12 @@ fn content_type_of(response: &reqwest::Response) -> String {
 
 fn transport_error(error: reqwest::Error) -> AppError {
     if error.is_timeout() {
-        AppError::new(ErrorCode::HttpTimeout, "请求超时")
+        AppError::new(ErrorCode::HttpTimeout, "Request timed out")
     } else {
-        AppError::new(ErrorCode::HttpTransport, format!("网络请求失败：{error}"))
+        AppError::new(
+            ErrorCode::HttpTransport,
+            format!("Network request failed: {error}"),
+        )
     }
 }
 
@@ -268,7 +277,7 @@ async fn collect_limited(response: reqwest::Response, limit: usize) -> Result<St
         if total > limit {
             return Err(AppError::new(
                 ErrorCode::HttpResponseTooLarge,
-                format!("响应超过上限 {limit} 字节"),
+                format!("Response exceeds the {limit} byte limit"),
             ));
         }
         output.extend_from_slice(&chunk);
@@ -295,7 +304,7 @@ pub async fn send_once(
         })
     })
     .await
-    .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
+    .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "Request timed out"))?
 }
 
 fn rag_request(base: &str, path: &str, body: Option<&str>) -> Result<RequestBuilder, AppError> {
@@ -305,7 +314,7 @@ fn rag_request(base: &str, path: &str, body: Option<&str>) -> Result<RequestBuil
     if method == Method::GET && payload.is_some() {
         return Err(AppError::new(
             ErrorCode::HttpRequestInvalid,
-            "GET 请求不接受请求体",
+            "GET requests do not accept a body",
         ));
     }
     let request = client_for(url.as_str()).request(method, url);
@@ -332,13 +341,13 @@ fn auth_header(api_key: &str) -> Result<reqwest::header::HeaderValue, AppError> 
     if trimmed.is_empty() {
         return Err(AppError::new(
             ErrorCode::LlmAuthFailed,
-            "尚未配置 oMLX API Key，请先在左下角「设置」中保存",
+            "oMLX API Key is not configured; save it in Settings first",
         ));
     }
     reqwest::header::HeaderValue::from_str(&format!("Bearer {trimmed}")).map_err(|_| {
         AppError::new(
             ErrorCode::LlmAuthFailed,
-            "API Key 格式不合法，请在设置中重新保存",
+            "Invalid API Key format; please save it again in Settings",
         )
     })
 }
@@ -395,7 +404,7 @@ where
 {
     let response = tokio::time::timeout(idle_timeout, request.send())
         .await
-        .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
+        .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "Request timed out"))?
         .map_err(transport_error)?;
     let status = response.status().as_u16();
     let content_type = content_type_of(&response);
@@ -408,7 +417,7 @@ where
     loop {
         let next = tokio::time::timeout(idle_timeout, stream.next())
             .await
-            .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "流式响应超时"))?;
+            .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "Streaming response timed out"))?;
         match next {
             None => break,
             Some(Ok(chunk)) => {
@@ -419,7 +428,7 @@ where
                 if total > max_bytes {
                     return Err(AppError::new(
                         ErrorCode::HttpResponseTooLarge,
-                        format!("流式响应超过上限 {max_bytes} 字节"),
+                        format!("Streaming response exceeds the {max_bytes} byte limit"),
                     ));
                 }
                 emit(StreamPart::Chunk(chunk.to_vec()))?;
@@ -555,7 +564,7 @@ where
 {
     match Abortable::new(future, registration).await {
         Ok(result) => result,
-        Err(_) => Err(AppError::new(ErrorCode::HttpAborted, "请求已取消").retryable()),
+        Err(_) => Err(AppError::new(ErrorCode::HttpAborted, "Request cancelled").retryable()),
     }
 }
 

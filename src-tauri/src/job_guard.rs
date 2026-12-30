@@ -69,13 +69,13 @@ pub fn validate_run_job(
     let executable = command.trim();
     if !allowed_interpreters(config).contains(&executable) {
         return Err(invalid(format!(
-            "run_job 只允许索引重建的解释器（{} / python3），当前为 {executable}",
+            "run_job only allows the index rebuild interpreter ({} / python3), got {executable}",
             config.rag_python.trim()
         )));
     }
     if args.len() != ARG_COUNT && args.len() != ARG_COUNT + INDEX_ARG_COUNT {
         return Err(invalid(format!(
-            "run_job 只允许索引重建的固定 argv（{ARG_COUNT} 或 {} 段），当前 {} 段",
+            "run_job only allows the fixed index rebuild argv ({ARG_COUNT} or {} entries), got {} entries",
             ARG_COUNT + INDEX_ARG_COUNT,
             args.len()
         )));
@@ -83,28 +83,29 @@ pub fn validate_run_job(
     let (core, tail) = args.split_at(ARG_COUNT);
     let [script, docs_flag, docs_dir, out_flag, out_file, manifest_flag, manifest_file] = core
     else {
-        return Err(invalid("run_job 只允许索引重建的固定 argv"));
+        return Err(invalid("run_job only allows the fixed index rebuild argv"));
     };
     if docs_flag != "--docs-dir" || out_flag != "--out" || manifest_flag != "--manifest" {
         return Err(invalid(
-            "run_job 参数顺序必须是 --docs-dir / --out / --manifest",
+            "run_job arguments must follow the order --docs-dir / --out / --manifest",
         ));
     }
 
-    let root_path = normalize(root).ok_or_else(|| invalid("工作区根路径无法规范化"))?;
+    let root_path =
+        normalize(root).ok_or_else(|| invalid("Workspace root path could not be normalized"))?;
     let configured_tools = tools_dir(config).ok_or_else(|| {
         invalid(
-            "未配置 RAG2 工具目录：请在 config.toml 设置 rag_tools_dir，或设置环境变量 TOUCHSTONE_RAG_TOOLS",
+            "RAG tool directory is not configured: set rag_tools_dir in config.toml or the TOUCHSTONE_RAG_TOOLS environment variable",
         )
     })?;
     let tools = normalize(Path::new(configured_tools))
-        .ok_or_else(|| invalid("索引重建脚本目录无法规范化"))?;
+        .ok_or_else(|| invalid("Index rebuild script directory could not be normalized"))?;
 
     let script_path = normalize(Path::new(script))
-        .ok_or_else(|| invalid("索引重建脚本必须是绝对路径且可解析"))?;
+        .ok_or_else(|| invalid("Index rebuild script must be an absolute, resolvable path"))?;
     if script_path != tools.join(SCRIPT_NAME) {
         return Err(invalid(format!(
-            "run_job 只允许执行 {SCRIPT_NAME}（{}）",
+            "run_job only allows executing {SCRIPT_NAME} ({})",
             tools.join(SCRIPT_NAME).display()
         )));
     }
@@ -112,23 +113,24 @@ pub fn validate_run_job(
     let expected_docs = root_path.join(DOCS_DIR);
     if normalize(Path::new(docs_dir)) != Some(expected_docs.clone()) {
         return Err(invalid(format!(
-            "run_job 的 --docs-dir 只能是工作区内的 {}",
+            "run_job --docs-dir must be {} inside the workspace",
             expected_docs.display()
         )));
     }
 
     let index = root_path.join(INDEX_FILE);
-    let expected_out = normalize(&index).ok_or_else(|| invalid("索引文件路径无法规范化"))?;
+    let expected_out =
+        normalize(&index).ok_or_else(|| invalid("Index file path could not be normalized"))?;
     let expected_manifest = PathBuf::from(format!("{}.manifest.json", expected_out.display()));
     if normalize(Path::new(out_file)) != Some(expected_out.clone()) {
         return Err(invalid(format!(
-            "run_job 的 --out 只能是工作区内的 {}",
+            "run_job --out must be {} inside the workspace",
             expected_out.display()
         )));
     }
     if normalize(Path::new(manifest_file)) != Some(expected_manifest.clone()) {
         return Err(invalid(format!(
-            "run_job 的 --manifest 只能是工作区内的 {}",
+            "run_job --manifest must be {} inside the workspace",
             expected_manifest.display()
         )));
     }
@@ -141,9 +143,9 @@ pub fn validate_run_job(
 fn parse_bounded(flag: &str, raw: &str, min: u32, max: u32) -> Result<u32, AppError> {
     let value: u32 = raw
         .parse()
-        .map_err(|_| invalid(format!("{flag} 必须是整数，当前为 {raw}")))?;
+        .map_err(|_| invalid(format!("{flag} must be an integer, got {raw}")))?;
     if value < min || value > max {
-        return Err(invalid(format!("{flag} 必须在 {min}–{max} 之间")));
+        return Err(invalid(format!("{flag} must be between {min} and {max}")));
     }
     Ok(value)
 }
@@ -153,7 +155,9 @@ fn validate_index_tail(tail: &[String]) -> Result<(), AppError> {
     let [model_flag, model, max_flag, max_raw, min_flag, min_raw, overlap_flag, overlap_raw, section_flag, section_raw] =
         tail
     else {
-        return Err(invalid("run_job 索引参数必须是固定 5 组"));
+        return Err(invalid(
+            "run_job index parameters must be exactly 5 fixed pairs",
+        ));
     };
     if model_flag != "--model"
         || max_flag != "--max-chars"
@@ -162,7 +166,7 @@ fn validate_index_tail(tail: &[String]) -> Result<(), AppError> {
         || section_flag != "--section-max-chars"
     {
         return Err(invalid(
-            "run_job 索引参数顺序必须是 --model / --max-chars / --min-chars / --overlap / --section-max-chars",
+            "run_job index parameters must follow the order --model / --max-chars / --min-chars / --overlap / --section-max-chars",
         ));
     }
     let trimmed = model.trim();
@@ -172,7 +176,7 @@ fn validate_index_tail(tail: &[String]) -> Result<(), AppError> {
         || trimmed.starts_with('-')
         || trimmed.chars().any(char::is_control)
     {
-        return Err(invalid("run_job 的 --model 不合法"));
+        return Err(invalid("run_job --model is invalid"));
     }
     let max_chars = parse_bounded("--max-chars", max_raw, 200, 4000)?;
     let min_chars = parse_bounded("--min-chars", min_raw, 20, 2000)?;
@@ -180,7 +184,7 @@ fn validate_index_tail(tail: &[String]) -> Result<(), AppError> {
     let section_max = parse_bounded("--section-max-chars", section_raw, 400, 8000)?;
     if min_chars > max_chars || overlap > max_chars || section_max < max_chars {
         return Err(invalid(
-            "run_job 索引参数关系不合法：需满足 min≤max、overlap≤max、section≥max",
+            "run_job index parameters are invalid: require min <= max, overlap <= max, and section >= max",
         ));
     }
     Ok(())

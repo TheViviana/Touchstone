@@ -36,30 +36,33 @@ pub fn parse_media_url(raw: &str) -> Result<Url, AppError> {
     if trimmed.is_empty() || trimmed.len() > 4096 {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "图片地址不合法",
+            "Invalid image URL",
         ));
     }
     let url = Url::parse(trimmed)
-        .map_err(|_| AppError::new(ErrorCode::HttpEndpointRejected, "图片地址不合法"))?;
+        .map_err(|_| AppError::new(ErrorCode::HttpEndpointRejected, "Invalid image URL"))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "只允许 http/https 地址",
+            "Only http/https URLs are allowed",
         ));
     }
     if url.host_str().is_none() {
-        return Err(AppError::new(ErrorCode::HttpEndpointRejected, "缺少主机名"));
+        return Err(AppError::new(
+            ErrorCode::HttpEndpointRejected,
+            "Missing host name",
+        ));
     }
     if url.fragment().is_some() {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "图片地址不允许携带片段",
+            "Image URL must not include a fragment",
         ));
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(AppError::new(
             ErrorCode::HttpEndpointRejected,
-            "图片地址不允许内嵌凭据",
+            "Image URL must not embed credentials",
         ));
     }
     Ok(url)
@@ -69,7 +72,7 @@ pub fn resolve_image_timeout(timeout_ms: u32) -> Result<Duration, AppError> {
     if !(IMAGE_TIMEOUT_MIN_MS..=IMAGE_TIMEOUT_MAX_MS).contains(&timeout_ms) {
         return Err(AppError::new(
             ErrorCode::ConfigInvalid,
-            "image_timeout_ms 必须在 10000–300000 之间",
+            "image_timeout_ms must be between 10000 and 300000",
         ));
     }
     Ok(Duration::from_millis(u64::from(timeout_ms)))
@@ -121,7 +124,7 @@ async fn collect_bytes_limited(
         if total > limit {
             return Err(AppError::new(
                 ErrorCode::HttpResponseTooLarge,
-                format!("响应超过上限 {limit} 字节"),
+                format!("Response exceeds the {limit} byte limit"),
             ));
         }
         output.extend_from_slice(&chunk);
@@ -146,7 +149,7 @@ pub async fn send_binary(
         })
     })
     .await
-    .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "请求超时"))?
+    .map_err(|_| AppError::new(ErrorCode::HttpTimeout, "Request timed out"))?
 }
 
 pub async fn image_models_json(base: &str, api_key: &str) -> Result<HttpResponsePayload, AppError> {

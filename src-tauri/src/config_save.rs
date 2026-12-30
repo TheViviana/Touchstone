@@ -156,7 +156,7 @@ fn read_file_config(path: &PathBuf) -> Result<AppConfig, AppError> {
 fn write_config_atomic(path: &Path, config: &AppConfig) -> Result<(), AppError> {
     let parent = path
         .parent()
-        .ok_or_else(|| AppError::new(ErrorCode::ConfigInvalid, "配置路径无效"))?;
+        .ok_or_else(|| AppError::new(ErrorCode::ConfigInvalid, "Invalid config path"))?;
     fs::create_dir_all(parent)?;
     crate::atomic_file::write(path, config::default_config_text(config)?.as_bytes())?;
     Ok(())
@@ -290,7 +290,7 @@ mod tests {
         config.mineru_mode = "official".to_string();
         config.mineru_upload_consent = false;
         let error = save_config_to(&path, config.clone(), |_| None).unwrap_err();
-        assert!(error.message.contains("上传到 mineru.net"));
+        assert!(error.message.contains("upload documents to mineru.net"));
 
         config.mineru_upload_consent = true;
         config.mineru_mode = "cloud".to_string();

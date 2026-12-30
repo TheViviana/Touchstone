@@ -373,7 +373,7 @@ mod tests {
         std::fs::write(config_dir.path().join("config.toml"), "llm_model = [").unwrap();
         assert_eq!(state.config().llm_model, "good-model");
         assert!(state.config_warned.load(Ordering::Relaxed));
-        assert!(!state.warn_stale_once(&AppError::new(ErrorCode::ConfigInvalid, "坏配置")));
+        assert!(!state.warn_stale_once(&AppError::new(ErrorCode::ConfigInvalid, "bad config")));
         assert_eq!(state.config().llm_model, "good-model");
 
         let fixed = AppConfig {

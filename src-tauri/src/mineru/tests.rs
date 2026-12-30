@@ -180,7 +180,7 @@ fn kills_process_group_on_timeout() {
     let error = run_spec(root.path(), &spec).unwrap_err();
 
     assert_eq!(error.code, "IMPORT_PARSE_FAILED");
-    assert!(error.message.contains("超时"));
+    assert!(error.message.contains("timed out"));
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
@@ -195,7 +195,7 @@ fn rejects_relative_or_non_executable_bin() {
     let plain = root.path().join("plain.txt");
     fs::write(&plain, "not a program").unwrap();
     let error = validate_bin(&plain.to_string_lossy()).unwrap_err();
-    assert!(error.message.contains("执行权限"));
+    assert!(error.message.contains("not executable"));
 }
 
 #[test]

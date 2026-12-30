@@ -136,19 +136,28 @@ pub fn write_launch_state(data_dir: &Path, state: &LaunchState) -> Result<(), Ap
     ensure_secure_dir(data_dir).map_err(|error| {
         AppError::new(
             ErrorCode::Internal,
-            format!("无法创建应用数据目录：{error}"),
+            format!("Failed to create app data directory: {error}"),
         )
     })?;
     let path = launch_state_path(data_dir);
     let tmp = path.with_extension("json.tmp");
     let body = serde_json::to_string_pretty(state).map_err(|error| {
-        AppError::new(ErrorCode::Internal, format!("序列化启动状态失败：{error}"))
+        AppError::new(
+            ErrorCode::Internal,
+            format!("Failed to serialize launch state: {error}"),
+        )
     })?;
     fs::write(&tmp, format!("{body}\n")).map_err(|error| {
-        AppError::new(ErrorCode::Internal, format!("写入启动状态失败：{error}"))
+        AppError::new(
+            ErrorCode::Internal,
+            format!("Failed to write launch state: {error}"),
+        )
     })?;
     fs::rename(&tmp, &path).map_err(|error| {
-        AppError::new(ErrorCode::Internal, format!("替换启动状态失败：{error}"))
+        AppError::new(
+            ErrorCode::Internal,
+            format!("Failed to replace launch state: {error}"),
+        )
     })?;
     Ok(())
 }
@@ -255,14 +264,14 @@ pub fn snapshot_current_app(
             .is_some_and(|ext| ext == "app");
     if !is_bundle {
         return Ok(SnapshotOutcome::SkippedNotBundle(
-            "当前运行不是 .app 应用包，跳过上一版保留".to_string(),
+            "Not running from a .app bundle; skipping previous-version snapshot".to_string(),
         ));
     }
     let rollback_dir = data_dir.join(ROLLBACK_DIR_NAME);
     ensure_secure_dir(&rollback_dir).map_err(|error| {
         AppError::new(
             ErrorCode::Internal,
-            format!("无法创建回滚备份目录：{error}"),
+            format!("Failed to create rollback backup directory: {error}"),
         )
     })?;
     let target = rollback_dir.join(format!("Touchstone-{current_version}.app"));
@@ -286,14 +295,14 @@ pub fn snapshot_current_app(
         let _ = fs::remove_dir_all(&tmp);
         return Err(AppError::new(
             ErrorCode::Internal,
-            format!("无法保留上一版应用包用于回滚：{error}"),
+            format!("Failed to save previous app bundle for rollback: {error}"),
         ));
     }
     if let Err(error) = fs::rename(&tmp, &target) {
         let _ = fs::remove_dir_all(&tmp);
         return Err(AppError::new(
             ErrorCode::Internal,
-            format!("无法写入上一版应用包备份：{error}"),
+            format!("Failed to write previous app bundle backup: {error}"),
         ));
     }
     Ok(SnapshotOutcome::Saved(target))
@@ -309,31 +318,37 @@ where
     F: FnMut(&Path) -> Result<(), String>,
 {
     if !backup_app.is_dir() {
-        return Err("回滚备份不存在或不是应用包".to_string());
+        return Err("Rollback backup is missing or not an app bundle".to_string());
     }
     let parent = current_app
         .parent()
-        .ok_or_else(|| "当前应用路径没有父目录".to_string())?;
+        .ok_or_else(|| "Current app path has no parent directory".to_string())?;
     if !parent.is_dir() {
-        return Err("当前应用所在目录不可用，无法自动替换".to_string());
+        return Err(
+            "Directory containing the current app is unavailable; cannot swap automatically"
+                .to_string(),
+        );
     }
     let pid = std::process::id();
     let tmp = parent.join(format!(".Touchstone-rollback-{pid}.app"));
     let old = parent.join(format!(".Touchstone-rollback-old-{pid}.app"));
     let _ = fs::remove_dir_all(&tmp);
     let _ = fs::remove_dir_all(&old);
-    copy_dir_all(backup_app, &tmp).map_err(|error| format!("复制回滚包失败：{error}"))?;
+    copy_dir_all(backup_app, &tmp)
+        .map_err(|error| format!("Failed to copy rollback bundle: {error}"))?;
     fs::rename(current_app, &old).map_err(|error| {
         let _ = fs::remove_dir_all(&tmp);
-        format!("无法移开当前应用包（可能没有写权限）：{error}")
+        format!(
+            "Failed to move current app bundle aside (write permission may be missing): {error}"
+        )
     })?;
     if let Err(error) = fs::rename(&tmp, current_app) {
         let _ = fs::rename(&old, current_app);
         let _ = fs::remove_dir_all(&tmp);
-        return Err(format!("无法替换为上一版本：{error}"));
+        return Err(format!("Failed to swap in the previous version: {error}"));
     }
     let _ = fs::remove_dir_all(&old);
-    launch(current_app).map_err(|error| format!("已替换应用包但重启失败：{error}"))
+    launch(current_app).map_err(|error| format!("App bundle replaced but restart failed: {error}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,7 +391,7 @@ where
         };
     }
     let Some(backup) = rollback_candidate(data_dir) else {
-        let reason = "未找到可回滚的上一版本备份".to_string();
+        let reason = "No previous-version backup available for rollback".to_string();
         state.rollback_failure = Some(reason.clone());
         let _ = write_launch_state(data_dir, &state);
         return StartupReport {
@@ -386,7 +401,8 @@ where
         };
     };
     let Some(app) = current_app else {
-        let reason = "无法定位当前应用包，已降级为应用内手动回滚".to_string();
+        let reason = "Cannot locate the current app bundle; falling back to in-app manual rollback"
+            .to_string();
         state.rollback_failure = Some(reason.clone());
         let _ = write_launch_state(data_dir, &state);
         return StartupReport {
@@ -462,7 +478,7 @@ where
     let Some(backup) = rollback_candidate(data_dir) else {
         return Err(AppError::new(
             ErrorCode::FileNotFound,
-            "没有可回滚的上一版本应用包",
+            "No previous-version app bundle available for rollback",
         ));
     };
     perform_rollback(current_app, &backup.path, launch)

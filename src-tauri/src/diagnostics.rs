@@ -48,7 +48,7 @@ pub fn log_dir() -> Result<PathBuf, AppError> {
     } else {
         dirs::data_local_dir().map(|base| base.join(APP_IDENTIFIER).join("logs"))
     };
-    dir.ok_or_else(|| AppError::new(ErrorCode::Internal, "无法定位日志目录"))
+    dir.ok_or_else(|| AppError::new(ErrorCode::Internal, "Cannot locate log directory"))
 }
 
 fn key_state(status: Result<bool, AppError>) -> &'static str {

@@ -210,6 +210,15 @@ fn rag_engine_and_retrieval_limits_are_validated() {
     let error = validate_rag_engine("sqlite").unwrap_err();
     assert_eq!(error.code, "CONFIG_INVALID");
     assert!(error.message.contains("builtin/external/off"));
+    let contextual = validate_rag_contextual("bad").unwrap_err();
+    assert_eq!(contextual.code, "CONFIG_INVALID");
+    assert!(contextual.message.contains("rag_contextual"));
+    let memory = validate_assistant_memory("bad").unwrap_err();
+    assert_eq!(memory.code, "CONFIG_INVALID");
+    assert!(memory.message.contains("assistant_memory"));
+    let self_check = validate_rag_self_check("bad").unwrap_err();
+    assert_eq!(self_check.code, "CONFIG_INVALID");
+    assert!(self_check.message.contains("rag_self_check"));
 
     let mut config = AppConfig {
         rag_topn: 0,

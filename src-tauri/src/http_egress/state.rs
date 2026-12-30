@@ -50,12 +50,12 @@ impl EgressState {
         let mut cancelled = self.cancelled.lock().map_err(|_| lock_error())?;
         let mut pending = self.pending.lock().map_err(|_| lock_error())?;
         if cancelled.remove(request_id) {
-            return Err(AppError::new(ErrorCode::HttpAborted, "请求已取消").retryable());
+            return Err(AppError::new(ErrorCode::HttpAborted, "Request cancelled").retryable());
         }
         if pending.contains_key(request_id) {
             return Err(AppError::new(
                 ErrorCode::StateInvalid,
-                format!("请求已在进行：{request_id}"),
+                format!("Request already in progress: {request_id}"),
             ));
         }
         let (handle, registration) = AbortHandle::new_pair();
@@ -83,7 +83,11 @@ impl EgressState {
 }
 
 fn lock_error() -> AppError {
-    AppError::new(ErrorCode::Internal, "请求取消表不可用").retryable()
+    AppError::new(
+        ErrorCode::Internal,
+        "Request cancellation table unavailable",
+    )
+    .retryable()
 }
 
 pub fn validate_request_id(request_id: &str) -> Result<(), AppError> {
@@ -95,6 +99,6 @@ pub fn validate_request_id(request_id: &str) -> Result<(), AppError> {
     if valid {
         Ok(())
     } else {
-        Err(AppError::new(ErrorCode::InvalidInput, "request_id 非法"))
+        Err(AppError::new(ErrorCode::InvalidInput, "Invalid request_id"))
     }
 }

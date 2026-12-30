@@ -13,7 +13,7 @@ pub fn stt_transcriptions_endpoint(base: &str) -> Result<Url, AppError> {
 
 /// 严格标准 base64 解码：只接受 A–Z a–z 0–9 + / 与合规 `=` 填充，拒绝非法字符。
 pub fn base64_decode(input: &str) -> Result<Vec<u8>, AppError> {
-    let invalid = || AppError::new(ErrorCode::InvalidInput, "音频数据不是有效的 base64");
+    let invalid = || AppError::new(ErrorCode::InvalidInput, "Audio data is not valid base64");
     let compact: Vec<u8> = input
         .bytes()
         .filter(|byte| !byte.is_ascii_whitespace())
@@ -129,17 +129,20 @@ pub async fn stt_transcribe_json(
     if model.is_empty() {
         return Err(AppError::new(
             ErrorCode::ModelUnavailable,
-            "尚未选择语音转写模型，请先在「设置 → 语音」检测模型并保存",
+            "No speech transcription model selected; detect and save a model in Settings → Speech first",
         ));
     }
     if audio.is_empty() {
-        return Err(AppError::new(ErrorCode::InvalidInput, "录音为空，无法转写"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Recording is empty; cannot transcribe",
+        ));
     }
     if audio.len() > MAX_STT_AUDIO_BYTES {
         return Err(AppError::new(
             ErrorCode::HttpRequestTooLarge,
             format!(
-                "录音超过单次转写上限 {} MB",
+                "Recording exceeds the {} MB transcription limit",
                 MAX_STT_AUDIO_BYTES / 1024 / 1024
             ),
         ));

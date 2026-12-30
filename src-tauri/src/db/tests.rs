@@ -233,9 +233,9 @@ fn rebuild_skips_invalid_files_and_removes_stale_rows() {
     assert_eq!(
         reasons,
         vec![
-            "frontmatter 的 status 不合法：unknown",
-            "笔记缺少 frontmatter",
-            "笔记 id 重复：note-a"
+            "Invalid frontmatter status: unknown",
+            "Note is missing frontmatter",
+            "Duplicate note id: note-a"
         ]
     );
     let stats = stats(root.path()).unwrap();
@@ -282,12 +282,14 @@ fn assert_future_db_rejected(root: &Path, unknown_version: &str) {
     let error = migrate(root).unwrap_err();
     assert_eq!(error.code, "DB_MIGRATION_FAILED");
     assert!(error.message.contains(unknown_version));
-    assert!(error.message.contains("更新版本"));
-    assert!(error.message.contains("当前版本"));
+    assert!(error.message.contains("newer version"));
+    assert!(error.message.contains("Current version"));
     assert!(error.message.contains(env!("CARGO_PKG_VERSION")));
-    assert!(error.message.contains("拒绝写入以保护数据"));
-    assert!(error.message.contains("请升级砚"));
-    assert!(error.message.contains("从 Markdown 重建"));
+    assert!(error
+        .message
+        .contains("refuses to write to protect your data"));
+    assert!(error.message.contains("Please upgrade Touchstone"));
+    assert!(error.message.contains("rebuild from Markdown"));
     assert!(error
         .detail
         .as_deref()
@@ -325,7 +327,7 @@ fn future_schema_version_in_settings_is_rejected_without_mutation() {
     let error = migrate(root.path()).unwrap_err();
     assert_eq!(error.code, "DB_MIGRATION_FAILED");
     assert!(error.message.contains("0099_future.sql"));
-    assert!(error.message.contains("请升级砚"));
+    assert!(error.message.contains("Please upgrade Touchstone"));
     assert_eq!(migrations_rows(root.path()), before_migrations);
     assert_eq!(settings_map(root.path()), before_settings);
 }
@@ -357,11 +359,11 @@ fn startup_dialog_helpers_only_target_db_migration_failure() {
     );
     assert!(crate::should_show_startup_dialog(&migration_error));
     let body = crate::startup_error_dialog_body(&migration_error);
-    assert!(crate::STARTUP_DIALOG_TITLE.contains("无法打开工作区"));
+    assert!(crate::STARTUP_DIALOG_TITLE.contains("cannot open the workspace"));
     assert!(body.contains(&migration_error.message));
-    assert!(body.contains("请升级应用或备份后从 Markdown 重建"));
+    assert!(body.contains("upgrade the app") && body.contains("rebuild from Markdown"));
 
-    let workspace_error = AppError::new(ErrorCode::WorkspaceInvalid, "工作区不存在");
+    let workspace_error = AppError::new(ErrorCode::WorkspaceInvalid, "Workspace not found");
     assert!(!crate::should_show_startup_dialog(&workspace_error));
 }
 

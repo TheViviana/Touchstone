@@ -7,14 +7,16 @@ use std::path::{Path, PathBuf};
 /// 本地凭据文件（ADR 0036）：只存应用所需的 API Key，不访问系统钥匙串。
 const SECRET_FILE_NAME: &str = "secrets.json";
 const MAX_KEY_BYTES: usize = 4096;
-const MISSING_LLM_KEY: &str = "尚未配置 oMLX API Key，请先在「设置 → 模型与翻译」中保存";
-const MISSING_MINERU_KEY: &str = "尚未配置 MinerU API Key，请先在「设置 → 导入与解析」中保存";
+const MISSING_LLM_KEY: &str =
+    "oMLX API key is not configured. Save it in Settings → Models & Translation";
+const MISSING_MINERU_KEY: &str =
+    "MinerU API key is not configured. Save it in Settings → Import & Parsing";
 const MISSING_IMAGE_KEY: &str =
-    "尚未配置图像生成 API Key（可留空沿用模型服务 API Key），请先在「设置 → 图像生成」中保存";
+    "Image generation API key is not configured (leave empty to reuse the model service API key). Save it in Settings → Image Generation";
 const MISSING_TTS_KEY: &str =
-    "尚未配置语音合成 API Key（可留空沿用模型服务 API Key），请先在「设置 → 语音」中保存";
+    "Text-to-speech API key is not configured (leave empty to reuse the model service API key). Save it in Settings → Speech";
 const MISSING_STT_KEY: &str =
-    "尚未配置语音转写 API Key（可留空沿用语音合成/模型服务 API Key），请先在「设置 → 语音」中保存";
+    "Speech-to-text API key is not configured (leave empty to reuse the speech or model service API key). Save it in Settings → Speech";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::enum_variant_names)]
@@ -112,8 +114,8 @@ fn read_doc_from(path: &Path) -> Result<StoredSecrets, String> {
     if text.trim().is_empty() {
         return Ok(StoredSecrets::default());
     }
-    let parsed: StoredSecrets =
-        serde_json::from_str(&text).map_err(|error| format!("凭据文件损坏：{error}"))?;
+    let parsed: StoredSecrets = serde_json::from_str(&text)
+        .map_err(|error| format!("Credential file is corrupted: {error}"))?;
     Ok(StoredSecrets {
         omlx_api_key: clean(parsed.omlx_api_key),
         mineru_api_key: clean(parsed.mineru_api_key),
@@ -136,7 +138,7 @@ fn write_doc_to(path: &Path, doc: &StoredSecrets) -> Result<(), String> {
         return delete_secret_at(path);
     }
     if path.parent().is_none() {
-        return Err("凭据文件路径无效".to_string());
+        return Err("Invalid credential file path".to_string());
     }
     let payload = serde_json::to_vec_pretty(doc).map_err(|error| error.to_string())?;
     crate::atomic_file::write_private(path, &payload).map_err(|error| error.to_string())
@@ -159,7 +161,7 @@ impl SecretBackend for LocalFileStore {
 fn store_error(action: &str, detail: String) -> AppError {
     AppError::new(
         ErrorCode::LlmAuthFailed,
-        format!("无法访问本地 API Key 存储（{action}）：{detail}"),
+        format!("Failed to access the local API key store ({action}): {detail}"),
     )
 }
 
@@ -167,10 +169,16 @@ fn store_error(action: &str, detail: String) -> AppError {
 pub fn normalize_key(raw: &str) -> Result<String, AppError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(AppError::new(ErrorCode::InvalidInput, "API Key 不能为空"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "API key must not be empty",
+        ));
     }
     if trimmed.len() > MAX_KEY_BYTES || trimmed.chars().any(char::is_control) {
-        return Err(AppError::new(ErrorCode::InvalidInput, "API Key 格式不合法"));
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Invalid API key format",
+        ));
     }
     Ok(trimmed.to_string())
 }
@@ -178,7 +186,7 @@ pub fn normalize_key(raw: &str) -> Result<String, AppError> {
 fn status_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<bool, AppError> {
     let doc = backend
         .read_doc()
-        .map_err(|detail| store_error("读取", detail))?;
+        .map_err(|detail| store_error("read", detail))?;
     Ok(doc.get(kind).is_some_and(|value| !value.trim().is_empty()))
 }
 
@@ -196,11 +204,11 @@ fn set_with(backend: &dyn SecretBackend, kind: SecretKind, raw: &str) -> Result<
     let key = normalize_key(raw)?;
     let mut doc = backend
         .read_doc()
-        .map_err(|detail| store_error("读取", detail))?;
+        .map_err(|detail| store_error("read", detail))?;
     doc.set(kind, Some(key));
     backend
         .write_doc(&doc)
-        .map_err(|detail| store_error("写入", detail))?;
+        .map_err(|detail| store_error("write", detail))?;
     log::info!("凭据已保存：kind={}", kind_name(kind));
     Ok(())
 }
@@ -208,14 +216,14 @@ fn set_with(backend: &dyn SecretBackend, kind: SecretKind, raw: &str) -> Result<
 fn clear_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<(), AppError> {
     let mut doc = backend
         .read_doc()
-        .map_err(|detail| store_error("读取", detail))?;
+        .map_err(|detail| store_error("read", detail))?;
     doc.set(kind, None);
     let outcome = if doc.is_empty() {
         backend.delete_file()
     } else {
         backend.write_doc(&doc)
     };
-    outcome.map_err(|detail| store_error("删除", detail))?;
+    outcome.map_err(|detail| store_error("delete", detail))?;
     log::info!("凭据已清除：kind={}", kind_name(kind));
     Ok(())
 }
@@ -223,7 +231,7 @@ fn clear_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<(), AppEr
 fn require_with(backend: &dyn SecretBackend, kind: SecretKind) -> Result<String, AppError> {
     let doc = backend
         .read_doc()
-        .map_err(|detail| store_error("读取", detail))?;
+        .map_err(|detail| store_error("read", detail))?;
     match doc.get(kind) {
         Some(raw) if !raw.trim().is_empty() => Ok(raw.trim().to_string()),
         _ => Err(AppError::new(

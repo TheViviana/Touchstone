@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-pub const INTERRUPTED_ERROR: &str = "应用重启，任务被中断";
+pub const INTERRUPTED_ERROR: &str = "App restarted; job was interrupted";
 
 /// 启动清理：先把上次进程异常退出遗留的 running 任务收尾为失败，再删除过期或超量记录与 jsonl。
 /// 只删 `jobs` 表与 `.touchstone/jobs/*.jsonl`，不触碰其他工作区状态。

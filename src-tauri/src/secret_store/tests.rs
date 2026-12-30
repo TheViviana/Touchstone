@@ -96,7 +96,7 @@ fn require_returns_key_or_missing_error() {
     ] {
         let error = require_llm_key_with(&backend).unwrap_err();
         assert_eq!(error.code, "LLM_AUTH_FAILED");
-        assert!(error.message.contains("尚未配置 oMLX API Key"));
+        assert!(error.message.contains("oMLX API key is not configured"));
     }
     let failed = FakeBackend {
         stored: RefCell::new(StoredSecrets::default()),
@@ -104,7 +104,7 @@ fn require_returns_key_or_missing_error() {
     };
     let error = require_llm_key_with(&failed).unwrap_err();
     assert_eq!(error.code, "LLM_AUTH_FAILED");
-    assert!(error.message.contains("本地 API Key 存储"));
+    assert!(error.message.contains("local API key store"));
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn mineru_key_roundtrips_without_clearing_llm_key() {
     assert!(llm_key_status_with(&backend).unwrap());
     let error = require_mineru_key_with(&backend).unwrap_err();
     assert_eq!(error.code, "LLM_AUTH_FAILED");
-    assert!(error.message.contains("尚未配置 MinerU API Key"));
+    assert!(error.message.contains("MinerU API key is not configured"));
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn local_file_store_maps_corrupt_and_io_failures() {
     fs::write(&corrupt, b"not json").unwrap();
     let error = llm_key_status_with(&LocalFileStore::new(&corrupt)).unwrap_err();
     assert_eq!(error.code, "LLM_AUTH_FAILED");
-    assert!(error.message.contains("本地 API Key 存储"));
+    assert!(error.message.contains("local API key store"));
 
     // 空文件、缺字段、空白 Key 都按未配置处理；带空白 Key 读取时去除首尾。
     let empty = dir.path().join("empty.json");
@@ -275,13 +275,13 @@ fn public_wrappers_use_config_dir_override() {
 
 #[test]
 fn config_dir_error_maps_to_auth_failed() {
-    let error = AppError::new(ErrorCode::ConfigInvalid, "找不到用户配置目录");
+    let error = AppError::new(ErrorCode::ConfigInvalid, "User config directory not found");
     let mapped = AppError::new(
         ErrorCode::LlmAuthFailed,
-        format!("无法定位本地配置目录：{}", error.message),
+        format!("Failed to locate local config directory: {}", error.message),
     );
     assert_eq!(mapped.code, "LLM_AUTH_FAILED");
-    assert!(mapped.message.contains("找不到用户配置目录"));
+    assert!(mapped.message.contains("User config directory not found"));
 }
 
 #[test]

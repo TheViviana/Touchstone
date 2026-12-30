@@ -162,7 +162,7 @@ fn scan_index(
         let value: serde_json::Value = serde_json::from_str(line).map_err(|error| {
             AppError::new(
                 ErrorCode::IndexStale,
-                format!("chunks.jsonl 存在无法解析的行：{error}"),
+                format!("Unparseable line in chunks.jsonl: {error}"),
             )
         })?;
         let chunk_id = value

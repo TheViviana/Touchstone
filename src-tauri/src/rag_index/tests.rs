@@ -285,7 +285,7 @@ fn search_validates_topk_and_dimension() {
     write_staging(root.path(), &["a"], &[1.0, 0.0], 2);
     commit_in(root.path()).unwrap();
     let error = search_in(root.path(), &[1.0], 5).unwrap_err();
-    assert!(error.message.contains("维度不符"));
+    assert!(error.message.contains("dimension mismatch"));
     assert_eq!(search_in(root.path(), &[1.0, 0.0], 5).unwrap().len(), 1);
 }
 
@@ -308,7 +308,7 @@ fn commit_without_fingerprint_computes_one_and_custom_fingerprint_must_match() {
     manifest.fingerprint = "deadbeefdeadbeef".into();
     fs::write(&manifest_path, serde_json::to_string(&manifest).unwrap()).unwrap();
     let error = commit_in(root.path()).unwrap_err();
-    assert!(error.message.contains("指纹"));
+    assert!(error.message.contains("fingerprint"));
 }
 
 #[test]

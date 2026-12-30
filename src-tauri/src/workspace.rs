@@ -33,7 +33,10 @@ pub(crate) fn resolve_root() -> Result<PathBuf, AppError> {
             if config_existed && !path.is_dir() {
                 return Err(AppError::new(
                     ErrorCode::WorkspaceInvalid,
-                    format!("工作区目录不存在，可能被移动或改名：{}", path.display()),
+                    format!(
+                        "Workspace directory does not exist (it may have been moved or renamed): {}",
+                        path.display()
+                    ),
                 ));
             }
             ("config.toml", path)
@@ -72,12 +75,15 @@ fn path_error(relative: &str, error: std::io::Error) -> AppError {
     if crate::error::is_eloop_error(&error) {
         AppError::new(
             ErrorCode::FileEscape,
-            format!("符号链接循环，无法解析路径：{relative}"),
+            format!("Symlink loop: cannot resolve path: {relative}"),
         )
         .with_detail(error.to_string())
     } else if crate::error::is_enametoolong_error(&error) {
-        AppError::new(ErrorCode::InvalidInput, format!("路径过长：{relative}"))
-            .with_detail(error.to_string())
+        AppError::new(
+            ErrorCode::InvalidInput,
+            format!("Path too long: {relative}"),
+        )
+        .with_detail(error.to_string())
     } else {
         error.into()
     }
@@ -85,17 +91,25 @@ fn path_error(relative: &str, error: std::io::Error) -> AppError {
 
 pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
     if relative.trim().is_empty() {
-        return Err(AppError::new(ErrorCode::FileEscape, "路径为空"));
+        return Err(AppError::new(ErrorCode::FileEscape, "Path is empty"));
     }
 
     let requested = Path::new(relative);
     if requested.is_absolute() {
-        return Err(AppError::new(ErrorCode::FileEscape, "不允许绝对路径"));
+        return Err(AppError::new(
+            ErrorCode::FileEscape,
+            "Absolute paths are not allowed",
+        ));
     }
     for component in requested.components() {
         match component {
             Component::Normal(_) | Component::CurDir => {}
-            _ => return Err(AppError::new(ErrorCode::FileEscape, "路径包含越界片段")),
+            _ => {
+                return Err(AppError::new(
+                    ErrorCode::FileEscape,
+                    "Path contains an out-of-bounds segment",
+                ))
+            }
         }
     }
 
@@ -106,7 +120,10 @@ pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> 
     match candidate.canonicalize() {
         Ok(resolved) => {
             if !resolved.starts_with(&root_canonical) {
-                return Err(AppError::new(ErrorCode::FileEscape, "符号链接逃逸工作区"));
+                return Err(AppError::new(
+                    ErrorCode::FileEscape,
+                    "Symlink escapes the workspace",
+                ));
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -115,7 +132,10 @@ pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> 
                 match ancestor.canonicalize() {
                     Ok(ancestor_canonical) => {
                         if !ancestor_canonical.starts_with(&root_canonical) {
-                            return Err(AppError::new(ErrorCode::FileEscape, "父目录逃逸工作区"));
+                            return Err(AppError::new(
+                                ErrorCode::FileEscape,
+                                "Parent directory escapes the workspace",
+                            ));
                         }
                         break;
                     }
@@ -123,7 +143,7 @@ pub fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, AppError> 
                         if ancestor_error.kind() == std::io::ErrorKind::NotFound =>
                     {
                         ancestor = ancestor.parent().ok_or_else(|| {
-                            AppError::new(ErrorCode::FileEscape, "无法解析父目录")
+                            AppError::new(ErrorCode::FileEscape, "Cannot resolve parent directory")
                         })?;
                     }
                     Err(ancestor_error) => return Err(path_error(relative, ancestor_error)),
@@ -147,6 +167,9 @@ mod tests {
     fn rejects_parent_segments() {
         let root = tempdir().unwrap();
         assert!(resolve_inside(root.path(), "../etc/passwd").is_err());
+        let empty = resolve_inside(root.path(), "   ").unwrap_err();
+        assert_eq!(empty.code, "FILE_ESCAPE");
+        assert_eq!(empty.message, "Path is empty");
     }
 
     #[test]
@@ -271,7 +294,7 @@ mod tests {
             Ok(_) => panic!("被移走的工作区必须拒绝启动"),
         };
         assert_eq!(error.code, "WORKSPACE_INVALID");
-        assert!(error.message.contains("工作区目录不存在，可能被移动或改名"));
+        assert!(error.message.contains("Workspace directory does not exist"));
         assert!(error.message.contains("vault"));
         assert!(!workspace_path.exists(), "不得自动重建被移走的工作区");
 

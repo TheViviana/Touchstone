@@ -64,19 +64,19 @@ pub fn enqueue(root: &Path, kind: &str, input_json: &str) -> Result<JobRecord, A
     if !KINDS.contains(&kind) {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("未知任务类型：{kind}"),
+            format!("Unknown job kind: {kind}"),
         ));
     }
     let input = serde_json::from_str::<serde_json::Value>(input_json).map_err(|error| {
         AppError::new(
             ErrorCode::InvalidInput,
-            format!("任务输入不是合法 JSON：{error}"),
+            format!("Job input is not valid JSON: {error}"),
         )
     })?;
     if !input.is_object() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            "任务输入必须是 JSON 对象",
+            "Job input must be a JSON object",
         ));
     }
 
@@ -119,15 +119,15 @@ pub fn finish(
     if status != "succeeded" && status != "failed" {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("非法任务状态：{status}"),
+            format!("Invalid job status: {status}"),
         ));
     }
     let current = status_of(root, id)?
-        .ok_or_else(|| AppError::new(ErrorCode::FileNotFound, format!("任务不存在：{id}")))?;
+        .ok_or_else(|| AppError::new(ErrorCode::FileNotFound, format!("Job not found: {id}")))?;
     if current.status != "running" {
         return Err(AppError::new(
             ErrorCode::StateInvalid,
-            format!("任务已收尾：{id}"),
+            format!("Job is already finished: {id}"),
         ));
     }
 
@@ -136,7 +136,7 @@ pub fn finish(
             serde_json::from_str::<serde_json::Value>(text).map_err(|failure| {
                 AppError::new(
                     ErrorCode::InvalidInput,
-                    format!("任务输出不是合法 JSON：{failure}"),
+                    format!("Job output is not valid JSON: {failure}"),
                 )
             })?,
         ),
@@ -145,13 +145,13 @@ pub fn finish(
     if status == "succeeded" && output.is_none() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("成功收尾必须带 output：{id}"),
+            format!("Successful finish requires output: {id}"),
         ));
     }
     if status == "failed" && error.is_none() {
         return Err(AppError::new(
             ErrorCode::InvalidInput,
-            format!("失败收尾必须带 error：{id}"),
+            format!("Failed finish requires an error: {id}"),
         ));
     }
 
@@ -310,13 +310,16 @@ mod tests {
             &record.id,
             "failed",
             None,
-            Some("扫描件没有文本层"),
+            Some("Scanned document has no text layer"),
         )
         .unwrap();
 
         assert_eq!(finished.status, "failed");
         assert!(finished.output.is_none());
-        assert_eq!(finished.error.as_deref(), Some("扫描件没有文本层"));
+        assert_eq!(
+            finished.error.as_deref(),
+            Some("Scanned document has no text layer")
+        );
     }
 
     #[test]
@@ -334,7 +337,7 @@ mod tests {
         let record = enqueue(root.path(), "import", "{}").unwrap();
         finish(root.path(), &record.id, "succeeded", Some("{}"), None).unwrap();
 
-        let error = finish(root.path(), &record.id, "failed", None, Some("再来一次")).unwrap_err();
+        let error = finish(root.path(), &record.id, "failed", None, Some("try again")).unwrap_err();
 
         assert_eq!(error.code, "STATE_INVALID");
         assert_eq!(
