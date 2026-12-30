@@ -33,6 +33,17 @@
 
 ## 四、记录（倒序）
 
+### CL-374 · 2026-12-30 · 依赖安全 · pnpm override 将开发依赖 minimatch 抬到 11.0.30
+
+- 依据：CL-373 推送后 GitHub 重新扫描出现 Dependabot 告警 #2（medium，GHSA-p9q2-3w37-w9wr）：`pnpm-lock.yaml` 中开发依赖 `minimatch@11.0.19`（经 `eslint@10.17.0` → `@eslint/config-array@0.23.7`、`@typescript-eslint/typescript-estree@8.77.0`）落在受影响范围 `>= 11.0.0, < 11.0.25`，修复版为 `11.0.25`；上游声明均为 `^11.0.x`，与修复版本兼容。
+- 改动文件：
+  - `pnpm-workspace.yaml`：`overrides` 增加 `minimatch: ^11.0.25`，并补充注释。
+  - `pnpm-lock.yaml`：`pnpm install --ignore-scripts` 重新解析，`minimatch` 由 `11.0.19` 收敛为唯一 `11.0.30`（仍在 `^11.0.25` 范围内）。
+  - `docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm install --ignore-scripts` → `Packages: +5 -2`，锁文件通过供应链策略；`pnpm why minimatch` → `Found 1 version of minimatch`（`11.0.30`）；`pnpm check` → `[check] all steps passed`（Vitest 291 文件 / 2034 用例通过，Rust 358 passed，含 lint 走升级后的 minimatch），退出码 0。
+- 结论：通过；开发依赖 `minimatch` 已抬到修复版本，不影响运行时依赖与既有行为。
+- 遗留项：改动未提交，待提交推送后确认 GitHub Dependabot 告警自动关闭。
+
 ### CL-373 · 2026-12-30 · 依赖安全 · pnpm override 将传递依赖 katex 统一到 0.19.2
 
 - 依据：GitHub 默认分支 Dependabot 告警 #1（low，GHSA-238p-pmpm-9mq7 / CVE-2026-103923）：`pnpm-lock.yaml` 中传递依赖 `katex@0.16.47`（经 `micromark-extension-math@3.1.0` 的 `katex: ^0.16.0` 解析）落在受影响范围 `>= 0.11.0, < 0.18.2`，修复版为 `0.18.2`；项目直接依赖 `katex` 已是 `^0.19.2`。
