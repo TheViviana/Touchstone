@@ -5,6 +5,8 @@
  * 拒绝未知字段与未知占位符，避免改错键名后静默退回默认行为；kernel 零 IO。
  */
 import { TouchstoneError } from './errors';
+import { DEFAULT_LOCALE, translate } from './i18n';
+import type { Locale } from './i18n';
 
 const PROMPT_PACK_VERSION = 1;
 
@@ -58,10 +60,29 @@ user_template: |-
   {{content}}
 `;
 
+/**
+ * 按 locale 生成默认写作提示词包 YAML：简体返回 `DEFAULT_PROMPT_PACK_YAML`（字节级一致）；
+ * 繁体与英文从三语目录取同结构字段，生成结果可通过 `validatePromptPackYaml`。
+ */
+export function defaultPromptPackYaml(locale: Locale = DEFAULT_LOCALE): string {
+  if (locale === 'zh-Hans') return DEFAULT_PROMPT_PACK_YAML;
+  return renderPromptPackYaml({
+    id: 'rewrite',
+    name: translate(locale, 'promptPack.default.name'),
+    description: translate(locale, 'promptPack.default.description'),
+    version: PROMPT_PACK_VERSION,
+    system: translate(locale, 'promptPack.default.system'),
+    userTemplate: translate(locale, 'promptPack.default.userTemplate'),
+  });
+}
+
 /** 提示词包文件路径：只接受小写字母/数字/连字符的稳定 id，防止路径穿越。 */
-export function promptPackPath(id: string): string {
+export function promptPackPath(id: string, locale: Locale = DEFAULT_LOCALE): string {
   if (!PACK_ID.test(id)) {
-    throw new TouchstoneError('FILE_ESCAPE', `提示词包 id 非法：${id}`);
+    throw new TouchstoneError(
+      'FILE_ESCAPE',
+      translate(locale, 'promptPack.error.invalidPathId', { id }),
+    );
   }
   return `prompts/${id}.yaml`;
 }
@@ -155,11 +176,11 @@ function parseLiteral(lines: readonly string[], index: number, style: string): [
   return [stripped.join('\n') + (keepTrailing && stripped.length > 0 ? '\n' : ''), cursor];
 }
 
-function parseRaw(yaml: string): RawParse {
+function parseRaw(yaml: string, locale: Locale): RawParse {
   const entries = new Map<string, ParsedEntry>();
   const errors: string[] = [];
   if (typeof yaml !== 'string' || yaml.trim() === '') {
-    return { entries, errors: ['提示词包内容为空'] };
+    return { entries, errors: [translate(locale, 'promptPack.error.empty')] };
   }
   const lines = yaml.replace(/\r\n?/g, '\n').split('\n');
   let index = 0;
@@ -172,25 +193,25 @@ function parseRaw(yaml: string): RawParse {
       continue;
     }
     if (/^[ \t]/.test(line)) {
-      errors.push(`第 ${lineNumber} 行缩进不属于任何字段`);
+      errors.push(translate(locale, 'promptPack.error.indent', { line: lineNumber }));
       index += 1;
       continue;
     }
     const match = KEY_LINE.exec(line);
     if (!match) {
-      errors.push(`第 ${lineNumber} 行不是合法的「键: 值」`);
+      errors.push(translate(locale, 'promptPack.error.keyLine', { line: lineNumber }));
       index += 1;
       continue;
     }
     const key = match[1] ?? '';
     const rest = (match[2] ?? '').trim();
     if (entries.has(key)) {
-      errors.push(`字段重复：${key}`);
+      errors.push(translate(locale, 'promptPack.error.duplicate', { key }));
       index += 1;
       continue;
     }
     if (!ALLOWED_KEYS.has(key)) {
-      errors.push(`不支持的字段：${key}`);
+      errors.push(translate(locale, 'promptPack.error.unsupported', { key }));
     }
     if (rest === '' && key !== 'description') {
       // 块标量在下一行继续；不是块标量时按空字符串处理，由字段校验报缺失。
@@ -210,7 +231,7 @@ function parseRaw(yaml: string): RawParse {
     if (rest.startsWith('|') || rest.startsWith('>')) {
       const blockMatch = BLOCK_HEADER.exec(rest);
       if (!blockMatch) {
-        errors.push(`第 ${lineNumber} 行块标量标记非法：${rest}`);
+        errors.push(translate(locale, 'promptPack.error.blockMarker', { line: lineNumber, rest }));
         index += 1;
         continue;
       }
@@ -222,7 +243,7 @@ function parseRaw(yaml: string): RawParse {
     }
     const unquoted = unquoteScalar(rest);
     if (unquoted === null) {
-      errors.push(`第 ${lineNumber} 行引号未闭合或转义非法`);
+      errors.push(translate(locale, 'promptPack.error.quote', { line: lineNumber }));
       index += 1;
       continue;
     }
@@ -232,35 +253,43 @@ function parseRaw(yaml: string): RawParse {
   return { entries, errors };
 }
 
-function requireString(entries: Map<string, ParsedEntry>, key: string, errors: string[]): string {
+function requireString(
+  entries: Map<string, ParsedEntry>,
+  key: string,
+  errors: string[],
+  locale: Locale,
+): string {
   const entry = entries.get(key);
   if (!entry || entry.value.trim() === '') {
-    errors.push(`缺少必填字段：${key}`);
+    errors.push(translate(locale, 'promptPack.error.missing', { key }));
     return '';
   }
   return entry.value;
 }
 
-/** 校验 YAML 文本；错误逐条列出（中文、可直接显示在编辑区），不抛异常。 */
-export function validatePromptPackYaml(yaml: string): PromptPackValidation {
+/** 校验 YAML 文本；错误逐条按 locale 列出，不抛异常。 */
+export function validatePromptPackYaml(
+  yaml: string,
+  locale: Locale = DEFAULT_LOCALE,
+): PromptPackValidation {
   if (typeof yaml !== 'string' || yaml.trim() === '') {
-    return { ok: false, pack: null, errors: ['提示词包内容为空'] };
+    return { ok: false, pack: null, errors: [translate(locale, 'promptPack.error.empty')] };
   }
-  const raw = parseRaw(yaml);
+  const raw = parseRaw(yaml, locale);
   const errors = [...raw.errors];
   const { entries } = raw;
-  const id = requireString(entries, 'id', errors);
+  const id = requireString(entries, 'id', errors, locale);
   if (id !== '' && !PACK_ID.test(id)) {
-    errors.push('id 只能包含小写字母、数字与连字符，且以字母开头（最长 63 位）');
+    errors.push(translate(locale, 'promptPack.error.invalidId'));
   }
-  const name = requireString(entries, 'name', errors);
-  const system = requireString(entries, 'system', errors);
-  const userTemplate = requireString(entries, 'user_template', errors);
+  const name = requireString(entries, 'name', errors, locale);
+  const system = requireString(entries, 'system', errors, locale);
+  const userTemplate = requireString(entries, 'user_template', errors, locale);
 
   const versionRaw = entries.get('version')?.value.trim() ?? String(PROMPT_PACK_VERSION);
   const version = Number(versionRaw);
   if (!Number.isInteger(version) || version < 1) {
-    errors.push('version 必须是正整数');
+    errors.push(translate(locale, 'promptPack.error.version'));
   }
 
   let temperature: number | undefined;
@@ -268,7 +297,7 @@ export function validatePromptPackYaml(yaml: string): PromptPackValidation {
   if (tempRaw !== undefined && tempRaw !== '') {
     temperature = Number(tempRaw);
     if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
-      errors.push('temperature 必须在 0 到 2 之间');
+      errors.push(translate(locale, 'promptPack.error.temperature'));
     }
   }
 
@@ -282,15 +311,21 @@ export function validatePromptPackYaml(yaml: string): PromptPackValidation {
     for (const match of text.matchAll(PLACEHOLDER)) {
       const placeholder = match[1] ?? '';
       if (placeholder !== 'content' && placeholder !== 'instruction') {
-        errors.push(`${label} 含未知占位符：{{${placeholder}}}`);
+        errors.push(
+          translate(locale, 'promptPack.error.unknownPlaceholder', {
+            label,
+            // 模板里写成 `{{placeholder}}`（外层大括号为字面量），与内层插值合出 `{{other}}`。
+            placeholder: `{${placeholder}}`,
+          }),
+        );
       }
     }
   }
   if (userTemplate !== '' && !/\{\{\s*content\s*\}\}/.test(userTemplate)) {
-    errors.push('user_template 必须包含 {{content}} 占位符');
+    errors.push(translate(locale, 'promptPack.error.missingContentPlaceholder'));
   }
   if (system !== '' && /\{\{\s*content\s*\}\}/.test(system)) {
-    errors.push('system 不能包含 {{content}} 占位符');
+    errors.push(translate(locale, 'promptPack.error.systemContentPlaceholder'));
   }
 
   if (errors.length > 0) return { ok: false, pack: null, errors };
@@ -311,10 +346,14 @@ export function validatePromptPackYaml(yaml: string): PromptPackValidation {
 }
 
 /** 解析并校验 YAML；失败抛 `STATE_INVALID`，消息包含全部校验错误。 */
-export function parsePromptPackYaml(yaml: string): PromptPack {
-  const result = validatePromptPackYaml(yaml);
+export function parsePromptPackYaml(yaml: string, locale: Locale = DEFAULT_LOCALE): PromptPack {
+  const result = validatePromptPackYaml(yaml, locale);
   if (!result.ok || result.pack === null) {
-    throw new TouchstoneError('STATE_INVALID', `提示词包校验失败：${result.errors.join('；')}`);
+    const details = result.errors.join(locale === 'zh-Hans' ? '；' : '; ');
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      translate(locale, 'promptPack.error.validationFailed', { details }),
+    );
   }
   return result.pack;
 }
@@ -341,7 +380,10 @@ export function renderPromptMessages(
   instruction = '',
 ): PromptMessages {
   if (content.trim() === '') {
-    throw new TouchstoneError('STATE_INVALID', '正文为空，无法生成写作建议');
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      'Content is empty; cannot generate writing suggestions',
+    );
   }
   const substitute = (template: string): string =>
     template

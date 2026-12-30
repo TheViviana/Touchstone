@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, translate } from './i18n';
+import type { Locale, MessageKey } from './i18n';
+
 /**
  * 设置 → 诊断与维护 顶部「体检总览」的纯函数模型（T4 · E1，ADR 0076）：
  * 只汇总既有状态字段，不发起 IO、不自动修复；三态取各项最差。
@@ -77,6 +80,12 @@ export const BACKUP_FRESH_MS = BACKUP_FRESH_DAYS * 24 * 60 * 60 * 1000;
 
 const STATUS_RANK: Record<HealthStatus, number> = { ok: 0, warn: 1, fail: 2 };
 
+type TranslateParams = Readonly<Record<string, string | number>>;
+
+function tr(locale: Locale, suffix: string, params?: TranslateParams): string {
+  return translate(locale, `settings.diagnostics.health.${suffix}` as MessageKey, params);
+}
+
 function preAction(label: string, kind: HealthActionKind): HealthAction {
   return { label, kind };
 }
@@ -86,22 +95,22 @@ function parseTime(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function consistencyItem(integrity: HealthIntegrityInput): HealthItem {
-  const base = { id: 'consistency', label: '数据库与笔记一致性' };
+function consistencyItem(integrity: HealthIntegrityInput, locale: Locale): HealthItem {
+  const base = { id: 'consistency', label: tr(locale, 'consistency.label') };
   if (!integrity.checked && !integrity.failed) {
     return {
       ...base,
       status: 'warn',
-      summary: '还没做过体检',
-      action: preAction('运行完整性检查', 'check-integrity'),
+      summary: tr(locale, 'consistency.unchecked'),
+      action: preAction(tr(locale, 'action.checkIntegrity'), 'check-integrity'),
     };
   }
   if (integrity.failed || integrity.report === null) {
     return {
       ...base,
       status: 'fail',
-      summary: '完整性检查失败，请重试或导出诊断包',
-      action: preAction('重新检查', 'check-integrity'),
+      summary: tr(locale, 'consistency.failed'),
+      action: preAction(tr(locale, 'action.recheck'), 'check-integrity'),
     };
   }
   const count =
@@ -112,52 +121,53 @@ function consistencyItem(integrity: HealthIntegrityInput): HealthItem {
     return {
       ...base,
       status: 'warn',
-      summary: `发现 ${count} 处不一致`,
-      action: preAction('导出诊断包', 'export'),
+      summary: tr(locale, 'consistency.inconsistent', { count }),
+      action: preAction(tr(locale, 'action.export'), 'export'),
     };
   }
-  return { ...base, status: 'ok', summary: '笔记与数据库一致' };
+  return { ...base, status: 'ok', summary: tr(locale, 'consistency.ok') };
 }
 
-function recoveryItem(recovery: HealthRecoveryInput): HealthItem {
-  const base = { id: 'recovery', label: '损坏恢复' };
+function recoveryItem(recovery: HealthRecoveryInput, locale: Locale): HealthItem {
+  const base = { id: 'recovery', label: tr(locale, 'recovery.label') };
   if (recovery.failed) {
     return {
       ...base,
       status: 'fail',
-      summary: '无法读取损坏恢复状态',
-      action: preAction('导出诊断包', 'export'),
+      summary: tr(locale, 'recovery.failed'),
+      action: preAction(tr(locale, 'action.export'), 'export'),
     };
   }
   if (recovery.info) {
     return {
       ...base,
       status: 'warn',
-      summary: '曾从损坏中重建，建议导出诊断包留档',
-      action: preAction('导出诊断包', 'export'),
+      summary: tr(locale, 'recovery.recovered'),
+      action: preAction(tr(locale, 'action.export'), 'export'),
     };
   }
-  return { ...base, status: 'ok', summary: '未发生损坏恢复' };
+  return { ...base, status: 'ok', summary: tr(locale, 'recovery.ok') };
 }
 
 function backupsItem(
   backups: { entries: readonly HealthBackupInput[]; failed: boolean },
   now: string,
+  locale: Locale,
 ): HealthItem {
-  const base = { id: 'backups', label: '数据库备份' };
-  const view = preAction('查看数据库备份', 'view-backups');
+  const base = { id: 'backups', label: tr(locale, 'backups.label') };
+  const view = preAction(tr(locale, 'action.viewBackups'), 'view-backups');
   if (backups.failed) {
-    return { ...base, status: 'fail', summary: '无法读取数据库备份列表', action: view };
+    return { ...base, status: 'fail', summary: tr(locale, 'backups.failed'), action: view };
   }
   const stateBackups = backups.entries.filter((entry) => entry.kind === 'state');
   if (stateBackups.length === 0) {
-    return { ...base, status: 'warn', summary: '还没有数据库备份', action: view };
+    return { ...base, status: 'warn', summary: tr(locale, 'backups.empty'), action: view };
   }
   const times = stateBackups
     .map((entry) => parseTime(entry.modifiedAt))
     .filter((value): value is number => value !== null);
   if (times.length === 0) {
-    return { ...base, status: 'warn', summary: '最新备份时间无法识别', action: view };
+    return { ...base, status: 'warn', summary: tr(locale, 'backups.invalidTime'), action: view };
   }
   const latest = Math.max(...times);
   const nowMs = parseTime(now);
@@ -165,87 +175,100 @@ function backupsItem(
     return {
       ...base,
       status: 'warn',
-      summary: '当前时间无法识别，无法判断备份是否新鲜',
+      summary: tr(locale, 'backups.invalidNow'),
       action: view,
     };
   }
   if (nowMs - latest <= BACKUP_FRESH_MS) {
-    return { ...base, status: 'ok', summary: `最新备份在 ${BACKUP_FRESH_DAYS} 天内` };
+    return {
+      ...base,
+      status: 'ok',
+      summary: tr(locale, 'backups.fresh', { count: BACKUP_FRESH_DAYS }),
+    };
   }
   return {
     ...base,
     status: 'warn',
-    summary: `最新备份已超过 ${BACKUP_FRESH_DAYS} 天`,
+    summary: tr(locale, 'backups.stale', { count: BACKUP_FRESH_DAYS }),
     action: view,
   };
 }
 
-function indexItem(snapshot: HealthSnapshotInput | null): HealthItem {
-  const base = { id: 'index', label: '索引漂移' };
-  const refresh = preAction('重新检测', 'refresh');
+function indexItem(snapshot: HealthSnapshotInput | null, locale: Locale): HealthItem {
+  const base = { id: 'index', label: tr(locale, 'index.label') };
+  const refresh = preAction(tr(locale, 'action.refresh'), 'refresh');
   if (snapshot === null || snapshot.index.drift === null) {
-    return { ...base, status: 'warn', summary: '索引状态未知', action: refresh };
+    return { ...base, status: 'warn', summary: tr(locale, 'index.unknown'), action: refresh };
   }
   if (snapshot.index.drift) {
     return {
       ...base,
       status: 'warn',
-      summary: '索引有漂移，建议重建索引',
-      action: preAction('重建索引', 'rebuild-index'),
+      summary: tr(locale, 'index.drift'),
+      action: preAction(tr(locale, 'action.rebuildIndex'), 'rebuild-index'),
     };
   }
-  return { ...base, status: 'ok', summary: '索引与已发布知识一致' };
+  return { ...base, status: 'ok', summary: tr(locale, 'index.ok') };
 }
 
-function servicesItem(snapshot: HealthSnapshotInput | null): HealthItem {
-  const base = { id: 'services', label: '服务健康' };
+function servicesItem(snapshot: HealthSnapshotInput | null, locale: Locale): HealthItem {
+  const base = { id: 'services', label: tr(locale, 'services.label') };
   if (snapshot === null) {
     return {
       ...base,
       status: 'warn',
-      summary: '服务状态未知',
-      action: preAction('重新检测', 'refresh'),
+      summary: tr(locale, 'services.unknown'),
+      action: preAction(tr(locale, 'action.refresh'), 'refresh'),
     };
   }
   const unavailable = snapshot.services
     .filter((service) => service.status === 'warn')
     .map((service) => service.name);
   if (unavailable.length > 0) {
-    return { ...base, status: 'warn', summary: `不可用：${unavailable.join('、')}` };
+    return {
+      ...base,
+      status: 'warn',
+      summary: tr(locale, 'services.unavailable', {
+        names: unavailable.join(tr(locale, 'listSeparator')),
+      }),
+    };
   }
-  return { ...base, status: 'ok', summary: '服务均可正常使用' };
+  return { ...base, status: 'ok', summary: tr(locale, 'services.ok') };
 }
 
-function updaterItem(updater: HealthUpdaterInput | null): HealthItem | null {
+function updaterItem(updater: HealthUpdaterInput | null, locale: Locale): HealthItem | null {
   if (updater === null) return null;
-  const base = { id: 'update', label: '更新与回滚' };
-  const check = preAction('查看应用更新', 'check-update');
+  const base = { id: 'update', label: tr(locale, 'update.label') };
+  const check = preAction(tr(locale, 'action.checkUpdate'), 'check-update');
   if (updater.failed || updater.info === null) {
-    return { ...base, status: 'warn', summary: '无法读取更新与回滚状态', action: check };
+    return { ...base, status: 'warn', summary: tr(locale, 'update.failed'), action: check };
   }
   if (updater.info.rolledBackTo) {
     return {
       ...base,
       status: 'warn',
-      summary: `曾回滚到上一版本 ${updater.info.rolledBackTo}`,
+      summary: tr(locale, 'update.rolledBack', { version: updater.info.rolledBackTo }),
       action: check,
     };
   }
   if (updater.info.available) {
-    return { ...base, status: 'warn', summary: '存在上一版备份可回滚', action: check };
+    return { ...base, status: 'warn', summary: tr(locale, 'update.available'), action: check };
   }
-  return { ...base, status: 'ok', summary: '更新与回滚状态正常' };
+  return { ...base, status: 'ok', summary: tr(locale, 'update.ok') };
 }
 
-export function buildHealthReport(input: HealthReportInput): HealthReport {
+export function buildHealthReport(
+  input: HealthReportInput,
+  locale: Locale = DEFAULT_LOCALE,
+): HealthReport {
   const items: HealthItem[] = [
-    consistencyItem(input.integrity),
-    recoveryItem(input.recovery),
-    backupsItem(input.backups, input.now),
-    indexItem(input.snapshot),
-    servicesItem(input.snapshot),
+    consistencyItem(input.integrity, locale),
+    recoveryItem(input.recovery, locale),
+    backupsItem(input.backups, input.now, locale),
+    indexItem(input.snapshot, locale),
+    servicesItem(input.snapshot, locale),
   ];
-  const update = updaterItem(input.updater);
+  const update = updaterItem(input.updater, locale);
   if (update) items.push(update);
   const overall = items.reduce<HealthStatus>(
     (worst, item) => (STATUS_RANK[item.status] > STATUS_RANK[worst] ? item.status : worst),

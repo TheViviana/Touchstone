@@ -142,7 +142,7 @@ const NOTE_ID = /^[a-z0-9-]{1,64}$/i;
 /** 覆盖报告的固定落点：`.touchstone/coverage/<note-id>.json`（`Prompt.md` 5.1）。 */
 export function coveragePath(noteId: string): string {
   if (!NOTE_ID.test(noteId)) {
-    throw new TouchstoneError('FILE_ESCAPE', `笔记 id 非法：${noteId}`);
+    throw new TouchstoneError('FILE_ESCAPE', `Invalid note id: ${noteId}`);
   }
   return `.touchstone/coverage/${noteId}.json`;
 }
@@ -274,12 +274,15 @@ function judgeOf(report: CoverageReport, sourceKind: CoverageSourceKind): Covera
  */
 export function ensureReviewable(report: CoverageReport | null, noteId: string): CoverageReport {
   if (!report) {
-    throw new TouchstoneError('STATE_INVALID', `缺少覆盖报告，不能进入审核：${noteId}`);
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      `Coverage report is missing; cannot review: ${noteId}`,
+    );
   }
   if (report.verdict !== 'pass') {
     throw new TouchstoneError(
       'COVERAGE_FAILED',
-      `覆盖报告未通过（${report.verdict}），不能进入审核：${noteId}`,
+      `Coverage report did not pass (${report.verdict}); cannot review: ${noteId}`,
     );
   }
   return report;
@@ -290,7 +293,7 @@ function blockAt(report: CoverageReport, index: number): RemovedBlock {
   if (!block) {
     throw new TouchstoneError(
       'STATE_INVALID',
-      `删除块序号越界：${index}（共 ${report.removedBlocks.length} 处）`,
+      `Removed block index out of range: ${index} (total ${report.removedBlocks.length})`,
     );
   }
   return block;
@@ -387,10 +390,10 @@ export function acknowledgeMetric(
 ): CoverageReport {
   const trimmed = reason.trim();
   if (trimmed === '') {
-    throw new TouchstoneError('STATE_INVALID', `确认理由不能为空：${metric}`);
+    throw new TouchstoneError('STATE_INVALID', `Confirmation reason is required: ${metric}`);
   }
   if (confirmedAt.trim() === '') {
-    throw new TouchstoneError('STATE_INVALID', `确认时间不能为空：${metric}`);
+    throw new TouchstoneError('STATE_INVALID', `Confirmation time is required: ${metric}`);
   }
   const next: CoverageReport = {
     ...report,

@@ -108,7 +108,7 @@ test('formatPublishedAt 输出本地时区的 YYYY/MM/DD HH:mm:ss', () => {
 });
 
 test('formatPublishedAt 拒绝非法时间，不静默产出空串', () => {
-  expect(() => formatPublishedAt('not-a-date')).toThrowError(/发布时间/);
+  expect(() => formatPublishedAt('not-a-date')).toThrowError(/Invalid publish time/);
 });
 
 test('contentHashOf 只算正文：同一正文稳定，改一字即变', async () => {

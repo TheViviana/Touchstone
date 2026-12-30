@@ -50,3 +50,39 @@ test('详情脱敏把主目录前缀替换为 <home>，保留相对信息', () =
   expect(redactHomePath('无路径文本')).toBe('无路径文本');
   expect(redactHomePath('/Users/alice 与 /Users/bob')).toBe('<home> 与 <home>');
 });
+
+test('三语覆盖：每个错误码都有非空三语文案，英文非中文且与简体不同', () => {
+  for (const code of ERROR_CODES) {
+    const hans = describeError(code, 'zh-Hans');
+    const hant = describeError(code, 'zh-Hant');
+    const en = describeError(code, 'en');
+
+    expect(hans.message.trim().length, code).toBeGreaterThan(0);
+    expect(hant.message.trim().length, code).toBeGreaterThan(0);
+    expect(en.message.trim().length, code).toBeGreaterThan(0);
+    expect(en.message, code).not.toBe(hans.message);
+    expect(en.message, code).not.toMatch(/[\u4e00-\u9fff]/);
+    // CANCELLED 的「操作已取消」繁简同形，其余错误码的繁体主文案必须与简体不同。
+    if (code !== 'CANCELLED') expect(hant.message, code).not.toBe(hans.message);
+
+    if (hans.actionLabel !== undefined) {
+      expect(hant.actionLabel?.trim().length, code).toBeGreaterThan(0);
+      expect(en.actionLabel?.trim().length, code).toBeGreaterThan(0);
+      expect(en.actionLabel, code).not.toBe(hans.actionLabel);
+      expect(en.actionLabel, code).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+  }
+});
+
+test('三语切换不改变排障锚点与帮助链接', () => {
+  for (const code of ERROR_CODES) {
+    expect(describeError(code, 'zh-Hant').docAnchor, code).toBe(describeError(code).docAnchor);
+    expect(describeError(code, 'en').docAnchor, code).toBe(describeError(code).docAnchor);
+    expect(errorHelpUrl(code), code).toBe(
+      `${ERROR_HELP_BASE_URL}#${describeError(code, 'en').docAnchor}`,
+    );
+    expect(describeError(code, 'en').actionLabel === undefined).toBe(
+      describeError(code).actionLabel === undefined,
+    );
+  }
+});

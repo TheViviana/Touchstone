@@ -223,8 +223,8 @@ test('ratioOf 在源为 0 时不给无穷大', () => {
 
 test('覆盖报告落在 .touchstone/coverage，非法 note-id 直接拒绝', () => {
   expect(coveragePath('note-01J8Z3')).toBe('.touchstone/coverage/note-01J8Z3.json');
-  expect(() => coveragePath('../etc/passwd')).toThrowError(/id 非法/);
-  expect(() => coveragePath('')).toThrowError(/id 非法/);
+  expect(() => coveragePath('../etc/passwd')).toThrowError(/Invalid note id/);
+  expect(() => coveragePath('')).toThrowError(/Invalid note id/);
 });
 
 test('计数字段按章节累加，零值不污染汇总', () => {
@@ -272,8 +272,8 @@ test('逐块确认与恢复：索引越界报 STATE_INVALID，原报告不被修
   expect(restored.block.kind).toBe('nav');
   expect(restored.report.removedBlocks).toHaveLength(1);
 
-  expect(() => confirmBlock(pending, 5)).toThrowError(/越界/);
-  expect(() => restoreBlock(pending, 5)).toThrowError(/越界/);
+  expect(() => confirmBlock(pending, 5)).toThrowError(/out of range/);
+  expect(() => restoreBlock(pending, 5)).toThrowError(/out of range/);
 });
 
 test('恢复块追加到正文末尾并带来源偏移标记', () => {
@@ -297,7 +297,7 @@ test('逐指标确认：空理由抛 STATE_INVALID，写回后按新确认重算
 
   expect(() =>
     acknowledgeMetric(pending, 'tables', '   ', '2026-12-22T10:00:00+08:00'),
-  ).toThrowError(/理由不能为空/);
+  ).toThrowError(/Confirmation reason is required/);
 
   const one = acknowledgeMetric(
     pending,

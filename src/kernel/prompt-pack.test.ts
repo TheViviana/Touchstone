@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { TouchstoneError } from './errors';
+import { translate } from './i18n';
 import {
   DEFAULT_PROMPT_PACK_YAML,
+  defaultPromptPackYaml,
   isValidPromptPackId,
   parsePromptPackYaml,
   promptPackPath,
@@ -132,7 +134,7 @@ test('模板替换只消费 content 与 instruction 两个占位符', () => {
   expect(messages.system).toContain('中文编辑');
   expect(messages.user).toContain('写作要求：更短');
   expect(messages.user).toContain('# 标题');
-  expect(() => renderPromptMessages(pack, '   ')).toThrow('正文为空');
+  expect(() => renderPromptMessages(pack, '   ')).toThrow('Content is empty');
 });
 
 test('路径守卫只接受合法 id，序列化会引用特殊字符', () => {
@@ -211,4 +213,96 @@ test('序列化空描述与带换行内容时仍能往返', () => {
   const yaml = renderPromptPackYaml(pack);
   expect(yaml).toContain('description: ""');
   expect(parsePromptPackYaml(yaml)).toEqual(pack);
+});
+
+test('默认提示词包 YAML 三语：简体字节等于常量，繁体与英文可解析校验', () => {
+  expect(defaultPromptPackYaml()).toBe(DEFAULT_PROMPT_PACK_YAML);
+  expect(defaultPromptPackYaml('zh-Hans')).toBe(DEFAULT_PROMPT_PACK_YAML);
+  const zhHansPack = parsePromptPackYaml(DEFAULT_PROMPT_PACK_YAML);
+  expect(translate('zh-Hans', 'promptPack.default.name')).toBe(zhHansPack.name);
+  expect(translate('zh-Hans', 'promptPack.default.description')).toBe(zhHansPack.description);
+  expect(translate('zh-Hans', 'promptPack.default.system')).toBe(zhHansPack.system);
+  expect(translate('zh-Hans', 'promptPack.default.userTemplate')).toBe(zhHansPack.userTemplate);
+
+  const zhHantYaml = defaultPromptPackYaml('zh-Hant');
+  expect(zhHantYaml).not.toBe(DEFAULT_PROMPT_PACK_YAML);
+  const zhHant = parsePromptPackYaml(zhHantYaml, 'zh-Hant');
+  expect(zhHant).toMatchObject({ id: 'rewrite', name: '精簡改寫', version: 1 });
+  expect(zhHant.description).toBe('保留原意，壓縮冗詞，讓段落更適合直接閱讀。');
+  expect(zhHant.system).toContain('嚴謹的中文編輯');
+  expect(zhHant.userTemplate).toContain('寫作要求：{{instruction}}');
+  expect(zhHant.userTemplate).toContain('{{content}}');
+  expect(validatePromptPackYaml(zhHantYaml, 'zh-Hant').ok).toBe(true);
+
+  const enYaml = defaultPromptPackYaml('en');
+  const en = parsePromptPackYaml(enYaml, 'en');
+  expect(en).toMatchObject({ id: 'rewrite', name: 'Concise Rewrite', version: 1 });
+  expect(en.description).toContain('Preserve the original meaning');
+  expect(en.system).toContain('rigorous editor');
+  expect(en.userTemplate).toContain('Writing requirements: {{instruction}}');
+  expect(en.userTemplate).toContain('{{content}}');
+  expect(validatePromptPackYaml(enYaml, 'en').ok).toBe(true);
+  expect(en.name).not.toContain('|');
+  expect(en.description).not.toContain('|');
+  expect(en.system).not.toContain('|');
+  expect(en.userTemplate).not.toContain('|');
+  expect(renderPromptMessages(en, '# 標題\n\n正文', 'shorter').user).toContain('# 標題');
+});
+
+test('校验错误按 locale 输出：英文 / 繁体 / 简体逐字不变', () => {
+  expect(validatePromptPackYaml('', 'en').errors).toEqual(['Prompt pack content is empty']);
+  expect(validatePromptPackYaml('', 'zh-Hant').errors).toEqual(['提示詞包內容為空']);
+  expect(validatePromptPackYaml('', 'zh-Hans').errors).toEqual(['提示词包内容为空']);
+
+  const yaml = [
+    'id: Bad_ID',
+    'name: "未闭合',
+    'unknown: x',
+    'system: |-',
+    '  你只能输出 {{other}}',
+    'user_template: 没有正文占位符',
+    'version: 0',
+    'temperature: 3',
+    '  surprising',
+    'not-a-key',
+  ].join('\n');
+  const en = validatePromptPackYaml(yaml, 'en');
+  expect(en.ok).toBe(false);
+  expect(en.pack).toBeNull();
+  const enText = en.errors.join('\n');
+  expect(enText).toContain('Unsupported field: unknown');
+  expect(enText).toContain('id may contain only lowercase letters');
+  expect(enText).toContain('system contains an unknown placeholder: {{other}}');
+  expect(enText).toContain('user_template must include the {{content}} placeholder');
+  expect(enText).toContain('version must be a positive integer');
+  expect(enText).toContain('temperature must be between 0 and 2');
+  expect(enText).toContain('is indented but does not belong to any field');
+  expect(enText).toContain('is not a valid "key: value" pair');
+  expect(enText).toContain('has an unclosed quote or an invalid escape');
+
+  const zhHant = validatePromptPackYaml(yaml, 'zh-Hant').errors.join('\n');
+  expect(zhHant).toContain('不支援的欄位：unknown');
+  expect(zhHant).toContain('id 只能包含小寫字母');
+  expect(zhHant).toContain('system 含未知佔位符：{{other}}');
+  expect(zhHant).toContain('user_template 必須包含 {{content}} 佔位符');
+  expect(zhHant).toContain('version 必須是正整數');
+  expect(zhHant).toContain('temperature 必須在 0 到 2 之間');
+  expect(zhHant).toContain('縮排不屬於任何欄位');
+  expect(zhHant).toContain('不是合法的「鍵: 值」');
+
+  const zhHans = validatePromptPackYaml(yaml, 'zh-Hans').errors.join('\n');
+  expect(zhHans).toContain('不支持的字段：unknown');
+  expect(zhHans).toContain('未知占位符：{{other}}');
+  expect(zhHans).toContain('id 只能包含');
+});
+
+test('解析失败与路径守卫错误按 locale 本地化', () => {
+  expect(() => parsePromptPackYaml('id: X', 'en')).toThrow(
+    /Prompt pack validation failed: .*Missing required field: name/,
+  );
+  expect(() => parsePromptPackYaml('id: X', 'zh-Hant')).toThrow(/提示詞包校驗失敗：/);
+  expect(() => parsePromptPackYaml('id: X')).toThrow('提示词包校验失败：');
+  expect(() => promptPackPath('../escape', 'en')).toThrow('Invalid prompt pack id: ../escape');
+  expect(() => promptPackPath('../escape', 'zh-Hant')).toThrow('提示詞包 id 非法：../escape');
+  expect(() => promptPackPath('../escape', 'zh-Hans')).toThrow('提示词包 id 非法：../escape');
 });

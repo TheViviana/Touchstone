@@ -74,12 +74,15 @@ export type StructuredParseResult<T> = { ok: true; value: T } | { ok: false; err
 /** 提取首个 JSON 对象并按 schema 校验；失败给可读原因，不抛错。 */
 export function parseStructured<T>(raw: string, schema: ZodType<T>): StructuredParseResult<T> {
   const extracted = extractJsonObject(raw);
-  if (!extracted) return { ok: false, error: '模型输出中没有可解析的 JSON 对象' };
+  if (!extracted) return { ok: false, error: 'Model output has no parseable JSON object' };
   const parsed = schema.safeParse(extracted);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const path = issue?.path.length ? `${issue.path.join('.')}：` : '';
-    return { ok: false, error: `模型 JSON 不符合结构：${path}${issue?.message ?? '未知错误'}` };
+    const path = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+    return {
+      ok: false,
+      error: `Model JSON does not match schema: ${path}${issue?.message ?? 'unknown error'}`,
+    };
   }
   return { ok: true, value: parsed.data };
 }

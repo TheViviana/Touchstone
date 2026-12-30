@@ -162,6 +162,24 @@ describe('翻译提示词与语言', () => {
     );
     expect(buildTranslatePrompt('Hello', '  ')).toContain(`翻译为${DEFAULT_TRANSLATE_LANGUAGE}`);
   });
+
+  test('三语提示词：zh-Hans 逐字不变，zh-Hant/en 用对应模板且目标语言仍来自 targetLang', () => {
+    expect(buildTranslatePrompt('Hello', '英文', 'zh-Hans')).toBe(
+      '将下面的内容翻译为英文，只输出译文，不要解释、不要添加标题：\n\nHello',
+    );
+    const hant = buildTranslatePrompt('Hello', '日文', 'zh-Hant');
+    expect(hant).toContain('將下面的內容翻譯為日文');
+    expect(hant).toContain('Hello');
+    expect(hant).not.toContain('請使用繁體中文回答');
+    const en = buildTranslatePrompt('Hello', '日文', 'en');
+    expect(en).toContain('Translate the following content into 日文');
+    expect(en).toContain('Hello');
+    expect(en).not.toContain('Respond in English.');
+    expect(en).not.toContain('into English');
+    expect(buildTranslatePrompt('Hello', '  ', 'en')).toContain(
+      `into ${DEFAULT_TRANSLATE_LANGUAGE}`,
+    );
+  });
 });
 
 describe('翻译 URL 过滤', () => {

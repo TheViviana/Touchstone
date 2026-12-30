@@ -2,6 +2,9 @@
  * 系统提示词变量替换（ADR 0046）：只识别白名单变量，未知的 `{{...}}` 原样保留并回报，
  * 不与问候语的 `{{name}}` 混用（问候语变量只在 greeting 模板生效）。
  */
+import { DEFAULT_LOCALE, translate } from './i18n';
+import type { Locale, MessageKey } from './i18n';
+
 export const PROMPT_VARIABLE_DEFS = [
   {
     name: 'user_name',
@@ -18,6 +21,21 @@ export const PROMPT_VARIABLE_DEFS = [
 ] as const;
 
 export type PromptVariableName = (typeof PROMPT_VARIABLE_DEFS)[number]['name'];
+
+export interface PromptVariableDef {
+  readonly name: PromptVariableName;
+  readonly token: string;
+  readonly description: string;
+}
+
+/** 按 locale 返回变量定义：name/token/顺序不变，description 从三语目录取值；简体等于 `PROMPT_VARIABLE_DEFS`。 */
+export function promptVariableDefs(locale: Locale = DEFAULT_LOCALE): readonly PromptVariableDef[] {
+  return PROMPT_VARIABLE_DEFS.map((item) => ({
+    name: item.name,
+    token: item.token,
+    description: translate(locale, `promptVariable.${item.name}.description` as MessageKey),
+  }));
+}
 
 export interface PromptVariableValues {
   readonly userName?: string;

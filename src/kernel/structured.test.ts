@@ -38,12 +38,12 @@ describe('parseStructured', () => {
   test('缺少 JSON 对象或不符合 schema 时给出可读原因', () => {
     expect(parseStructured('no json', schema)).toEqual({
       ok: false,
-      error: '模型输出中没有可解析的 JSON 对象',
+      error: 'Model output has no parseable JSON object',
     });
     const mismatch = parseStructured('{"items":"not-array"}', schema);
     expect(mismatch.ok).toBe(false);
     if (!mismatch.ok) {
-      expect(mismatch.error).toContain('items：');
+      expect(mismatch.error).toContain('items: ');
     }
   });
 });

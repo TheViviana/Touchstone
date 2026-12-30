@@ -5,6 +5,7 @@ export * from './guard';
 export * from './assistant-text';
 export * from './attachment';
 export * from './citation';
+export * from './claim-judge-prompt';
 export * from './coverage';
 export * from './coverage-blocks';
 export * from './errors';
@@ -36,3 +37,17 @@ export * from './privacy';
 export * from './assistant-memory';
 export * from './builtin-skills';
 export * from './pdf-engine';
+export {
+  DEFAULT_LOCALE,
+  LOCALES,
+  LOCALE_LABELS,
+  LOCALE_STORAGE_KEY,
+  MESSAGES,
+  applyOutputLanguage,
+  htmlLang,
+  intlLocale,
+  outputLanguageInstruction,
+  parseLocale,
+  translate,
+} from './i18n';
+export type { Locale, MessageCatalog, MessageKey, MessageRow } from './i18n';

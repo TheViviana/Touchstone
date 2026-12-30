@@ -18,16 +18,16 @@ describe('译文落盘路径', () => {
   });
 
   test('非法 noteId 抛 FILE_ESCAPE，不支持的语言抛 STATE_INVALID', () => {
-    expect(() => translationFilePaths('../n1', '中文')).toThrowError(/非法笔记 id/);
-    expect(() => translationFilePaths('..', '中文')).toThrowError(/非法笔记 id/);
-    expect(() => translationFilePaths('a/b', '中文')).toThrowError(/非法笔记 id/);
+    expect(() => translationFilePaths('../n1', '中文')).toThrowError(/Invalid note id/);
+    expect(() => translationFilePaths('..', '中文')).toThrowError(/Invalid note id/);
+    expect(() => translationFilePaths('a/b', '中文')).toThrowError(/Invalid note id/);
     try {
       translationFilePaths('.', '中文');
       throw new Error('应当抛错');
     } catch (error) {
       expect(error).toMatchObject({ code: 'FILE_ESCAPE' });
     }
-    expect(() => translationFilePaths('n1', '火星文')).toThrowError(/不支持的目标语言/);
+    expect(() => translationFilePaths('n1', '火星文')).toThrowError(/Unsupported target language/);
   });
 });
 
@@ -78,14 +78,14 @@ describe('对齐映射构建', () => {
       source: '第一段。\n\n第二段。',
     };
     expect(() => buildTranslationAlignment({ ...base, segments: [] })).toThrowError(
-      /没有可保存的译文/,
+      /No translation to save/,
     );
     expect(() =>
       buildTranslationAlignment({ ...base, segments: [{ index: 9, text: 'X' }] }),
-    ).toThrowError(/不对齐/);
+    ).toThrowError(/do not align with source paragraphs/);
     expect(() =>
       buildTranslationAlignment({ ...base, lang: '火星文', segments: [{ index: 0, text: 'X' }] }),
-    ).toThrowError(/不支持的目标语言/);
+    ).toThrowError(/Unsupported target language/);
   });
 });
 

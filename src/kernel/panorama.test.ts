@@ -52,7 +52,7 @@ test('项目 ID 只接受小写字母数字与连字符，路径固定落在 pro
   expect(isSafeProjectId('Upper')).toBe(false);
   expect(isSafeProjectId('')).toBe(false);
   expect(isSafeProjectId('a'.repeat(49))).toBe(false);
-  expect(() => assertProjectId('bad id')).toThrow('项目 ID 不合法');
+  expect(() => assertProjectId('bad id')).toThrow('Invalid project id');
   expect(panoramaPaths('proj-1')).toEqual({
     json: 'projects/proj-1/panorama.json',
     markdown: 'projects/proj-1/panorama.md',
@@ -145,8 +145,8 @@ test('解析模型输出：容错围栏、跳过非法条目、整体非法抛�
       '模型输出存在缺少节点引用的推断关系，已忽略',
     ],
   });
-  expect(() => parsePanoramaInference('不是 JSON')).toThrow('模型输出不是合法 JSON');
-  expect(() => parsePanoramaInference('[]')).toThrow('模型输出不是 JSON 对象');
+  expect(() => parsePanoramaInference('不是 JSON')).toThrow('Model output is not valid JSON');
+  expect(() => parsePanoramaInference('[]')).toThrow('Model output is not a JSON object');
 });
 
 test('渲染全景文档：mermaid 结构图、事实章节与推断章节分开、逐条带 note_id', () => {

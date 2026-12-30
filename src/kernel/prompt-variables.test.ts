@@ -3,6 +3,7 @@ import {
   PROMPT_VARIABLE_DEFS,
   buildPromptVariableValues,
   formatPromptDate,
+  promptVariableDefs,
   renderPromptVariables,
 } from './prompt-variables';
 
@@ -60,4 +61,38 @@ test('buildPromptVariableValues 支持默认当前日期、Date 与字符串日�
     workspace: '',
     noteTitle: '',
   });
+});
+
+test('变量定义三语描述：简体与既有常量逐字一致，繁英非空且名称/令牌不变', () => {
+  expect(promptVariableDefs()).toEqual(PROMPT_VARIABLE_DEFS);
+  expect(promptVariableDefs('zh-Hans')).toEqual(PROMPT_VARIABLE_DEFS);
+  expect(promptVariableDefs('zh-Hans').map((item) => item.description)).toEqual([
+    '设置「通用与个性化」里填写的您的名字',
+    '今天日期（YYYY-MM-DD）',
+    '当前工作区路径或名称',
+    '当前打开的笔记标题（无笔记时为空）',
+  ]);
+  expect(promptVariableDefs('zh-Hant').map((item) => item.description)).toEqual([
+    '設定「通用與個人化」裡填寫的您的名字',
+    '今天日期（YYYY-MM-DD）',
+    '目前工作區路徑或名稱',
+    '目前開啟的筆記標題（無筆記時為空）',
+  ]);
+  expect(promptVariableDefs('en').map((item) => item.description)).toEqual([
+    'The name you entered in General & Personalization',
+    "Today's date (YYYY-MM-DD)",
+    'Current workspace path or name',
+    'Title of the currently open note (empty when no note is open)',
+  ]);
+  for (const locale of ['zh-Hans', 'zh-Hant', 'en'] as const) {
+    const defs = promptVariableDefs(locale);
+    expect(defs.map((item) => item.name)).toEqual(['user_name', 'date', 'workspace', 'note_title']);
+    expect(defs.map((item) => item.token)).toEqual([
+      '{{user_name}}',
+      '{{date}}',
+      '{{workspace}}',
+      '{{note_title}}',
+    ]);
+    expect(defs.every((item) => item.description.trim().length > 0)).toBe(true);
+  }
 });

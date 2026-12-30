@@ -34,7 +34,7 @@ export function estimateGenerationTokens(prompt: string, output: string): number
 
 export function generationRecordPath(id: string): string {
   if (!RECORD_ID.test(id)) {
-    throw new TouchstoneError('FILE_ESCAPE', `生成记录 id 非法：${id}`);
+    throw new TouchstoneError('FILE_ESCAPE', `Invalid generation record id: ${id}`);
   }
   return `.touchstone/generations/${id}.json`;
 }

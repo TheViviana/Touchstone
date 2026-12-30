@@ -1,8 +1,10 @@
 /**
  * 结论记录历史时间线（ADR 0089）：每次结论记录或句级标注发生实质变化时追加一条快照摘要。
- * 纯函数负责比较前后快照、生成中文摘要与校验历史条目；持久化随结论记录一起落盘。
+ * 纯函数负责比较前后快照、按 locale 生成摘要与校验历史条目；持久化随结论记录一起落盘。
  */
 import { isRecord } from './guard';
+import { translate } from './i18n';
+import type { Locale } from './i18n';
 import type { Verdict } from './note-meta';
 import type { VerdictEvidence } from './verdict-evidence';
 import { sanitizeEvidenceList } from './verdict-evidence';
@@ -25,15 +27,15 @@ export interface VerdictHistoryEntry {
   readonly reason: string;
   readonly evidence: VerdictEvidence[];
   readonly annotationCount: number;
-  /** 面向用户的中文摘要，如「判定「待验证」→「支持」；补充理由」。 */
+  /** 面向用户的摘要（按生成时语言落盘），如「判定「待验证」→「支持」；补充理由」。 */
   readonly summary: string;
 }
 
-const VERDICT_TEXT: Record<Verdict, string> = {
-  supported: '支持',
-  refuted: '证伪',
-  open: '待验证',
-};
+function verdictText(verdict: Verdict, locale: Locale): string {
+  if (verdict === 'supported') return translate(locale, 'workspace.verdict.supported');
+  if (verdict === 'refuted') return translate(locale, 'workspace.verdict.refuted');
+  return translate(locale, 'workspace.verdict.open');
+}
 
 function normalizeVerdict(value: unknown): Verdict {
   return value === 'supported' || value === 'refuted' ? value : 'open';
@@ -56,50 +58,94 @@ function sameSnapshot(a: VerdictSnapshot, b: VerdictSnapshot): boolean {
   );
 }
 
-/** 生成一条变化摘要，供历史时间线直接展示。 */
+/** 生成一条变化摘要，供历史时间线直接展示；缺省简体与历史输出逐字一致。 */
 export function summarizeVerdictChange(
   previous: VerdictSnapshot | null,
   next: VerdictSnapshot,
+  locale: Locale = 'zh-Hans',
 ): string {
-  const label = (value: Verdict): string => VERDICT_TEXT[value];
   if (!previous) {
-    const parts = [`判定「${label(next.verdict)}」`];
-    if (next.reason.trim() !== '') parts.push('带理由');
-    if (next.evidence.length > 0) parts.push(`证据 ${next.evidence.length} 条`);
-    if (next.annotationCount > 0) parts.push(`句级标注 ${next.annotationCount} 处`);
-    return `创建记录：${parts.join('，')}`;
+    const parts = [
+      translate(locale, 'system.verdict.history.verdict', {
+        verdict: verdictText(next.verdict, locale),
+      }),
+    ];
+    if (next.reason.trim() !== '') {
+      parts.push(translate(locale, 'system.verdict.history.withReason'));
+    }
+    if (next.evidence.length > 0) {
+      parts.push(
+        translate(locale, 'verdict.history.evidenceCount', { count: next.evidence.length }),
+      );
+    }
+    if (next.annotationCount > 0) {
+      parts.push(
+        translate(locale, 'verdict.history.annotationCount', { count: next.annotationCount }),
+      );
+    }
+    const prefix = translate(locale, 'system.verdict.history.createdPrefix');
+    return `${prefix}${parts.join(translate(locale, 'system.verdict.history.listSeparator'))}`;
   }
   const changes: string[] = [];
   if (previous.verdict !== next.verdict) {
-    changes.push(`判定「${label(previous.verdict)}」→「${label(next.verdict)}」`);
+    changes.push(
+      translate(locale, 'system.verdict.history.verdictChange', {
+        previous: verdictText(previous.verdict, locale),
+        next: verdictText(next.verdict, locale),
+      }),
+    );
   }
   if (previous.reason.trim() !== next.reason.trim()) {
-    if (previous.reason.trim() === '') changes.push('补充理由');
-    else if (next.reason.trim() === '') changes.push('清空理由');
-    else changes.push('修改理由');
+    if (previous.reason.trim() === '') {
+      changes.push(translate(locale, 'system.verdict.history.reasonAdded'));
+    } else if (next.reason.trim() === '') {
+      changes.push(translate(locale, 'system.verdict.history.reasonCleared'));
+    } else {
+      changes.push(translate(locale, 'system.verdict.history.reasonChanged'));
+    }
   }
   if (!sameEvidence(previous.evidence, next.evidence)) {
     if (previous.evidence.length !== next.evidence.length) {
-      changes.push(`证据 ${previous.evidence.length} → ${next.evidence.length} 条`);
+      changes.push(
+        translate(locale, 'system.verdict.history.evidenceChanged', {
+          previous: previous.evidence.length,
+          next: next.evidence.length,
+        }),
+      );
     } else {
-      changes.push('更新证据');
+      changes.push(translate(locale, 'system.verdict.history.evidenceUpdated'));
     }
   }
   if (previous.annotationCount !== next.annotationCount) {
-    if (previous.annotationCount === 0)
-      changes.push(`添加句级标注（共 ${next.annotationCount} 处）`);
-    else if (next.annotationCount === 0) changes.push('移除全部句级标注');
-    else changes.push(`句级标注 ${previous.annotationCount} → ${next.annotationCount} 处`);
+    if (previous.annotationCount === 0) {
+      changes.push(
+        translate(locale, 'system.verdict.history.annotationsAdded', {
+          count: next.annotationCount,
+        }),
+      );
+    } else if (next.annotationCount === 0) {
+      changes.push(translate(locale, 'system.verdict.history.annotationsRemoved'));
+    } else {
+      changes.push(
+        translate(locale, 'system.verdict.history.annotationsChanged', {
+          previous: previous.annotationCount,
+          next: next.annotationCount,
+        }),
+      );
+    }
   }
-  return changes.length > 0 ? changes.join('；') : '更新记录';
+  return changes.length > 0
+    ? changes.join(translate(locale, 'system.verdict.history.changeSeparator'))
+    : translate(locale, 'system.verdict.history.updated');
 }
 
-/** 追加历史条目：内容无实质变化时不追加；最多保留最近 50 条。 */
+/** 追加历史条目：内容无实质变化时不追加；最多保留最近 50 条；摘要按当前 locale 生成。 */
 export function appendVerdictHistory(
   history: readonly VerdictHistoryEntry[],
   previous: VerdictSnapshot | null,
   next: VerdictSnapshot,
   at: string,
+  locale: Locale = 'zh-Hans',
 ): VerdictHistoryEntry[] {
   if (previous && sameSnapshot(previous, next)) return [...history];
   const entry: VerdictHistoryEntry = {
@@ -108,13 +154,16 @@ export function appendVerdictHistory(
     reason: next.reason.trim().slice(0, REASON_MAX),
     evidence: next.evidence.map((item) => ({ ...item })),
     annotationCount: next.annotationCount,
-    summary: summarizeVerdictChange(previous, next).slice(0, SUMMARY_MAX),
+    summary: summarizeVerdictChange(previous, next, locale).slice(0, SUMMARY_MAX),
   };
   return [...history, entry].slice(-HISTORY_MAX);
 }
 
-/** 校验落盘历史：丢弃缺时间/非法项，条数截到最近 50 条。 */
-export function sanitizeVerdictHistory(value: unknown): VerdictHistoryEntry[] {
+/** 校验落盘历史：丢弃缺时间/非法项，条数截到最近 50 条；已落盘摘要不改写。 */
+export function sanitizeVerdictHistory(
+  value: unknown,
+  locale: Locale = 'zh-Hans',
+): VerdictHistoryEntry[] {
   if (!Array.isArray(value)) return [];
   const result: VerdictHistoryEntry[] = [];
   for (const item of value) {
@@ -135,7 +184,7 @@ export function sanitizeVerdictHistory(value: unknown): VerdictHistoryEntry[] {
       summary:
         typeof item.summary === 'string' && item.summary.trim() !== ''
           ? item.summary.trim().slice(0, SUMMARY_MAX)
-          : '更新记录',
+          : translate(locale, 'system.verdict.history.updated'),
     });
   }
   return result.slice(-HISTORY_MAX);

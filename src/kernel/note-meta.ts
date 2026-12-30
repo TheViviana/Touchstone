@@ -70,6 +70,6 @@ export function parseNoteMeta(value: unknown): NoteMeta {
   const path = issue && issue.path.length > 0 ? issue.path.join('.') : '(root)';
   throw new TouchstoneError(
     'STATE_INVALID',
-    `frontmatter 校验失败：${path} ${issue?.message ?? '未知错误'}`,
+    `Frontmatter validation failed: ${path} ${issue?.message ?? 'unknown error'}`,
   );
 }

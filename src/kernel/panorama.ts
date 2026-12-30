@@ -81,7 +81,7 @@ export function isSafeProjectId(projectId: string): boolean {
 
 export function assertProjectId(projectId: string): string {
   if (!isSafeProjectId(projectId)) {
-    throw new TouchstoneError('STATE_INVALID', `项目 ID 不合法：${projectId}`);
+    throw new TouchstoneError('STATE_INVALID', `Invalid project id: ${projectId}`);
   }
   return projectId;
 }
@@ -244,11 +244,13 @@ export function parsePanoramaInference(raw: string): {
     try {
       parsed = JSON.parse(body);
     } catch {
-      throw new TouchstoneError('STATE_INVALID', '模型输出不是合法 JSON');
+      throw new TouchstoneError('STATE_INVALID', 'Model output is not valid JSON');
     }
     throw new TouchstoneError(
       'STATE_INVALID',
-      Array.isArray(parsed) ? '模型输出不是 JSON 对象' : '模型输出不是合法 JSON',
+      Array.isArray(parsed)
+        ? 'Model output is not a JSON object'
+        : 'Model output is not valid JSON',
     );
   }
   const warnings: string[] = [];

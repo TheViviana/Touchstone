@@ -10,6 +10,8 @@
  * AI 模式按段落规划，超长段落再切成不超过上限的块，仍按原段落序号回填译文。
  */
 import { TouchstoneError } from './errors';
+import { translate } from './i18n';
+import type { Locale } from './i18n';
 
 export const TRANSLATE_LANGUAGES = Object.freeze([
   '中文',
@@ -131,10 +133,10 @@ export interface TranslationFilePaths {
 /** `translations/<note-id>/<lang>.md` 与同目录 `<lang>.json`；id 防逃逸、语言限白名单。 */
 export function translationFilePaths(noteId: string, lang: string): TranslationFilePaths {
   if (!SAFE_TRANSLATION_NOTE_ID.test(noteId) || noteId === '.' || noteId === '..') {
-    throw new TouchstoneError('FILE_ESCAPE', `非法笔记 id：${noteId}`);
+    throw new TouchstoneError('FILE_ESCAPE', `Invalid note id: ${noteId}`);
   }
   if (!isTranslateLanguage(lang)) {
-    throw new TouchstoneError('STATE_INVALID', '不支持的目标语言');
+    throw new TouchstoneError('STATE_INVALID', 'Unsupported target language');
   }
   return {
     markdown: `translations/${noteId}/${lang}.md`,
@@ -175,10 +177,10 @@ export interface TranslationAlignmentInput {
 /** 把本轮译文按源段落顺序对齐成映射；段号对不上原文或没有译文时拒绝。 */
 export function buildTranslationAlignment(input: TranslationAlignmentInput): TranslationAlignment {
   if (!isTranslateLanguage(input.lang)) {
-    throw new TouchstoneError('STATE_INVALID', '不支持的目标语言');
+    throw new TouchstoneError('STATE_INVALID', 'Unsupported target language');
   }
   if (input.segments.length === 0) {
-    throw new TouchstoneError('STATE_INVALID', '没有可保存的译文');
+    throw new TouchstoneError('STATE_INVALID', 'No translation to save');
   }
   const paragraphs = planTranslateParagraphs(input.source);
   const byIndex = new Map(paragraphs.map((paragraph) => [paragraph.index, paragraph]));
@@ -186,7 +188,10 @@ export function buildTranslationAlignment(input: TranslationAlignmentInput): Tra
   for (const segment of input.segments) {
     const paragraph = byIndex.get(segment.index);
     if (paragraph === undefined || !paragraph.translatable) {
-      throw new TouchstoneError('STATE_INVALID', '译文段与原文段落不对齐');
+      throw new TouchstoneError(
+        'STATE_INVALID',
+        'Translated segments do not align with source paragraphs',
+      );
     }
     const texts = textsByIndex.get(segment.index) ?? [];
     texts.push(segment.text);
@@ -469,8 +474,12 @@ export function planTranslateChunks(
   return chunks;
 }
 
-/** 单段翻译提示词：只输出译文，避免模型补充解释或标题。 */
-export function buildTranslatePrompt(text: string, targetLang: string): string {
+/** 单段翻译提示词：只输出译文，避免模型补充解释或标题；目标语言始终来自 targetLang。 */
+export function buildTranslatePrompt(
+  text: string,
+  targetLang: string,
+  locale: Locale = 'zh-Hans',
+): string {
   const language = targetLang.trim() === '' ? DEFAULT_TRANSLATE_LANGUAGE : targetLang.trim();
-  return `将下面的内容翻译为${language}，只输出译文，不要解释、不要添加标题：\n\n${text}`;
+  return translate(locale, 'system.translate.prompt', { language, text });
 }

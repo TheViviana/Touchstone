@@ -1,8 +1,11 @@
 /**
  * 内置技能：头脑风暴（上游原文，MIT，见 ADR 0091 附录）与 6 个砚原创通用技能。
  * 全部只读合并进技能库；原创技能均为 `allowGeneral: true`，问答选中时允许无命中按通用对话回答。
+ * 三语名称/描述/正文见 `src/kernel/i18n/messages/builtin-skill-*.ts`；头脑风暴正文另见 `builtin-skills/brainstorming.ts`。
  */
-import { BRAINSTORMING_CONTENT } from './builtin-skills/brainstorming';
+import { DEFAULT_LOCALE, translate } from './i18n';
+import type { Locale, MessageKey } from './i18n';
+import { BRAINSTORMING_CONTENT_LOCALES } from './builtin-skills/brainstorming';
 import { ACTIONS_CONTENT } from './builtin-skills/actions';
 import { EXPLAIN_CONTENT } from './builtin-skills/explain';
 import { OUTLINE_CONTENT } from './builtin-skills/outline';
@@ -16,57 +19,120 @@ export interface BuiltinSkill {
   readonly description: string;
   readonly content: string;
   readonly allowGeneral: boolean;
+  readonly locales: Readonly<
+    Record<Locale, { name: string; description: string; content: string }>
+  >;
 }
 
-export const BUILTIN_SKILLS: readonly BuiltinSkill[] = [
+function catalogKey(id: string, field: 'name' | 'description' | 'content'): MessageKey {
+  return `builtinSkill.${id}.${field}` as MessageKey;
+}
+
+function localizedText(id: string, field: 'name' | 'description', locale: Locale): string {
+  return translate(locale, catalogKey(id, field));
+}
+
+function catalogContentLocales(
+  id: string,
+  zhHansContent: string,
+): Readonly<Record<Locale, string>> {
+  return {
+    'zh-Hans': zhHansContent,
+    'zh-Hant': translate('zh-Hant', catalogKey(id, 'content')),
+    en: translate('en', catalogKey(id, 'content')),
+  };
+}
+
+interface BuiltinSkillSeed {
+  readonly id: string;
+  readonly allowGeneral: boolean;
+  readonly content: Readonly<Record<Locale, string>>;
+}
+
+const SEEDS: readonly BuiltinSkillSeed[] = [
   {
     id: 'builtin-skill-brainstorming',
-    name: '头脑风暴',
-    description:
-      '在开始任何创造性工作前使用：先梳理真实需求与目标，再规划功能、组件、行为改动或新方案（软件或软件之外，如演讲、商业、装修）。',
     allowGeneral: true,
-    content: BRAINSTORMING_CONTENT,
+    content: BRAINSTORMING_CONTENT_LOCALES,
   },
   {
     id: 'builtin-skill-summarize',
-    name: '摘要提炼',
-    description: '把长文、笔记、会议记录或对话压缩成准确、可核对、可直接使用的要点清单。',
     allowGeneral: true,
-    content: SUMMARIZE_CONTENT,
+    content: catalogContentLocales('builtin-skill-summarize', SUMMARIZE_CONTENT),
   },
   {
     id: 'builtin-skill-outline',
-    name: '结构提纲',
-    description: '为文章、报告、方案或研究主题搭建层次清晰、可展开的写作提纲。',
     allowGeneral: true,
-    content: OUTLINE_CONTENT,
+    content: catalogContentLocales('builtin-skill-outline', OUTLINE_CONTENT),
   },
   {
     id: 'builtin-skill-rewrite',
-    name: '改写润色',
-    description: '在不改变原意的前提下润色措辞、理顺逻辑并调整语气。',
     allowGeneral: true,
-    content: REWRITE_CONTENT,
+    content: catalogContentLocales('builtin-skill-rewrite', REWRITE_CONTENT),
   },
   {
     id: 'builtin-skill-explain',
-    name: '深度讲解',
-    description: '像耐心的老师一样拆解概念、举例类比并给出自测问题。',
     allowGeneral: true,
-    content: EXPLAIN_CONTENT,
+    content: catalogContentLocales('builtin-skill-explain', EXPLAIN_CONTENT),
   },
   {
     id: 'builtin-skill-review',
-    name: '审校核对',
-    description: '查找事实、逻辑、表述与格式问题，并按严重程度给出修改建议。',
     allowGeneral: true,
-    content: REVIEW_CONTENT,
+    content: catalogContentLocales('builtin-skill-review', REVIEW_CONTENT),
   },
   {
     id: 'builtin-skill-actions',
-    name: '行动清单',
-    description: '从会议记录、笔记或对话中提取待办事项、负责人和截止时间。',
     allowGeneral: true,
-    content: ACTIONS_CONTENT,
+    content: catalogContentLocales('builtin-skill-actions', ACTIONS_CONTENT),
   },
 ];
+
+function buildSkill(seed: BuiltinSkillSeed): BuiltinSkill {
+  const text = (locale: Locale) => ({
+    name: localizedText(seed.id, 'name', locale),
+    description: localizedText(seed.id, 'description', locale),
+    content: seed.content[locale],
+  });
+  const locales = {
+    'zh-Hans': text('zh-Hans'),
+    'zh-Hant': text('zh-Hant'),
+    en: text('en'),
+  };
+  const primary = locales['zh-Hans'];
+  return {
+    id: seed.id,
+    name: primary.name,
+    description: primary.description,
+    content: primary.content,
+    allowGeneral: seed.allowGeneral,
+    locales,
+  };
+}
+
+export const BUILTIN_SKILLS: readonly BuiltinSkill[] = SEEDS.map(buildSkill);
+
+/** 按 locale 取内置技能的名称、描述与正文；id 与 allowGeneral 不随语言变化。 */
+export function localizeBuiltinSkill(
+  skill: BuiltinSkill,
+  locale: Locale,
+): { id: string; name: string; description: string; content: string; allowGeneral: boolean } {
+  const text = skill.locales[locale];
+  return {
+    id: skill.id,
+    name: text.name,
+    description: text.description,
+    content: text.content,
+    allowGeneral: skill.allowGeneral,
+  };
+}
+
+/** 返回按 locale 本地化的内置技能列表（顺序固定）。 */
+export function builtinSkills(locale: Locale = DEFAULT_LOCALE): ReadonlyArray<{
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly content: string;
+  readonly allowGeneral: boolean;
+}> {
+  return BUILTIN_SKILLS.map((skill) => localizeBuiltinSkill(skill, locale));
+}

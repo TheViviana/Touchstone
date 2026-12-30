@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { BACKUP_FRESH_DAYS, BACKUP_FRESH_MS, buildHealthReport } from './health-report';
-import type { HealthReportInput } from './health-report';
+import type { HealthItem, HealthReportInput } from './health-report';
+import type { Locale } from './i18n';
 
 const NOW = '2026-12-27T00:00:00.000Z';
 
@@ -244,4 +245,156 @@ test('overall 取各项最差：warn 拉为注意，fail 拉为异常', () => {
   expect(warned.overall).toBe('warn');
   const failed = buildHealthReport(baseInput({ recovery: { info: null, failed: true } }));
   expect(failed.overall).toBe('fail');
+});
+
+const LOCALES: readonly Locale[] = ['zh-Hans', 'zh-Hant', 'en'];
+const CJK = /[\u4e00-\u9fff]/;
+
+function itemIn(input: HealthReportInput, id: string, locale: Locale): HealthItem {
+  const item = buildHealthReport(input, locale).items.find((entry) => entry.id === id);
+  expect(item).toBeDefined();
+  return item as HealthItem;
+}
+
+function assertLocalized(item: HealthItem, locale: Locale): void {
+  expect(item.label.trim()).not.toBe('');
+  expect(item.summary.trim()).not.toBe('');
+  if (item.action) expect(item.action.label.trim()).not.toBe('');
+  if (locale === 'en') {
+    expect(item.label).not.toMatch(CJK);
+    expect(item.summary).not.toMatch(CJK);
+    if (item.action) expect(item.action.label).not.toMatch(CJK);
+  }
+}
+
+test('三语一致性条目：未检查 / 失败 / 不一致 / 一致各语言非空且英文为英文', () => {
+  const variants: HealthReportInput[] = [
+    baseInput({ integrity: { checked: false, failed: false, report: null } }),
+    baseInput({ integrity: { checked: true, failed: true, report: null } }),
+    baseInput({
+      integrity: {
+        checked: true,
+        failed: false,
+        report: {
+          missingFiles: ['library/a.md'],
+          unindexedFiles: ['library/b.md', 'library/c.md'],
+          staleChunks: ['chunk-1'],
+        },
+      },
+    }),
+    baseInput(),
+  ];
+  for (const locale of LOCALES) {
+    for (const input of variants) assertLocalized(itemIn(input, 'consistency', locale), locale);
+  }
+  expect(itemIn(variants[2]!, 'consistency', 'en').summary).toBe('4 inconsistencies found');
+  expect(itemIn(baseInput(), 'consistency', 'en')).toMatchObject({
+    label: 'Database & note consistency',
+    summary: 'Notes and database are consistent',
+  });
+  expect(itemIn(variants[0]!, 'consistency', 'zh-Hant').summary).toBe('還沒做過體檢');
+});
+
+test('三语恢复条目：失败 / 曾恢复 / 正常各语言非空且英文为英文', () => {
+  const variants: HealthReportInput[] = [
+    baseInput({ recovery: { info: null, failed: true } }),
+    baseInput({ recovery: { info: { quarantinedFile: 'corrupt-1.db' }, failed: false } }),
+    baseInput(),
+  ];
+  for (const locale of LOCALES) {
+    for (const input of variants) assertLocalized(itemIn(input, 'recovery', locale), locale);
+  }
+  expect(itemIn(variants[1]!, 'recovery', 'en').summary).toContain('diagnostics bundle');
+  expect(itemIn(variants[2]!, 'recovery', 'en').summary).toBe(
+    'No corruption recovery has occurred',
+  );
+});
+
+test('三语备份条目：失败 / 无备份 / 时间无效 / now 无效 / 新鲜 / 过期各语言非空且英文为英文', () => {
+  const variants: HealthReportInput[] = [
+    baseInput({ backups: { entries: [], failed: true } }),
+    baseInput({ backups: { entries: [], failed: false } }),
+    baseInput({
+      backups: {
+        entries: [
+          { kind: 'state', modifiedAt: '' },
+          { kind: 'state', modifiedAt: '不是时间' },
+        ],
+        failed: false,
+      },
+    }),
+    baseInput({ now: '无效时间' }),
+    baseInput({
+      backups: {
+        entries: [{ kind: 'state', modifiedAt: '2026-12-20T00:00:00.000Z' }],
+        failed: false,
+      },
+    }),
+    baseInput({
+      backups: {
+        entries: [{ kind: 'state', modifiedAt: '2026-12-19T23:59:59.999Z' }],
+        failed: false,
+      },
+    }),
+  ];
+  for (const locale of LOCALES) {
+    for (const input of variants) assertLocalized(itemIn(input, 'backups', locale), locale);
+  }
+  expect(itemIn(variants[4]!, 'backups', 'en').summary).toBe('Latest backup is within 7 days');
+  expect(itemIn(variants[5]!, 'backups', 'en').summary).toBe(
+    'Latest backup is more than 7 days old',
+  );
+  expect(itemIn(variants[1]!, 'backups', 'zh-Hant').summary).toBe('還沒有資料庫備份');
+});
+
+test('三语索引条目：未知 / 漂移 / 一致各语言非空且英文为英文', () => {
+  const variants: HealthReportInput[] = [
+    baseInput({ snapshot: null }),
+    baseInput({ snapshot: { services: [], index: { drift: true } } }),
+    baseInput(),
+  ];
+  for (const locale of LOCALES) {
+    for (const input of variants) assertLocalized(itemIn(input, 'index', locale), locale);
+  }
+  expect(itemIn(variants[0]!, 'index', 'en').summary).toBe('Index status is unknown');
+  expect(itemIn(variants[2]!, 'index', 'en').action).toBeUndefined();
+});
+
+test('三语服务条目：未知 / 不可用 / 正常各语言非空且英文为英文', () => {
+  const variants: HealthReportInput[] = [
+    baseInput({ snapshot: null }),
+    baseInput({
+      snapshot: {
+        services: [
+          { name: '内置检索引擎', status: 'ok' },
+          { name: 'oMLX', status: 'warn' },
+          { name: 'MinerU', status: 'warn' },
+        ],
+        index: { drift: false },
+      },
+    }),
+    baseInput(),
+  ];
+  for (const locale of LOCALES) {
+    for (const input of variants) assertLocalized(itemIn(input, 'services', locale), locale);
+  }
+  expect(itemIn(variants[1]!, 'services', 'en').summary).toBe('Unavailable: oMLX, MinerU');
+  expect(itemIn(variants[2]!, 'services', 'en').summary).toBe('All services are available');
+});
+
+test('三语更新条目：失败 / 曾回滚 / 可回滚 / 正常各语言非空且英文为英文', () => {
+  const variants: HealthReportInput[] = [
+    baseInput({ updater: { info: null, failed: true } }),
+    baseInput({ updater: { info: { available: false, rolledBackTo: '0.4.0' }, failed: false } }),
+    baseInput({ updater: { info: { available: true }, failed: false } }),
+    baseInput(),
+  ];
+  for (const locale of LOCALES) {
+    for (const input of variants) assertLocalized(itemIn(input, 'update', locale), locale);
+  }
+  expect(itemIn(variants[1]!, 'update', 'en').summary).toContain('0.4.0');
+  expect(itemIn(variants[2]!, 'update', 'en').summary).toBe(
+    'A previous-version backup is available for rollback',
+  );
+  expect(itemIn(variants[3]!, 'update', 'en').summary).toBe('Update and rollback status is normal');
 });

@@ -37,7 +37,7 @@ export function attachmentPath(input: {
 }): string {
   const { sha256, name, mediaType } = input;
   if (!SHA256.test(sha256)) {
-    throw new TouchstoneError('FILE_ESCAPE', `附件哈希非法：${sha256}`);
+    throw new TouchstoneError('FILE_ESCAPE', `Invalid attachment hash: ${sha256}`);
   }
   if (
     !name.trim() ||
@@ -46,7 +46,7 @@ export function attachmentPath(input: {
     name.includes('\0') ||
     name.split('/').includes('..')
   ) {
-    throw new TouchstoneError('FILE_ESCAPE', `附件名非法：${name}`);
+    throw new TouchstoneError('FILE_ESCAPE', `Invalid attachment name: ${name}`);
   }
   return `attachments/${sha256}.${attachmentExtension(name, mediaType)}`;
 }

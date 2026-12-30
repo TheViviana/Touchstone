@@ -2,6 +2,8 @@
  * 助手文本规则：导入的 Markdown 解析、问候语渲染与自动回忆摘要。
  * 纯函数、零 IO：服务层只负责存储与订阅，界面只负责展示。
  */
+import { DEFAULT_LOCALE, translate } from './i18n';
+import type { Locale } from './i18n';
 
 export interface UserProfile {
   readonly name: string;
@@ -11,6 +13,11 @@ export interface UserProfile {
 export const DEFAULT_GREETING = '你好，{{name}}，今天想整理什么？';
 export const DEFAULT_PROFILE: UserProfile = { name: '', greeting: DEFAULT_GREETING };
 
+/** 默认问候语模板（含 `{{name}}` 占位符），按 locale 取三语；简体等于 `DEFAULT_GREETING`。 */
+export function defaultGreeting(locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, 'greeting.default');
+}
+
 export interface ImportedMarkdown {
   name: string;
   description: string;
@@ -18,7 +25,11 @@ export interface ImportedMarkdown {
 }
 
 /** 读取 .md 作为提示词/技能：frontmatter 的 name|title/description 优先，其次 # 标题或文件名。 */
-export function parseImportedMarkdown(text: string, filename: string): ImportedMarkdown {
+export function parseImportedMarkdown(
+  text: string,
+  filename: string,
+  locale: Locale = DEFAULT_LOCALE,
+): ImportedMarkdown {
   const normalized = text
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
@@ -38,7 +49,11 @@ export function parseImportedMarkdown(text: string, filename: string): ImportedM
   }
   const heading = /^#\s+(.+)$/m.exec(body);
   const fallbackName = filename.replace(/\.(md|markdown)$/i, '').trim();
-  const name = metaName || heading?.[1]?.trim() || fallbackName || '未命名';
+  const name =
+    metaName ||
+    heading?.[1]?.trim() ||
+    fallbackName ||
+    translate(locale, 'assistant.import.untitled');
   const plain = body
     .split('\n')
     .map((line) => line.trim())
@@ -50,23 +65,28 @@ export function parseImportedMarkdown(text: string, filename: string): ImportedM
   };
 }
 
-export function formatGreeting(profile: UserProfile): string {
-  const template = profile.greeting.trim() || DEFAULT_GREETING;
+export function formatGreeting(profile: UserProfile, locale: Locale = DEFAULT_LOCALE): string {
+  const fallback = defaultGreeting(locale);
+  const template = profile.greeting.trim() || fallback;
   const rendered = template
     .replace(/\{\{\s*name\s*\}\}/g, profile.name.trim())
     .replace(/\s+([，,])/g, '$1')
     .replace(/，\s*，/g, '，')
+    .replace(/,\s*,/g, ',')
     .replace(/^[，,]\s*|\s*[，,]$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
-  return rendered || DEFAULT_GREETING;
+  return rendered || fallback;
 }
 
-export function editorMemoryText(input: {
-  title: string;
-  body: string;
-  tags: readonly string[];
-}): string {
+export function editorMemoryText(
+  input: {
+    title: string;
+    body: string;
+    tags: readonly string[];
+  },
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   const body = input.body.replace(/^---[\s\S]*?---\n?/, '').trim();
   const headings = [...body.matchAll(/^#{1,6}\s+(.+)$/gm)]
     .map((match) => match[1]!.trim())
@@ -75,16 +95,32 @@ export function editorMemoryText(input: {
     .split('\n')
     .map((line) => line.trim())
     .find((line) => line !== '' && !line.startsWith('#'));
-  const parts = [`《${input.title.trim() || '未命名笔记'}》`, `${body.length} 字`];
-  if (headings.length > 0) parts.push(`章节：${headings.join('、')}`);
-  if (input.tags.length > 0) parts.push(`标签：${input.tags.map((tag) => `#${tag}`).join(' ')}`);
-  if (firstLine) parts.push(`摘要：${firstLine.slice(0, 60)}`);
+  const title = input.title.trim() || translate(locale, 'memory.editor.untitled');
+  const parts = [
+    translate(locale, 'memory.title', { title }),
+    translate(locale, 'memory.editor.length', { count: body.length }),
+  ];
+  if (headings.length > 0) {
+    const separator = translate(locale, 'memory.editor.headingsSeparator');
+    parts.push(translate(locale, 'memory.editor.headings', { headings: headings.join(separator) }));
+  }
+  if (input.tags.length > 0) {
+    parts.push(
+      translate(locale, 'memory.editor.tags', {
+        tags: input.tags.map((tag) => `#${tag}`).join(' '),
+      }),
+    );
+  }
+  if (firstLine) {
+    parts.push(translate(locale, 'memory.editor.summary', { summary: firstLine.slice(0, 60) }));
+  }
   return parts.join(' · ');
 }
 
 export function chatMemoryText(
   title: string,
   messages: ReadonlyArray<{ role: 'user' | 'assistant'; text: string; status?: string }>,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
   const user =
     messages
@@ -102,8 +138,11 @@ export function chatMemoryText(
       .filter((text) => text !== '')
       .at(-1) ?? '';
   if (!user && !assistant) return '';
-  const parts = [`《${title.trim() || '新对话'}》`];
-  if (user) parts.push(`最近提问：${user.slice(0, 80)}`);
-  if (assistant) parts.push(`最近回答：${assistant.slice(0, 80)}`);
+  const displayTitle = title.trim() || translate(locale, 'memory.chat.untitled');
+  const parts = [translate(locale, 'memory.title', { title: displayTitle })];
+  if (user) parts.push(translate(locale, 'memory.chat.user', { text: user.slice(0, 80) }));
+  if (assistant) {
+    parts.push(translate(locale, 'memory.chat.assistant', { text: assistant.slice(0, 80) }));
+  }
   return parts.join(' · ');
 }

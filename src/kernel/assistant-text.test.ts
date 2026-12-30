@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   DEFAULT_GREETING,
   chatMemoryText,
+  defaultGreeting,
   editorMemoryText,
   formatGreeting,
   parseImportedMarkdown,
@@ -69,4 +70,80 @@ test('自动回忆文本：笔记摘要与对话摘要', () => {
   expect(chatMemoryText('问答', [{ role: 'assistant', text: '已停止', status: 'stopped' }])).toBe(
     '《问答》 · 最近回答：已停止',
   );
+});
+
+test('默认问候语三语模板与空名字渲染', () => {
+  expect(defaultGreeting()).toBe(DEFAULT_GREETING);
+  expect(defaultGreeting('zh-Hans')).toBe('你好，{{name}}，今天想整理什么？');
+  expect(defaultGreeting('zh-Hant')).toBe('你好，{{name}}，今天想整理什麼？');
+  expect(defaultGreeting('en')).toBe('Hello, {{name}}, what would you like to organize today?');
+
+  expect(formatGreeting({ name: '', greeting: '' }, 'zh-Hans')).toBe('你好，今天想整理什么？');
+  expect(formatGreeting({ name: '', greeting: '' }, 'zh-Hant')).toBe('你好，今天想整理什麼？');
+  expect(formatGreeting({ name: '', greeting: '' }, 'en')).toBe(
+    'Hello, what would you like to organize today?',
+  );
+  expect(formatGreeting({ name: 'Ada', greeting: '' }, 'en')).toBe(
+    'Hello, Ada, what would you like to organize today?',
+  );
+  expect(formatGreeting({ name: '  ', greeting: '   ' }, 'en')).toBe(
+    'Hello, what would you like to organize today?',
+  );
+  // 已保存的自定义问候语不随界面语言改写。
+  expect(formatGreeting({ name: 'Ada', greeting: 'Hi {{name}}!' }, 'en')).toBe('Hi Ada!');
+});
+
+test('导入 Markdown 的未命名回退按语言输出', () => {
+  expect(parseImportedMarkdown('   ', '').name).toBe('未命名');
+  expect(parseImportedMarkdown('   ', '', 'zh-Hant').name).toBe('未命名');
+  expect(parseImportedMarkdown('   ', '', 'en').name).toBe('Untitled');
+});
+
+test('自动回忆文本的三语标签', () => {
+  const body = '# 序言\n\n第一条 人生而自由。\n\n## 第二条';
+  const input = {
+    title: '世界人权宣言',
+    body: '---\nid: x\n---\n# 序言\n\n第一条 人生而自由。\n\n## 第二条\n',
+    tags: ['人权', '法律'],
+  };
+  expect(editorMemoryText(input, 'zh-Hant')).toBe(
+    `《世界人权宣言》 · ${body.length} 字 · 章節：序言、第二条 · 標籤：#人权 #法律 · 摘要：第一条 人生而自由。`,
+  );
+  expect(editorMemoryText(input, 'en')).toBe(
+    `"世界人权宣言" · ${body.length} characters · Sections: 序言, 第二条 · Tags: #人权 #法律 · Summary: 第一条 人生而自由。`,
+  );
+  expect(editorMemoryText(input, 'zh-Hans')).toBe(
+    `《世界人权宣言》 · ${body.length} 字 · 章节：序言、第二条 · 标签：#人权 #法律 · 摘要：第一条 人生而自由。`,
+  );
+  expect(editorMemoryText({ title: '', body: 'ordinary text', tags: [] }, 'en')).toBe(
+    `"Untitled note" · ${'ordinary text'.length} characters · Summary: ordinary text`,
+  );
+  expect(editorMemoryText({ title: '', body: '普通正文', tags: [] }, 'zh-Hant')).toBe(
+    `《未命名筆記》 · 4 字 · 摘要：普通正文`,
+  );
+  expect(editorMemoryText({ title: 't', body: 'x', tags: [] }, 'en')).toBe(
+    '"t" · 1 character · Summary: x',
+  );
+
+  expect(
+    chatMemoryText(
+      '',
+      [
+        { role: 'user', text: 'Question', status: 'done' },
+        { role: 'assistant', text: 'Answer', status: 'done' },
+      ],
+      'en',
+    ),
+  ).toBe('"New conversation" · Recent question: Question · Recent answer: Answer');
+  expect(
+    chatMemoryText(
+      '問答',
+      [
+        { role: 'user', text: '問題一', status: 'done' },
+        { role: 'assistant', text: '最終回答', status: 'done' },
+      ],
+      'zh-Hant',
+    ),
+  ).toBe('《問答》 · 最近提問：問題一 · 最近回答：最終回答');
+  expect(chatMemoryText('', [], 'en')).toBe('');
 });

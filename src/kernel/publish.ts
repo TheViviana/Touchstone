@@ -202,7 +202,7 @@ export function tokenCountEstimate(words: number): number {
 export function formatPublishedAt(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
-    throw new TouchstoneError('STATE_INVALID', `发布时间非法：${iso}`);
+    throw new TouchstoneError('STATE_INVALID', `Invalid publish time: ${iso}`);
   }
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(

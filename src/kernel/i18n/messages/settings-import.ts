@@ -1,0 +1,128 @@
+import type { MessageCatalog } from '../types';
+
+/** 导入与解析面板。 */
+export const settingsImportMessages = {
+  'settings.import.title': ['PDF 解析引擎', 'PDF 解析引擎', 'PDF parsing engine'],
+  'settings.import.desc': [
+    '内置解析器永远保留作兜底；外部引擎需本机安装 MinerU。',
+    '內建解析器永遠保留作備援；外部引擎需本機安裝 MinerU。',
+    'The built-in parser is always kept as a fallback; external engines require MinerU installed locally.',
+  ],
+  'settings.import.engineLabel': ['默认引擎', '預設引擎', 'Default engine'],
+  'settings.import.engineAria': ['默认 PDF 引擎', '預設 PDF 引擎', 'Default PDF engine'],
+  'settings.import.engineBuiltin': ['内置解析器', '內建解析器', 'Built-in parser'],
+  'settings.import.engineAuto': [
+    '自动（探测通过才用 MinerU）',
+    '自動（探測通過才用 MinerU）',
+    'Auto (use MinerU only if the probe passes)',
+  ],
+  'settings.import.engineMineru': ['强制 MinerU', '強制 MinerU', 'Force MinerU'],
+  'settings.import.binLabel': [
+    'MinerU 可执行文件路径（留空按 PATH 探测 mineru-kit）',
+    'MinerU 執行檔路徑（留空按 PATH 探測 mineru-kit）',
+    'MinerU executable path (leave empty to find mineru-kit on PATH)',
+  ],
+  'settings.import.binAria': ['MinerU 路径', 'MinerU 路徑', 'MinerU path'],
+  'settings.import.tierLabel': ['解析档位', '解析檔位', 'Parsing tier'],
+  'settings.import.tierAria': ['MinerU 档位', 'MinerU 檔位', 'MinerU tier'],
+  'settings.import.tierFlash': ['flash（最快）', 'flash（最快）', 'flash (fastest)'],
+  'settings.import.tierStandard': ['standard（默认）', 'standard（預設）', 'standard (default)'],
+  'settings.import.tierAdvanced': [
+    'advanced（最精确）',
+    'advanced（最精確）',
+    'advanced (most accurate)',
+  ],
+  'settings.import.ocrLabel': ['OCR 模式', 'OCR 模式', 'OCR mode'],
+  'settings.import.ocrAria': ['MinerU OCR 模式', 'MinerU OCR 模式', 'MinerU OCR mode'],
+  'settings.import.ocrAuto': [
+    'auto（自动，文本层更快）',
+    'auto（自動，文字層更快）',
+    'auto (automatic; text layer is faster)',
+  ],
+  'settings.import.ocrTxt': ['txt（文本层优先）', 'txt（文字層優先）', 'txt (prefer text layer)'],
+  'settings.import.ocrOcr': [
+    'ocr（强制 OCR，质量优先）',
+    'ocr（強制 OCR，品質優先）',
+    'ocr (force OCR; prioritize quality)',
+  ],
+  'settings.import.ocrHint': [
+    '文本层 PDF 选 auto 明显更快；扫描件或需要找回漏句时选强制 OCR。当前默认 ocr 保持既有质量口径。',
+    '文字層 PDF 選 auto 明顯更快；掃描件或需要找回漏句時選強制 OCR。目前預設 ocr 維持既有品質口徑。',
+    'For text-layer PDFs, auto is noticeably faster; for scans or when recovering missed sentences, choose forced OCR. The current default ocr keeps the existing quality bar.',
+  ],
+  'settings.import.versionHint': [
+    '支持 MinerU 1.x–4.x；版本过低、超出区间或无法识别时请手动升级 mineru-kit（应用不会自动下载或联网检查版本）。',
+    '支援 MinerU 1.x–4.x；版本過低、超出區間或無法識別時請手動升級 mineru-kit（應用程式不會自動下載或連網檢查版本）。',
+    'Supports MinerU 1.x–4.x; if the version is too old, out of range, or unrecognized, upgrade mineru-kit manually (the app never downloads or checks versions online).',
+  ],
+  'settings.import.officialTitle': [
+    'MinerU 官方 API（mineru-kit --remote）',
+    'MinerU 官方 API（mineru-kit --remote）',
+    'MinerU official API (mineru-kit --remote)',
+  ],
+  'settings.import.officialDesc': [
+    '与本机已安装的 mineru-kit 配合，经官方远程解析接口处理大文档；提交后云端排队解析并回传 zip。',
+    '與本機已安裝的 mineru-kit 配合，經官方遠端解析介面處理大文件；提交後雲端排隊解析並回傳 zip。',
+    'Works with the locally installed mineru-kit to process large documents through the official remote parsing API; after submission the cloud queues, parses, and returns a zip.',
+  ],
+  'settings.import.modeGroupAria': ['MinerU 运行方式', 'MinerU 執行方式', 'MinerU mode'],
+  'settings.import.modeLocal': ['本地解析', '本機解析', 'Local parsing'],
+  'settings.import.modeOfficial': ['官方 API', '官方 API', 'Official API'],
+  'settings.import.consentAria': [
+    '允许上传文档到 mineru.net',
+    '允許上傳文件到 mineru.net',
+    'Allow uploading documents to mineru.net',
+  ],
+  'settings.import.consentTitle': [
+    '允许上传文档到 mineru.net',
+    '允許上傳文件到 mineru.net',
+    'Allow uploading documents to mineru.net',
+  ],
+  'settings.import.consentDesc': [
+    '官方精准解析 API 单文件 ≤200MB、≤600 页，每天约 2000 页优先额度；超出 200MB 会提前拒绝，不会自动回退到本地上传。不勾选授权无法保存官方模式。',
+    '官方精準解析 API 單檔 ≤200MB、≤600 頁，每天約 2000 頁優先額度；超出 200MB 會提前拒絕，不會自動回退到本機上傳。不勾選授權無法儲存官方模式。',
+    'The official accurate parsing API accepts files up to 200 MB and 600 pages per file, with about 2000 priority pages per day; files over 200 MB are rejected up front and never fall back to local upload. The official mode cannot be saved without this consent.',
+  ],
+  'settings.import.keyStatus': [
+    'MinerU API Key：{status}',
+    'MinerU API Key：{status}',
+    'MinerU API Key: {status}',
+  ],
+  'settings.import.keyAria': ['MinerU API Key', 'MinerU API Key', 'MinerU API Key'],
+  'settings.import.keyPlaceholder': [
+    '粘贴 mineru.net API Token',
+    '貼上 mineru.net API Token',
+    'Paste the mineru.net API token',
+  ],
+  'settings.import.saveKey': ['保存 Key', '儲存 Key', 'Save key'],
+  'settings.import.clearKey': ['清除 Key', '清除 Key', 'Clear key'],
+  'settings.import.keyHint': [
+    'Token 保存于本地凭据文件，调用时由 Rust 侧注入 MINERU_API_KEY 环境变量，不进入 argv。',
+    'Token 儲存於本機憑證檔案，呼叫時由 Rust 端注入 MINERU_API_KEY 環境變數，不進入 argv。',
+    'The token is stored in the local credentials file; at call time Rust injects the MINERU_API_KEY environment variable, so it never appears in argv.',
+  ],
+  'settings.import.probeBusy': ['检测中…', '檢測中…', 'Checking…'],
+  'settings.import.probe': ['检测 MinerU', '檢測 MinerU', 'Check MinerU'],
+  'settings.import.probeOk': ['正常', '正常', 'OK'],
+  'settings.import.probeWarn': ['异常', '異常', 'Warning'],
+  'settings.import.probeOff': ['未启用', '未啟用', 'Disabled'],
+  'settings.import.probeResult': [
+    '{name}：{status} · {detail}',
+    '{name}：{status} · {detail}',
+    '{name}: {status} · {detail}',
+  ],
+  'settings.import.probeNotFound': [
+    '未找到 MinerU 状态',
+    '找不到 MinerU 狀態',
+    'MinerU status not found',
+  ],
+  'settings.import.probeFailed': ['检测失败', '檢測失敗', 'Check failed'],
+  'settings.import.saving': ['保存中…', '儲存中…', 'Saving…'],
+  'settings.import.saveConfig': ['保存解析配置', '儲存解析設定', 'Save parsing configuration'],
+  'settings.import.loadingConfig': ['正在读取配置…', '正在讀取設定…', 'Loading configuration…'],
+  'settings.import.noConfig': [
+    '当前环境不支持读取 config.toml',
+    '目前環境不支援讀取 config.toml',
+    'This environment cannot read config.toml',
+  ],
+} as const satisfies MessageCatalog;

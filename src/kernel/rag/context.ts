@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, translate } from '../i18n';
+import type { Locale } from '../i18n';
 import { fastFuse } from './fusion';
 import { tokenizeForSearch } from './tokenize';
 import type { FastFeature } from './fusion';
@@ -447,16 +449,19 @@ export function decideAbstain(input: AbstainInput): RetrievalDecision {
   return { abstain: false, reason: null };
 }
 
-export function abstainMessage(reason: AbstainReason | null): string {
+export function abstainMessage(
+  reason: AbstainReason | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   switch (reason) {
     case 'engine-off':
-      return '检索引擎已关闭，未检索知识库。';
+      return translate(locale, 'system.rag.abstain.engineOff');
     case 'empty-index':
-      return '知识库索引为空，请先发布并重建索引。';
+      return translate(locale, 'system.rag.abstain.emptyIndex');
     case 'no-hit':
-      return '资料中未提及（未检索到相关内容）。';
+      return translate(locale, 'system.rag.abstain.noHit');
     case 'below-threshold':
-      return '检索结果相关度不足，资料中未提及。';
+      return translate(locale, 'system.rag.abstain.belowThreshold');
     default:
       return '';
   }
