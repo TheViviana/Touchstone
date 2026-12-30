@@ -117,9 +117,14 @@ test('PromptsPanel 两套范围独立：新建、编辑、删除、导入 .md �
   expect(memoryStore.get('chat')).toEqual([]);
 });
 
-test('SkillsPanel 手工添加、编辑、导入 .md 与删除技能', async () => {
+test('SkillsPanel 内置只读技能、手工添加、编辑、导入 .md 与删除技能', async () => {
   render(<SkillsPanel />);
-  expect(screen.getByText(/还没有技能/)).toBeInTheDocument();
+  expect(screen.getByTestId('skill-list')).toHaveTextContent('头脑风暴');
+  expect(screen.getByTestId('skill-list')).toHaveTextContent('· 内置');
+  expect(screen.queryByText(/还没有技能/)).not.toBeInTheDocument();
+  expect(screen.getAllByText('只读')).toHaveLength(7);
+  expect(screen.getByTestId('skill-list')).toHaveTextContent('摘要提炼');
+  expect(screen.queryByTestId('skill-delete')).not.toBeInTheDocument();
   await userEvent.click(screen.getByTestId('skill-save'));
   expect(screen.getByRole('alert')).toHaveTextContent('技能名称和内容不能为空');
 
@@ -140,10 +145,11 @@ test('SkillsPanel 手工添加、编辑、导入 .md 与删除技能', async () 
   const file = new File(['---\nname: 术语表\n---\n统一译名'], '术语.md', { type: 'text/markdown' });
   fireEvent.change(screen.getByTestId('skill-import'), { target: { files: [file] } });
   await waitFor(() => expect(screen.getByTestId('skill-list')).toHaveTextContent('术语表'));
-  expect(skillLibrary.list()).toHaveLength(2);
+  expect(skillLibrary.list()).toHaveLength(9);
 
   await userEvent.click(screen.getAllByTestId('skill-delete')[0]!);
-  expect(skillLibrary.list()).toHaveLength(1);
+  expect(skillLibrary.list()).toHaveLength(8);
+  expect(screen.getByTestId('skill-list')).toHaveTextContent('头脑风暴');
   await userEvent.click(screen.getByTestId('skill-new'));
   expect(screen.getByTestId('skill-name')).toHaveValue('');
 });

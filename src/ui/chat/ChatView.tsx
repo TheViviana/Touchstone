@@ -10,14 +10,19 @@ import {
   type ChatSessionStore,
   type SettingsService,
 } from '@services';
-import { AssistantContextBar } from '../assistant/AssistantContextBar';
-import { buildExtraPrompt, selectedMemoryContext } from '../assistant/assistant-context';
-import { useUserProfile } from '../assistant/useAssistantLibrary';
+import {
+  buildExtraPrompt,
+  selectedMemoryContext,
+  selectedSkillAllowsGeneral,
+} from '../assistant/assistant-context';
+import { useSkills, useUserProfile } from '../assistant/useAssistantLibrary';
 import { useServices } from '../shell/services-context';
 import type { CollapsiblePanel } from '../shell/useCollapsible';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CitationInspector } from './CitationInspector';
+import { ChatHeaderMenu } from './ChatHeaderMenu';
 import { ModelPicker } from './ModelPicker';
+import { SkillPicker } from './SkillPicker';
 import { Composer } from './Composer';
 import { MessageList } from './MessageList';
 import { SessionList } from './SessionList';
@@ -105,7 +110,8 @@ export function ChatView({
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const verifyAvailable = Boolean(ask.verify && (ask.verifyMode?.() ?? 'advisory') !== 'off');
   const [promptId, setPromptId] = useState<string | null>(null);
-  const [skillId, setSkillId] = useState<string | null>(null);
+  const [skillIds, setSkillIds] = useState<string[]>([]);
+  const skills = useSkills();
   const profile = useUserProfile();
   const aborter = useRef<AbortController | null>(null);
   const routedChatModel = modelRouting.load().chat;
@@ -119,7 +125,7 @@ export function ChatView({
     assistantId: string,
     question: string,
     history: ChatHistoryTurn[],
-    skillOverride?: string | null,
+    skillOverride?: string[],
   ) {
     const controller = new AbortController();
     aborter.current = controller;
@@ -132,18 +138,16 @@ export function ChatView({
       return next;
     });
     try {
-      const extraPrompt = buildExtraPrompt(
-        assistant,
-        'chat',
-        promptId,
-        skillOverride === undefined ? skillId : skillOverride,
-      );
+      const activeSkillIds = skillOverride === undefined ? skillIds : skillOverride;
+      const extraPrompt = buildExtraPrompt(assistant, 'chat', promptId, activeSkillIds);
+      const allowGeneral = selectedSkillAllowsGeneral(assistant, activeSkillIds);
       const memoryContext = await selectedMemoryContext(assistant, 'chat', question);
       const answer = await ask.stream(question, {
         signal: controller.signal,
         ...(history.length > 0 ? { history } : {}),
         ...(effectiveChatModel ? { model: effectiveChatModel } : {}),
         ...(extraPrompt ? { extraPrompt } : {}),
+        ...(allowGeneral ? { allowGeneral: true } : {}),
         ...(memoryContext ? { memoryContext } : {}),
         onDelta: (text) => {
           sessions.patch(sessionId, assistantId, {
@@ -194,7 +198,7 @@ export function ChatView({
     }
   }
 
-  function send(question: string, skillOverride?: string | null) {
+  function send(question: string, skillOverride?: string[]) {
     if (streamingId) return;
     const history = conversationHistory(active?.messages ?? []);
     const title = question.slice(0, 24);
@@ -203,10 +207,17 @@ export function ChatView({
     const now = new Date().toISOString();
     const userId = messageId();
     const assistantId = messageId();
+    const ids = skillOverride ?? skillIds;
+    const usedSkills = ids
+      .map((id) => skills.find((skill) => skill.id === id))
+      .filter((skill): skill is (typeof skills)[number] => Boolean(skill))
+      .map((skill) => ({ id: skill.id, name: skill.name }));
+    const skillRefs = usedSkills.length > 0 ? { skills: usedSkills } : {};
     sessions.append(sessionId, {
       id: userId,
       role: 'user',
       text: question,
+      ...skillRefs,
       status: 'done',
       at: now,
     });
@@ -215,11 +226,13 @@ export function ChatView({
       role: 'assistant',
       text: '',
       question,
+      ...skillRefs,
       status: 'streaming',
       at: now,
     });
+    setSkillIds([]);
     resetInspector();
-    void runStream(sessionId, assistantId, question, history, skillOverride);
+    void runStream(sessionId, assistantId, question, history, ids);
   }
 
   function regenerate(message: ChatMessage) {
@@ -235,7 +248,13 @@ export function ChatView({
       answer: undefined,
     });
     resetInspector();
-    void runStream(active.id, message.id, message.question, history);
+    void runStream(
+      active.id,
+      message.id,
+      message.question,
+      history,
+      message.skills?.map((skill) => skill.id) ?? [],
+    );
   }
 
   function stop() {
@@ -406,15 +425,10 @@ export function ChatView({
       <div className="chat-main">
         <header className="chat-head">
           <h2 className="card-title">{active?.title || '新对话'}</h2>
-          <ModelPicker
-            settings={settings}
-            value={selectedModel}
-            routedModel={routedChatModel}
+          <ChatHeaderMenu
+            promptId={promptId}
+            onPrompt={setPromptId}
             disabled={streamingId !== null}
-            onChange={(model) => {
-              setSelectedModel(model);
-              chatPreferences.saveSelectedModel(model);
-            }}
           />
         </header>
         <MessageList
@@ -451,16 +465,21 @@ export function ChatView({
         <Composer
           disabled={streamingId !== null}
           onSend={send}
-          skillId={skillId}
-          onSkillChange={setSkillId}
+          skillIds={skillIds}
+          onSkillChange={setSkillIds}
           toolbar={
-            <AssistantContextBar
-              scope="chat"
-              placement="composer"
-              showSkill={false}
-              promptId={promptId}
-              onPrompt={setPromptId}
+            <SkillPicker value={skillIds} onChange={setSkillIds} disabled={streamingId !== null} />
+          }
+          controls={
+            <ModelPicker
+              settings={settings}
+              value={selectedModel}
+              routedModel={routedChatModel}
               disabled={streamingId !== null}
+              onChange={(model) => {
+                setSelectedModel(model);
+                chatPreferences.saveSelectedModel(model);
+              }}
             />
           }
         />

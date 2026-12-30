@@ -37,7 +37,11 @@ export type IconName =
   | 'more'
   | 'stop'
   | 'image'
-  | 'speaker';
+  | 'speaker'
+  | 'sparkles'
+  | 'list'
+  | 'book-open'
+  | 'list-checks';
 
 const PATHS: Record<IconName, ReactNode> = {
   sliders: (
@@ -284,6 +288,32 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3a.5.5 0 0 1-.5-.5v-4a.5.5 0 0 1 .5-.5Z" />
       <path d="M15.5 9a4.5 4.5 0 0 1 0 6" />
       <path d="M18 6.5a8 8 0 0 1 0 11" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="M11 4.5 12.7 9l4.5 1.7-4.5 1.7L11 17l-1.7-4.6L4.8 10.7 9.3 9 11 4.5Z" />
+      <path d="m18 14 .7 1.8 1.8.7-1.8.7L18 19l-.7-1.8-1.8-.7 1.8-.7L18 14Z" />
+    </>
+  ),
+  list: (
+    <>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  'book-open': (
+    <>
+      <path d="M3.5 5.5c2.8-.6 5.6 0 8.5 1.8 2.9-1.8 5.7-2.4 8.5-1.8v12.6c-2.8-.6-5.6 0-8.5 1.8-2.9-1.8-5.7-2.4-8.5-1.8V5.5Z" />
+      <path d="M12 7.3v12.6" />
+    </>
+  ),
+  'list-checks': (
+    <>
+      <path d="m3.5 6.5 1.5 1.5 2.5-3M3.5 12.5l1.5 1.5 2.5-3M3.5 18.5l1.5 1.5 2.5-3" />
+      <path d="M10 6h10.5M10 12h10.5M10 18h10.5" />
     </>
   ),
 };

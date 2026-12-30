@@ -67,49 +67,53 @@ export function SkillsPanel() {
           <h3 className="settings-card__title">技能库（{skills.length} 个）</h3>
           <p className="settings-card__desc">
             技能是跨界面通用的长期操作说明：在「笔记、编辑与导入」的 AI
-            写作或「向知识库提问」的选择条里挑一个技能，仅对本次生成/提问生效。支持手工添加与导入
-            .md（frontmatter 可写 name/description）。
+            写作或「向知识库提问」的选择条/斜杠菜单里挑一个技能，仅对本次生成/提问生效。内置技能随应用提供、只读；也可手工添加与导入
+            .md（frontmatter 可写
+            name/description）。选中「头脑风暴」时问答允许不依赖知识库资料直接作答。
           </p>
         </div>
-        {skills.length === 0 ? (
-          <p className="settings-hint">还没有技能；在下方填写名称和内容，或导入 .md 文件。</p>
-        ) : (
-          <ul className="settings-list" data-testid="skill-list">
-            {skills.map((skill) => (
-              <li key={skill.id} className="settings-list__item" data-testid="skill-item">
-                <div className="settings-list__body">
-                  <strong>
-                    {skill.name}
-                    {skill.source === 'import' ? ' · 导入' : ''}
-                  </strong>
-                  <span className="settings-hint">
-                    {skill.description || skill.content.slice(0, 80)}
-                  </span>
-                </div>
-                <div className="settings-list__actions">
-                  <button
-                    type="button"
-                    className="button button--ghost"
-                    onClick={() => editSkill(skill)}
-                  >
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost"
-                    data-testid="skill-delete"
-                    onClick={() => {
-                      skillLibrary.remove(skill.id);
-                      if (editingId === skill.id) resetForm();
-                    }}
-                  >
-                    删除
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="settings-list" data-testid="skill-list">
+          {skills.map((skill) => (
+            <li key={skill.id} className="settings-list__item" data-testid="skill-item">
+              <div className="settings-list__body">
+                <strong>
+                  {skill.name}
+                  {skill.source === 'import' ? ' · 导入' : ''}
+                  {skill.source === 'builtin' ? ' · 内置' : ''}
+                </strong>
+                <span className="settings-hint">
+                  {skill.description || skill.content.slice(0, 80)}
+                </span>
+              </div>
+              <div className="settings-list__actions">
+                {skill.source === 'builtin' ? (
+                  <span className="settings-hint">只读</span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      onClick={() => editSkill(skill)}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      data-testid="skill-delete"
+                      onClick={() => {
+                        skillLibrary.remove(skill.id);
+                        if (editingId === skill.id) resetForm();
+                      }}
+                    >
+                      删除
+                    </button>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
         <div className="settings-inline-actions">
           <button
             type="button"

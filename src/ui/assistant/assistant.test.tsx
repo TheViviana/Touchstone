@@ -6,7 +6,11 @@ import { renderWithServices } from '../../test/render';
 import { createTestServices } from '../../test/services';
 import { subscribeOpenSettings } from '../settings/settings-events';
 import { AssistantContextBar } from './AssistantContextBar';
-import { buildExtraPrompt, selectedMemoryContext } from './assistant-context';
+import {
+  buildExtraPrompt,
+  selectedMemoryContext,
+  selectedSkillAllowsGeneral,
+} from './assistant-context';
 import { MarkdownImportButton } from './MarkdownImportButton';
 import { readTextFile } from './read-md';
 import { useEditorMemory } from './useEditorMemory';
@@ -29,6 +33,16 @@ test('buildExtraPrompt 汇总提示词与技能，空选择返回空串', async 
   expect(text).toContain('技能「引用规范」');
   expect(text).toContain('保留编号引用');
   expect(buildExtraPrompt(services.assistant, 'editor', 'missing', 'missing')).toBe('');
+  const brainstorm = skillLibrary.list().find((item) => item.id === 'builtin-skill-brainstorming')!;
+  const stacked = buildExtraPrompt(services.assistant, 'editor', prompt.id, [
+    skill.id,
+    brainstorm.id,
+  ]);
+  expect(stacked).toContain('技能「引用规范」');
+  expect(stacked).toContain('技能「头脑风暴」');
+  expect(selectedSkillAllowsGeneral(services.assistant, [skill.id, brainstorm.id])).toBe(true);
+  expect(selectedSkillAllowsGeneral(services.assistant, [skill.id])).toBe(false);
+  expect(selectedSkillAllowsGeneral(services.assistant, [])).toBe(false);
   await expect(selectedMemoryContext(services.assistant, 'editor')).resolves.toBe('');
   memoryStore.collect('editor', '长期偏好');
   await expect(selectedMemoryContext(services.assistant, 'editor')).resolves.toContain('长期偏好');

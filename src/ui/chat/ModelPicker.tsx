@@ -2,6 +2,7 @@ import type { AppConfigValues, SettingsService } from '@services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { detectModelProvider } from '../settings/model-providers';
 import { requestOpenSettings } from '../settings/settings-events';
+import { Icon } from '../shell/Icon';
 
 export interface ModelPickerProps {
   settings?: SettingsService;
@@ -122,27 +123,39 @@ export function ModelPicker({
       {open ? (
         <div className="model-picker__menu" role="listbox" aria-label="选择对话模型">
           <div className="model-picker__head">
-            <span className="model-picker__provider">{providerLabel}</span>
-            <button
-              type="button"
-              className="model-picker__manage"
-              data-testid="chat-model-redetect"
-              disabled={loading}
-              onClick={() => void loadModels()}
-            >
-              {loading ? '检测中…' : '重新检测'}
-            </button>
-            <button
-              type="button"
-              className="model-picker__manage"
-              aria-label="管理模型"
-              onClick={() => {
-                setOpen(false);
-                requestOpenSettings('models');
-              }}
-            >
-              管理模型
-            </button>
+            <div className="model-picker__head-main">
+              <span className="model-picker__head-icon" aria-hidden="true">
+                <Icon name="logo" size={14} />
+              </span>
+              <span className="model-picker__titles">
+                <span className="model-picker__title">选择模型</span>
+                <span className="model-picker__provider">{providerLabel}</span>
+              </span>
+            </div>
+            <div className="model-picker__head-actions">
+              <button
+                type="button"
+                className="model-picker__manage"
+                data-testid="chat-model-redetect"
+                disabled={loading}
+                onClick={() => void loadModels()}
+              >
+                <Icon name="refresh" size={12} />
+                {loading ? '检测中…' : '重新检测'}
+              </button>
+              <button
+                type="button"
+                className="model-picker__manage"
+                aria-label="管理模型"
+                onClick={() => {
+                  setOpen(false);
+                  requestOpenSettings('models');
+                }}
+              >
+                <Icon name="sliders" size={12} />
+                管理模型
+              </button>
+            </div>
           </div>
           <button
             type="button"
@@ -152,8 +165,17 @@ export function ModelPicker({
             data-testid="chat-model-option"
             onClick={() => void choose('')}
           >
-            <span>自动选择（RAG 桥默认，推荐）</span>
-            {value === '' ? <span aria-hidden="true">✓</span> : null}
+            <span className="model-picker__option-main">
+              <span className="model-picker__option-icon" aria-hidden="true">
+                <Icon name="logo" size={11} />
+              </span>
+              <span className="model-picker__option-label">自动选择（RAG 桥默认，推荐）</span>
+            </span>
+            {value === '' ? (
+              <span className="model-picker__check" aria-hidden="true">
+                <Icon name="check" size={11} />
+              </span>
+            ) : null}
           </button>
           {routedModel ? (
             <p className="model-picker__hint" data-testid="chat-model-route-hint">
@@ -176,8 +198,15 @@ export function ModelPicker({
               data-testid="chat-model-option"
               onClick={() => void choose(value)}
             >
-              <span>{value}（已保存选择）</span>
-              <span aria-hidden="true">✓</span>
+              <span className="model-picker__option-main">
+                <span className="model-picker__option-icon" aria-hidden="true">
+                  <Icon name="logo" size={11} />
+                </span>
+                <span className="model-picker__option-label">{value}（已保存选择）</span>
+              </span>
+              <span className="model-picker__check" aria-hidden="true">
+                <Icon name="check" size={11} />
+              </span>
             </button>
           ) : null}
           {models.map((model) => (
@@ -190,8 +219,17 @@ export function ModelPicker({
               data-testid="chat-model-option"
               onClick={() => void choose(model)}
             >
-              <span>{model}</span>
-              {value === model ? <span aria-hidden="true">✓</span> : null}
+              <span className="model-picker__option-main">
+                <span className="model-picker__option-icon" aria-hidden="true">
+                  <Icon name="logo" size={11} />
+                </span>
+                <span className="model-picker__option-label">{model}</span>
+              </span>
+              {value === model ? (
+                <span className="model-picker__check" aria-hidden="true">
+                  <Icon name="check" size={11} />
+                </span>
+              ) : null}
             </button>
           ))}
           {message && models.length > 0 ? <p className="model-picker__hint">{message}</p> : null}

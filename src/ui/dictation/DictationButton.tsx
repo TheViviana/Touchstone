@@ -167,8 +167,13 @@ export function DictationButton({
         <Icon name="mic" />
       </button>
       {status === 'error' && snapshot.error ? (
-        <span className="dictation-control__error" role="alert" data-testid={`${testId}-error`}>
-          语音输入失败：{snapshot.error}
+        <span
+          className="dictation-toast"
+          role="alert"
+          title={`语音输入失败：${snapshot.error}`}
+          data-testid={`${testId}-error`}
+        >
+          <span className="dictation-toast__track">语音输入失败：{snapshot.error}</span>
         </span>
       ) : null}
     </span>

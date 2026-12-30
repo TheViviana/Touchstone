@@ -37,6 +37,11 @@ export interface CitationStreamHandlers {
   extraPrompt?: string;
   /** 自动生成与收集的长期回忆，拼进系统提示词供生成参考。 */
   memoryContext?: string;
+  /**
+   * 本次选中的技能允许通用回答（ADR 0091）：知识库无命中时仍直达模型，
+   * 并改用通用对话系统提示词；默认 false 保持「仅依据资料」与无命中拒答口径。
+   */
+  allowGeneral?: boolean;
   /** 受控工具调用事件（ADR 0055）：只用于当前轮界面卡片，不进入答案与落盘。 */
   onToolEvent?(event: AgentToolEvent): void;
 }
@@ -48,6 +53,8 @@ export interface CitationAskOptions {
   model?: string;
   extraPrompt?: string;
   memoryContext?: string;
+  /** 同 CitationStreamHandlers.allowGeneral（ADR 0091）。 */
+  allowGeneral?: boolean;
 }
 
 /**

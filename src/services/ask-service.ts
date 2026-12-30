@@ -225,6 +225,7 @@ function createAskService(deps: AskServiceDeps): AskService {
           ...(options?.model ? { model: options.model } : {}),
           ...(rendered?.extraPrompt ? { extraPrompt: rendered.extraPrompt } : {}),
           ...(rendered?.memoryContext ? { memoryContext: rendered.memoryContext } : {}),
+          ...(options?.allowGeneral ? { allowGeneral: true } : {}),
         });
         return finish(trimmed, { answer: result.answer, citations: result.citations });
       }
@@ -241,6 +242,7 @@ function createAskService(deps: AskServiceDeps): AskService {
           ...(handlers.model ? { model: handlers.model } : {}),
           ...(rendered.extraPrompt ? { extraPrompt: rendered.extraPrompt } : {}),
           ...(rendered.memoryContext ? { memoryContext: rendered.memoryContext } : {}),
+          ...(handlers.allowGeneral ? { allowGeneral: true } : {}),
           ...(handlers.signal ? { signal: handlers.signal } : {}),
           handlers: {
             ...(handlers.onDelta ? { onDelta: handlers.onDelta } : {}),
@@ -264,6 +266,7 @@ function createAskService(deps: AskServiceDeps): AskService {
             ...(handlers.model ? { model: handlers.model } : {}),
             ...(streamOptions.extraPrompt ? { extraPrompt: streamOptions.extraPrompt } : {}),
             ...(streamOptions.memoryContext ? { memoryContext: streamOptions.memoryContext } : {}),
+            ...(handlers.allowGeneral ? { allowGeneral: true } : {}),
           });
       if (!emitted && answer.answer.length > 0) handlers.onDelta?.(answer.answer);
       return finish(trimmed, answer);

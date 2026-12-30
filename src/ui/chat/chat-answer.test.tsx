@@ -70,7 +70,7 @@ async function ask(question = '备份怎么做') {
 }
 
 test('对话界面可选用长期提示词与技能、附带回忆，并在回答后自动生成与收藏回忆', async () => {
-  const prompt = promptLibrary.save('chat', { name: '要点回答', content: '只用三行要点回答' });
+  promptLibrary.save('chat', { name: '要点回答', content: '只用三行要点回答' });
   skillLibrary.save({ name: '引用规范', content: '每个结论后标引用' });
   memoryStore.collect('chat', '我偏好先结论后证据');
   const stream = vi.fn(
@@ -82,13 +82,21 @@ test('对话界面可选用长期提示词与技能、附带回忆，并在回�
   setup(stream);
 
   expect(screen.getByTestId('chat-greeting')).toHaveTextContent('你好，今天想整理什么？');
-  await userEvent.selectOptions(screen.getByTestId('assistant-prompt-select'), prompt.id);
+  await userEvent.click(screen.getByTestId('chat-header-more'));
+  await userEvent.click(await screen.findByRole('option', { name: '要点回答' }));
+  expect(screen.queryByTestId('assistant-prompt-select')).not.toBeInTheDocument();
   await userEvent.type(screen.getByLabelText('向知识库提问'), '/引用');
   await userEvent.click(await screen.findByRole('option', { name: /引用规范/ }));
+  await userEvent.keyboard('{Escape}');
   expect(screen.getByTestId('chat-active-skill')).toHaveTextContent('技能：引用规范');
   await ask();
 
   await screen.findByText('回答正文');
+  // 发送后不再保留输入区独立标签，技能以主色内联显示在用户消息正文中。
+  expect(screen.queryByTestId('chat-active-skill')).not.toBeInTheDocument();
+  expect(screen.getByTestId('chat-user')).toContainElement(screen.getByTestId('chat-inline-skill'));
+  expect(screen.getByTestId('chat-inline-skill')).toHaveTextContent('引用规范');
+  expect(screen.getByTestId('chat-user')).toHaveTextContent('备份怎么做');
   await waitFor(() => expect(stream).toHaveBeenCalledTimes(1));
   const handlers = stream.mock.calls[0]?.[1] as { extraPrompt?: string; memoryContext?: string };
   expect(handlers.extraPrompt).toContain('只用三行要点回答');
@@ -108,6 +116,66 @@ test('对话界面可选用长期提示词与技能、附带回忆，并在回�
       .get('chat')
       .some((entry) => entry.source === 'collected' && entry.text === '回答正文'),
   ).toBe(true);
+});
+
+test('选中内置「头脑风暴」时透传 allowGeneral 与技能正文，普通提问不透传', async () => {
+  const stream = vi.fn(
+    async (_question: string, handlers: { allowGeneral?: boolean; extraPrompt?: string }) => {
+      void handlers;
+      return message();
+    },
+  );
+  setup(stream);
+  await ask('普通问题');
+  await waitFor(() => expect(stream).toHaveBeenCalledTimes(1));
+  const plain = stream.mock.calls[0]?.[1] as { allowGeneral?: boolean };
+  expect(plain.allowGeneral).toBeUndefined();
+
+  await userEvent.type(screen.getByLabelText('向知识库提问'), '/头脑风暴 帮我想个新功能');
+  await userEvent.click(screen.getByTestId('chat-send'));
+  await waitFor(() => expect(stream).toHaveBeenCalledTimes(2));
+  const handlers = stream.mock.calls[1]?.[1] as {
+    allowGeneral?: boolean;
+    extraPrompt?: string;
+  };
+  expect(handlers.allowGeneral).toBe(true);
+  expect(handlers.extraPrompt).toContain('技能「头脑风暴」');
+  expect(handlers.extraPrompt).toContain('# Brainstorming');
+  expect(screen.getByTestId('chat-inline-skill')).toHaveTextContent('头脑风暴');
+});
+
+test('多个技能可叠加发送：正文内联展示全部技能且提示词合并', async () => {
+  const outline = skillLibrary.save({ name: '叠加提纲', content: '先列提纲' });
+  const rewrite = skillLibrary.save({ name: '叠加改写', content: '再润色措辞' });
+  const stream = vi.fn(
+    async (_question: string, handlers: { allowGeneral?: boolean; extraPrompt?: string }) => {
+      void handlers;
+      return message({ answer: '合并结果' });
+    },
+  );
+  const { sessions } = setup(stream);
+  const input = screen.getByLabelText('向知识库提问');
+  await userEvent.type(input, '/叠加提纲');
+  await userEvent.click(await screen.findByRole('option', { name: /叠加提纲/ }));
+  await userEvent.type(input, '/叠加改写');
+  await userEvent.click(await screen.findByRole('option', { name: /叠加改写/ }));
+  await userEvent.keyboard('{Escape}');
+  expect(screen.getAllByTestId('chat-active-skill')).toHaveLength(2);
+  await userEvent.type(input, '整理这段内容');
+  await userEvent.click(screen.getByTestId('chat-send'));
+  await waitFor(() => expect(stream).toHaveBeenCalledTimes(1));
+  const handlers = stream.mock.calls[0]?.[1] as { allowGeneral?: boolean; extraPrompt?: string };
+  expect(handlers.extraPrompt).toContain('技能「叠加提纲」');
+  expect(handlers.extraPrompt).toContain('技能「叠加改写」');
+  expect(screen.getAllByTestId('chat-inline-skill').map((el) => el.textContent)).toEqual([
+    '叠加提纲',
+    '叠加改写',
+  ]);
+  const stored = sessions.getSnapshot().sessions[0]?.messages;
+  expect(stored?.[0]?.skills).toEqual([
+    { id: outline.id, name: '叠加提纲' },
+    { id: rewrite.id, name: '叠加改写' },
+  ]);
 });
 
 test('思考过程在对应回答上折叠展示且不写入会话文本', async () => {

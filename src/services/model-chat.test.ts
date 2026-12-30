@@ -247,3 +247,52 @@ test('直连流式使用 streamEvents 时思考帧单独回调，不拼进答案
   expect(answer.answer).toBe('答案 [1]');
   expect(answer.citations.map((item) => item.doc)).toEqual(['a.md']);
 });
+
+test('直连模型：allowGeneral 允许空命中直达模型并用通用提示词，默认仍拒答', async () => {
+  const rag = ragFake();
+  rag.search.mockResolvedValue([]);
+  const chat = vi.fn(async () => ({ content: '通用回答' }));
+  const model = {
+    chat,
+    async *stream() {
+      yield '流式通用';
+    },
+  };
+  const source = createModelAwareCitationSource({
+    rag,
+    model,
+    prefs: () => ({ ...DEFAULT_CHAT_PREFERENCES }),
+  });
+
+  const refusal = await source.ask('无资料', { model: 'm1' });
+  expect(refusal.answer).toBe(DEFAULT_CHAT_PREFERENCES.refusalResponse);
+  expect(chat).not.toHaveBeenCalled();
+
+  const general = await source.ask('头脑风暴', {
+    model: 'm1',
+    allowGeneral: true,
+    extraPrompt: '技能「头脑风暴」：正文',
+    memoryContext: '长期回忆',
+  });
+  expect(general.answer).toBe('通用回答');
+  expect(general.citations).toEqual([]);
+  expect(chat).toHaveBeenCalledTimes(1);
+  const messages = (
+    chat.mock.calls[0] as unknown as [{ messages: Array<{ role: string; content: string }> }]
+  )[0].messages;
+  const system = messages[0]!.content;
+  expect(system).toContain('按你的知识给出通用回答');
+  expect(system).toContain('技能「头脑风暴」：正文');
+  expect(system).toContain('长期回忆');
+  expect(system).not.toContain('参考资料：');
+
+  const onDelta = vi.fn();
+  const streamed = await source.streamAsk!('再想一个', {
+    model: 'm1',
+    allowGeneral: true,
+    onDelta,
+  });
+  expect(streamed.answer).toBe('流式通用');
+  expect(streamed.citations).toEqual([]);
+  expect(onDelta).toHaveBeenCalledWith('流式通用');
+});

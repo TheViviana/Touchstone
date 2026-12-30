@@ -123,14 +123,41 @@
 .assistant-context--composer .assistant-context__field .input {
   min-width: 108px;
   max-width: 150px;
-  height: 26px;
+  height: 28px;
+  padding: 0 8px;
+  border-color: transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.assistant-context--composer .assistant-context__field .input:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.assistant-context--composer .assistant-context__field .input:focus-visible,
+.assistant-context--composer .assistant-context__memory-trigger:focus-visible,
+.assistant-context--composer > .button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .assistant-context--composer .assistant-context__memory-trigger {
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
+  border-color: transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-secondary);
   font-size: var(--fs-11);
   white-space: nowrap;
+}
+
+.assistant-context--composer .assistant-context__memory-trigger:hover {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .assistant-context--composer .assistant-context__memory {
@@ -146,8 +173,9 @@
 }
 
 .assistant-context--composer > .button {
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
+  border-radius: var(--r-pill);
   font-size: var(--fs-11);
   white-space: nowrap;
 }

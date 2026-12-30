@@ -159,9 +159,9 @@ function buildMessages(
   if (extraPrompt?.trim()) blocks.push(`本次提示词要求：\n${render(extraPrompt.trim())}`);
   if (memoryContext?.trim()) blocks.push(`长期回忆（供参考）：\n${render(memoryContext.trim())}`);
   const system = blocks.join('\n\n');
-  const messages: RagChatMessage[] = [
-    { role: 'system', content: `${system}\n\n参考资料：\n${sourceContext(hits)}` },
-  ];
+  // 通用回答且无命中时不拼空的「参考资料」块；有命中或原有路径保持完全一致的提示词形状。
+  const content = hits.length > 0 ? `${system}\n\n参考资料：\n${sourceContext(hits)}` : system;
+  const messages: RagChatMessage[] = [{ role: 'system', content }];
   for (const turn of (history ?? []).slice(-6)) {
     if (turn.content.trim() !== '') {
       messages.push({ role: turn.role, content: turn.content.trim().slice(0, 300) });
@@ -176,13 +176,15 @@ export interface BuiltinCitationSourceDeps {
   chat: RagChatPort;
   clock?: Clock;
   systemPrompt?: () => string;
+  /** `allowGeneral` 为 true 时的系统提示词（通常为通用对话提示词，ADR 0091）；缺省回退 `systemPrompt`。 */
+  generalSystemPrompt?: () => string;
   /** 系统提示词 / 长期提示词变量取值（`{{user_name}}` 等）。 */
   promptContext?: () => PromptVariableValues;
 }
 
 /**
- * 内置问答的引用源：先走内置检索；无证据时直接 abstain 不调模型；
- * 有证据时把命中按编号拼进系统提示词，流式/一次性生成并回填引用。
+ * 内置问答的引用源：先走内置检索；无证据时直接 abstain 不调模型（`allowGeneral` 技能除外：
+ * 跳过拒答并换用通用对话提示词）；有证据时把命中按编号拼进系统提示词，流式/一次性生成并回填引用。
  */
 export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): CitationSource {
   const clock = deps.clock ?? { now: () => new Date().toISOString() };
@@ -202,21 +204,27 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
       onReasoning?: (text: string) => void;
       extraPrompt?: string;
       memoryContext?: string;
+      allowGeneral?: boolean;
     },
   ): Promise<CitationAnswer> {
     const outcome = await deps.retrieval.search(question);
-    if (outcome.no_evidence) {
+    if (outcome.no_evidence && !options.allowGeneral) {
       const refusal = abstainMessage(outcome.abstain_reason);
       options.onDelta?.(refusal);
       return { answer: refusal, citations: [], trace_id: nextTrace() };
     }
     // 主命中与辅助上下文统一编号（主命中 1..n，辅助块 n+1..）；主 hits 仍只用于文档级统计。
-    const contextHits = [...outcome.hits, ...(outcome.auxiliary_hits ?? [])];
+    const contextHits = outcome.no_evidence
+      ? []
+      : [...outcome.hits, ...(outcome.auxiliary_hits ?? [])];
+    const systemPrompt = options.allowGeneral
+      ? (deps.generalSystemPrompt?.() ?? deps.systemPrompt?.())
+      : deps.systemPrompt?.();
     const messages = buildMessages(
       question,
       contextHits,
       options.history,
-      deps.systemPrompt?.(),
+      systemPrompt,
       options.extraPrompt,
       options.memoryContext,
       deps.promptContext?.(),
@@ -273,6 +281,7 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
         ...(options?.model ? { model: options.model } : {}),
         ...(options?.extraPrompt ? { extraPrompt: options.extraPrompt } : {}),
         ...(options?.memoryContext ? { memoryContext: options.memoryContext } : {}),
+        ...(options?.allowGeneral ? { allowGeneral: true } : {}),
       });
     },
 
@@ -285,6 +294,7 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
         ...(handlers.onReasoning ? { onReasoning: handlers.onReasoning } : {}),
         ...(handlers.extraPrompt ? { extraPrompt: handlers.extraPrompt } : {}),
         ...(handlers.memoryContext ? { memoryContext: handlers.memoryContext } : {}),
+        ...(handlers.allowGeneral ? { allowGeneral: true } : {}),
       });
     },
 
@@ -302,6 +312,7 @@ export interface BuiltinRagBundleDeps {
   reload: () => Promise<{ reloaded: boolean; loadedFp: string }>;
   clock?: Clock;
   systemPrompt?: () => string;
+  generalSystemPrompt?: () => string;
   promptContext?: () => PromptVariableValues;
 }
 
@@ -330,6 +341,7 @@ export function createBuiltinRagBundle(deps: BuiltinRagBundleDeps): BuiltinRagBu
     chat: deps.chat,
     ...(deps.clock ? { clock: deps.clock } : {}),
     ...(deps.systemPrompt ? { systemPrompt: deps.systemPrompt } : {}),
+    ...(deps.generalSystemPrompt ? { generalSystemPrompt: deps.generalSystemPrompt } : {}),
     ...(deps.promptContext ? { promptContext: deps.promptContext } : {}),
   });
   const search = (query: string, options?: CitationSearchOptions) =>

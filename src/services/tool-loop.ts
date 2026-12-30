@@ -72,6 +72,8 @@ export interface ToolLoopInput {
   memoryContext?: string;
   model?: string;
   signal?: AbortSignal;
+  /** 选中的技能允许通用回答时放宽「必须基于工具结果」约束（ADR 0091）。 */
+  allowGeneral?: boolean;
   handlers?: ToolLoopHandlers;
 }
 
@@ -100,8 +102,19 @@ const AGENT_SYSTEM_PROMPT = [
   'propose_note 只会提出草稿：系统会等待用户点击确认后才把草稿写入待审核区（staging/），不要在回答中声称草稿已经保存。',
 ].join('\n');
 
-function buildSystemPrompt(extraPrompt?: string, memoryContext?: string): string {
-  const parts = [AGENT_SYSTEM_PROMPT];
+const AGENT_GENERAL_SYSTEM_PROMPT = [
+  '你是砚 Touchstone 的对话助手。需要时可用工具检索知识库；引用知识库片段时在句末用 [n] 标注（n 从 1 开始，按检索命中顺序编号）。',
+  '本次启用的技能不要求只依据资料：可按你的知识给出通用回答，但必须标明哪些不是知识库原文，不要编造工具结果或笔记内容。',
+  '只能使用提供的工具；与问题无关时直接回答。',
+  'propose_note 只会提出草稿：系统会等待用户点击确认后才把草稿写入待审核区（staging/），不要在回答中声称草稿已经保存。',
+].join('\n');
+
+function buildSystemPrompt(
+  extraPrompt?: string,
+  memoryContext?: string,
+  allowGeneral = false,
+): string {
+  const parts = [allowGeneral ? AGENT_GENERAL_SYSTEM_PROMPT : AGENT_SYSTEM_PROMPT];
   if (extraPrompt && extraPrompt.trim() !== '') parts.push(extraPrompt.trim());
   if (memoryContext && memoryContext.trim() !== '')
     parts.push(`长期回忆：\n${memoryContext.trim()}`);
@@ -232,7 +245,14 @@ export function createToolLoop(deps: ToolLoopDeps): AgentToolLoop {
     async run(input: ToolLoopInput): Promise<ToolLoopResult> {
       const handlers = input.handlers ?? {};
       const messages: ToolChatMessage[] = [
-        { role: 'system', content: buildSystemPrompt(input.extraPrompt, input.memoryContext) },
+        {
+          role: 'system',
+          content: buildSystemPrompt(
+            input.extraPrompt,
+            input.memoryContext,
+            input.allowGeneral === true,
+          ),
+        },
         ...(input.history ?? []).map((turn): ToolChatMessage => ({
           role: turn.role,
           content: turn.content,

@@ -193,6 +193,9 @@ export async function buildRagStack(input: RagStackInput) {
     },
     clock,
     systemPrompt: () => resolveChatSystemPrompt(chatPreferences.load()),
+    // 选中允许通用回答的技能时改用通用对话提示词（保留自定义系统提示词，ADR 0091）。
+    generalSystemPrompt: () =>
+      resolveChatSystemPrompt({ ...chatPreferences.load(), chatMode: 'chat' }),
     promptContext,
   });
 

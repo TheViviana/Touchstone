@@ -8,6 +8,8 @@ import { linkCitationMarkers } from './citation-markers';
 import { CitationChips, MessageActions } from './Composer';
 import { stripModelProtocolXml } from './protocol-xml';
 import { ToolCallCards } from './ToolCallCards';
+import { Icon } from '../shell/Icon';
+import { skillVisual } from './skill-identity';
 
 export interface MessageListProps {
   messages: ChatMessage[];
@@ -108,7 +110,20 @@ export function MessageList({
             className="chat-message chat-message--user"
             data-testid="chat-user"
           >
-            <p className="chat-message__text">{message.text}</p>
+            <p className="chat-message__text">
+              {message.skills?.map((skill) => (
+                <span
+                  key={skill.id}
+                  className="chat-message__skill"
+                  data-testid="chat-inline-skill"
+                  title={`使用的技能：${skill.name}`}
+                >
+                  <Icon name={skillVisual(skill).icon} size={12} />
+                  {skill.name}
+                </span>
+              ))}
+              {message.text}
+            </p>
           </article>
         ) : (
           <article

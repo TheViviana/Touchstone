@@ -7,6 +7,7 @@ import type {
   CitationSource,
   PublishRecord,
 } from '@ports';
+import type { AgentToolLoop } from './tool-loop';
 import { expect, test, vi } from 'vitest';
 import {
   askWithCitations,
@@ -536,4 +537,57 @@ test('stream 透传提示词与回忆给流式端口，回退一次性回答时�
     extraPrompt: '回退提示',
     memoryContext: '回退记忆',
   });
+});
+
+test('allowGeneral 透传到流式端口、一次性回退与工具循环', async () => {
+  const seen: unknown[] = [];
+  const streaming: CitationSource = {
+    ask: async () => ({ answer: '未使用', citations: [] }),
+    streamAsk: async (_question, handlers) => {
+      seen.push(handlers.allowGeneral);
+      return { answer: '流式回答', citations: [] };
+    },
+    feedback: async () => {},
+  };
+  const streamAsk = createAskService({
+    rag: streaming,
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+  });
+  await streamAsk.stream('问题', { allowGeneral: true });
+  expect(seen).toEqual([true]);
+
+  const ragAsk = vi.fn(async () => ({ answer: '一次性回答', citations: [] }));
+  const fallback = createAskService({
+    rag: { ask: ragAsk, feedback: async () => {} },
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+  });
+  await fallback.stream('问题', { allowGeneral: true });
+  expect(ragAsk).toHaveBeenCalledWith('问题', { allowGeneral: true });
+
+  const run = vi.fn<AgentToolLoop['run']>(async () => ({
+    answer: '工具回答',
+    citations: [],
+    events: [],
+    rounds: 1,
+    exceeded: false,
+  }));
+  const withTools = createAskService({
+    rag: {
+      ask: vi.fn(async () => ({ answer: '未使用', citations: [] })),
+      feedback: async () => {},
+    },
+    locator: locatorOf(null),
+    notes: notesOf(note()),
+    clock,
+    agentTools: () => true,
+    toolLoop: { run },
+  });
+  await withTools.stream('问题一', { allowGeneral: true });
+  await withTools.ask('问题二', { allowGeneral: true });
+  expect(run.mock.calls[0]?.[0]).toMatchObject({ question: '问题一', allowGeneral: true });
+  expect(run.mock.calls[1]?.[0]).toMatchObject({ question: '问题二', allowGeneral: true });
 });

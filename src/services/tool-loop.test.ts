@@ -298,6 +298,27 @@ describe('AskService 与受控工具循环的开关接线', () => {
     return { rag, ...overrides };
   }
 
+  test('allowGeneral 时系统提示词切为通用口径；默认仍要求基于工具结果', async () => {
+    const requests: ToolChatRequest[] = [];
+    const loop = createToolLoop({
+      chat: {
+        chat: async (request) => {
+          requests.push(request);
+          return { content: '回答' };
+        },
+      },
+      executors: executors(),
+    });
+    await loop.run({ question: '普通问题' });
+    expect(requests[0]!.messages[0]!.content).toContain('回答必须基于工具返回的知识库内容');
+
+    await loop.run({ question: '头脑风暴', allowGeneral: true, extraPrompt: '技能正文' });
+    const generalPrompt = requests[1]!.messages[0]!.content;
+    expect(generalPrompt).toContain('可按你的知识给出通用回答');
+    expect(generalPrompt).toContain('技能正文');
+    expect(generalPrompt).not.toContain('回答必须基于工具返回的知识库内容');
+  });
+
   test('关闭时走原有问答；打开时走工具循环并透传事件、引用与确认方法', async () => {
     const base = deps();
     let enabled = false;

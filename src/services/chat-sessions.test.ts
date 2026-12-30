@@ -412,3 +412,39 @@ test('写盘失败后按退避自动重试，最多 3 次后停止且仍可 flus
   await stuck.flush();
   expect(failing).toBe(5);
 });
+
+test('恢复会话时保留内联合法技能快照，并丢弃损坏的技能条目', async () => {
+  const history = memoryHistory(
+    JSON.stringify({
+      sessions: [
+        {
+          id: 'chat-skill',
+          title: '技能对话',
+          createdAt: 't1',
+          updatedAt: 't2',
+          messages: [
+            {
+              id: 'u1',
+              role: 'user',
+              text: '整理内容',
+              status: 'done',
+              at: 't',
+              skills: [
+                { id: 'builtin-skill-outline', name: '结构提纲' },
+                { id: 7, name: '坏技能' },
+                '坏项',
+              ],
+            },
+            { id: 'a1', role: 'assistant', text: '整理结果', status: 'done', at: 't', skills: [] },
+          ],
+        },
+      ],
+      activeId: 'chat-skill',
+    }),
+  );
+  const store = createChatSessionStore({ clock, ids, history, debounceMs: 0 });
+  await vi.waitFor(() => expect(store.getSnapshot().sessions).toHaveLength(1));
+  const messages = store.getSnapshot().sessions[0]?.messages ?? [];
+  expect(messages[0]?.skills).toEqual([{ id: 'builtin-skill-outline', name: '结构提纲' }]);
+  expect(messages[1]?.skills).toBeUndefined();
+});

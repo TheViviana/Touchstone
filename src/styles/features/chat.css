@@ -289,6 +289,17 @@
   white-space: pre-wrap;
 }
 
+.chat-message__skill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+  color: var(--accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: -1px;
+}
+
 .chat-message__cursor {
   display: inline-block;
   width: 2px;
@@ -417,4 +428,109 @@
 .chat-message__actions .button {
   height: var(--ctl-h);
   font-size: var(--fs-12);
+}
+
+.chat-header-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.chat-header-menu__trigger {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  color: var(--text-secondary);
+}
+
+.chat-header-menu__pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: var(--z-popover, 40);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 300px;
+  max-height: 360px;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--pop-bg, var(--surface-1));
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  animation: pop-in var(--dur) var(--ease);
+}
+
+.chat-header-menu__section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-header-menu__section + .chat-header-menu__section {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.chat-header-menu__title {
+  margin: 4px 8px 2px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+
+.chat-header-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-header-menu__option,
+.chat-header-menu__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-inner);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-header-menu__option:hover,
+.chat-header-menu__row:hover {
+  background: var(--hover);
+}
+
+.chat-header-menu__option--active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.chat-header-menu__option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-header-menu__hint {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+}
+
+.chat-header-menu__memories {
+  padding: 4px 8px 6px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
 }

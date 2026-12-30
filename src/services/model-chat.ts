@@ -142,23 +142,24 @@ function buildMessages(
   hits: Array<{ doc: string; text: string; section?: string }>,
   history: readonly CitationHistoryTurn[] | undefined,
   prefs: ChatPreferences,
-  extra?: { extraPrompt?: string; memoryContext?: string },
+  extra?: { extraPrompt?: string; memoryContext?: string; allowGeneral?: boolean },
   promptContext?: PromptVariableValues,
 ): DirectModelMessage[] {
   const render = (text: string): string =>
     promptContext ? renderPromptVariables(text, promptContext).text : text;
-  const blocks = [render(resolveChatSystemPrompt(prefs))];
+  // 允许通用回答时按 Chat 模式解析系统提示词（保留用户自定义系统提示词，ADR 0091）。
+  const promptPrefs = extra?.allowGeneral ? { ...prefs, chatMode: 'chat' as const } : prefs;
+  const blocks = [render(resolveChatSystemPrompt(promptPrefs))];
   if (extra?.extraPrompt?.trim())
     blocks.push(`本次提示词要求：\n${render(extra.extraPrompt.trim())}`);
   if (extra?.memoryContext?.trim())
     blocks.push(`长期回忆（供参考）：\n${render(extra.memoryContext.trim())}`);
   const system = blocks.join('\n\n');
-  const turns: DirectModelMessage[] = [
-    {
-      role: 'system',
-      content: `${system}\n\n参考资料：\n${sourceContext(hits, prefs.maxContextChars)}`,
-    },
-  ];
+  const content =
+    hits.length > 0
+      ? `${system}\n\n参考资料：\n${sourceContext(hits, prefs.maxContextChars)}`
+      : system;
+  const turns: DirectModelMessage[] = [{ role: 'system', content }];
   for (const turn of (history ?? []).slice(-prefs.historyTurns)) {
     if (turn.content.trim() !== '') {
       turns.push({
@@ -208,12 +209,12 @@ export function createModelAwareCitationSource(
     history?: readonly CitationHistoryTurn[],
     signal?: AbortSignal,
     onDelta?: (text: string) => void,
-    extra?: { extraPrompt?: string; memoryContext?: string },
+    extra?: { extraPrompt?: string; memoryContext?: string; allowGeneral?: boolean },
     onReasoning?: (text: string) => void,
   ): Promise<CitationAnswer> {
     const hits = await retrieve(question);
     const prefs = deps.prefs();
-    if (hits.length === 0) {
+    if (hits.length === 0 && extra?.allowGeneral !== true) {
       return {
         answer: prefs.refusalResponse.trim() || DEFAULT_CHAT_PREFERENCES.refusalResponse,
         citations: [],
@@ -264,6 +265,7 @@ export function createModelAwareCitationSource(
       return directAsk(question, model, options?.history, undefined, undefined, {
         ...(options?.extraPrompt ? { extraPrompt: options.extraPrompt } : {}),
         ...(options?.memoryContext ? { memoryContext: options.memoryContext } : {}),
+        ...(options?.allowGeneral ? { allowGeneral: true } : {}),
       });
     },
 
@@ -281,6 +283,7 @@ export function createModelAwareCitationSource(
               {
                 ...(handlers.extraPrompt ? { extraPrompt: handlers.extraPrompt } : {}),
                 ...(handlers.memoryContext ? { memoryContext: handlers.memoryContext } : {}),
+                ...(handlers.allowGeneral ? { allowGeneral: true } : {}),
               },
               handlers.onReasoning,
             );

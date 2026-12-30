@@ -1,0 +1,262 @@
+/* ---------- 问答技能选择器：多种技能色相与单行列表（CL-363） ---------- */
+.skill-tone-0 {
+  --skill-tone: #6c4bd8;
+}
+
+.skill-tone-1 {
+  --skill-tone: #1f6fd0;
+}
+
+.skill-tone-2 {
+  --skill-tone: #0b837d;
+}
+
+.skill-tone-3 {
+  --skill-tone: #b25c0a;
+}
+
+.skill-tone-4 {
+  --skill-tone: #b83d7d;
+}
+
+.skill-tone-5 {
+  --skill-tone: #2f8a4c;
+}
+
+.skill-tone-6 {
+  --skill-tone: #b4433a;
+}
+
+.skill-tone-7 {
+  --skill-tone: #1b7a9c;
+}
+
+:root[data-theme='dark'] .skill-tone-0 {
+  --skill-tone: #beaaff;
+}
+
+:root[data-theme='dark'] .skill-tone-1 {
+  --skill-tone: #85bdff;
+}
+
+:root[data-theme='dark'] .skill-tone-2 {
+  --skill-tone: #6ddbd1;
+}
+
+:root[data-theme='dark'] .skill-tone-3 {
+  --skill-tone: #f3bb75;
+}
+
+:root[data-theme='dark'] .skill-tone-4 {
+  --skill-tone: #ffa3c7;
+}
+
+:root[data-theme='dark'] .skill-tone-5 {
+  --skill-tone: #81dc9d;
+}
+
+:root[data-theme='dark'] .skill-tone-6 {
+  --skill-tone: #ff9a90;
+}
+
+:root[data-theme='dark'] .skill-tone-7 {
+  --skill-tone: #79cfea;
+}
+
+[class*='skill-tone-'] {
+  --skill-tone-soft: color-mix(in srgb, var(--skill-tone) 14%, transparent);
+}
+
+.skill-picker {
+  position: relative;
+  flex: none;
+}
+
+.skill-picker__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-12);
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.skill-picker__trigger:hover:not(:disabled),
+.skill-picker__trigger[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.skill-picker__trigger--active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.skill-picker__trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.skill-picker__chevron {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.skill-picker__menu {
+  position: absolute;
+  z-index: var(--z-popover, 40);
+  bottom: calc(100% + 10px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 400px;
+  max-height: min(460px, 62vh);
+  padding: 5px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--pop-bg, var(--surface-1));
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+  animation: pop-in var(--dur) var(--ease);
+}
+
+.skill-picker__hint {
+  margin: 2px 6px 3px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.skill-picker__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: var(--r-inner);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+
+.skill-picker__option:hover {
+  background: var(--hover);
+}
+
+.skill-picker__option--active {
+  background: var(--accent-soft);
+}
+
+.skill-picker__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--skill-tone-soft, var(--surface-2));
+  color: var(--skill-tone, var(--text-tertiary));
+}
+
+.skill-picker__icon--muted {
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+}
+
+.skill-picker__name {
+  flex: none;
+  color: var(--skill-tone, var(--text-secondary));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.skill-picker__option--none .skill-picker__name {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.skill-picker__badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.skill-picker__desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+}
+
+.skill-picker__desc-track {
+  display: inline-flex;
+  gap: 24px;
+}
+
+.skill-picker__option:hover .skill-picker__desc[data-scroll='true'] .skill-picker__desc-track,
+.skill-picker__option:focus-visible
+  .skill-picker__desc[data-scroll='true']
+  .skill-picker__desc-track {
+  animation: skill-desc-scroll 14s linear infinite;
+}
+
+@keyframes skill-desc-scroll {
+  to {
+    transform: translateX(calc(-50% - 12px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skill-picker__option:hover .skill-picker__desc[data-scroll='true'] .skill-picker__desc-track,
+  .skill-picker__option:focus-visible
+    .skill-picker__desc[data-scroll='true']
+    .skill-picker__desc-track {
+    animation: none;
+  }
+
+  .skill-picker__desc {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+.skill-picker__check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}

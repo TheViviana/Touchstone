@@ -1,21 +1,35 @@
 import type { AskCitation, ChatMessage, SkillItem } from '@services';
 import { stripModelProtocolXml } from './protocol-xml';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
+import type { FormEvent, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { Icon } from '../shell/Icon';
 import { useSkills } from '../assistant/useAssistantLibrary';
 import { useSpeechSnapshot } from '../speech/useSpeech';
 import { toggleSpeech } from '../speech/speech-runtime';
 import { DictationButton } from '../dictation/DictationButton';
+import { skillVisual } from './skill-identity';
 
 export interface ComposerProps {
   disabled: boolean;
-  onSend(question: string, skillId?: string | null): void;
-  /** 当前生效的技能；为空时仅靠输入 `/` 临时调用。 */
-  skillId?: string | null;
-  onSkillChange?: (id: string | null) => void;
-  /** 输入区左下角的工具组（问答界面的提示词、回忆浮窗、管理资料库）。 */
+  onSend(question: string, skillIds?: string[]): void;
+  /** 当前生效的技能 id 列表（可多选叠加）；为空时仅靠输入 `/` 临时调用。 */
+  skillIds: string[];
+  onSkillChange?: (ids: string[]) => void;
+  /** 输入区底部左侧的工具组（问答界面的固定技能按钮）。 */
   toolbar?: ReactNode;
+  /** 输入区底部右侧的控件组（问答界面的模型选择器）。 */
+  controls?: ReactNode;
+}
+
+/** 输入框高度（像素）：默认三行左右，拖右下角按 0.5 倍指针位移调整，避免原生拖拽过快。 */
+const INPUT_MIN_HEIGHT = 56;
+const INPUT_MAX_HEIGHT = 320;
+const INPUT_DEFAULT_HEIGHT = 84;
+const RESIZE_SPEED = 0.5;
+const RESIZE_KEY_STEP = 8;
+
+function clampHeight(value: number): number {
+  return Math.min(INPUT_MAX_HEIGHT, Math.max(INPUT_MIN_HEIGHT, Math.round(value)));
 }
 
 interface SlashToken {
@@ -27,14 +41,24 @@ interface SlashToken {
 }
 
 /** 输入区：Enter 发送，Shift+Enter 换行；输入 `/` 自动识别并唤出技能调用菜单。 */
-export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: ComposerProps) {
+export function Composer({
+  disabled,
+  onSend,
+  skillIds,
+  onSkillChange,
+  toolbar,
+  controls,
+}: ComposerProps) {
   const skills = useSkills();
   const [value, setValue] = useState('');
   const [slash, setSlash] = useState<SlashToken | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
+  const [inputHeight, setInputHeight] = useState(INPUT_DEFAULT_HEIGHT);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const pendingCursor = useRef<number | null>(null);
-  const activeSkill = skills.find((skill) => skill.id === skillId) ?? null;
+  const activeSkills = skillIds
+    .map((id) => skills.find((skill) => skill.id === id))
+    .filter((skill): skill is SkillItem => Boolean(skill));
   const matches = useMemo(() => {
     if (!slash) return [];
     const query = slash.query.trim().toLowerCase();
@@ -74,7 +98,7 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
     const before = value.slice(0, slash.start);
     const after = value.slice(slash.end);
     const next = `${before}${after}`.replace(/[ \t]{2,}/g, ' ');
-    onSkillChange?.(skill.id);
+    if (!skillIds.includes(skill.id)) onSkillChange?.([...skillIds, skill.id]);
     pendingCursor.current = before.length;
     setValue(next);
     setSlash(null);
@@ -83,7 +107,7 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
   /** 直接输入 `/技能名 问题` 时，在发送前自动拆出技能名并作为本次技能。 */
   function parseLeadingSkill(
     text: string,
-  ): { question: string; skillId: string | null; skill: SkillItem } | null {
+  ): { question: string; skillId: string; skill: SkillItem } | null {
     const match = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/.exec(text);
     if (!match) return null;
     const token = (match[1] ?? '').toLowerCase();
@@ -100,14 +124,43 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
     const trimmed = value.trim();
     if (trimmed.length === 0 || disabled) return;
     const leading = parseLeadingSkill(trimmed);
-    if (leading) {
-      onSkillChange?.(leading.skillId);
-      onSend(leading.question, leading.skillId);
-    } else {
-      onSend(trimmed);
-    }
+    const question = leading ? leading.question : trimmed;
+    const ids = leading
+      ? skillIds.includes(leading.skillId)
+        ? skillIds
+        : [...skillIds, leading.skillId]
+      : skillIds;
+    if (ids.length > 0) onSend(question, ids);
+    else onSend(question);
+    // 技能已随消息发出并内联记录在用户消息中，发送后清空输入区选择，不保留独立标签。
+    if (ids.length > 0) onSkillChange?.([]);
     setValue('');
     setSlash(null);
+  }
+
+  /** 自定义高度拖拽：按 0.5 倍位移换算，明显慢于浏览器原生 textarea 拉伸。 */
+  function beginResize(event: ReactPointerEvent<HTMLSpanElement>): void {
+    event.preventDefault();
+    const startY = event.clientY;
+    const startHeight = inputHeight;
+    const onMove = (move: PointerEvent): void => {
+      setInputHeight(clampHeight(startHeight + (move.clientY - startY) * RESIZE_SPEED));
+    };
+    const finish = (): void => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  }
+
+  function handleResizeKeyDown(event: KeyboardEvent<HTMLSpanElement>): void {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const delta = event.key === 'ArrowUp' ? -RESIZE_KEY_STEP : RESIZE_KEY_STEP;
+    setInputHeight((current) => clampHeight(current + delta));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -163,11 +216,7 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
               / 调用技能{slash.query ? ` · 匹配「${slash.query}」` : ' · 输入名称筛选'}
             </p>
             {matches.length === 0 ? (
-              <p className="chat-slash-menu__empty">
-                {skills.length === 0
-                  ? '还没有技能，可在「管理资料库 → 技能」中添加'
-                  : '没有匹配的技能'}
-              </p>
+              <p className="chat-slash-menu__empty">没有匹配的技能</p>
             ) : (
               <ul className="chat-slash-menu__list">
                 {matches.map((skill, index) => (
@@ -193,6 +242,34 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
             )}
           </div>
         ) : null}
+        {activeSkills.length > 0 ? (
+          <div className="chat-composer__active-skill">
+            {activeSkills.map((activeSkill) => {
+              const activeVisual = skillVisual(activeSkill);
+              return (
+                <span
+                  key={activeSkill.id}
+                  className={`chat-skill-chip skill-tone-${activeVisual.tone}`}
+                  data-testid="chat-active-skill"
+                >
+                  <span className="chat-skill-chip__icon" aria-hidden="true">
+                    <Icon name={activeVisual.icon} size={12} />
+                  </span>
+                  <span className="chat-skill-chip__label">技能：{activeSkill.name}</span>
+                  <button
+                    type="button"
+                    className="chat-skill-chip__remove"
+                    aria-label={`移除技能 ${activeSkill.name}`}
+                    disabled={disabled}
+                    onClick={() => onSkillChange?.(skillIds.filter((id) => id !== activeSkill.id))}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        ) : null}
         <textarea
           ref={inputRef}
           className="chat-composer__input"
@@ -205,7 +282,7 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
               ? '生成中，可先停止再继续提问'
               : '问点什么…输入 / 调用技能，Enter 发送，Shift+Enter 换行'
           }
-          rows={3}
+          style={{ height: inputHeight }}
           value={value}
           disabled={disabled}
           onChange={(event) => {
@@ -217,8 +294,9 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
         />
       </div>
       <div className="chat-composer__actions">
-        <div className="chat-composer__tools">
-          {toolbar}
+        <div className="chat-composer__tools">{toolbar}</div>
+        <div className="chat-composer__controls">
+          {controls}
           <DictationButton
             scope="chat"
             testId="chat-dictation"
@@ -230,32 +308,32 @@ export function Composer({ disabled, onSend, skillId, onSkillChange, toolbar }: 
               })
             }
           />
-          {activeSkill ? (
-            <span className="chat-skill-chip" data-testid="chat-active-skill">
-              技能：{activeSkill.name}
-              <button
-                type="button"
-                className="chat-skill-chip__remove"
-                aria-label={`移除技能 ${activeSkill.name}`}
-                disabled={disabled}
-                onClick={() => onSkillChange?.(null)}
-              >
-                ×
-              </button>
-            </span>
-          ) : null}
+          <button
+            type="submit"
+            className="chat-composer__send"
+            data-testid="chat-send"
+            aria-label="发送"
+            title="发送"
+            disabled={disabled || value.trim().length === 0}
+          >
+            <Icon name="send" />
+          </button>
         </div>
-        <button
-          type="submit"
-          className="button button--accent button--icon"
-          data-testid="chat-send"
-          aria-label="发送"
-          title="发送"
-          disabled={disabled || value.trim().length === 0}
-        >
-          <Icon name="send" />
-        </button>
       </div>
+      <span
+        className="chat-composer__resize"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="调整输入框高度"
+        aria-valuemin={INPUT_MIN_HEIGHT}
+        aria-valuemax={INPUT_MAX_HEIGHT}
+        aria-valuenow={inputHeight}
+        title="拖动调整输入框高度"
+        tabIndex={0}
+        data-testid="chat-composer-resize"
+        onPointerDown={beginResize}
+        onKeyDown={handleResizeKeyDown}
+      />
     </form>
   );
 }

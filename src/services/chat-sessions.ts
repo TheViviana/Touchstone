@@ -4,6 +4,12 @@ import type { AskCitation, AskMessage } from './ask-service';
 
 export type ChatMessageStatus = 'streaming' | 'done' | 'error' | 'stopped';
 
+/** 本轮实际使用的技能快照：保存名称用于消息内联展示，保存 id 供「重新生成」复用。 */
+export interface ChatSkillRef {
+  id: string;
+  name: string;
+}
+
 /** 一条对话消息：助手消息在流式期间只更新 `text`，完成后补 `answer` 与引用。 */
 export interface ChatMessage {
   id: string;
@@ -11,6 +17,8 @@ export interface ChatMessage {
   text: string;
   /** 助手消息对应的原始问题，供「重新生成」复用。 */
   question?: string;
+  /** 本轮使用的技能（可多个）；用户消息用于内联展示，助手消息用于重新生成复用。 */
+  skills?: ChatSkillRef[];
   /** 完成后的完整消息（含引用映射）；流式期间为 undefined。 */
   answer?: AskMessage;
   status: ChatMessageStatus;
@@ -131,6 +139,17 @@ function parseMessage(value: unknown): ChatMessage | null {
     at,
   };
   if (typeof value.question === 'string') message.question = value.question;
+  if (Array.isArray(value.skills)) {
+    const skills = value.skills
+      .map((item): ChatSkillRef | null => {
+        if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string') {
+          return null;
+        }
+        return { id: item.id, name: item.name };
+      })
+      .filter((item): item is ChatSkillRef => item !== null);
+    if (skills.length > 0) message.skills = skills;
+  }
   const answer = parseAnswer(value.answer);
   if (answer) message.answer = answer;
   if (typeof value.error === 'string') message.error = value.error;

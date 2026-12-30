@@ -4,7 +4,7 @@
  * 回忆库见 `assistant-memory`，个人资料见 `assistant-profile`，纯文本规则在 `@kernel` 的 assistant-text。
  */
 import type { KeyValueStore } from '@ports';
-import { TouchstoneError, parseImportedMarkdown } from '@kernel';
+import { BUILTIN_SKILLS, TouchstoneError, parseImportedMarkdown } from '@kernel';
 import { createLocalStore } from './local-store';
 import { nowIso, nextId, str } from './assistant-common';
 import type { AssistantScope } from './assistant-common';
@@ -25,7 +25,9 @@ export interface SkillItem {
   readonly name: string;
   readonly description: string;
   readonly content: string;
-  readonly source: 'manual' | 'import';
+  readonly source: 'manual' | 'import' | 'builtin';
+  /** 选中该技能时允许无知识库命中直达模型，并改用通用对话系统提示词（ADR 0091）。 */
+  readonly allowGeneral: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -56,6 +58,7 @@ export interface SkillLibrary {
     description?: string;
     content: string;
     source?: 'manual' | 'import';
+    allowGeneral?: boolean;
   }): SkillItem;
   importMarkdown(filename: string, text: string): SkillItem;
   remove(id: string): void;
@@ -207,6 +210,24 @@ interface SkillState {
   skills: SkillItem[];
 }
 
+const BUILTIN_SKILL_AT = '2026-01-01T00:00:00.000Z';
+
+/** 内置技能由 kernel 常量提供、只读合并进列表，不写入用户键值存储（ADR 0091）。 */
+const BUILTIN_SKILL_ITEMS: readonly SkillItem[] = BUILTIN_SKILLS.map((skill) => ({
+  id: skill.id,
+  name: skill.name,
+  description: skill.description,
+  content: skill.content,
+  source: 'builtin',
+  allowGeneral: skill.allowGeneral,
+  createdAt: BUILTIN_SKILL_AT,
+  updatedAt: BUILTIN_SKILL_AT,
+}));
+
+function isBuiltinSkillId(id: string): boolean {
+  return BUILTIN_SKILLS.some((skill) => skill.id === id);
+}
+
 export function createSkillLibrary(backend: KeyValueStore): SkillLibrary {
   const skillStore = createLocalStore<SkillState>(
     backend,
@@ -221,12 +242,16 @@ export function createSkillLibrary(backend: KeyValueStore): SkillLibrary {
           const content = str(source.content, 16000);
           if (!name || !content) return null;
           const at = str(source.updatedAt, 40) || nowIso();
+          const id = str(source.id, 80) || nextId('skill');
+          // 内置技能只读合并，若旧数据里出现同 id 条目则忽略，避免列表重复。
+          if (isBuiltinSkillId(id)) return null;
           return {
-            id: str(source.id, 80) || nextId('skill'),
+            id,
             name,
             description: str(source.description, 300),
             content,
             source: source.source === 'import' ? 'import' : 'manual',
+            allowGeneral: source.allowGeneral === true,
             createdAt: str(source.createdAt, 40) || at,
             updatedAt: at,
           };
@@ -236,12 +261,21 @@ export function createSkillLibrary(backend: KeyValueStore): SkillLibrary {
     },
   );
 
+  // useSyncExternalStore 要求 list() 的返回引用在存储未变时保持稳定，否则界面会无限重渲染。
+  let merged: { base: readonly SkillItem[]; list: SkillItem[] } | null = null;
+
   const library: SkillLibrary = {
     subscribe: skillStore.subscribe,
     list(): SkillItem[] {
-      return skillStore.get().skills;
+      // 用户技能在前、内置技能在后；内置项不落盘，删除/改名/自定义技能不影响它。
+      const base = skillStore.get().skills;
+      if (merged?.base !== base) merged = { base, list: [...base, ...BUILTIN_SKILL_ITEMS] };
+      return merged.list;
     },
     save(input): SkillItem {
+      if (input.id && isBuiltinSkillId(input.id)) {
+        throw new TouchstoneError('STATE_INVALID', '内置技能不可修改');
+      }
       const name = input.name.trim().slice(0, 120);
       const content = input.content.trim().slice(0, 16000);
       if (!name || !content) throw new TouchstoneError('STATE_INVALID', '技能名称和内容不能为空');
@@ -255,6 +289,7 @@ export function createSkillLibrary(backend: KeyValueStore): SkillLibrary {
         description: (input.description ?? existing?.description ?? '').trim().slice(0, 300),
         content,
         source: input.source ?? existing?.source ?? 'manual',
+        allowGeneral: input.allowGeneral ?? existing?.allowGeneral ?? false,
         createdAt: existing?.createdAt ?? at,
         updatedAt: at,
       };
@@ -269,6 +304,9 @@ export function createSkillLibrary(backend: KeyValueStore): SkillLibrary {
       return library.save({ ...parseImportedMarkdown(text, filename), source: 'import' });
     },
     remove(id: string): void {
+      if (isBuiltinSkillId(id)) {
+        throw new TouchstoneError('STATE_INVALID', '内置技能不可删除');
+      }
       skillStore.update((current) => ({
         skills: current.skills.filter((item) => item.id !== id),
       }));

@@ -88,25 +88,63 @@ test('回忆库：自动替换、收集去重、删除与上下文截断', () =>
   off();
 });
 
-test('技能库：新增、修改、导入与删除', () => {
+test('技能库：内置只读技能 + 新增、修改、导入与删除', () => {
+  const builtin = skillLibrary.list().find((item) => item.source === 'builtin');
+  expect(builtin).toMatchObject({
+    id: 'builtin-skill-brainstorming',
+    name: '头脑风暴',
+    allowGeneral: true,
+  });
+  expect(builtin?.content).toContain('# Brainstorming');
+  expect(skillLibrary.list()).toHaveLength(7);
+  expect(skillLibrary.list().every((item) => item.source === 'builtin' && item.allowGeneral)).toBe(
+    true,
+  );
+  expect(skillLibrary.list().map((item) => item.name)).toEqual([
+    '头脑风暴',
+    '摘要提炼',
+    '结构提纲',
+    '改写润色',
+    '深度讲解',
+    '审校核对',
+    '行动清单',
+  ]);
+  // 列表引用在存储未变时保持稳定（useSyncExternalStore 要求）。
+  expect(skillLibrary.list()).toBe(skillLibrary.list());
+  expect(() =>
+    skillLibrary.save({ id: 'builtin-skill-brainstorming', name: '改', content: '改' }),
+  ).toThrow('内置技能不可修改');
+  expect(() => skillLibrary.remove('builtin-skill-brainstorming')).toThrow('内置技能不可删除');
+
   expect(() => skillLibrary.save({ name: '', content: 'x' })).toThrow('技能名称和内容不能为空');
   const saved = skillLibrary.save({
     name: ' 引用规范 ',
     description: ' 说明 ',
     content: ' 按编号引用 ',
   });
-  expect(saved).toMatchObject({ name: '引用规范', description: '说明', source: 'manual' });
-  expect(skillLibrary.list()).toHaveLength(1);
+  expect(saved).toMatchObject({
+    name: '引用规范',
+    description: '说明',
+    source: 'manual',
+    allowGeneral: false,
+  });
+  expect(skillLibrary.list()).toHaveLength(8);
 
   const updated = skillLibrary.save({ id: saved.id, name: '引用规范 v2', content: '更新' });
   expect(updated).toMatchObject({ id: saved.id, name: '引用规范 v2', content: '更新' });
 
   const imported = skillLibrary.importMarkdown('术语.md', '---\nname: 术语表\n---\n统一译名');
   expect(imported).toMatchObject({ name: '术语表', source: 'import' });
-  expect(skillLibrary.list()).toHaveLength(2);
+  expect(skillLibrary.list()).toHaveLength(9);
 
   skillLibrary.remove(saved.id);
-  expect(skillLibrary.list().map((item) => item.id)).toEqual([imported.id]);
+  expect(
+    skillLibrary
+      .list()
+      .filter((item) => item.source !== 'builtin')
+      .map((item) => item.id),
+  ).toEqual([imported.id]);
+  expect(skillLibrary.list()).toHaveLength(8);
 });
 
 test('个人资料：保存、空名字回退与缺省问候语', () => {
@@ -130,10 +168,23 @@ test('损坏存储、非法条目与不可用 localStorage 回退', () => {
       skills: [
         { name: '', content: 'x' },
         { name: 'A', content: 'ok' },
+        // 与内置技能同 id 的旧条目读取时忽略，避免与只读内置项重复。
+        { id: 'builtin-skill-brainstorming', name: '冒名', content: '重复' },
+        { name: '显式通用', content: '允许通用', allowGeneral: true },
       ],
     }),
   );
-  expect(skillLibrary.list()).toMatchObject([{ name: 'A' }]);
+  expect(skillLibrary.list()).toHaveLength(9);
+  expect(skillLibrary.list().slice(0, 3)).toMatchObject([
+    { name: 'A', allowGeneral: false },
+    { name: '显式通用', allowGeneral: true },
+    { id: 'builtin-skill-brainstorming', source: 'builtin', name: '头脑风暴' },
+  ]);
+  expect(skillLibrary.list()[3]).toMatchObject({
+    id: 'builtin-skill-summarize',
+    source: 'builtin',
+    name: '摘要提炼',
+  });
   window.localStorage.setItem(
     'touchstone.memories.v1',
     JSON.stringify({ editor: [{ text: '保留' }, { text: '' }] }),

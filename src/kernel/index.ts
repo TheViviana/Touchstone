@@ -34,4 +34,5 @@ export * from './speech';
 export * from './structured';
 export * from './privacy';
 export * from './assistant-memory';
+export * from './builtin-skills';
 export * from './pdf-engine';
