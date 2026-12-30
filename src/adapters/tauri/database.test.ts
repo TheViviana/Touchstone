@@ -24,7 +24,7 @@ test('返回结构非法或 IPC 拒绝时映射为 STATE_INVALID', async () => {
   const malformed = createTauriDatabaseMaintenance(vi.fn(async () => ({ notes: 'x' })));
   await expect(malformed.rebuildFromMarkdown()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '数据库重建结果格式非法',
+    message: 'Invalid database rebuild result format',
   });
 
   const nullResult = createTauriDatabaseMaintenance(vi.fn(async () => null));
@@ -78,7 +78,10 @@ test('备份列表/恢复结果非法映射 STATE_INVALID，IPC 错误码原样�
     createTauriDatabaseBackups(
       vi.fn(async () => [{ name: '', kind: 'state', size: 1, modifiedAt: 't' }]),
     ).list(),
-  ).rejects.toMatchObject({ code: 'STATE_INVALID', message: '数据库备份列表格式非法' });
+  ).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'Invalid database backup list format',
+  });
   await expect(
     createTauriDatabaseBackups(
       vi.fn(async () => [{ name: 'a.db', kind: 'other', size: 1, modifiedAt: 't' }]),
@@ -88,7 +91,10 @@ test('备份列表/恢复结果非法映射 STATE_INVALID，IPC 错误码原样�
     createTauriDatabaseBackups(vi.fn(async () => ({ restored: '', backupBefore: null }))).restore(
       'state-a.db',
     ),
-  ).rejects.toMatchObject({ code: 'STATE_INVALID', message: '数据库恢复结果格式非法' });
+  ).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'Invalid database restore result format',
+  });
   await expect(
     createTauriDatabaseBackups(
       vi.fn(async () => ({ restored: 'state-a.db', backupBefore: 1 })),
@@ -122,7 +128,10 @@ test('db_recovery_status 支持无告知、有告知与非法结构', async () =
   });
   await expect(
     createTauriDbRecovery(vi.fn(async () => ({ quarantinedFile: '', rebuiltNotes: 0 }))).status(),
-  ).rejects.toMatchObject({ code: 'STATE_INVALID', message: '数据库恢复状态格式非法' });
+  ).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'Invalid database recovery status format',
+  });
   await expect(createTauriDbRecovery(vi.fn(async () => 'bad')).status()).rejects.toMatchObject({
     code: 'STATE_INVALID',
   });

@@ -30,6 +30,7 @@ import {
   createAssistantStores,
   createChatPreferences,
   createConceptNotesService,
+  createLocaleStore,
   createModelRouting,
   createNoteLifecycle,
   createWorkspaceStore,
@@ -81,13 +82,15 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
   const verdictRecordStore = fs
     ? createTauriVerdictRecordStore(fs)
     : createKeyValueVerdictRecordStore(keyValue);
+  const locale = createLocaleStore(keyValue);
   const assistant = createAssistantStores(keyValue, {
     recordStore: memoryRecords,
     verdictRecordStore,
+    locale: () => locale.get(),
   });
   const chatPreferences = createChatPreferences(keyValue);
   const modelRouting = createModelRouting(keyValue);
-  const services = { assistant, chatPreferences, modelRouting };
+  const services = { assistant, chatPreferences, modelRouting, locale };
   const clock = { now: () => new Date().toISOString() };
   const ids = { next: (prefix: string) => `${prefix}-${crypto.randomUUID()}` };
 
@@ -222,6 +225,7 @@ export async function composeApp(deps: ComposeDeps): Promise<ComposedApp> {
     runtimeConfig,
     chatPreferences,
     promptContext,
+    locale: () => locale.get(),
     importStore: imports.importStore,
   });
   publisher = ragStack.publisher;

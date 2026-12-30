@@ -455,3 +455,26 @@ test('撤回后重新发布失败（重载失败）：回滚保留 withdrawn 记
   expect(await storage.list('custom-documents')).toEqual([]);
   expect(await storage.list('.touchstone/publish-log')).toHaveLength(1);
 });
+
+test('English：重建、重载与校验错误文案随 locale 输出', async () => {
+  const rebuildError = await rebuildIndex(
+    setup({ rebuildExit: 2 }).maintenance,
+    REBUILD,
+    'en',
+  ).catch((thrown: unknown) => thrown);
+  expect(rebuildError).toMatchObject({ message: 'Index rebuild failed (exit code 2)' });
+
+  const reloadError = await reloadIndex(setup({ reloaded: false }).maintenance, 'en').catch(
+    (thrown: unknown) => thrown,
+  );
+  expect(reloadError).toMatchObject({
+    message: 'The RAG bridge rejected reloading the index',
+  });
+
+  const { maintenance } = setup();
+  await expect(
+    verifyIndex({ maintenance, expectedTitle: TITLE, expected: 'absent' }, 'en'),
+  ).rejects.toMatchObject({
+    message: `Document is still in /docs after rollback: ${TITLE}`,
+  });
+});

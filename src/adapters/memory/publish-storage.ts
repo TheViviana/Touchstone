@@ -23,7 +23,7 @@ export function createMemoryPublishStorage(): PublishStorage {
     async rename(from, to) {
       const contents = files.get(from);
       if (contents === undefined) {
-        throw new TouchstoneError('STATE_INVALID', `临时文件不存在：${from}`);
+        throw new TouchstoneError('STATE_INVALID', `Temporary file not found: ${from}`);
       }
       files.delete(from);
       files.set(to, contents);

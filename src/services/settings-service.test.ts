@@ -105,9 +105,11 @@ const CONFIG: AppConfigValues = {
 
 test('Key 规范化：去空白、拒空串/控制字符/超长值', () => {
   expect(normalizeLlmKey('  sk-live\n')).toBe('sk-live');
-  expect(() => normalizeLlmKey('   ')).toThrow('API Key 不能为空');
-  expect(() => normalizeLlmKey('sk\nkey')).toThrow('API Key 格式不合法');
-  expect(() => normalizeLlmKey('a'.repeat(MAX_LLM_KEY_BYTES + 1))).toThrow('API Key 格式不合法');
+  expect(() => normalizeLlmKey('   ')).toThrow('API key cannot be empty');
+  expect(() => normalizeLlmKey('sk\nkey')).toThrow('Invalid API key format');
+  expect(() => normalizeLlmKey('a'.repeat(MAX_LLM_KEY_BYTES + 1))).toThrow(
+    'Invalid API key format',
+  );
 });
 
 test('状态、保存与清除转给本地凭据端口，保存前先规范化', async () => {

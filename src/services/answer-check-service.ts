@@ -1,11 +1,19 @@
-import { buildClaimChecks, countClaimChecks, shouldBlockAdopt, splitClaims } from '@kernel';
-import type { ClaimCheck, ClaimCounts } from '@kernel';
+import {
+  DEFAULT_LOCALE,
+  buildClaimChecks,
+  countClaimChecks,
+  shouldBlockAdopt,
+  splitClaims,
+  translate,
+} from '@kernel';
+import type { ClaimCheck, ClaimCounts, Locale } from '@kernel';
 import type { ClaimJudgePort, SelfCheckMode } from '@ports';
 
 export interface AnswerCheckInput {
   question: string;
   answer: string;
   citations: ReadonlyArray<{ doc: string; text?: string; section?: string }>;
+  locale?: Locale;
 }
 
 export interface AnswerCheckReport {
@@ -27,6 +35,7 @@ export interface AnswerCheckDeps {
   clock: { now(): string };
   mode: () => SelfCheckMode;
   timeoutMs?: number;
+  locale?: Locale;
 }
 
 export interface AnswerCheckService {
@@ -36,14 +45,18 @@ export interface AnswerCheckService {
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       promise,
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new Error('引用核验超时'));
+          reject(new Error(timeoutMessage));
         }, timeoutMs);
       }),
     ]);
@@ -63,6 +76,7 @@ export function createAnswerCheckService(deps: AnswerCheckDeps): AnswerCheckServ
     input: AnswerCheckInput,
     options: { signal?: AbortSignal } = {},
   ): Promise<AnswerCheckReport> {
+    const locale = input.locale ?? deps.locale ?? DEFAULT_LOCALE;
     const mode = deps.mode();
     const claims = splitClaims(input.answer);
     const judged = claims.filter((claim) =>
@@ -73,7 +87,7 @@ export function createAnswerCheckService(deps: AnswerCheckDeps): AnswerCheckServ
     let verdicts: Awaited<ReturnType<ClaimJudgePort['judge']>> = [];
     if (judged.length > 0) {
       if (!deps.judge) {
-        degradedReason = '引用核验模型未配置';
+        degradedReason = translate(locale, 'service.chat.answerCheck.modelMissing');
       } else {
         try {
           verdicts = await withTimeout(
@@ -87,8 +101,10 @@ export function createAnswerCheckService(deps: AnswerCheckDeps): AnswerCheckServ
                 text: citation.text ?? '',
               })),
               ...(options.signal ? { signal: options.signal } : {}),
+              locale,
             }),
             timeoutMs,
+            translate(locale, 'service.chat.answerCheck.timeout'),
           );
         } catch (error) {
           degradedReason = error instanceof Error && error.message ? error.message : String(error);
@@ -112,7 +128,7 @@ export function createAnswerCheckService(deps: AnswerCheckDeps): AnswerCheckServ
       ...(degradedReason
         ? { degradedReason }
         : missingVerdict
-          ? { degradedReason: '引用核验结果缺少部分句子' }
+          ? { degradedReason: translate(locale, 'service.chat.answerCheck.missingVerdicts') }
           : {}),
       checkedAt: deps.clock.now(),
       canAdopt: !shouldBlockAdopt(mode, counts),

@@ -3,6 +3,7 @@ import { createBrowserKeyValueStore } from '../adapters/browser/key-value';
 import {
   DEFAULT_CHAT_PREFERENCES,
   createChatPreferences,
+  defaultChatPreferences,
   sanitizeChatPreferences,
 } from './chat-preferences';
 
@@ -88,4 +89,21 @@ test('损坏 JSON 或存储不可用时回落默认；模型选择可保存清�
   expect(prefs.loadSelectedModel()).toBe('');
   expect(() => prefs.saveSelectedModel('m')).not.toThrow();
   vi.unstubAllGlobals();
+});
+
+test('未保存偏好或缺拒答文案时按语言给默认拒答，自定义拒答保存后不被覆盖', () => {
+  const englishRefusal = 'The reference material does not contain a clear basis for this question.';
+  const en = createChatPreferences(createBrowserKeyValueStore(), 'en');
+  expect(en.load().refusalResponse).toBe(englishRefusal);
+  expect(defaultChatPreferences('en')).toEqual({
+    ...DEFAULT_CHAT_PREFERENCES,
+    refusalResponse: englishRefusal,
+  });
+  expect(sanitizeChatPreferences({}, 'en').refusalResponse).toBe(englishRefusal);
+  expect(sanitizeChatPreferences({}, 'zh-Hans').refusalResponse).toBe(
+    DEFAULT_CHAT_PREFERENCES.refusalResponse,
+  );
+
+  en.save({ ...DEFAULT_CHAT_PREFERENCES, refusalResponse: '自定义拒答' });
+  expect(en.load().refusalResponse).toBe('自定义拒答');
 });

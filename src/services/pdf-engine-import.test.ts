@@ -249,3 +249,27 @@ test('auto 档内置对照解析失败时保留 MinerU 结果，不额外报错'
   expect(result.parser).toEqual({ id: 'mineru', version: '2.1.0', mode: 'standard/ocr' });
   expect(result.warnings).toEqual([]);
 });
+
+test('English：引擎回退提示与删除块原因随 locale 输出', async () => {
+  const builtin = engine('builtin', async () => engineResult());
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/report.pdf',
+    selection: { mode: 'auto', builtin },
+    locale: 'en',
+  });
+
+  expect(result.warnings.join('\n')).toContain(
+    'No external PDF engine (MinerU) is configured; fell back to the built-in parser',
+  );
+  const removed = importResultFromEngine(
+    engineResult({
+      blocks: [{ page: 1, bbox: [0, 0, 1, 1], type: 'header', text: 'Header' }],
+    }),
+    { originalPath: '/Users/reader/report.pdf', locale: 'en' },
+  );
+  expect(removed.removedBlocks?.[0]?.reason).toBe(
+    'Headers and footers are excluded from the body (engine blocks)',
+  );
+});

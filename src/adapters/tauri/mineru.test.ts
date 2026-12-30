@@ -172,7 +172,7 @@ test('探测：未配置时传 null，未找到/版本超窗/版本读不出都�
   const unparsable = createTauriMineruProbe(
     recorder({ found: true, bin: '/opt/mineru-kit', versionOutput: 'unknown' }).invoke,
   );
-  expect((await unparsable()).reason).toContain('识别版本号');
+  expect((await unparsable()).reason).toContain('Could not detect the version');
 });
 
 test('临时目录 IO：建目录与清理走原生命令，列文件递归且能读回产物', async () => {

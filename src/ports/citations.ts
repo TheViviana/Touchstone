@@ -1,3 +1,4 @@
+import type { Locale } from '@kernel';
 import type { AgentToolEvent } from './agent-tools';
 
 /** `/ask` 的一条引用：字段与 RAG2 桥一致，缺失一律 `undefined`，不补默认值、不伪造数字。 */
@@ -44,6 +45,8 @@ export interface CitationStreamHandlers {
   allowGeneral?: boolean;
   /** 受控工具调用事件（ADR 0055）：只用于当前轮界面卡片，不进入答案与落盘。 */
   onToolEvent?(event: AgentToolEvent): void;
+  /** 界面语言：决定系统提示词与固定标签语种，缺省简体。 */
+  locale?: Locale;
 }
 
 /** 一次性问答的可选参数：多轮历史与桥的多轮改写一致。 */
@@ -55,6 +58,8 @@ export interface CitationAskOptions {
   memoryContext?: string;
   /** 同 CitationStreamHandlers.allowGeneral（ADR 0091）。 */
   allowGeneral?: boolean;
+  /** 界面语言：决定系统提示词与固定标签语种，缺省简体。 */
+  locale?: Locale;
 }
 
 /**

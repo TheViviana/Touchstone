@@ -460,10 +460,10 @@ test('预览分支：诊断包导出与完整性检查均明确降级为 STATE_I
   const preview = await composeApp({ isTauri: false, invoke: vi.fn<InvokeFn>(), env: {} });
   await expect(preview.props.diagnostics!.checkIntegrity()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '当前环境不支持完整性检查',
+    message: 'Integrity check is not supported in this environment',
   });
   await expect(preview.props.diagnostics!.exportBundle()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '当前环境不支持导出诊断包',
+    message: 'Diagnostics export is not supported in this environment',
   });
 });

@@ -277,7 +277,7 @@ test('导入失败留下 failed 任务记录，再抛原始错误', async () => 
     status: 'failed',
     input: { sourcePath: '/Users/reader/Downloads/a.docx' },
     output: null,
-    error: '不支持的文件类型：/Users/reader/Downloads/a.docx',
+    error: 'Unsupported file type: /Users/reader/Downloads/a.docx',
   });
 });
 

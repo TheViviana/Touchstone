@@ -58,6 +58,45 @@ test('另存副本不继承原笔记的发布身份', async () => {
   expect((await repository.read('note-1')).rag.docId).toBeNull();
 });
 
+test('新建笔记默认使用简体标题与正文，自定义 options 原样写入', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const store = createWorkspaceStore({ repository, ...deps });
+  await store.load();
+
+  await store.create();
+  expect(store.getSnapshot().active?.title).toBe('未命名笔记');
+  expect(store.getSnapshot().active?.body).toBe('# 未命名笔记\n\n');
+
+  const custom = createMemoryNoteRepository([], clock);
+  const customStore = createWorkspaceStore({ repository: custom, ...deps });
+  await customStore.load();
+  await customStore.create({ title: 'My Note' });
+  expect(customStore.getSnapshot().active?.title).toBe('My Note');
+  expect(customStore.getSnapshot().active?.body).toBe('# My Note\n\n');
+
+  const bodyOnly = createMemoryNoteRepository([], clock);
+  const bodyStore = createWorkspaceStore({ repository: bodyOnly, ...deps });
+  await bodyStore.load();
+  await bodyStore.create({ body: '自定义正文' });
+  expect(bodyStore.getSnapshot().active?.title).toBe('未命名笔记');
+  expect(bodyStore.getSnapshot().active?.body).toBe('自定义正文');
+});
+
+test('setLocale 切换后续状态提示语言，默认仍为简体', async () => {
+  const repository = createMemoryNoteRepository([], clock);
+  const store = createWorkspaceStore({ repository, ...deps });
+  await store.load();
+  await store.create();
+  store.updateTitle('新标题');
+  expect(store.getSnapshot().message).toBe('未保存');
+
+  store.setLocale?.('en');
+  store.updateBody('新正文');
+  expect(store.getSnapshot().message).toBe('Unsaved');
+  await store.remove('note-1');
+  expect(store.getSnapshot().message).toContain('Deleted');
+});
+
 test('REG-001 新建笔记后可编辑并保存到仓库', async () => {
   const repository = createMemoryNoteRepository([], clock);
   const store = createWorkspaceStore({ repository, ...deps });

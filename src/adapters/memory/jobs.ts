@@ -39,15 +39,15 @@ export function createMemoryJobQueue(options: MemoryJobQueueOptions = {}): JobQu
 
     async finish({ id, status, output, error }) {
       const current = records.get(id);
-      if (!current) throw new TouchstoneError('STATE_INVALID', `任务不存在：${id}`);
+      if (!current) throw new TouchstoneError('STATE_INVALID', `Job not found: ${id}`);
       if (current.status !== 'running') {
-        throw new TouchstoneError('STATE_INVALID', `任务已收尾：${id}`);
+        throw new TouchstoneError('STATE_INVALID', `Job already finished: ${id}`);
       }
       if (status === 'succeeded' && !output) {
-        throw new TouchstoneError('STATE_INVALID', `成功收尾必须带 output：${id}`);
+        throw new TouchstoneError('STATE_INVALID', `Successful completion requires output: ${id}`);
       }
       if (status === 'failed' && !error) {
-        throw new TouchstoneError('STATE_INVALID', `失败收尾必须带 error：${id}`);
+        throw new TouchstoneError('STATE_INVALID', `Failed completion requires error: ${id}`);
       }
       const record: JobRecord = {
         ...current,

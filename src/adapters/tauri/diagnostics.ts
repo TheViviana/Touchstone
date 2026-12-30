@@ -40,7 +40,7 @@ export function createTauriDiagnosticsExport(invoke: InvokeFn): DiagnosticsExpor
       try {
         const path = await invoke('diagnostics_export');
         if (typeof path !== 'string' || path.trim() === '') {
-          throw new TouchstoneError('STATE_INVALID', '诊断包导出结果格式非法');
+          throw new TouchstoneError('STATE_INVALID', 'Invalid diagnostics export result format');
         }
         return path;
       } catch (error) {
@@ -75,7 +75,7 @@ export function createTauriIntegrityCheck(invoke: InvokeFn): IntegrityCheck {
       try {
         const report = await invoke('integrity_check');
         if (!isIntegrityReport(report)) {
-          throw new TouchstoneError('STATE_INVALID', '完整性对账结果格式非法');
+          throw new TouchstoneError('STATE_INVALID', 'Invalid integrity check result format');
         }
         return report;
       } catch (error) {
@@ -119,7 +119,7 @@ export function createTauriTrash(invoke: InvokeFn): TrashPort {
       try {
         const entries: TrashEntryBinding[] | null = parseTrashEntries(await invoke('trash_list'));
         if (!entries) {
-          throw new TouchstoneError('STATE_INVALID', '回收站列表格式非法');
+          throw new TouchstoneError('STATE_INVALID', 'Invalid trash list format');
         }
         return entries;
       } catch (error) {
@@ -130,7 +130,7 @@ export function createTauriTrash(invoke: InvokeFn): TrashPort {
       try {
         const result = await invoke('trash_restore', { id });
         if (!isTrashRestoreResult(result)) {
-          throw new TouchstoneError('STATE_INVALID', '回收站恢复结果格式非法');
+          throw new TouchstoneError('STATE_INVALID', 'Invalid trash restore result format');
         }
         const checked: TrashRestoreResultBinding = result;
         return checked;

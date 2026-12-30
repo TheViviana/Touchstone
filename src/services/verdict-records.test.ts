@@ -490,3 +490,20 @@ test('句级标注写入失败回滚内存且不丢历史；保存相同内容�
   expect(changed.history).toHaveLength(2);
   expect(changed.history.at(-1)?.summary).toBe('判定「待验证」→「支持」');
 });
+
+test('句级标注校验错误按 locale 本地化，缺省保持简体', async () => {
+  const records = createVerdictRecords(createMemoryKeyValueStore());
+  await expect(
+    records.saveAnnotation('n1', { quote: '   ', verdict: 'open' }, 'open', 'en'),
+  ).rejects.toThrow('The annotation text cannot be empty');
+  await expect(records.removeAnnotation('missing', 'ann-1', 'en')).rejects.toThrow(
+    'No verdict record was found',
+  );
+  await records.saveAnnotation('n1', { quote: '句子', verdict: 'open' }, 'open', 'zh-Hant');
+  await expect(records.removeAnnotation('n1', 'ann-missing', 'zh-Hant')).rejects.toThrow(
+    '找不到要刪除的句級標註',
+  );
+  await expect(records.saveAnnotation('n1', { quote: '   ', verdict: 'open' })).rejects.toThrow(
+    '句级标注文本不能为空',
+  );
+});

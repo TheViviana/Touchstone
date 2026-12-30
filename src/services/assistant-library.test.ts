@@ -21,7 +21,7 @@ test('提示词库：两套界面默认提示词、增改删、导入与订阅',
   expect(promptLibrary.get('chat').length).toBe(2);
 
   expect(() => promptLibrary.save('editor', { name: '  ', content: 'x' })).toThrow(
-    '提示词名称和内容不能为空',
+    'Prompt name and content cannot be empty',
   );
   const saved = promptLibrary.save('editor', {
     name: '  我的提示词 ',
@@ -113,10 +113,14 @@ test('技能库：内置只读技能 + 新增、修改、导入与删除', () =>
   expect(skillLibrary.list()).toBe(skillLibrary.list());
   expect(() =>
     skillLibrary.save({ id: 'builtin-skill-brainstorming', name: '改', content: '改' }),
-  ).toThrow('内置技能不可修改');
-  expect(() => skillLibrary.remove('builtin-skill-brainstorming')).toThrow('内置技能不可删除');
+  ).toThrow('Built-in skills cannot be modified');
+  expect(() => skillLibrary.remove('builtin-skill-brainstorming')).toThrow(
+    'Built-in skills cannot be deleted',
+  );
 
-  expect(() => skillLibrary.save({ name: '', content: 'x' })).toThrow('技能名称和内容不能为空');
+  expect(() => skillLibrary.save({ name: '', content: 'x' })).toThrow(
+    'Skill name and content cannot be empty',
+  );
   const saved = skillLibrary.save({
     name: ' 引用规范 ',
     description: ' 说明 ',

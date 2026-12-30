@@ -16,7 +16,7 @@ test('返回非法路径或 IPC 拒绝时映射为错误', async () => {
   const empty = createTauriDiagnosticsExport(vi.fn(async () => '  '));
   await expect(empty.exportBundle()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '诊断包导出结果格式非法',
+    message: 'Invalid diagnostics export result format',
   });
   const nonString = createTauriDiagnosticsExport(vi.fn(async () => 42));
   await expect(nonString.exportBundle()).rejects.toMatchObject({ code: 'STATE_INVALID' });
@@ -51,7 +51,7 @@ test('调用 integrity_check 并校验报告结构', async () => {
 test('完整性报告格式非法或 IPC 拒绝时映射为错误', async () => {
   await expect(createTauriIntegrityCheck(vi.fn(async () => 42)).check()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '完整性对账结果格式非法',
+    message: 'Invalid integrity check result format',
   });
   await expect(
     createTauriIntegrityCheck(vi.fn(async () => ({ ...REPORT, missingFiles: [1] }))).check(),
@@ -74,7 +74,7 @@ test('回收站列表校验结构并调用 trash_list，非法条目拒绝', asy
 
   await expect(createTauriTrash(vi.fn(async () => 'bad')).list()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '回收站列表格式非法',
+    message: 'Invalid trash list format',
   });
   await expect(
     createTauriTrash(vi.fn(async () => [{ id: 1, originalPath: 'x', savedAt: 'y' }])).list(),
@@ -88,7 +88,7 @@ test('回收站恢复校验返回结构并传递 id', async () => {
   expect(invoke).toHaveBeenCalledWith('trash_restore', { id: 'id-1' });
   await expect(createTauriTrash(vi.fn(async () => ({}))).restore('id-1')).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '回收站恢复结果格式非法',
+    message: 'Invalid trash restore result format',
   });
 });
 
@@ -99,7 +99,7 @@ test('完整性报告为空值或缺字段时拒绝', async () => {
   const partial = { ...REPORT } as Partial<typeof REPORT>;
   delete partial.staleChunks;
   await expect(createTauriIntegrityCheck(vi.fn(async () => partial)).check()).rejects.toMatchObject(
-    { code: 'STATE_INVALID', message: '完整性对账结果格式非法' },
+    { code: 'STATE_INVALID', message: 'Invalid integrity check result format' },
   );
 });
 

@@ -34,7 +34,7 @@ describe('更新服务', () => {
     expect(await service.check()).toEqual({ available: false });
     await expect(service.download()).rejects.toMatchObject({
       code: 'STATE_INVALID',
-      message: '当前已是最新版本，无需下载',
+      message: 'Already up to date; nothing to download',
     });
   });
 
@@ -58,28 +58,30 @@ describe('更新服务', () => {
     const failure = await service.download().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(TouchstoneError);
     expect((failure as TouchstoneError).code).toBe('HTTP_TRANSPORT');
-    expect((failure as TouchstoneError).message).toContain('无法连接更新服务');
+    expect((failure as TouchstoneError).message).toContain('unable to reach the update service');
     expect((failure as TouchstoneError).retryable).toBe(true);
   });
 
   it('错误映射覆盖网络/签名/磁盘/权限与兜底', () => {
     expect(mapUpdaterError(new Error('offline'), 'check').code).toBe('HTTP_TRANSPORT');
     expect(mapUpdaterError(new Error('signature verify failed'), 'download').message).toContain(
-      '签名校验失败',
+      'signature verification failed',
     );
     expect(mapUpdaterError(new Error('ENOSPC no space'), 'download').code).toBe('DISK_FULL');
     expect(mapUpdaterError(new Error('permission denied write'), 'download').code).toBe(
       'FILE_READ_ONLY',
     );
     const fallback = mapUpdaterError(new Error('未知错误'), 'download');
-    expect(fallback.message).toContain('下载更新失败');
+    expect(fallback.message).toContain('Update download failed');
     expect(fallback.message).toContain('未知错误');
     const passthrough = new TouchstoneError('STATE_INVALID', '原样错误');
     expect(mapUpdaterError(passthrough, 'check')).toBe(passthrough);
-    expect(mapUpdaterError('not-error', 'relaunch').message).toContain('重启应用失败');
+    expect(mapUpdaterError('not-error', 'relaunch').message).toContain('Failed to restart the app');
     expect(mapUpdaterError(new Error('x'), 'rollback').code).toBe('FILE_READ_ONLY');
-    expect(mapUpdaterError(new Error('x'), 'rollback').message).toContain('回滚到上一版本失败');
-    expect(mapUpdaterError(new Error('x'), 'info').message).toContain('检查更新失败');
+    expect(mapUpdaterError(new Error('x'), 'rollback').message).toContain(
+      'Failed to roll back to the previous version',
+    );
+    expect(mapUpdaterError(new Error('x'), 'info').message).toContain('Update check failed');
   });
 
   it('启动检查默认关闭：关闭时不发网络请求；开启时检查且静默吞掉失败', async () => {

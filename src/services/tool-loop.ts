@@ -7,8 +7,11 @@ import {
   summarizeAgentToolArgs,
   toTouchstoneError,
   truncateToolResult,
+  DEFAULT_LOCALE,
+  applyOutputLanguage,
+  translate,
 } from '@kernel';
-import type { AgentParsedToolCall, AgentProposeNoteArgs } from '@kernel';
+import type { AgentParsedToolCall, AgentProposeNoteArgs, Locale } from '@kernel';
 import type { AgentDraftProposal, AgentDraftResult } from '@ports';
 import type {
   AgentToolEvent,
@@ -74,6 +77,8 @@ export interface ToolLoopInput {
   signal?: AbortSignal;
   /** 选中的技能允许通用回答时放宽「必须基于工具结果」约束（ADR 0091）。 */
   allowGeneral?: boolean;
+  /** 工具卡片可见文本（结果摘要 / 状态 / 提示）语言，缺省简体。 */
+  locale?: Locale;
   handlers?: ToolLoopHandlers;
 }
 
@@ -95,46 +100,39 @@ export interface ToolLoopDeps {
   executors: AgentToolExecutors;
 }
 
-const AGENT_SYSTEM_PROMPT = [
-  '你是砚 Touchstone 的对话助手。回答必须基于工具返回的知识库内容，不要编造工具结果或笔记内容。',
-  '引用知识库片段时在句末用 [n] 标注（n 从 1 开始，按检索命中顺序编号）。',
-  '只能使用提供的工具；与问题无关时直接回答。',
-  'propose_note 只会提出草稿：系统会等待用户点击确认后才把草稿写入待审核区（staging/），不要在回答中声称草稿已经保存。',
-].join('\n');
-
-const AGENT_GENERAL_SYSTEM_PROMPT = [
-  '你是砚 Touchstone 的对话助手。需要时可用工具检索知识库；引用知识库片段时在句末用 [n] 标注（n 从 1 开始，按检索命中顺序编号）。',
-  '本次启用的技能不要求只依据资料：可按你的知识给出通用回答，但必须标明哪些不是知识库原文，不要编造工具结果或笔记内容。',
-  '只能使用提供的工具；与问题无关时直接回答。',
-  'propose_note 只会提出草稿：系统会等待用户点击确认后才把草稿写入待审核区（staging/），不要在回答中声称草稿已经保存。',
-].join('\n');
-
 function buildSystemPrompt(
   extraPrompt?: string,
   memoryContext?: string,
   allowGeneral = false,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const parts = [allowGeneral ? AGENT_GENERAL_SYSTEM_PROMPT : AGENT_SYSTEM_PROMPT];
+  const parts = [
+    translate(locale, allowGeneral ? 'system.chat.agentGeneralPrompt' : 'system.chat.agentPrompt'),
+  ];
   if (extraPrompt && extraPrompt.trim() !== '') parts.push(extraPrompt.trim());
   if (memoryContext && memoryContext.trim() !== '')
-    parts.push(`长期回忆：\n${memoryContext.trim()}`);
-  return parts.join('\n\n');
+    parts.push(`${translate(locale, 'system.chat.label.memoryContext')}\n${memoryContext.trim()}`);
+  return applyOutputLanguage(parts.join('\n\n'), locale);
 }
 
-function resultSummary(name: string, payload: unknown, fallback: string): string {
+function resultSummary(name: string, payload: unknown, fallback: string, locale: Locale): string {
   if (name === 'search_notes') {
     const hits = Array.isArray((payload as { hits?: unknown }).hits)
       ? (payload as { hits: Array<{ doc?: string }> }).hits
       : [];
-    if (hits.length === 0) return '检索命中 0 条';
+    if (hits.length === 0) return translate(locale, 'service.chat.tool.searchHitsNone');
     const docs = hits
       .slice(0, 2)
       .map((hit) => String(hit.doc ?? ''))
       .filter(Boolean);
-    return `检索命中 ${hits.length} 条${docs.length > 0 ? `：${docs.join('、')}` : ''}`.slice(
-      0,
-      160,
-    );
+    const summary =
+      docs.length > 0
+        ? translate(locale, 'service.chat.tool.searchHitsWithDocs', {
+            count: hits.length,
+            docs: docs.join(translate(locale, 'service.chat.listSeparator')),
+          })
+        : translate(locale, 'service.chat.tool.searchHits', { count: hits.length });
+    return summary.slice(0, 160);
   }
   return fallback.slice(0, 160);
 }
@@ -143,6 +141,7 @@ async function executeReadTool(
   call: AgentParsedToolCall,
   executors: AgentToolExecutors,
   citations: CitationDocument[],
+  locale: Locale,
 ): Promise<{ ok: true; payload: unknown; summary: string } | { ok: false; error: string }> {
   if (call.name === 'search_notes') {
     const args = call.args as { query: string; topK?: number };
@@ -166,14 +165,19 @@ async function executeReadTool(
         text: hit.text,
       })),
     };
-    return { ok: true, payload, summary: resultSummary(call.name, payload, '') };
+    return { ok: true, payload, summary: resultSummary(call.name, payload, '', locale) };
   }
   if (call.name === 'read_passage') {
     const args = call.args as { noteId: string; offset?: number; length?: number };
     const offset = args.offset ?? 0;
     const length = args.length ?? 1200;
     const passage = await executors.readPassage(args.noteId, offset, length);
-    if (!passage) return { ok: false, error: `未找到笔记：${args.noteId}` };
+    if (!passage) {
+      return {
+        ok: false,
+        error: translate(locale, 'service.chat.tool.noteNotFound', { id: args.noteId }),
+      };
+    }
     const payload = {
       ok: true,
       title: passage.title,
@@ -184,14 +188,18 @@ async function executeReadTool(
     return {
       ok: true,
       payload,
-      summary: `读取《${passage.title}》${passage.text.length} 字（共 ${passage.total} 字）`,
+      summary: translate(locale, 'service.chat.tool.passageFound', {
+        title: passage.title,
+        length: passage.text.length,
+        total: passage.total,
+      }),
     };
   }
   const documents = await executors.listPublished();
   return {
     ok: true,
     payload: { ok: true, documents },
-    summary: `已发布文档 ${documents.length} 篇`,
+    summary: translate(locale, 'service.chat.tool.publishedDocs', { count: documents.length }),
   };
 }
 
@@ -244,6 +252,7 @@ export function createToolLoop(deps: ToolLoopDeps): AgentToolLoop {
   return {
     async run(input: ToolLoopInput): Promise<ToolLoopResult> {
       const handlers = input.handlers ?? {};
+      const locale = input.locale ?? DEFAULT_LOCALE;
       const messages: ToolChatMessage[] = [
         {
           role: 'system',
@@ -251,6 +260,7 @@ export function createToolLoop(deps: ToolLoopDeps): AgentToolLoop {
             input.extraPrompt,
             input.memoryContext,
             input.allowGeneral === true,
+            locale,
           ),
         },
         ...(input.history ?? []).map((turn): ToolChatMessage => ({
@@ -299,7 +309,9 @@ export function createToolLoop(deps: ToolLoopDeps): AgentToolLoop {
           const call: ToolCall = calls[i]!;
           const id = call.id || `call-${round}-${i}`;
           if (totalCalls >= AGENT_MAX_TOOL_CALLS) {
-            const error = `超过单轮工具调用上限（${AGENT_MAX_TOOL_CALLS} 次）`;
+            const error = translate(locale, 'service.chat.tool.callLimit', {
+              max: AGENT_MAX_TOOL_CALLS,
+            });
             emit({
               id,
               name: call.function.name,
@@ -340,7 +352,7 @@ export function createToolLoop(deps: ToolLoopDeps): AgentToolLoop {
           const argsSummary = summarizeAgentToolArgs(toolName, parsed.call.args);
           if (toolName === 'propose_note') {
             const args = parsed.call.args as AgentProposeNoteArgs;
-            const pending = '等待用户确认：草稿尚未写入；用户确认后只会写入待审核区（staging/）。';
+            const pending = translate(locale, 'service.chat.tool.pendingConfirm');
             emit({
               id,
               name: toolName,
@@ -361,7 +373,7 @@ export function createToolLoop(deps: ToolLoopDeps): AgentToolLoop {
           }
           emit({ id, name: toolName, argsSummary, status: 'running' });
           try {
-            const outcome = await executeReadTool(parsed.call, deps.executors, citations);
+            const outcome = await executeReadTool(parsed.call, deps.executors, citations, locale);
             if (!outcome.ok) {
               emit({ id, name: toolName, argsSummary, status: 'error', error: outcome.error });
               messages.push({
@@ -395,8 +407,8 @@ export function createToolLoop(deps: ToolLoopDeps): AgentToolLoop {
 
       if (answer === '') {
         answer = exceeded
-          ? `已达到最大工具调用轮次（${AGENT_MAX_ROUNDS} 轮），请缩小问题范围后重试。`
-          : '模型没有返回回答内容，请重试。';
+          ? translate(locale, 'service.chat.tool.maxRounds', { rounds: AGENT_MAX_ROUNDS })
+          : translate(locale, 'service.chat.tool.emptyAnswer');
       }
       handlers.onDelta?.(answer);
       return { answer, citations, events, rounds, exceeded };

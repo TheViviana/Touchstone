@@ -44,10 +44,10 @@ const CONTROL_CHARS = /\p{Cc}/u;
 export function normalizeLlmKey(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === '') {
-    throw new TouchstoneError('STATE_INVALID', 'API Key 不能为空');
+    throw new TouchstoneError('STATE_INVALID', 'API key cannot be empty');
   }
   if (new TextEncoder().encode(trimmed).length > MAX_LLM_KEY_BYTES || CONTROL_CHARS.test(trimmed)) {
-    throw new TouchstoneError('STATE_INVALID', 'API Key 格式不合法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid API key format');
   }
   return trimmed;
 }
@@ -101,7 +101,10 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
 
     async loadConfig() {
       if (!deps.config) {
-        throw new TouchstoneError('CONFIG_INVALID', '当前环境不支持读取配置文件');
+        throw new TouchstoneError(
+          'CONFIG_INVALID',
+          'Reading configuration is not supported in this environment',
+        );
       }
       try {
         return await deps.config.load();
@@ -112,7 +115,10 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
 
     async saveConfig(values) {
       if (!deps.config) {
-        throw new TouchstoneError('CONFIG_INVALID', '当前环境不支持写入配置文件');
+        throw new TouchstoneError(
+          'CONFIG_INVALID',
+          'Writing configuration is not supported in this environment',
+        );
       }
       try {
         const saved = await deps.config.save(values);

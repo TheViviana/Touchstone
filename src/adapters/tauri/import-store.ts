@@ -112,7 +112,7 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
     async discardStaging(noteId) {
       const note = await readStaging(noteId);
       if (!note) {
-        throw new TouchstoneError('STATE_INVALID', `暂存笔记不存在：${noteId}`);
+        throw new TouchstoneError('STATE_INVALID', `Staging note not found: ${noteId}`);
       }
       return fs.moveToTrash(`staging/${noteId}.md`);
     },

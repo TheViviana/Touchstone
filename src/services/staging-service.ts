@@ -1,10 +1,11 @@
-import type { CoverageMetric, CoverageReport, Note } from '@kernel';
+import type { CoverageMetric, CoverageReport, Locale, Note } from '@kernel';
 import {
   acknowledgeMetric,
   addCounts,
   buildRatios,
   confirmBlock as confirmRemovedBlock,
   countMarkdown,
+  DEFAULT_LOCALE,
   ensureReviewable,
   judgeCoverage,
   normalizeCoverage,
@@ -12,6 +13,7 @@ import {
   restoreBlock as restoreRemovedBlock,
   restoreBlockToBody,
   TouchstoneError,
+  translate,
 } from '@kernel';
 import type { Cleaner, Clock, ImportStore, NoteRepository } from '@ports';
 import type { ImportService } from './import-service';
@@ -39,27 +41,32 @@ export interface StagingServiceDeps {
 }
 
 export interface StagingService {
-  import(paths: string[]): Promise<StagedReview[]>;
+  import(paths: string[], locale?: Locale): Promise<StagedReview[]>;
   /** 重启后仍能列出 staging/ 下全部待审项（按 updatedAt 倒序）。 */
   list(): Promise<StagedReview[]>;
-  review(noteId: string): Promise<StagedReview>;
+  review(noteId: string, locale?: Locale): Promise<StagedReview>;
   /** 对暂存正文执行 clean 清洗（去页眉页脚/页码、合并断行），写回正文与 clean 报告。 */
-  clean(noteId: string): Promise<StagedReview>;
+  clean(noteId: string, locale?: Locale): Promise<StagedReview>;
   /** 确认某处删除合理：写回报告并重算判定。 */
-  confirmBlock(noteId: string, index: number): Promise<StagedReview>;
+  confirmBlock(noteId: string, index: number, locale?: Locale): Promise<StagedReview>;
   /** 恢复某处删除：块文本插回正文，正文与报告一并落盘。 */
-  restoreBlock(noteId: string, index: number): Promise<StagedReview>;
+  restoreBlock(noteId: string, index: number, locale?: Locale): Promise<StagedReview>;
   /** 逐指标确认缺失：理由为空抛 STATE_INVALID，确认只做兜底。 */
-  acknowledge(noteId: string, metric: CoverageMetric, reason: string): Promise<StagedReview>;
+  acknowledge(
+    noteId: string,
+    metric: CoverageMetric,
+    reason: string,
+    locale?: Locale,
+  ): Promise<StagedReview>;
   /** 就地改正文后重测：只重算比例与判定，不重新转换。 */
-  remeasure(noteId: string, body: string): Promise<StagedReview>;
+  remeasure(noteId: string, body: string, locale?: Locale): Promise<StagedReview>;
   /** 重转：复用原件与导入记录，重新执行一次转换并覆盖暂存稿。 */
-  retransform(noteId: string): Promise<StagedReview>;
+  retransform(noteId: string, locale?: Locale): Promise<StagedReview>;
   /** 读回原件文本用于差异预览；没有导入记录时返回 null，二进制原件 text 为 null。 */
-  originalText(noteId: string): Promise<StagingOriginal | null>;
+  originalText(noteId: string, locale?: Locale): Promise<StagingOriginal | null>;
   /** 丢弃暂存稿：移入垃圾箱，原件与导入记录保留。 */
   discard(noteId: string): Promise<string>;
-  enterReview(noteId: string): Promise<Note>;
+  enterReview(noteId: string, locale?: Locale): Promise<Note>;
 }
 
 /**
@@ -68,19 +75,28 @@ export interface StagingService {
  * 这里只守住"报告不达标不许进审核"这条服务级底线。
  */
 export function createStagingService(deps: StagingServiceDeps): StagingService {
-  async function review(noteId: string): Promise<StagedReview> {
+  async function review(noteId: string, locale: Locale = DEFAULT_LOCALE): Promise<StagedReview> {
     const note = await deps.importStore.readStaging(noteId);
     if (!note) {
-      throw new TouchstoneError('STATE_INVALID', `暂存笔记不存在：${noteId}`);
+      throw new TouchstoneError(
+        'STATE_INVALID',
+        translate(locale, 'service.staging.review.notFound', { noteId }),
+      );
     }
     const raw = await deps.importStore.readCoverage(noteId);
     // 旧版报告缺字段时补齐并从计数重算判定，避免界面因 undefined 崩溃。
     return { note, report: raw ? normalizeCoverage(raw, note.source.kind) : null };
   }
 
-  function requireReport(item: StagedReview, action: string): CoverageReport {
+  function requireReport(item: StagedReview, action: string, locale: Locale): CoverageReport {
     if (!item.report) {
-      throw new TouchstoneError('STATE_INVALID', `缺少覆盖报告，不能${action}：${item.note.id}`);
+      throw new TouchstoneError(
+        'STATE_INVALID',
+        translate(locale, 'service.staging.review.missingReport', {
+          action,
+          noteId: item.note.id,
+        }),
+      );
     }
     return item.report;
   }
@@ -129,11 +145,11 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
   }
 
   return {
-    async import(paths) {
+    async import(paths, locale = DEFAULT_LOCALE) {
       const outcomes = await deps.imports.start(paths);
       const reviews: StagedReview[] = [];
       for (const outcome of outcomes) {
-        reviews.push(await review(outcome.noteId));
+        reviews.push(await review(outcome.noteId, locale));
       }
       return reviews;
     },
@@ -150,8 +166,8 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
 
     review,
 
-    async clean(noteId) {
-      const item = await review(noteId);
+    async clean(noteId, locale = DEFAULT_LOCALE) {
+      const item = await review(noteId, locale);
       const cleaned = await deps.cleaner.clean(item.note.body);
       const { path, report } = await cleanReport(item.note, item.report, cleaned);
       const next: Note = {
@@ -164,10 +180,10 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       return { note: next, report };
     },
 
-    async confirmBlock(noteId, index) {
-      const item = await review(noteId);
+    async confirmBlock(noteId, index, locale = DEFAULT_LOCALE) {
+      const item = await review(noteId, locale);
       const next = confirmRemovedBlock(
-        requireReport(item, '确认删除块'),
+        requireReport(item, translate(locale, 'service.staging.action.confirmBlock'), locale),
         index,
         item.note.source.kind,
       );
@@ -175,9 +191,13 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       return { note: item.note, report: next };
     },
 
-    async restoreBlock(noteId, index) {
-      const item = await review(noteId);
-      const report = requireReport(item, '恢复删除块');
+    async restoreBlock(noteId, index, locale = DEFAULT_LOCALE) {
+      const item = await review(noteId, locale);
+      const report = requireReport(
+        item,
+        translate(locale, 'service.staging.action.restoreBlock'),
+        locale,
+      );
       const { report: withoutBlock, block } = restoreRemovedBlock(
         report,
         index,
@@ -200,10 +220,10 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       return writeNote({ ...item.note, body }, withRestoredSource ?? withoutBlock);
     },
 
-    async acknowledge(noteId, metric, reason) {
-      const item = await review(noteId);
+    async acknowledge(noteId, metric, reason, locale = DEFAULT_LOCALE) {
+      const item = await review(noteId, locale);
       const next = acknowledgeMetric(
-        requireReport(item, '确认覆盖指标'),
+        requireReport(item, translate(locale, 'service.staging.action.acknowledge'), locale),
         metric,
         reason,
         deps.clock.now(),
@@ -213,31 +233,42 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       return { note: item.note, report: next };
     },
 
-    async remeasure(noteId, body) {
-      const item = await review(noteId);
-      return writeNote({ ...item.note, body }, requireReport(item, '重测正文'));
+    async remeasure(noteId, body, locale = DEFAULT_LOCALE) {
+      const item = await review(noteId, locale);
+      return writeNote(
+        { ...item.note, body },
+        requireReport(item, translate(locale, 'service.staging.action.remeasure'), locale),
+      );
     },
 
-    async retransform(noteId) {
+    async retransform(noteId, locale = DEFAULT_LOCALE) {
       const record = await deps.importStore.findRecordByNoteId(noteId);
       if (!record) {
-        throw new TouchstoneError('STATE_INVALID', `找不到导入记录，不能重转：${noteId}`);
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.staging.retransform.noRecord', { noteId }),
+        );
       }
       const [outcome] = await deps.imports.start([record.originalPath], { force: true });
       if (!outcome) {
-        throw new TouchstoneError('STATE_INVALID', `重转没有产出暂存稿：${noteId}`);
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.staging.retransform.noOutput', { noteId }),
+        );
       }
-      return review(outcome.noteId);
+      return review(outcome.noteId, locale);
     },
 
-    async originalText(noteId) {
+    async originalText(noteId, locale = DEFAULT_LOCALE) {
       const record = await deps.importStore.findRecordByNoteId(noteId);
       if (!record) return null;
       if (record.kind !== 'markdown' && record.kind !== 'html') {
         return {
           kind: record.kind,
           text: null,
-          reason: `${record.kind.toUpperCase()} 原件不是可读文本，无法逐行对比`,
+          reason: translate(locale, 'service.staging.original.binary', {
+            kind: record.kind.toUpperCase(),
+          }),
         };
       }
       try {
@@ -247,7 +278,11 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
           reason: null,
         };
       } catch {
-        return { kind: record.kind, text: null, reason: '原件读取失败，无法逐行对比' };
+        return {
+          kind: record.kind,
+          text: null,
+          reason: translate(locale, 'service.staging.original.readFailed'),
+        };
       }
     },
 
@@ -255,8 +290,8 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       return deps.importStore.discardStaging(noteId);
     },
 
-    async enterReview(noteId) {
-      const { note, report } = await review(noteId);
+    async enterReview(noteId, locale = DEFAULT_LOCALE) {
+      const { note, report } = await review(noteId, locale);
       ensureReviewable(report, noteId);
       const promoted: Note = { ...note, status: 'reviewed', updatedAt: deps.clock.now() };
       // 先入库再清暂存：入库失败时暂存稿还在，用户可重试；入库成功但清理失败时
@@ -267,7 +302,7 @@ export function createStagingService(deps: StagingServiceDeps): StagingService {
       } catch (error) {
         throw new TouchstoneError(
           'STATE_INVALID',
-          `笔记已进入知识库，但暂存稿未清理，请重试「进入审核」：${noteId}`,
+          translate(locale, 'service.staging.enterReview.cleanupFailed', { noteId }),
           { cause: error },
         );
       }

@@ -97,7 +97,7 @@ test('未接入进程执行器时明确说明缺进程桥', async () => {
   const result = await probeMineru({ env: { PATH: '/usr/bin' }, exists: async () => true });
 
   expect(result.available).toBe(false);
-  expect(result.reason).toContain('进程桥');
+  expect(result.reason).toContain('process bridge');
 });
 
 test('探测命令失败或退出码非零都给不可用原因', async () => {
@@ -116,7 +116,7 @@ test('探测命令失败或退出码非零都给不可用原因', async () => {
     exists: available(['/opt/mineru']),
     run: async () => ({ code: 2, stdout: '', stderr: 'boom' }),
   });
-  expect(failed.reason).toContain('退出码 2');
+  expect(failed.reason).toContain('exit code 2');
 });
 
 test('版本号解析与窗口判断覆盖两段式与三段式', () => {

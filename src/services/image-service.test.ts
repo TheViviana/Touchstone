@@ -167,6 +167,22 @@ test('save 写入 attachments（generated.<ext>）并拒绝空内容；markdown 
   expect(service.markdown('attachments/a.png', '  ')).toBe('![配图](attachments/a.png)');
 });
 
+test('英文 locale：空提示词、空图片与 markdown 兜底 alt 用英文，不传参仍是简体', async () => {
+  const service = createImageService({
+    port: port(),
+    attachments: { save: vi.fn(async () => 'attachments/x.png') },
+  });
+  await expect(service.generate({ prompt: '  ' }, 'en')).rejects.toThrow('Enter an image prompt');
+  await expect(
+    service.save(
+      { id: 'i1', bytes: new Uint8Array(), mediaType: 'image/png', extension: 'png' },
+      'en',
+    ),
+  ).rejects.toThrow('Image data is empty and cannot be saved');
+  expect(service.markdown('attachments/a.png', '  ', 'en')).toBe('![Image](attachments/a.png)');
+  expect(service.markdown('attachments/a.png', '  ')).toBe('![配图](attachments/a.png)');
+});
+
 test('与 OpenAI 图像适配器串成完整链路：base64 响应落盘前的字节与扩展名', async () => {
   const transport: ImageTransport = {
     models: vi.fn(async () => ({

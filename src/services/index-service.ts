@@ -97,10 +97,11 @@ function normalizeVector(vector: number[]): number[] {
 
 function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(new TouchstoneError('CANCELLED', '索引重建已取消'));
+  if (signal.aborted)
+    return Promise.reject(new TouchstoneError('CANCELLED', 'Index rebuild cancelled'));
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => {
-      reject(new TouchstoneError('CANCELLED', '索引重建已取消'));
+      reject(new TouchstoneError('CANCELLED', 'Index rebuild cancelled'));
     };
     signal.addEventListener('abort', onAbort, { once: true });
     promise.then(
@@ -136,7 +137,10 @@ async function readPublishedDocs(
     try {
       parsed = JSON.parse(raw);
     } catch {
-      throw new TouchstoneError('RAG_VERIFY_FAILED', `发布文档不是合法 JSON：${file}`);
+      throw new TouchstoneError(
+        'RAG_VERIFY_FAILED',
+        `Published document is not valid JSON: ${file}`,
+      );
     }
     const record = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as Record<
       string,
@@ -163,7 +167,7 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
   async function rebuild(input?: { signal?: AbortSignal }): Promise<IndexRebuildReport> {
     const started = Date.now();
     const signal = input?.signal;
-    if (signal?.aborted) throw new TouchstoneError('CANCELLED', '索引重建已取消');
+    if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Index rebuild cancelled');
     const docs = await readPublishedDocs(deps.storage, docsDir);
     // 一次重建内固定同一份切块配置：计划、切块与 manifest 指纹必须来自同一快照。
     const chunkOptions = deps.chunkOptions();
@@ -221,12 +225,15 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
             if (contexts.length !== batch.length) {
               throw new TouchstoneError(
                 'LLM_UNAVAILABLE',
-                `上下文条数不一致：期望 ${batch.length}，实际 ${contexts.length}`,
+                `Context count mismatch: expected ${batch.length}, got ${contexts.length}`,
               );
             }
             const normalized = contexts.map(normalizeGeneratedContext);
             if (normalized.some((context) => context === '')) {
-              throw new TouchstoneError('LLM_UNAVAILABLE', '上下文生成返回了空上下文');
+              throw new TouchstoneError(
+                'LLM_UNAVAILABLE',
+                'Context generation returned an empty context',
+              );
             }
             normalized.forEach((context, position) => {
               const index = batch[position]!;
@@ -237,7 +244,7 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
             });
             batchResolved = true;
           } catch (error) {
-            if (signal?.aborted) throw new TouchstoneError('CANCELLED', '索引重建已取消');
+            if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Index rebuild cancelled');
             // 单批失败在上限内重试一次；仍失败或预算用尽则本篇余下块回退确定性上下文。
             void error;
           }
@@ -278,7 +285,7 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
     }
 
     for (const doc of docs) {
-      if (signal?.aborted) throw new TouchstoneError('CANCELLED', '索引重建已取消');
+      if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Index rebuild cancelled');
       const reusable =
         !plan.fullRebuild && !plan.rebuildDocIds.includes(doc.docId)
           ? previousRows.get(doc.docId)
@@ -317,14 +324,14 @@ export function createIndexService(deps: IndexServiceDeps): IndexMaintenanceServ
       if (embedded.vectors.length !== docChunks.length) {
         throw new TouchstoneError(
           'RAG_VERIFY_FAILED',
-          `嵌入条数不一致：${doc.docId} 期望 ${docChunks.length}，实际 ${embedded.vectors.length}`,
+          `Embedding count mismatch: ${doc.docId} expected ${docChunks.length}, got ${embedded.vectors.length}`,
         );
       }
       if (dim === 0) dim = embedded.dim;
       if (embedded.dim !== dim) {
         throw new TouchstoneError(
           'RAG_VERIFY_FAILED',
-          `嵌入维度变化：原 ${dim} 维，当前 ${embedded.dim} 维，请全量重建`,
+          `Embedding dimension changed: was ${dim}, now ${embedded.dim}; run a full rebuild`,
         );
       }
       embeddedModel = embedded.model;
@@ -449,7 +456,10 @@ export function createIndexMaintenance(
         };
       } catch (error) {
         if (timedOut) {
-          throw new TouchstoneError('RAG_PUBLISH_FAILED', `索引重建超时（${timeoutMs}ms）`);
+          throw new TouchstoneError(
+            'RAG_PUBLISH_FAILED',
+            `Index rebuild timed out (${timeoutMs}ms)`,
+          );
         }
         throw error;
       } finally {

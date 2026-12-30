@@ -185,7 +185,7 @@ export function createOnlineTranslate(options: OnlineTranslateOptions = {}): Onl
     params: readonly (readonly [string, string])[],
     signal?: AbortSignal,
   ): Promise<Response> {
-    if (isAborted(signal)) throw new TouchstoneError('CANCELLED', '已取消翻译');
+    if (isAborted(signal)) throw new TouchstoneError('CANCELLED', 'Translation cancelled');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const forward = (): void => controller.abort();
@@ -210,26 +210,29 @@ export function createOnlineTranslate(options: OnlineTranslateOptions = {}): Onl
     try {
       response = await send(url, params, signal);
     } catch {
-      if (isAborted(signal)) throw new TouchstoneError('CANCELLED', '已取消翻译');
+      if (isAborted(signal)) throw new TouchstoneError('CANCELLED', 'Translation cancelled');
       // 两个端点均偶发瞬断：单次重试覆盖瞬时抖动，第二连失败返回首错误文案。
       await new Promise<void>((resolveDelay) => {
         setTimeout(resolveDelay, retryDelayMs);
       });
-      if (isAborted(signal)) throw new TouchstoneError('CANCELLED', '已取消翻译');
+      if (isAborted(signal)) throw new TouchstoneError('CANCELLED', 'Translation cancelled');
       try {
         response = await send(url, params, signal);
       } catch {
-        if (isAborted(signal)) throw new TouchstoneError('CANCELLED', '已取消翻译');
-        throw new TouchstoneError('LLM_UNAVAILABLE', '联网翻译网络请求失败');
+        if (isAborted(signal)) throw new TouchstoneError('CANCELLED', 'Translation cancelled');
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'Online translation request failed');
       }
     }
     if (!response.ok) {
-      throw new TouchstoneError('LLM_UNAVAILABLE', '联网翻译服务返回错误状态');
+      throw new TouchstoneError(
+        'LLM_UNAVAILABLE',
+        'Online translation service returned an error status',
+      );
     }
     try {
       return (await response.json()) as unknown;
     } catch {
-      throw new TouchstoneError('LLM_UNAVAILABLE', '联网翻译响应格式非法');
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'Online translation response is not valid');
     }
   }
 
@@ -250,7 +253,8 @@ export function createOnlineTranslate(options: OnlineTranslateOptions = {}): Onl
       signal,
     );
     const parsed = parseGoogle(payload);
-    if (parsed === null) throw new TouchstoneError('LLM_UNAVAILABLE', '联网翻译未返回译文');
+    if (parsed === null)
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'Online translation returned no translation');
     return parsed;
   }
 
@@ -268,7 +272,8 @@ export function createOnlineTranslate(options: OnlineTranslateOptions = {}): Onl
       signal,
     );
     const parsed = parseMyMemory(payload);
-    if (parsed === null) throw new TouchstoneError('LLM_UNAVAILABLE', '联网翻译未返回译文');
+    if (parsed === null)
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'Online translation returned no translation');
     return parsed;
   }
 
@@ -376,18 +381,18 @@ export function createOnlineTranslate(options: OnlineTranslateOptions = {}): Onl
   return {
     async translate(text, targetLang, handlers) {
       const trimmed = text.trim();
-      if (trimmed === '') throw new TouchstoneError('STATE_INVALID', '没有可翻译的内容');
+      if (trimmed === '') throw new TouchstoneError('STATE_INVALID', 'Nothing to translate');
       const code = langCode(targetLang);
-      if (code === null) throw new TouchstoneError('STATE_INVALID', '不支持的目标语言');
+      if (code === null) throw new TouchstoneError('STATE_INVALID', 'Unsupported target language');
       const segments = planSegments(trimmed);
-      if (segments.length === 0) throw new TouchstoneError('STATE_INVALID', '没有可翻译的内容');
+      if (segments.length === 0) throw new TouchstoneError('STATE_INVALID', 'Nothing to translate');
 
       const signal = handlers.signal;
       let tracker: TranslateProgress = { done: 0, total: segments.length };
       handlers.onProgress?.({ ...tracker });
 
       const first = segments[0];
-      if (first === undefined) throw new TouchstoneError('STATE_INVALID', '没有可翻译的内容');
+      if (first === undefined) throw new TouchstoneError('STATE_INVALID', 'Nothing to translate');
       const output = await raceProviders(
         translateWithProvider('google', first.source, code, signal),
         translateWithProvider('mymemory', first.source, code, signal),
@@ -397,7 +402,7 @@ export function createOnlineTranslate(options: OnlineTranslateOptions = {}): Onl
       const outputs: string[] = [output.fullText];
 
       for (const segment of segments.slice(1)) {
-        if (isAborted(signal)) throw new TouchstoneError('CANCELLED', '已取消翻译');
+        if (isAborted(signal)) throw new TouchstoneError('CANCELLED', 'Translation cancelled');
         const next = await translateWithFallback(preferred, (provider) =>
           translateWithProvider(provider, segment.source, code, signal),
         );

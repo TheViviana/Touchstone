@@ -88,7 +88,7 @@ test('RAG 未提供检索能力时构造报错；无流式能力时不暴露 str
       model: { chat: vi.fn(), async *stream() {} },
       prefs: () => ({ ...DEFAULT_CHAT_PREFERENCES }),
     }),
-  ).toThrow(/检索能力/);
+  ).toThrow(/retrieval capability/);
   const source = createModelAwareCitationSource({
     rag: { ask: vi.fn(), feedback: vi.fn() },
     retrieval: { search: vi.fn(async () => []) },
@@ -295,4 +295,27 @@ test('直连模型：allowGeneral 允许空命中直达模型并用通用提示�
   expect(streamed.answer).toBe('流式通用');
   expect(streamed.citations).toEqual([]);
   expect(onDelta).toHaveBeenCalledWith('流式通用');
+});
+
+test('英文界面下默认拒答文案随 locale，自定义拒答保持用户设置', async () => {
+  const englishRefusal = 'The reference material does not contain a clear basis for this question.';
+  const rag = ragFake();
+  rag.search.mockResolvedValue([]);
+  const model = { chat: vi.fn(async () => ({ content: 'unused' })), async *stream() {} };
+  const source = createModelAwareCitationSource({
+    rag,
+    model,
+    prefs: () => ({ ...DEFAULT_CHAT_PREFERENCES }),
+  });
+  expect((await source.ask('无资料', { model: 'm1', locale: 'en' })).answer).toBe(englishRefusal);
+  expect(
+    (await source.streamAsk!('无资料', { model: 'm1', locale: 'en', onDelta: vi.fn() })).answer,
+  ).toBe(englishRefusal);
+
+  const custom = createModelAwareCitationSource({
+    rag,
+    model,
+    prefs: () => ({ ...DEFAULT_CHAT_PREFERENCES, refusalResponse: '自定义拒答' }),
+  });
+  expect((await custom.ask('无资料', { model: 'm1', locale: 'en' })).answer).toBe('自定义拒答');
 });

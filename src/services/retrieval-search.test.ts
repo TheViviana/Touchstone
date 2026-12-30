@@ -563,3 +563,21 @@ test('快排辅助上下文：同章节相邻优先、次块章节多样、只�
   expect(tightAux.map((hit) => hit.chunk_id)).toEqual(['a1', 'a2']);
   expect(tightAux.reduce((sum, hit) => sum + hit.text.length, 0)).toBeLessThanOrEqual(150);
 });
+
+test('locale=en 时重排降级 warning 为英文', async () => {
+  const d = await setup();
+  const service = createRetrievalService({
+    embedding: d.embedding,
+    vectorIndex: d.vectorIndex,
+    keyword: createKernelKeywordIndex(),
+    rerank: {
+      rerank: async () => {
+        throw new Error('boom');
+      },
+    },
+    settings: () => ({ ...d.settings, rerank: true }),
+    locale: 'en',
+  });
+  const outcome = await service.search('备份策略是什么');
+  expect(outcome.warnings).toContain('Rerank failed; fell back to RRF scores: boom');
+});

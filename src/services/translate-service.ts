@@ -11,6 +11,7 @@
  * 取消用代次令牌 + AbortSignal 双保险：旧链条即使底层晚返回也不会再往界面推段。
  */
 import {
+  DEFAULT_LOCALE,
   TouchstoneError,
   buildTranslationAlignment,
   contentHashOf,
@@ -21,9 +22,10 @@ import {
   restoreTranslateUrls,
   reusableTranslationSegments,
   toTouchstoneError,
+  translate,
   translatableParagraphs,
 } from '@kernel';
-import type { TranslateParagraph } from '@kernel';
+import type { Locale, TranslateParagraph } from '@kernel';
 import type {
   Clock,
   OnlineTranslatePort,
@@ -66,6 +68,8 @@ export interface TranslateStartArgs {
   readonly targetLang: string;
   /** 当前笔记 id；与 `store` 同时存在时启用缓存复用与落盘。 */
   readonly noteId?: string;
+  /** 展示文案语言；缺省简体，旧调用与测试行为不变。 */
+  readonly locale?: Locale;
   readonly handlers: TranslateHandlers;
 }
 
@@ -76,8 +80,8 @@ export interface TranslateService {
   cancel(): void;
 }
 
-function cancelled(): TouchstoneError {
-  return new TouchstoneError('CANCELLED', '已取消翻译');
+function cancelled(locale: Locale): TouchstoneError {
+  return new TouchstoneError('CANCELLED', translate(locale, 'service.content.translate.cancelled'));
 }
 
 interface SaveEntriesArgs {
@@ -121,6 +125,7 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
     signal: AbortSignal,
     run: number,
     initialDone: number,
+    locale: Locale,
   ): Promise<void> {
     // 不设段数上限：长文按块串行翻译，段落再多也逐块跑完。
     const chunks = planTranslateChunks(paragraphs);
@@ -129,30 +134,34 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
     handlers.onProgress?.({ done, total });
 
     for (const chunk of chunks) {
-      if (run !== generation || signal.aborted) throw cancelled();
+      if (run !== generation || signal.aborted) throw cancelled(locale);
       // URL 不送模型：发送前用 `[[URLn]]` 占位，译文回来后原位还原。
       const masked = maskTranslateUrls(chunk.text);
       let translated: string | null = null;
       let lastError: unknown = null;
       for (let attempt = 0; attempt < 2 && translated === null; attempt += 1) {
         if (attempt > 0) await delay(deps.retryDelayMs ?? 400);
-        if (run !== generation || signal.aborted) throw cancelled();
+        if (run !== generation || signal.aborted) throw cancelled(locale);
         try {
           translated = await chat.translate(masked.text, targetLang, {
             onDelta: () => undefined,
             signal,
+            locale,
           });
         } catch (error) {
-          if (signal.aborted) throw cancelled();
+          if (signal.aborted) throw cancelled(locale);
           lastError = error;
         }
       }
       if (translated === null) {
         throw lastError instanceof Error
           ? lastError
-          : new TouchstoneError('LLM_UNAVAILABLE', 'AI 翻译失败');
+          : new TouchstoneError(
+              'LLM_UNAVAILABLE',
+              translate(locale, 'service.content.translate.aiFailed'),
+            );
       }
-      if (run !== generation || signal.aborted) throw cancelled();
+      if (run !== generation || signal.aborted) throw cancelled(locale);
       done += 1;
       handlers.onProgress?.({ done, total });
       handlers.onSegment({
@@ -164,7 +173,7 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
   }
 
   return {
-    async start({ text, mode, targetLang, noteId, handlers }) {
+    async start({ text, mode, targetLang, noteId, handlers, locale = DEFAULT_LOCALE }) {
       generation += 1;
       const run = generation;
       activeRun = run;
@@ -196,12 +205,12 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
       if (deps.store && noteId && paragraphs.length > 0) {
         if (pendingSave !== null) {
           await pendingSave.catch(() => undefined);
-          if (run !== generation || signal.aborted) throw cancelled();
+          if (run !== generation || signal.aborted) throw cancelled(locale);
         }
         sourceHash = await contentHashOf(trimmed);
-        if (run !== generation || signal.aborted) throw cancelled();
+        if (run !== generation || signal.aborted) throw cancelled(locale);
         const loaded = await deps.store.load(noteId, targetLang);
-        if (run !== generation || signal.aborted) throw cancelled();
+        if (run !== generation || signal.aborted) throw cancelled(locale);
         if (loaded !== null) {
           const reusable = reusableTranslationSegments(loaded.alignment, trimmed, sourceHash);
           if (reusable.length > 0) {
@@ -217,7 +226,7 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
 
       const emitCached = (): void => {
         for (const segment of cachedSegments) {
-          if (run !== generation || signal.aborted) throw cancelled();
+          if (run !== generation || signal.aborted) throw cancelled(locale);
           collected.push(segment);
           handlers.onSegment(segment);
         }
@@ -296,7 +305,7 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
       };
 
       const finish = async (): Promise<void> => {
-        if (run !== generation || signal.aborted) throw cancelled();
+        if (run !== generation || signal.aborted) throw cancelled(locale);
         if (freshCount === 0) return;
         const saved = await persistFull();
         if (saved !== null && run === generation && !signal.aborted) handlers.onSaved?.(saved);
@@ -306,7 +315,10 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
       try {
         if (mode === 'online') {
           if (trimmed === '' || paragraphs.length === 0) {
-            throw new TouchstoneError('STATE_INVALID', '没有可翻译的内容');
+            throw new TouchstoneError(
+              'STATE_INVALID',
+              translate(locale, 'service.content.translate.emptyContent'),
+            );
           }
           const remaining = paragraphs.filter((paragraph) => !cachedIndexes.has(paragraph.index));
           if (remaining.length === 0) {
@@ -342,17 +354,23 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
             try {
               await deps.online.translate(sourceText, targetLang, onlineHandlers);
             } catch (error) {
-              if (signal.aborted) throw cancelled();
+              if (signal.aborted) throw cancelled(locale);
               throw error;
             }
           }
         } else {
           const chat = deps.chat;
           if (!chat) {
-            throw new TouchstoneError('STATE_INVALID', 'AI 翻译未接入，请先在设置中配置 AI 端点');
+            throw new TouchstoneError(
+              'STATE_INVALID',
+              translate(locale, 'service.content.translate.aiNotConnected'),
+            );
           }
           if (paragraphs.length === 0) {
-            throw new TouchstoneError('STATE_INVALID', '没有可翻译的内容');
+            throw new TouchstoneError(
+              'STATE_INVALID',
+              translate(locale, 'service.content.translate.emptyContent'),
+            );
           }
           const remaining = paragraphs.filter((paragraph) => !cachedIndexes.has(paragraph.index));
           if (remaining.length === 0) {
@@ -366,16 +384,25 @@ export function createTranslateService(deps: TranslateServiceDeps): TranslateSer
               } catch (error) {
                 throw toTouchstoneError(error, 'LLM_AUTH_FAILED');
               }
-              if (run !== generation || signal.aborted) throw cancelled();
+              if (run !== generation || signal.aborted) throw cancelled(locale);
               if (!configured) {
                 throw new TouchstoneError(
                   'LLM_AUTH_FAILED',
-                  '尚未配置 oMLX API Key，请先在左下角「设置 → 模型与密钥」中保存',
+                  translate(locale, 'service.content.translate.llmKeyMissing'),
                 );
               }
             }
             emitCached();
-            await runAi(chat, remaining, targetLang, guarded, signal, run, cachedSegments.length);
+            await runAi(
+              chat,
+              remaining,
+              targetLang,
+              guarded,
+              signal,
+              run,
+              cachedSegments.length,
+              locale,
+            );
           }
         }
         phase = 'save';

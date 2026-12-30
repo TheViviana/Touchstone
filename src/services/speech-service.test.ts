@@ -97,3 +97,14 @@ test('listModels 与 probe 透传端口，probe 使用配置模型', async () =>
   const broken = createSpeechService({ port: p, config: configAccess({}, true) });
   await expect(broken.probe()).rejects.toMatchObject({ code: 'CONFIG_INVALID' });
 });
+
+test('英文 locale：空文本与超长文本提示为英文，不传参保持简体', async () => {
+  const service = createSpeechService({ port: port() });
+  await expect(service.synthesize({ text: '   ' }, 'en')).rejects.toThrow(
+    'Read-aloud text is empty',
+  );
+  await expect(
+    service.synthesize({ text: '字'.repeat(SPEECH_REQUEST_MAX_CHARS + 1) }, 'en'),
+  ).rejects.toThrow(`exceeds ${SPEECH_REQUEST_MAX_CHARS} characters`);
+  await expect(service.synthesize({ text: '   ' })).rejects.toThrow('朗读文本为空');
+});

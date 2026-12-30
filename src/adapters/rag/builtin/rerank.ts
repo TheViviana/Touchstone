@@ -38,7 +38,7 @@ export function createOpenAiRerank(options: OpenAiRerankOptions): RerankPort {
       const forwardAbort = (): void => controller.abort();
       if (signal?.aborted) {
         clearTimeout(timer);
-        throw new TouchstoneError('CANCELLED', '重排请求已取消');
+        throw new TouchstoneError('CANCELLED', 'Rerank request cancelled');
       }
       signal?.addEventListener('abort', forwardAbort, { once: true });
       try {
@@ -59,20 +59,26 @@ export function createOpenAiRerank(options: OpenAiRerankOptions): RerankPort {
             signal: controller.signal,
           });
         } catch {
-          if (signal?.aborted) throw new TouchstoneError('CANCELLED', '重排请求已取消');
-          throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接重排端点：${url}`);
+          if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Rerank request cancelled');
+          throw new TouchstoneError(
+            'RAG_UNAVAILABLE',
+            `Unable to connect to rerank endpoint: ${url}`,
+          );
         }
         if (!response.ok) {
-          throw new TouchstoneError('RAG_UNAVAILABLE', `重排端点返回 ${response.status}`);
+          throw new TouchstoneError(
+            'RAG_UNAVAILABLE',
+            `Rerank endpoint returned ${response.status}`,
+          );
         }
         let payload: RerankResponse;
         try {
           payload = (await response.json()) as RerankResponse;
         } catch {
-          throw new TouchstoneError('RAG_VERIFY_FAILED', '重排响应不是合法 JSON');
+          throw new TouchstoneError('RAG_VERIFY_FAILED', 'Rerank response is not valid JSON');
         }
         if (!Array.isArray(payload.results)) {
-          throw new TouchstoneError('RAG_VERIFY_FAILED', '重排响应缺少 results');
+          throw new TouchstoneError('RAG_VERIFY_FAILED', 'Rerank response is missing results');
         }
         const results: Array<{ index: number; score: number }> = [];
         for (const row of payload.results) {

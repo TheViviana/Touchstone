@@ -52,17 +52,20 @@ export function createOmlxContextGenerator(
       });
       const parsed = parseStructured(result.content, contextsSchema);
       if (!parsed.ok) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', `上下文生成失败：${parsed.error}`);
+        throw new TouchstoneError('LLM_UNAVAILABLE', `Context generation failed: ${parsed.error}`);
       }
       const contexts = parsed.value.contexts.map(normalizeGeneratedContext);
       if (contexts.length !== blocks.length) {
         throw new TouchstoneError(
           'LLM_UNAVAILABLE',
-          `上下文条数不一致：期望 ${blocks.length}，实际 ${contexts.length}`,
+          `Context count mismatch: expected ${blocks.length}, got ${contexts.length}`,
         );
       }
       if (contexts.some((context) => context === '')) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', '上下文生成返回了空上下文');
+        throw new TouchstoneError(
+          'LLM_UNAVAILABLE',
+          'Context generation returned an empty context',
+        );
       }
       return contexts;
     },

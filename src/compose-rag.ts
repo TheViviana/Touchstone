@@ -18,7 +18,8 @@ import {
   createTauriVectorIndex,
 } from '@adapters';
 import type { FetchLike, FsPort, InvokeFn, ServiceEndpoints } from '@adapters';
-import type { PromptVariableValues } from '@kernel';
+import { DEFAULT_LOCALE } from '@kernel';
+import type { Locale, PromptVariableValues } from '@kernel';
 import type { Clock, IdGenerator, ImportStore, NoteRepository } from '@ports';
 import {
   createAnswerCheckService,
@@ -61,6 +62,8 @@ export interface RagStackInput {
   /** 对话生成偏好由组合根注入，问答与引用共用同一份实例。 */
   chatPreferences: ChatPreferencesStore;
   promptContext: () => PromptVariableValues;
+  /** 当前界面语言来源：系统提示词与输出语言指令按当前语言生成；缺省回落简体。 */
+  locale?: () => Locale;
 }
 
 /**
@@ -82,8 +85,10 @@ export async function buildRagStack(input: RagStackInput) {
     runtimeConfig,
     chatPreferences,
     promptContext,
+    locale: localeSource,
     importStore,
   } = input;
+  const currentLocale = (): Locale => localeSource?.() ?? DEFAULT_LOCALE;
 
   const publishStorage = fs ? createTauriPublishStorage({ fs }) : createMemoryPublishStorage();
   if (fs) {
@@ -192,10 +197,10 @@ export async function buildRagStack(input: RagStackInput) {
       return { reloaded: true, loadedFp: status.loadedFp };
     },
     clock,
-    systemPrompt: () => resolveChatSystemPrompt(chatPreferences.load()),
+    systemPrompt: () => resolveChatSystemPrompt(chatPreferences.load(), currentLocale()),
     // 选中允许通用回答的技能时改用通用对话提示词（保留自定义系统提示词，ADR 0091）。
     generalSystemPrompt: () =>
-      resolveChatSystemPrompt({ ...chatPreferences.load(), chatMode: 'chat' }),
+      resolveChatSystemPrompt({ ...chatPreferences.load(), chatMode: 'chat' }, currentLocale()),
     promptContext,
   });
 

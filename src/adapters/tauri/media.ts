@@ -39,7 +39,7 @@ function defaultRequestId(): string {
 }
 
 function abortedError(): Error {
-  const error = new Error('请求已取消');
+  const error = new Error('Request cancelled');
   error.name = 'AbortError';
   return error;
 }

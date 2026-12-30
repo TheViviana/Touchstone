@@ -41,7 +41,7 @@ export function mapUpdaterError(
   ) {
     return new TouchstoneError(
       'HTTP_TRANSPORT',
-      '检查更新失败：无法连接更新服务，请检查网络后重试',
+      'Update check failed: unable to reach the update service; check your network and retry',
       {
         cause: error,
         retryable: true,
@@ -49,27 +49,41 @@ export function mapUpdaterError(
     );
   }
   if (/signature|minisign|signed|签名/.test(lower)) {
-    return new TouchstoneError('INVALID_INPUT', '更新包签名校验失败，已拒绝安装', { cause: error });
+    return new TouchstoneError(
+      'INVALID_INPUT',
+      'Update signature verification failed; installation rejected',
+      {
+        cause: error,
+      },
+    );
   }
   if (/no space|disk full|enospc|磁盘空间/.test(lower)) {
-    return new TouchstoneError('DISK_FULL', '磁盘空间不足，无法下载或写入更新', {
-      cause: error,
-      retryable: true,
-    });
+    return new TouchstoneError(
+      'DISK_FULL',
+      'Not enough disk space to download or write the update',
+      {
+        cause: error,
+        retryable: true,
+      },
+    );
   }
   if (/permission|eacces|erofs|readonly|read-only|write|写入|只读|权限/.test(lower)) {
-    return new TouchstoneError('FILE_READ_ONLY', '无法写入更新文件：目录没有写权限', {
-      cause: error,
-    });
+    return new TouchstoneError(
+      'FILE_READ_ONLY',
+      'Unable to write the update file: directory is not writable',
+      {
+        cause: error,
+      },
+    );
   }
   const fallbackMessage =
     phase === 'download'
-      ? '下载更新失败，请稍后重试'
+      ? 'Update download failed; try again later'
       : phase === 'relaunch'
-        ? '重启应用失败，请手动重启以完成更新'
+        ? 'Failed to restart the app; restart manually to finish the update'
         : phase === 'rollback'
-          ? '回滚到上一版本失败'
-          : '检查更新失败，请稍后重试';
+          ? 'Failed to roll back to the previous version'
+          : 'Update check failed; try again later';
   const mapped = toTouchstoneError(error, phase === 'rollback' ? 'FILE_READ_ONLY' : 'INTERNAL');
   return mapped.message && mapped.message !== raw
     ? mapped
@@ -104,7 +118,7 @@ export function createUpdaterService(deps: UpdaterServiceDeps): UpdaterService {
     check,
     async download(onProgress) {
       if (lastCheck && !lastCheck.available) {
-        throw new TouchstoneError('STATE_INVALID', '当前已是最新版本，无需下载');
+        throw new TouchstoneError('STATE_INVALID', 'Already up to date; nothing to download');
       }
       try {
         await port.downloadAndInstall((progress) => onProgress?.(progress));

@@ -1,5 +1,5 @@
-import type { Note } from '@kernel';
-import { TouchstoneError, toTouchstoneError } from '@kernel';
+import type { Locale, Note } from '@kernel';
+import { DEFAULT_LOCALE, TouchstoneError, toTouchstoneError, translate } from '@kernel';
 import type { MaintenanceHealth, PublishLease, PublishLock, RagMaintenance } from '@ports';
 
 /** oMLX 探活面：`probe()` 成功即可用；401/403 由适配器映射成 LLM_AUTH_FAILED。 */
@@ -47,14 +47,21 @@ export async function withPublishLock<T>(lock: PublishLock, run: () => Promise<T
  * - oMLX 401/403 → 原样抛 `LLM_AUTH_FAILED`
  * 不新增错误码；漂移校验发生在重载之后，不在预检里重复判断。
  */
-export async function checkPublishReady(deps: PublishPreflightDeps): Promise<MaintenanceHealth> {
+export async function checkPublishReady(
+  deps: PublishPreflightDeps,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<MaintenanceHealth> {
   let health: MaintenanceHealth;
   try {
     health = await deps.bridge.health();
   } catch (error) {
-    throw new TouchstoneError('RAG_PUBLISH_FAILED', 'RAG 桥不可用，发布已中止', {
-      cause: toTouchstoneError(error),
-    });
+    throw new TouchstoneError(
+      'RAG_PUBLISH_FAILED',
+      translate(locale, 'service.staging.preflight.bridgeUnavailable'),
+      {
+        cause: toTouchstoneError(error),
+      },
+    );
   }
 
   try {
@@ -62,9 +69,13 @@ export async function checkPublishReady(deps: PublishPreflightDeps): Promise<Mai
   } catch (error) {
     const failure = toTouchstoneError(error);
     if (failure.code === 'LLM_AUTH_FAILED') throw failure;
-    throw new TouchstoneError('RAG_PUBLISH_FAILED', 'oMLX 不可用，发布已中止', {
-      cause: 'LLM_UNAVAILABLE',
-    });
+    throw new TouchstoneError(
+      'RAG_PUBLISH_FAILED',
+      translate(locale, 'service.staging.preflight.llmUnavailable'),
+      {
+        cause: 'LLM_UNAVAILABLE',
+      },
+    );
   }
 
   return health;
@@ -74,8 +85,10 @@ export async function checkPublishReady(deps: PublishPreflightDeps): Promise<Mai
  * 生产组装点注入给发布服务的预检：签名与 `PublishServiceDeps.preflight` 对齐，
  * 由 `withPublishLock` 的调用方在拿到锁之后执行。
  */
-export function createPublishPreflight(deps: PublishPreflightDeps): (note: Note) => Promise<void> {
-  return async () => {
-    await checkPublishReady(deps);
+export function createPublishPreflight(
+  deps: PublishPreflightDeps,
+): (note: Note, locale?: Locale) => Promise<void> {
+  return async (_note, locale = DEFAULT_LOCALE) => {
+    await checkPublishReady(deps, locale);
   };
 }

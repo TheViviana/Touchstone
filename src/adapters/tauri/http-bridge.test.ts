@@ -74,7 +74,6 @@ test('RAG 普通请求映射为受约束命令并还原 Response', async () => {
     args: { requestId: 'req-1', path: '/search', body: '{"query":"hi","topn":3}' },
   });
 });
-
 test('非 2xx 状态原样还原，204 无响应体，非法状态回落 502', async () => {
   const responses = [
     { status: 503, contentType: 'text/plain', body: 'down' },
@@ -101,16 +100,18 @@ test('非 2xx 状态原样还原，204 无响应体，非法状态回落 502', a
   const noBody = await fetch('http://127.0.0.1:9999/feedback', { method: 'POST' });
   expect(await noBody.text()).toBe('');
 });
-
 test('白名单之外的主机与路径直接拒绝，不触达 IPC', async () => {
   const { calls, invoke } = makeInvoke(() => ({}));
   const fetch = createTauriHttpFetch({ invoke, createRequestId: () => 'req' });
 
-  await expect(fetch('https://evil.example.com/steal')).rejects.toThrow('不允许的外部请求');
-  await expect(fetch('http://127.0.0.1:9999/admin')).rejects.toThrow('不允许的外部请求');
+  await expect(fetch('https://evil.example.com/steal')).rejects.toThrow(
+    'External request not allowed',
+  );
+  await expect(fetch('http://127.0.0.1:9999/admin')).rejects.toThrow(
+    'External request not allowed',
+  );
   expect(calls).toEqual([]);
 });
-
 test('oMLX 按 stream 字段分流普通与流式命令', async () => {
   const channel = fakeChannelFactory();
   const { calls, invoke } = makeInvoke((command) => {
@@ -154,7 +155,6 @@ test('oMLX 按 stream 字段分流普通与流式命令', async () => {
     onEvent: channel.channel,
   });
 });
-
 test('RAG /ask 且 stream:true 走 rag_ask_stream，分片按到达顺序拼接', async () => {
   const channel = fakeChannelFactory();
   const { calls, invoke } = makeInvoke((command) => {
@@ -214,11 +214,11 @@ test('联网翻译按端点映射 provider 与参数', async () => {
   });
 
   await expect(fetch('https://translate.googleapis.com/translate_a/single?tl=en')).rejects.toThrow(
-    '缺少 q 或 tl',
+    'Online translation request is missing q or tl',
   );
   await expect(
     fetch('https://api.mymemory.translated.net/get?q=hello&langpair=bad'),
-  ).rejects.toThrow('缺少 q 或 langpair');
+  ).rejects.toThrow('Online translation request is missing q or langpair');
 });
 
 test('流式 error 事件中断读取，命令拒绝在响应头前失败', async () => {
@@ -271,12 +271,12 @@ test('流式 done 出现在 headers 之前报错，error 缺 message 用默认�
 
   await expect(
     fetch('http://127.0.0.1:8010/ask', { method: 'POST', body: '{"stream":true}' }),
-  ).rejects.toThrow('流式响应缺少响应头');
+  ).rejects.toThrow('Streaming response is missing headers');
   const response = await fetch('http://127.0.0.1:8010/ask', {
     method: 'POST',
     body: '{"stream":true}',
   });
-  await expect(readAll(response)).rejects.toThrow('流式请求失败');
+  await expect(readAll(response)).rejects.toThrow('Streaming request failed');
 });
 
 test('AbortSignal 在普通请求上触发 http_cancel 并立即拒绝', async () => {
@@ -399,7 +399,7 @@ test('缺失请求体、坏 JSON 与无 body 的 /ask 分类', async () => {
 
   await expect(
     fetch('http://127.0.0.1:8000/v1/chat/completions', { method: 'POST' }),
-  ).rejects.toThrow('缺少请求体');
+  ).rejects.toThrow('Model request is missing a request body');
   await fetch('http://127.0.0.1:8010/ask', { method: 'POST', body: 'not json' });
   expect(calls[0]?.args).toMatchObject({ path: '/ask', body: 'not json' });
   await fetch('http://127.0.0.1:8010/ask', { method: 'POST' });
@@ -559,7 +559,7 @@ test('oMLX 模型列表映射为 llm_models GET 命令并拒绝非 GET', async (
 
   await expect(
     fetch('http://127.0.0.1:9999/v1/models', { method: 'POST', body: '{}' }),
-  ).rejects.toThrow('只允许 GET');
+  ).rejects.toThrow('Model list only allows GET');
 });
 
 test('嵌入与重排端点映射为 llm_embed / llm_rerank 并拒绝缺请求体', async () => {
@@ -590,9 +590,9 @@ test('嵌入与重排端点映射为 llm_embed / llm_rerank 并拒绝缺请求�
     },
   ]);
   await expect(fetch('http://127.0.0.1:8000/v1/embeddings', { method: 'POST' })).rejects.toThrow(
-    '嵌入请求缺少请求体',
+    'Embedding request is missing a request body',
   );
   await expect(fetch('http://127.0.0.1:8000/v1/rerank', { method: 'POST' })).rejects.toThrow(
-    '重排请求缺少请求体',
+    'Rerank request is missing a request body',
   );
 });

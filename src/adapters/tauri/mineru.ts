@@ -59,14 +59,18 @@ export function createTauriMineruProbe(
     }>(invoke, 'mineru_probe', { request: { configuredBin: bin === '' ? null : bin } });
 
     if (!response.found || !response.bin) {
-      return { available: false, reason: response.reason ?? '未找到 mineru-kit' };
+      return { available: false, reason: response.reason ?? 'mineru-kit not found' };
     }
     // 原生侧已解析版本时直接采信；兼容旧宿主只回 versionOutput 的情况再本地解析。
     const version =
       (response.version ? parseMineruVersion(response.version) : null) ??
       parseMineruVersion(response.versionOutput ?? '');
     if (!version) {
-      return { available: false, bin: response.bin, reason: '无法从 MinerU 输出识别版本号' };
+      return {
+        available: false,
+        bin: response.bin,
+        reason: 'Could not detect the version from MinerU output',
+      };
     }
     const hint = mineruVersionHint(version);
     if (hint !== '') {

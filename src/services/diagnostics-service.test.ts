@@ -178,7 +178,7 @@ test('模块清单来自注册表原样透传', async () => {
       name: 'X',
       entry: 'missing',
       enabled: false,
-      reason: '入口不存在：missing',
+      reason: 'Entry not found: missing',
     },
   ]);
 });
@@ -190,7 +190,7 @@ test('导出诊断包走注入出口；未注入时给出明确错误', async ()
   const preview = createDiagnosticsService(deps());
   await expect(preview.exportBundle()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '当前环境不支持导出诊断包',
+    message: 'Diagnostics export is not supported in this environment',
   });
 });
 
@@ -227,7 +227,7 @@ test('完整性对账走注入出口；未注入时给出明确错误', async ()
   const preview = createDiagnosticsService(deps());
   await expect(preview.checkIntegrity()).rejects.toMatchObject({
     code: 'STATE_INVALID',
-    message: '当前环境不支持完整性检查',
+    message: 'Integrity check is not supported in this environment',
   });
 });
 
@@ -288,4 +288,93 @@ test('完整性对账透传适配器抛出的原始错误', async () => {
     }),
   );
   await expect(service.checkIntegrity()).rejects.toThrow('数据库被占用');
+});
+
+test('英文快照：服务名、索引与服务详情为英文并随 count 取复数', async () => {
+  const service = createDiagnosticsService(deps());
+  const snapshot = await service.snapshot('en');
+  expect(snapshot.services.map((item) => [item.id, item.status, item.detail])).toEqual([
+    ['rag', 'ok', 'Connected, index consistent (128 chunks)'],
+    ['llm', 'ok', 'Available'],
+    ['mineru', 'ok', 'MinerU 可用'],
+  ]);
+  expect(snapshot.services[0]?.name).toBe('Built-in retrieval engine');
+  expect(snapshot.index).toEqual({
+    chunks: 128,
+    drift: false,
+    detail: 'Index consistent (128 chunks)',
+  });
+});
+
+test('英文快照：漂移、不可达、不可用、未启用与状态未知均本地化', async () => {
+  const drift = createDiagnosticsService(
+    deps({
+      rag: { health: vi.fn(async () => ({ chunks: 1, drift: true })) },
+      llm: {
+        probe: vi.fn(async () => {
+          throw new Error('missing key');
+        }),
+      },
+      mineru: undefined,
+    }),
+  );
+  const en = await drift.snapshot('en');
+  expect(en.services[0]).toMatchObject({
+    name: 'Built-in retrieval engine',
+    status: 'warn',
+    detail: 'Connected, index drifted (1 chunk)',
+  });
+  expect(en.index).toEqual({ chunks: 1, drift: true, detail: 'Index drifted (1 chunk)' });
+  expect(en.services[1]).toMatchObject({ detail: 'Unavailable: missing key' });
+  expect(en.services[2]).toMatchObject({ detail: 'Disabled (using built-in parser)' });
+
+  const broken = createDiagnosticsService(
+    deps({
+      rag: {
+        health: vi.fn(async () => {
+          throw new Error('ECONNREFUSED');
+        }),
+      },
+      mineru: {
+        status: vi.fn(async () => {
+          throw new Error('timeout');
+        }),
+      },
+    }),
+  );
+  const failed = await broken.snapshot('en');
+  expect(failed.services[0]).toMatchObject({
+    name: 'Built-in retrieval engine',
+    detail: 'Could not connect: ECONNREFUSED',
+  });
+  expect(failed.index).toEqual({
+    chunks: null,
+    drift: null,
+    detail: 'Could not read index status: ECONNREFUSED',
+  });
+  expect(failed.services[2]).toMatchObject({ detail: 'Status unknown: timeout' });
+});
+
+test('繁體快照：默认服务名与索引详情为繁體中文', async () => {
+  const service = createDiagnosticsService(deps());
+  const snapshot = await service.snapshot('zh-Hant');
+  expect(snapshot.services[0]).toMatchObject({
+    name: '內建檢索引擎',
+    detail: '已連線，索引一致（128 塊）',
+  });
+  expect(snapshot.index.detail).toBe('索引一致（128 塊）');
+});
+
+test('locale 透传：ragLabel 回调与 mineru.status 收到当前 locale', async () => {
+  const ragLabel = vi.fn((locale: string) => `rag:${locale}`);
+  const mineruStatus = vi.fn(async (locale?: string) => ({
+    status: 'ok' as const,
+    detail: `mineru:${locale ?? 'default'}`,
+  }));
+  const service = createDiagnosticsService(deps({ ragLabel, mineru: { status: mineruStatus } }));
+  const snapshot = await service.snapshot('en');
+  expect(ragLabel).toHaveBeenCalledWith('en');
+  expect(mineruStatus).toHaveBeenCalledWith('en');
+  expect(snapshot.services[0]).toMatchObject({ name: 'rag:en' });
+  expect(snapshot.services[2]).toMatchObject({ detail: 'mineru:en' });
 });

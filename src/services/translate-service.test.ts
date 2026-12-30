@@ -189,6 +189,69 @@ test('段落超过一千也不拒绝，逐块翻完最后一段', async () => {
   expect(progress.at(-1)?.done).toBe(progress.at(-1)?.total);
 });
 
+test('英文 locale：未接入与空文本提示用英文，提交的目标语言值保持不变', async () => {
+  const noChat = createTranslateService({ online: onlinePort() });
+  await expect(
+    noChat.start({
+      text: '甲。',
+      mode: 'ai',
+      targetLang: '中文',
+      locale: 'en',
+      handlers: { onSegment: () => undefined },
+    }),
+  ).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'AI translation is not connected. Configure an AI endpoint in settings first.',
+  });
+
+  const online = onlinePort();
+  const service = createTranslateService({ online });
+  await expect(
+    service.start({
+      text: '  ',
+      mode: 'online',
+      targetLang: '中文',
+      locale: 'en',
+      handlers: { onSegment: () => undefined },
+    }),
+  ).rejects.toMatchObject({ message: 'There is no content to translate' });
+
+  await service.start({
+    text: '甲。',
+    mode: 'online',
+    targetLang: '中文',
+    locale: 'en',
+    handlers: { onSegment: () => undefined },
+  });
+  expect(online.translate).toHaveBeenCalledWith('甲。', '中文', expect.any(Object));
+});
+
+test('AI 模式把当前 locale 传给翻译端口，目标语言仍由 targetLang 决定', async () => {
+  const seen: Array<{ lang: string; locale?: string }> = [];
+  const chat = chatPort(async (text, lang, handlers) => {
+    seen.push({ lang, locale: handlers.locale });
+    return `译:${text}`;
+  });
+  const service = createTranslateService({ online: onlinePort(), chat });
+  await service.start({
+    text: '甲。',
+    mode: 'ai',
+    targetLang: '中文',
+    locale: 'en',
+    handlers: { onSegment: () => undefined },
+  });
+  await service.start({
+    text: '甲。',
+    mode: 'ai',
+    targetLang: '日文',
+    handlers: { onSegment: () => undefined },
+  });
+  expect(seen).toEqual([
+    { lang: '中文', locale: 'en' },
+    { lang: '日文', locale: 'zh-Hans' },
+  ]);
+});
+
 test('取消会中止在途请求，旧链条不再推送段落', async () => {
   const chat = chatPort(
     (text, _lang, handlers) =>

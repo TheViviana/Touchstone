@@ -137,14 +137,17 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
       });
     } catch (error) {
       if (signal?.aborted === true) {
-        throw new TouchstoneError('LLM_STREAM_ABORTED', '请求已取消');
+        throw new TouchstoneError('LLM_STREAM_ABORTED', 'Request cancelled');
       }
       if (error instanceof TouchstoneError) throw error;
       // Rust 桥在未配置 Key / 本地凭据不可用时直接拒绝，错误名保留领域码（ADR 0036）。
       if (error instanceof Error && error.name === 'LLM_AUTH_FAILED') {
-        throw new TouchstoneError('LLM_AUTH_FAILED', error.message || 'oMLX 鉴权失败');
+        throw new TouchstoneError('LLM_AUTH_FAILED', error.message || 'oMLX authentication failed');
       }
-      throw new TouchstoneError('LLM_UNAVAILABLE', `无法连接 oMLX：${currentBaseUrl()}`);
+      throw new TouchstoneError(
+        'LLM_UNAVAILABLE',
+        `Unable to connect to oMLX: ${currentBaseUrl()}`,
+      );
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', forwardAbort);
@@ -170,21 +173,21 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
 
   function mapHttpError(response: Response): never {
     if (response.status === 401 || response.status === 403) {
-      throw new TouchstoneError('LLM_AUTH_FAILED', 'oMLX 鉴权失败');
+      throw new TouchstoneError('LLM_AUTH_FAILED', 'oMLX authentication failed');
     }
     if (response.status === 404) {
       throw new TouchstoneError(
         'LLM_UNAVAILABLE',
-        'oMLX 返回 404：模型不存在或请检查服务地址；可在设置里点「获取可用模型」或留空自动选择',
+        'oMLX returned 404: model not found or service URL incorrect; click "Fetch available models" in Settings or leave the model empty to auto-select',
       );
     }
     if (response.status === 507) {
       throw new TouchstoneError(
         'LLM_UNAVAILABLE',
-        'oMLX 返回 507：模型加载失败或内存/磁盘空间不足，请检查 oMLX 日志、卸载不用的模型或重启 oMLX 后重试',
+        'oMLX returned 507: model failed to load or memory/disk space is insufficient; check oMLX logs, unload unused models, or restart oMLX and retry',
       );
     }
-    throw new TouchstoneError('LLM_UNAVAILABLE', `oMLX 返回 ${response.status}`);
+    throw new TouchstoneError('LLM_UNAVAILABLE', `oMLX returned ${response.status}`);
   }
 
   async function listModels(): Promise<string[]> {
@@ -194,7 +197,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     try {
       payload = (await response.json()) as { data?: Array<{ id?: unknown }> };
     } catch {
-      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 模型列表不是合法 JSON');
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX model list is not valid JSON');
     }
     if (!Array.isArray(payload.data)) return [];
     return payload.data
@@ -221,7 +224,10 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     const models = await listModels();
     const selected = defaultModelOf(models);
     if (selected === '') {
-      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 未返回可用模型，请在设置中填写模型名称');
+      throw new TouchstoneError(
+        'LLM_UNAVAILABLE',
+        'oMLX returned no available models; enter a model name in Settings',
+      );
     }
     cachedModel = selected;
     return selected;
@@ -231,7 +237,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
     try {
       return (await response.json()) as ChatCompletionResponse;
     } catch {
-      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 响应不是合法 JSON');
+      throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX response is not valid JSON');
     }
   }
 
@@ -290,7 +296,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
       const response = await sendWithFormatFallback(model, chatOptions, true);
       if (!response.ok) mapHttpError(response);
       if (!response.body) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式响应没有 body');
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX streaming response has no body');
       }
 
       const reader = response.body.getReader();
@@ -311,7 +317,7 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
           try {
             payload = JSON.parse(data) as ChatCompletionResponse;
           } catch {
-            throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 流式分片不是合法 JSON');
+            throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX stream chunk is not valid JSON');
           }
           const delta = payload.choices?.[0]?.delta;
           if (!delta || typeof delta !== 'object') continue;
@@ -337,13 +343,16 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
         if (!models.includes(configured)) {
           throw new TouchstoneError(
             'LLM_UNAVAILABLE',
-            `oMLX 服务在线，但模型列表中没有配置的「${configured}」；请点「获取可用模型」重新选择`,
+            `oMLX is online, but the configured model "${configured}" is not in the model list; click "Fetch available models" to choose again`,
           );
         }
         return;
       }
       if (models.length === 0) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 未返回可用模型，请在设置中填写模型名称');
+        throw new TouchstoneError(
+          'LLM_UNAVAILABLE',
+          'oMLX returned no available models; enter a model name in Settings',
+        );
       }
     },
 
@@ -357,7 +366,10 @@ export function createOmlxAdapter(options: OmlxOptions): OmlxAdapter {
       const reasoning = textField(message?.reasoning_content) || textField(message?.reasoning);
       const toolCalls = parseToolCalls(message?.tool_calls);
       if (message?.content === undefined && toolCalls.length === 0) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', 'oMLX 响应缺少 choices[0].message.content');
+        throw new TouchstoneError(
+          'LLM_UNAVAILABLE',
+          'oMLX response is missing choices[0].message.content',
+        );
       }
       return {
         content,

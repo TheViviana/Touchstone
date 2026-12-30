@@ -6,31 +6,34 @@ export function assertMediaStatus(status: number, label: string, settingPage: st
   if (status === 401 || status === 403) {
     throw new TouchstoneError(
       'LLM_AUTH_FAILED',
-      `${label}鉴权失败（${status}）：请在「设置 → ${settingPage}」检查 API Key`,
+      `${label} authentication failed (${status}): check the API key in Settings → ${settingPage}`,
     );
   }
   if (status === 404) {
     throw new TouchstoneError(
       'LLM_UNAVAILABLE',
-      `${label}返回 404：请检查服务地址、模型名或接口路径是否正确`,
+      `${label} returned 404: check the service URL, model name, and API path`,
     );
   }
   if (status === 429) {
     throw new TouchstoneError(
       'LLM_UNAVAILABLE',
-      `${label}返回 429：请求过于频繁或额度不足，请稍后重试`,
+      `${label} returned 429: too many requests or quota exceeded, try again later`,
     );
   }
   if (status === 507) {
     throw new TouchstoneError(
       'LLM_UNAVAILABLE',
-      `${label}返回 507：服务磁盘或显存空间不足，请清理后重试`,
+      `${label} returned 507: insufficient disk or GPU memory, free some space and retry`,
     );
   }
   if (status >= 500) {
-    throw new TouchstoneError('LLM_UNAVAILABLE', `${label}暂时不可用（${status}），请稍后重试`);
+    throw new TouchstoneError(
+      'LLM_UNAVAILABLE',
+      `${label} is temporarily unavailable (${status}), try again later`,
+    );
   }
-  throw new TouchstoneError('LLM_UNAVAILABLE', `${label}返回 ${status}`);
+  throw new TouchstoneError('LLM_UNAVAILABLE', `${label} returned ${status}`);
 }
 
 export function mapMediaError(
@@ -38,23 +41,30 @@ export function mapMediaError(
   label: string,
   signal?: AbortSignal,
 ): TouchstoneError {
-  if (signal?.aborted === true) return new TouchstoneError('CANCELLED', '已取消');
+  if (signal?.aborted === true) return new TouchstoneError('CANCELLED', 'Cancelled');
   if (error instanceof TouchstoneError) return error;
   const name = error instanceof Error ? error.name : '';
   const message = error instanceof Error ? error.message : error == null ? '' : String(error);
   if (name === 'AbortError' || name === 'CANCELLED') {
-    return new TouchstoneError('CANCELLED', '已取消');
+    return new TouchstoneError('CANCELLED', 'Cancelled');
   }
   if (name === 'LLM_AUTH_FAILED') {
-    return new TouchstoneError('LLM_AUTH_FAILED', message || `${label}鉴权失败`);
+    return new TouchstoneError('LLM_AUTH_FAILED', message || `${label} authentication failed`);
   }
-  if (name === 'HTTP_TIMEOUT' || message.includes('超时')) {
+  if (
+    name === 'HTTP_TIMEOUT' ||
+    message.includes('超时') ||
+    message.toLowerCase().includes('timeout')
+  ) {
     return new TouchstoneError(
       'LLM_UNAVAILABLE',
-      `${label}请求超时：请检查服务是否在运行，或在设置里调大超时时间`,
+      `${label} request timed out: check that the service is running or increase the timeout in Settings`,
     );
   }
-  return new TouchstoneError('LLM_UNAVAILABLE', `${label}无法连接：${message || '网络错误'}`);
+  return new TouchstoneError(
+    'LLM_UNAVAILABLE',
+    `${label} is unreachable: ${message || 'network error'}`,
+  );
 }
 
 /** 从 `/v1/models` 响应里取模型 id；兼容 `data[].id` 与 `models[]` 两种常见形态。 */
@@ -63,7 +73,10 @@ export function parseModelsPayload(text: string, label: string): string[] {
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new TouchstoneError('LLM_UNAVAILABLE', `${label}返回的模型列表不是合法 JSON`);
+    throw new TouchstoneError(
+      'LLM_UNAVAILABLE',
+      `${label} returned a model list that is not valid JSON`,
+    );
   }
   const record = (parsed && typeof parsed === 'object' ? parsed : {}) as {
     data?: unknown;
@@ -75,7 +88,10 @@ export function parseModelsPayload(text: string, label: string): string[] {
       ? record.models
       : null;
   if (!raw) {
-    throw new TouchstoneError('LLM_UNAVAILABLE', `${label}返回的模型列表缺少 data 字段`);
+    throw new TouchstoneError(
+      'LLM_UNAVAILABLE',
+      `${label} returned a model list without a data field`,
+    );
   }
   const result: string[] = [];
   for (const item of raw) {

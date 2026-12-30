@@ -129,15 +129,15 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
           headers: { 'content-type': 'application/json', ...init.headers },
         });
       } catch {
-        throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接 RAG：${baseUrl}`);
+        throw new TouchstoneError('RAG_UNAVAILABLE', `Unable to connect to RAG: ${baseUrl}`);
       }
       if (!response.ok) {
-        throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 返回 ${response.status}`);
+        throw new TouchstoneError('RAG_UNAVAILABLE', `RAG returned ${response.status}`);
       }
       try {
         return (await response.json()) as T;
       } catch {
-        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG 响应不是合法 JSON');
+        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG response is not valid JSON');
       }
     } finally {
       clearTimeout(timer);
@@ -172,7 +172,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
 
   function mapAnswer(payload: Partial<RagAnswer>): RagAnswer {
     if (typeof payload.answer !== 'string') {
-      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG answer 缺失');
+      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG answer is missing');
     }
     return {
       answer: payload.answer,
@@ -254,7 +254,10 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         continue;
       }
       if (event.type === 'error') {
-        throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 生成失败：${event.error ?? '未知错误'}`);
+        throw new TouchstoneError(
+          'RAG_UNAVAILABLE',
+          `RAG generation failed: ${event.error ?? 'unknown error'}`,
+        );
       }
       if (event.type === 'done') {
         done = event;
@@ -264,7 +267,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
 
     const answer = done?.answer && done.answer.length > 0 ? done.answer : partial;
     if (answer.length === 0) {
-      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG 流式回答为空');
+      throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG streaming answer is empty');
     }
     const citations = done?.citations && done.citations.length > 0 ? done.citations : sources;
     return {
@@ -278,7 +281,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
     health: async () => {
       const payload = await request<Partial<RagHealth>>('/health');
       if (typeof payload.chunks !== 'number' || typeof payload.drift !== 'boolean') {
-        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG health 缺少 chunks/drift');
+        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG health is missing chunks/drift');
       }
       return {
         chunks: payload.chunks,
@@ -318,7 +321,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         }),
       });
       if (typeof payload.verdict !== 'string' || typeof payload.coverage !== 'number') {
-        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG verify 缺少 verdict/coverage');
+        throw new TouchstoneError('RAG_VERIFY_FAILED', 'RAG verify is missing verdict/coverage');
       }
       return {
         query: payload.query ?? verifyRequest.query ?? '',
@@ -372,7 +375,7 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
       const forwardAbort = () => controller.abort();
       if (external?.aborted) {
         clearTimeout(timer);
-        throw new TouchstoneError('STATE_INVALID', '生成已停止', { cause: 'ABORTED' });
+        throw new TouchstoneError('STATE_INVALID', 'Generation stopped', { cause: 'ABORTED' });
       }
       external?.addEventListener('abort', forwardAbort, { once: true });
       let response: Response;
@@ -392,14 +395,14 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         clearTimeout(timer);
         external?.removeEventListener('abort', forwardAbort);
         if (external?.aborted) {
-          throw new TouchstoneError('STATE_INVALID', '生成已停止', { cause: 'ABORTED' });
+          throw new TouchstoneError('STATE_INVALID', 'Generation stopped', { cause: 'ABORTED' });
         }
-        throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接 RAG：${baseUrl}`);
+        throw new TouchstoneError('RAG_UNAVAILABLE', `Unable to connect to RAG: ${baseUrl}`);
       }
 
       try {
         if (!response.ok) {
-          throw new TouchstoneError('RAG_UNAVAILABLE', `RAG 返回 ${response.status}`);
+          throw new TouchstoneError('RAG_UNAVAILABLE', `RAG returned ${response.status}`);
         }
         const contentType = response.headers.get('content-type') ?? '';
         // 旧桥/假宿主忽略 stream 参数时回退到一次性 JSON，不把兼容问题抛给用户。
@@ -409,10 +412,10 @@ export function createRag2Adapter(options: Rag2Options): Rag2Adapter {
         return await readStream(response.body, handlers);
       } catch (error) {
         if (external?.aborted) {
-          throw new TouchstoneError('STATE_INVALID', '生成已停止', { cause: 'ABORTED' });
+          throw new TouchstoneError('STATE_INVALID', 'Generation stopped', { cause: 'ABORTED' });
         }
         if (error instanceof TouchstoneError) throw error;
-        throw new TouchstoneError('RAG_UNAVAILABLE', 'RAG 流式连接中断');
+        throw new TouchstoneError('RAG_UNAVAILABLE', 'RAG streaming connection interrupted');
       } finally {
         clearTimeout(timer);
         external?.removeEventListener('abort', forwardAbort);

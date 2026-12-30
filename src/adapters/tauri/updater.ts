@@ -19,7 +19,7 @@ function isStringOrUndefined(value: unknown): value is string | undefined {
 
 function parseUpdateInfo(value: unknown): UpdateInfo {
   if (typeof value !== 'object' || value === null) {
-    throw new TouchstoneError('STATE_INVALID', '更新检查结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid update check result format');
   }
   const payload = value as Record<string, unknown>;
   if (
@@ -29,10 +29,10 @@ function parseUpdateInfo(value: unknown): UpdateInfo {
     !isStringOrUndefined(payload.publishedAt) ||
     !isStringOrUndefined(payload.currentVersion)
   ) {
-    throw new TouchstoneError('STATE_INVALID', '更新检查结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid update check result format');
   }
   if (payload.available && (typeof payload.version !== 'string' || payload.version.trim() === '')) {
-    throw new TouchstoneError('STATE_INVALID', '更新检查结果缺少版本号');
+    throw new TouchstoneError('STATE_INVALID', 'Update check result is missing a version');
   }
   return {
     available: payload.available,
@@ -47,7 +47,7 @@ function parseUpdateInfo(value: unknown): UpdateInfo {
 
 function parseRollbackInfo(value: unknown): RollbackInfo {
   if (typeof value !== 'object' || value === null) {
-    throw new TouchstoneError('STATE_INVALID', '回滚状态格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid rollback status format');
   }
   const payload = value as Record<string, unknown>;
   if (
@@ -56,7 +56,7 @@ function parseRollbackInfo(value: unknown): RollbackInfo {
     !isStringOrUndefined(payload.rolledBackTo) ||
     !isStringOrUndefined(payload.failureReason)
   ) {
-    throw new TouchstoneError('STATE_INVALID', '回滚状态格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid rollback status format');
   }
   return {
     available: payload.available,
@@ -68,7 +68,7 @@ function parseRollbackInfo(value: unknown): RollbackInfo {
 
 function parseRollbackResult(value: unknown): RollbackResult {
   if (typeof value !== 'object' || value === null) {
-    throw new TouchstoneError('STATE_INVALID', '回滚结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid rollback result format');
   }
   const payload = value as Record<string, unknown>;
   if (
@@ -76,24 +76,24 @@ function parseRollbackResult(value: unknown): RollbackResult {
     typeof payload.version !== 'string' ||
     payload.version.trim() === ''
   ) {
-    throw new TouchstoneError('STATE_INVALID', '回滚结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid rollback result format');
   }
   return { rolledBack: payload.rolledBack, version: payload.version };
 }
 
 function parseProgress(value: unknown): UpdateProgress {
   if (typeof value !== 'object' || value === null) {
-    throw new TouchstoneError('STATE_INVALID', '更新进度格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid update progress format');
   }
   const payload = value as Record<string, unknown>;
   if (typeof payload.downloaded !== 'number' || !Number.isFinite(payload.downloaded)) {
-    throw new TouchstoneError('STATE_INVALID', '更新进度格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid update progress format');
   }
   if (payload.total !== undefined && typeof payload.total !== 'number') {
-    throw new TouchstoneError('STATE_INVALID', '更新进度格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid update progress format');
   }
   if (payload.percent !== undefined && typeof payload.percent !== 'number') {
-    throw new TouchstoneError('STATE_INVALID', '更新进度格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid update progress format');
   }
   return {
     downloaded: payload.downloaded,
@@ -112,11 +112,11 @@ export function createTauriUpdater(
       try {
         const info = await invoke('app_info');
         if (typeof info !== 'object' || info === null) {
-          throw new TouchstoneError('STATE_INVALID', '应用信息格式非法');
+          throw new TouchstoneError('STATE_INVALID', 'Invalid app info format');
         }
         const version = (info as Record<string, unknown>).version;
         if (typeof version !== 'string' || version.trim() === '') {
-          throw new TouchstoneError('STATE_INVALID', '应用版本号格式非法');
+          throw new TouchstoneError('STATE_INVALID', 'Invalid app version format');
         }
         return version;
       } catch (error) {

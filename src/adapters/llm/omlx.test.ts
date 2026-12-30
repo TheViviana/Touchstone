@@ -40,7 +40,7 @@ test('探活只查模型列表，不触发模型加载；模型缺失、401 与 
   });
   await expect(missingModel.probe()).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
-    message: expect.stringContaining('模型列表中没有配置的「gone」'),
+    message: expect.stringContaining('configured model "gone" is not in the model list'),
   });
 
   const unauthorized = createOmlxAdapter({
@@ -57,7 +57,7 @@ test('探活只查模型列表，不触发模型加载；模型缺失、401 与 
   });
   await expect(loading.probe()).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
-    message: expect.stringContaining('oMLX 返回 507'),
+    message: expect.stringContaining('oMLX returned 507'),
   });
 });
 
@@ -239,7 +239,7 @@ test('鉴权错误消息为空时回退默认提示，TouchstoneError 原样透�
   });
   await expect(blank.chat({ messages: [] })).rejects.toMatchObject({
     code: 'LLM_AUTH_FAILED',
-    message: 'oMLX 鉴权失败',
+    message: 'oMLX authentication failed',
   });
 
   const direct = createOmlxAdapter({
@@ -302,7 +302,7 @@ test('模型列表为空或返回 404 时给出可操作错误提示', async () 
   });
   await expect(empty.probe()).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
-    message: 'oMLX 未返回可用模型，请在设置中填写模型名称',
+    message: 'oMLX returned no available models; enter a model name in Settings',
   });
 
   const missing = createOmlxAdapter({
@@ -313,7 +313,7 @@ test('模型列表为空或返回 404 时给出可操作错误提示', async () 
   await expect(missing.chat({ messages: [] })).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
     message:
-      'oMLX 返回 404：模型不存在或请检查服务地址；可在设置里点「获取可用模型」或留空自动选择',
+      'oMLX returned 404: model not found or service URL incorrect; click "Fetch available models" in Settings or leave the model empty to auto-select',
   });
 });
 
@@ -333,7 +333,7 @@ test('stream 收到非法 JSON 分片时报不可用错误', async () => {
     })(),
   ).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
-    message: 'oMLX 流式分片不是合法 JSON',
+    message: 'oMLX stream chunk is not valid JSON',
   });
 });
 

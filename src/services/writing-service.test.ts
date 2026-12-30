@@ -371,3 +371,77 @@ test('AI 结论建议的前置校验与错误映射：缺笔记 id、未配置�
   });
   expect(await bad.generations()).toEqual([]);
 });
+
+test('服务展示文案与提示前缀按 locale 本地化，缺省保持简体', async () => {
+  const brokenPacks = createMemoryPromptPackStore({ broken: 'id: broken\nname: 缺字段' });
+  const { service } = serviceWith({ packs: brokenPacks });
+  expect((await service.listPacks())[0]?.description).toBe('YAML 校验未通过，请打开修正');
+  expect((await service.listPacks('en'))[0]?.description).toBe(
+    'YAML validation failed. Open the pack to fix it.',
+  );
+  expect((await service.listPacks('zh-Hant'))[0]?.description).toBe('YAML 驗證未通過，請開啟修正');
+
+  await expect(
+    service.generate({ noteId: '  ', body: '正文', packId: 'broken' }, 'en'),
+  ).rejects.toMatchObject({ message: 'Missing note id; this generation cannot be recorded.' });
+  await expect(
+    service.generate({ noteId: 'n1', body: '正文', packId: 'absent' }, 'en'),
+  ).rejects.toMatchObject({ message: 'Prompt pack not found: absent' });
+
+  const generate = vi.fn(async () => ({
+    content: 'rewritten',
+    model: 'm',
+  }));
+  const full = serviceWith({ generate });
+  await full.service.generate(
+    {
+      noteId: 'n1',
+      body: '正文',
+      packId: 'rewrite',
+      extraPrompt: 'shorter',
+      memoryContext: 'keep facts',
+    },
+    'en',
+  );
+  const calls = generate.mock.calls as unknown as Array<[{ system: string }]>;
+  const system = calls[0]?.[0]?.system ?? '';
+  expect(system).toContain('Additional prompt for this request:\nshorter');
+  expect(system).toContain('Long-term memory (for reference):\nkeep facts');
+
+  const empty = serviceWith({ generate: async () => ({ content: '  ', model: 'm' }) }).service;
+  await expect(
+    empty.generate({ noteId: 'n1', body: '正文', packId: 'rewrite' }, 'en'),
+  ).rejects.toMatchObject({
+    message: 'The AI returned no rewritten content. Please try again.',
+  });
+
+  const noKey = serviceWith({
+    generate,
+    secrets: { hasLlmKey: async () => false } as SecretStore,
+  }).service;
+  await expect(
+    noKey.generate({ noteId: 'n1', body: '正文', packId: 'rewrite' }, 'en'),
+  ).rejects.toMatchObject({
+    message:
+      'oMLX API Key is not configured. Save it first in Settings → Models & Keys at the bottom left.',
+  });
+  await expect(noKey.suggestVerdict(suggestionArgs, 'zh-Hant')).rejects.toMatchObject({
+    message: '尚未設定 oMLX API Key，請先在左下角「設定 → 模型與金鑰」中儲存',
+  });
+
+  const auth = serviceWith({
+    generate: async () => {
+      throw new TouchstoneError('LLM_AUTH_FAILED', 'oMLX 鉴权失败');
+    },
+  }).service;
+  await expect(
+    auth.generate({ noteId: 'n1', body: '正文', packId: 'rewrite' }, 'en'),
+  ).rejects.toMatchObject({
+    message: 'oMLX authentication failed. Check the API Key in settings and try again.',
+  });
+  await expect(
+    service.suggestVerdict({ ...suggestionArgs, noteId: '  ' }, 'en'),
+  ).rejects.toMatchObject({
+    message: 'Missing note id; a verdict suggestion cannot be generated.',
+  });
+});

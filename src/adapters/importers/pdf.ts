@@ -256,7 +256,7 @@ export function createPdfImporter(deps: {
         pdf = await getDocument(await deps.readBytes(input.path));
       } catch (error) {
         if (error instanceof TouchstoneError) throw error;
-        throw new TouchstoneError('IMPORT_PARSE_FAILED', `无法解析 PDF：${input.path}`, {
+        throw new TouchstoneError('IMPORT_PARSE_FAILED', `Failed to parse PDF: ${input.path}`, {
           cause: error,
         });
       }
@@ -281,11 +281,11 @@ export function createPdfImporter(deps: {
       if (emptyPages.length * 2 > pdf.numPages) {
         throw new TouchstoneError(
           'IMPORT_NO_TEXT',
-          `疑似扫描件，v1 不做 OCR：${input.path}（${emptyPages.length}/${pdf.numPages} 页无文本层）`,
+          `Likely scanned document; OCR is not supported in v1: ${input.path} (${emptyPages.length}/${pdf.numPages} pages have no text layer)`,
         );
       }
       if (pages.length === 0) {
-        throw new TouchstoneError('IMPORT_NO_TEXT', `PDF 没有可提取的文本：${input.path}`);
+        throw new TouchstoneError('IMPORT_NO_TEXT', `PDF has no extractable text: ${input.path}`);
       }
 
       const result = buildPdfMarkdown(pages, { emptyPages });

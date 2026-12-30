@@ -1,5 +1,12 @@
-import type { Note } from '@kernel';
-import { TouchstoneError, contentHashOf, createPublishIdentity, docIdFor } from '@kernel';
+import type { Locale, Note } from '@kernel';
+import {
+  DEFAULT_LOCALE,
+  TouchstoneError,
+  contentHashOf,
+  createPublishIdentity,
+  docIdFor,
+  translate,
+} from '@kernel';
 import type { PublishLog, PublishRecord, RagPublisher } from '@ports';
 
 /**
@@ -16,15 +23,15 @@ export interface PublishServiceDeps {
    * 不可用时必须抛 `RAG_PUBLISH_FAILED`（`detail.cause = LLM_UNAVAILABLE`），
    * 本轮不提供实现，只保证一旦注入就先于任何写入执行。
    */
-  preflight?: (note: Note) => Promise<void>;
+  preflight?: (note: Note, locale?: Locale) => Promise<void>;
   /** 正文哈希；默认 SHA-256（只覆盖正文，与 frontmatter 无关）。 */
   hashBody?: (body: string) => Promise<string>;
 }
 
 export interface PublishService {
-  publish(note: Note): Promise<PublishRecord>;
+  publish(note: Note, locale?: Locale): Promise<PublishRecord>;
   /** 撤回只做文档移动 + 发布记录状态改写；重建/重载/校验由 Task 13 接手。 */
-  withdraw(noteId: string): Promise<PublishRecord>;
+  withdraw(noteId: string, locale?: Locale): Promise<PublishRecord>;
   /** `hit.doc` 实测等于发布标题：旧标题也映射回同一笔记。 */
   lookupByPublishedTitle(publishedTitle: string): Promise<PublishRecord | null>;
 }
@@ -33,14 +40,14 @@ export function createPublishService(deps: PublishServiceDeps): PublishService {
   const hashBody = deps.hashBody ?? contentHashOf;
 
   return {
-    async publish(note) {
+    async publish(note, locale = DEFAULT_LOCALE) {
       if (!PUBLISHABLE.has(note.status)) {
         throw new TouchstoneError(
           'STATE_INVALID',
-          `状态为 ${note.status} 的笔记不能发布，需先审核通过`,
+          translate(locale, 'service.staging.publish.notPublishable', { status: note.status }),
         );
       }
-      if (deps.preflight) await deps.preflight(note);
+      if (deps.preflight) await deps.preflight(note, locale);
 
       const identity = createPublishIdentity(note);
       // 发布标题是引用回跳与撤回校验的身份键：两篇笔记同名会互相覆盖/无法撤回，
@@ -54,7 +61,9 @@ export function createPublishService(deps: PublishServiceDeps): PublishService {
       if (occupied) {
         throw new TouchstoneError(
           'STATE_INVALID',
-          `发布标题已被另一篇笔记占用：${identity.publishedTitle}（请先撤回或修改标题/标签）`,
+          translate(locale, 'service.staging.publish.titleOccupied', {
+            title: identity.publishedTitle,
+          }),
         );
       }
 
@@ -67,10 +76,13 @@ export function createPublishService(deps: PublishServiceDeps): PublishService {
       });
     },
 
-    async withdraw(noteId) {
+    async withdraw(noteId, locale = DEFAULT_LOCALE) {
       const record = await deps.log.read(docIdFor(noteId));
       if (!record || record.status !== 'published') {
-        throw new TouchstoneError('STATE_INVALID', `没有可撤回的发布记录：${noteId}`);
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.staging.publish.noRecordToWithdraw', { noteId }),
+        );
       }
       await deps.publisher.withdraw(record);
       return { ...record, status: 'withdrawn' };

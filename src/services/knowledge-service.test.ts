@@ -206,3 +206,18 @@ test('verify 拒绝空答案且不发请求', async () => {
   });
   expect(called).toBe(false);
 });
+
+test('空检索词与空答案的错误文案可随可选 locale 本地化', async () => {
+  const service = createKnowledgeService({ source: source() });
+  await expect(service.search('   ', {}, 'en')).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'Search query cannot be empty',
+  });
+  await expect(service.verify({ answer: '   ' }, 'en')).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'Answer to verify cannot be empty',
+  });
+  await expect(service.search('   ', {}, 'zh-Hant')).rejects.toMatchObject({
+    message: '檢索詞不能為空',
+  });
+});

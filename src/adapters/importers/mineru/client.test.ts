@@ -216,7 +216,7 @@ test('退出码非零报 IMPORT_PARSE_FAILED，且清理临时目录', async () 
 
   await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toMatchObject({
     code: 'IMPORT_PARSE_FAILED',
-    message: expect.stringContaining('退出码 2'),
+    message: expect.stringContaining('exit code 2'),
   });
   // 错误信息里不能带 stdout（可能含正文）。
   expect(removed).toEqual([DIR]);
@@ -356,9 +356,9 @@ test('超过页数上限的强制 OCR 在启动子进程前拒绝并给可操作
 
   await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toMatchObject({
     code: 'IMPORT_PARSE_FAILED',
-    message: expect.stringContaining(`${MINERU_OCR_MAX_PAGES + 1} 页`),
+    message: expect.stringContaining(`${MINERU_OCR_MAX_PAGES + 1} pages`),
   });
-  await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toThrow(/OCR 模式/);
+  await expect(engine.parse({ path: SOURCE, sha256: SHA })).rejects.toThrow(/OCR mode/);
   expect(run).not.toHaveBeenCalled();
   expect(created).toEqual([]);
 });

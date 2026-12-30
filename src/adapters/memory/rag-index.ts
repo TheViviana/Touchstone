@@ -80,16 +80,19 @@ export function createMemoryVectorIndex(options: MemoryVectorIndexOptions = {}):
       };
       const validation = validateManifest(next);
       if (!validation.ok) {
-        throw new TouchstoneError('STATE_INVALID', `索引 manifest 不合法：${validation.errors[0]}`);
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          `Invalid index manifest: ${validation.errors[0]}`,
+        );
       }
       if (vectors.length !== next.chunkCount * next.dim) {
         throw new TouchstoneError(
           'STATE_INVALID',
-          `向量长度不一致：期望 ${next.chunkCount * next.dim}，实际 ${vectors.length}`,
+          `Vector length mismatch: expected ${next.chunkCount * next.dim}, got ${vectors.length}`,
         );
       }
       if (chunks.length !== next.chunkCount) {
-        throw new TouchstoneError('STATE_INVALID', '块数与 manifest 不一致');
+        throw new TouchstoneError('STATE_INVALID', 'Chunk count does not match the manifest');
       }
       stored = {
         manifest: next,
@@ -101,14 +104,14 @@ export function createMemoryVectorIndex(options: MemoryVectorIndexOptions = {}):
 
     async search({ vector, topK }) {
       if (topK === 0 || topK > 200) {
-        throw new TouchstoneError('STATE_INVALID', 'topK 必须在 1–200 之间');
+        throw new TouchstoneError('STATE_INVALID', 'topK must be between 1 and 200');
       }
       if (!stored || stored.chunks.length === 0) return [];
       const { manifest, chunks, vectors } = stored;
       if (manifest.dim !== vector.length) {
         throw new TouchstoneError(
           'STATE_INVALID',
-          `查询维度不符：索引 ${manifest.dim} 维，查询 ${vector.length} 维`,
+          `Query dimension mismatch: index is ${manifest.dim}-dimensional, query is ${vector.length}-dimensional`,
         );
       }
       const scored: Array<{ chunkId: string; score: number; position: number }> = [];

@@ -141,7 +141,7 @@ test('模型推断标注为 inferred；输出非法或模型失败时保留事�
   const degraded = await badJson.run();
   expect(degraded.snapshot.modelUsed).toBe(false);
   expect(degraded.snapshot.nodes).toHaveLength(2);
-  expect(degraded.snapshot.warnings).toContain('模型推断不可用：模型输出不是合法 JSON');
+  expect(degraded.snapshot.warnings).toContain('模型推断不可用：Model output is not valid JSON');
 
   const failingModel = createPanoramaService(
     deps({
@@ -208,6 +208,38 @@ test('尚未生成全景时不能另存；基线失败时不写 staging；非法
 
   await expect(broken.run('../escape')).rejects.toMatchObject({ code: 'STATE_INVALID' });
   await expect(broken.load('Bad ID')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+});
+
+test('英文 locale：warnings 与另存标题/标签用英文，默认不传参仍是简体', async () => {
+  const service = createPanoramaService(deps({ store: memoryStore() }));
+  const enResult = await service.run(undefined, 'en');
+  expect(enResult.snapshot.warnings).toEqual([
+    'Published record references a missing note: note-missing',
+  ]);
+  const saved = await service.saveAsNote(undefined, 'en');
+  expect(saved.title).toBe('Project panorama: default');
+  expect(saved.tags).toEqual(['Panorama']);
+
+  const failing = createPanoramaService(
+    deps({
+      store: memoryStore(),
+      publishLog: {
+        list: vi.fn(async () => {
+          throw new Error('disk');
+        }),
+      },
+    }),
+  );
+  const degraded = await failing.run('default', 'en');
+  expect(degraded.snapshot.warnings).toEqual(['Failed to read publish log: disk']);
+
+  const empty = createPanoramaService(
+    deps({ staging: { writeStaging: vi.fn(async () => ({ hash: 'h' })) } }),
+  );
+  await expect(empty.saveAsNote('default', 'en')).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'Generate the project panorama before saving it as a note',
+  });
 });
 
 test('load 在存储读取抛错时返回 null', async () => {

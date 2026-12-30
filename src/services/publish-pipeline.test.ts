@@ -304,3 +304,14 @@ test('REG-020 并发调用不串改进行中事务的阶段结果：排队失败
     verify: { drift: false, chunks: 3 },
   });
 });
+
+test('English：发布状态标签与事务错误文案随 locale 输出', async () => {
+  expect(publishStatusLabel('published', 'en')).toBe('Published');
+  expect(publishStatusLabel('withdrawn', 'en')).toBe('Withdrawn');
+  expect(publishStatusLabel('failed', 'en')).toBe('Inconsistent');
+
+  const { pipeline } = setup({ rebuildExit: 1 });
+  await expect(pipeline.publish(note(), 'en')).rejects.toMatchObject({
+    message: 'Index rebuild failed (exit code 1)',
+  });
+});

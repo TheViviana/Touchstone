@@ -14,8 +14,8 @@ import type {
 import { detectImageType, decodeBase64 } from '../media-encode';
 import { assertMediaStatus, mapMediaError, parseModelsPayload } from './media-errors';
 
-const LABEL = '图像生成服务';
-const PAGE = '图像生成';
+const LABEL = 'Image generation service';
+const PAGE = 'Image generation';
 
 export interface OpenAiImageAdapterOptions {
   readonly transport: ImageTransport;
@@ -28,12 +28,18 @@ function parseImagesResponse(
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new TouchstoneError('LLM_UNAVAILABLE', '图像服务返回了非预期响应（不是合法 JSON）');
+    throw new TouchstoneError(
+      'LLM_UNAVAILABLE',
+      'Image service returned an unexpected response (not valid JSON)',
+    );
   }
   const data =
     parsed && typeof parsed === 'object' ? (parsed as { data?: unknown }).data : undefined;
   if (!Array.isArray(data)) {
-    throw new TouchstoneError('LLM_UNAVAILABLE', '图像服务返回了非预期响应（缺少 data 数组）');
+    throw new TouchstoneError(
+      'LLM_UNAVAILABLE',
+      'Image service returned an unexpected response (missing data array)',
+    );
   }
   return data.map((item) => {
     const record = (item && typeof item === 'object' ? item : {}) as {
@@ -65,7 +71,7 @@ export function createOpenAiImageAdapter(options: OpenAiImageAdapterOptions): Im
     if (picked === '') {
       throw new TouchstoneError(
         'LLM_UNAVAILABLE',
-        `未在服务模型列表里发现图像模型（共 ${models.length} 个）；请确认服务支持 /v1/images/generations，或在设置里重新检测`,
+        `No image model found in the service model list (${models.length} total); confirm the service supports /v1/images/generations or run detection again in Settings`,
       );
     }
     return picked;
@@ -79,7 +85,7 @@ export function createOpenAiImageAdapter(options: OpenAiImageAdapterOptions): Im
         if (!models.includes(wanted)) {
           throw new TouchstoneError(
             'LLM_UNAVAILABLE',
-            `已连接的模型里没有「${wanted}」；请点击「重新检测」从列表中选择`,
+            `The connected models do not include "${wanted}"; click "Detect again" to choose from the list`,
           );
         }
         return { model: wanted, models };
@@ -93,7 +99,7 @@ export function createOpenAiImageAdapter(options: OpenAiImageAdapterOptions): Im
 
   async function generate(request: ImageGenerateRequest): Promise<ImageGenerationOutcome> {
     const signal = request.signal;
-    if (signal?.aborted) throw new TouchstoneError('CANCELLED', '已取消');
+    if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Cancelled');
     try {
       const models = await listModels(signal);
       const model = resolveModel(models, request.model);
@@ -115,7 +121,10 @@ export function createOpenAiImageAdapter(options: OpenAiImageAdapterOptions): Im
           try {
             bytes = decodeBase64(item.b64);
           } catch {
-            throw new TouchstoneError('LLM_UNAVAILABLE', '图像服务返回的 base64 图片无法解码');
+            throw new TouchstoneError(
+              'LLM_UNAVAILABLE',
+              'The base64 image returned by the image service could not be decoded',
+            );
           }
           if (bytes.length === 0) continue;
           const type = detectImageType(bytes);
@@ -127,7 +136,7 @@ export function createOpenAiImageAdapter(options: OpenAiImageAdapterOptions): Im
           if (downloaded.status < 200 || downloaded.status >= 300) {
             throw new TouchstoneError(
               'LLM_UNAVAILABLE',
-              `下载生成的图片失败（${downloaded.status}）：请确认服务返回的图片地址可访问`,
+              `Failed to download the generated image (${downloaded.status}): confirm the image URL returned by the service is reachable`,
             );
           }
           if (downloaded.bytes.length === 0) continue;
@@ -140,7 +149,10 @@ export function createOpenAiImageAdapter(options: OpenAiImageAdapterOptions): Im
         }
       }
       if (images.length === 0) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', '图像服务未返回图片数据（data 为空）');
+        throw new TouchstoneError(
+          'LLM_UNAVAILABLE',
+          'Image service returned no image data (data is empty)',
+        );
       }
       return { model, images };
     } catch (error) {

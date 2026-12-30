@@ -448,3 +448,25 @@ test('恢复会话时保留内联合法技能快照，并丢弃损坏的技能�
   expect(messages[0]?.skills).toEqual([{ id: 'builtin-skill-outline', name: '结构提纲' }]);
   expect(messages[1]?.skills).toBeUndefined();
 });
+
+test('新建会话默认标题随语言生成，自定义标题与已持久化标题不被改写', async () => {
+  const store = createChatSessionStore({ clock, ids });
+  const zh = store.create();
+  const en = store.create(undefined, { locale: 'en' });
+  const custom = store.create('自定义标题', { locale: 'en' });
+
+  const sessions = store.getSnapshot().sessions;
+  expect(sessions.find((session) => session.id === zh)?.title).toBe('新对话');
+  expect(sessions.find((session) => session.id === en)?.title).toBe('New chat');
+  expect(sessions.find((session) => session.id === custom)?.title).toBe('自定义标题');
+
+  const history = memoryHistory(
+    JSON.stringify({
+      sessions: [{ id: 'chat-saved', title: '新对话', createdAt: 't', updatedAt: 't' }],
+      activeId: 'chat-saved',
+    }),
+  );
+  const restored = createChatSessionStore({ clock, ids, history, debounceMs: 0 });
+  await vi.waitFor(() => expect(restored.getSnapshot().sessions).toHaveLength(1));
+  expect(restored.getSnapshot().sessions[0]?.title).toBe('新对话');
+});

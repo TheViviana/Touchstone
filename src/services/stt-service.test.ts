@@ -76,3 +76,14 @@ test('空录音、超限录音与配置读取失败给出明确错误', async ()
     code: 'CONFIG_INVALID',
   });
 });
+
+test('英文 locale：空录音与超限录音提示为英文，不传参保持简体', async () => {
+  const service = createSttService({ port: port() });
+  await expect(service.transcribe({ audio: new Uint8Array() }, 'en')).rejects.toThrow(
+    'The recording is empty and cannot be transcribed',
+  );
+  const big = new Uint8Array(STT_MAX_AUDIO_BYTES + 1);
+  await expect(service.transcribe({ audio: big }, 'en')).rejects.toThrow(
+    `limit of ${STT_MAX_AUDIO_BYTES / 1024 / 1024} MB`,
+  );
+});

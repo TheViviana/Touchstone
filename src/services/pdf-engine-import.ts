@@ -1,5 +1,12 @@
-import type { CoverageEngine } from '@kernel';
-import { TouchstoneError, countMarkdown, removedBlocksFrom, toTouchstoneError } from '@kernel';
+import type { CoverageEngine, Locale } from '@kernel';
+import {
+  DEFAULT_LOCALE,
+  TouchstoneError,
+  countMarkdown,
+  removedBlocksFrom,
+  toTouchstoneError,
+  translate,
+} from '@kernel';
 import type { ImportResult, PdfEngineResult, PdfEngineSelection, PdfParseEngine } from '@ports';
 
 /** auto 档质量护栏：MinerU 正文少于内置的 80% 时判为识别缩水，回退内置。 */
@@ -7,7 +14,6 @@ const MINERU_MIN_CHAR_RATIO = 0.8;
 /** 内置对照正文太短（空页/纯扫描件）时没有比较意义，不做质量回退。 */
 const MIN_REFERENCE_CHARS = 80;
 export const PDF_ENGINE_TIMEOUT_MS = 1_800_000;
-const REMOVED_REASON = '页眉页脚不进入正文（引擎块）';
 
 export interface ParsePdfInput {
   path: string;
@@ -15,6 +21,7 @@ export interface ParsePdfInput {
   originalPath: string;
   selection: PdfEngineSelection;
   timeoutMs?: number;
+  locale?: Locale;
 }
 
 function basename(path: string): string {
@@ -39,8 +46,9 @@ export function titleFromMarkdown(markdown: string, fallbackPath: string): strin
 /** 引擎结果 → 导入结果：页眉页脚进删除块（页号 + 坐标），引擎版本进 parser。 */
 export function importResultFromEngine(
   result: PdfEngineResult,
-  input: { originalPath: string; fallbackWarnings?: readonly string[] },
+  input: { originalPath: string; fallbackWarnings?: readonly string[]; locale?: Locale },
 ): ImportResult {
+  const locale = input.locale ?? DEFAULT_LOCALE;
   const parserId = result.engine.id === 'mineru' ? 'mineru' : 'pdf';
   return {
     title: titleFromMarkdown(result.markdown, input.originalPath),
@@ -48,7 +56,10 @@ export function importResultFromEngine(
     source: result.source,
     assets: result.assets,
     warnings: [...(input.fallbackWarnings ?? []), ...result.warnings],
-    removedBlocks: removedBlocksFrom(result.blocks, REMOVED_REASON),
+    removedBlocks: removedBlocksFrom(
+      result.blocks,
+      translate(locale, 'service.staging.pdf.removedReason'),
+    ),
     unmeasured: result.unmeasured,
     ...(result.blockTypes ? { blockTypes: result.blockTypes } : {}),
     limitations: result.limitations,
@@ -71,11 +82,15 @@ export function engineOf(parser: { id: string; version: string; mode?: string })
 
 async function availabilityOf(
   engine: PdfParseEngine,
+  locale: Locale,
 ): Promise<{ available: boolean; reason?: string }> {
   try {
     return await engine.isAvailable();
   } catch (error) {
-    return { available: false, reason: `探测外部引擎失败：${messageOf(error)}` };
+    return {
+      available: false,
+      reason: translate(locale, 'service.staging.pdf.probeFailed', { message: messageOf(error) }),
+    };
   }
 }
 
@@ -89,7 +104,10 @@ async function parseEngine(engine: PdfParseEngine, input: ParsePdfInput): Promis
 
 async function runEngine(engine: PdfParseEngine, input: ParsePdfInput): Promise<ImportResult> {
   const parsed = await parseEngine(engine, input);
-  return importResultFromEngine(parsed, { originalPath: input.originalPath });
+  return importResultFromEngine(parsed, {
+    originalPath: input.originalPath,
+    locale: input.locale,
+  });
 }
 
 function charCountOf(markdown: string): number {
@@ -120,12 +138,16 @@ async function preferReadableCandidate(
   const candidateChars = charCountOf(candidate.markdown);
   if (referenceChars < MIN_REFERENCE_CHARS) return candidate;
   if (candidateChars >= referenceChars * MINERU_MIN_CHAR_RATIO) return candidate;
+  const locale = input.locale ?? DEFAULT_LOCALE;
   const fallback = importResultFromEngine(reference, {
     originalPath: input.originalPath,
+    locale,
     fallbackWarnings: [
-      `MinerU 正文明显少于内置解析（${candidateChars} 字 < 内置 ${referenceChars} 字的 ${Math.round(
-        MINERU_MIN_CHAR_RATIO * 100,
-      )}%），已回退内置解析`,
+      translate(locale, 'service.staging.pdf.mineruTooShort', {
+        candidate: candidateChars,
+        reference: referenceChars,
+        percent: Math.round(MINERU_MIN_CHAR_RATIO * 100),
+      }),
     ],
   });
   return fallback;
@@ -137,12 +159,13 @@ async function preferReadableCandidate(
  */
 export async function parsePdfWithEngine(input: ParsePdfInput): Promise<ImportResult> {
   const { selection } = input;
+  const locale = input.locale ?? DEFAULT_LOCALE;
   if (selection.mode === 'builtin') return runEngine(selection.builtin, input);
 
   const warnings: string[] = [];
   const mineru = selection.mineru;
   if (mineru) {
-    const availability = await availabilityOf(mineru);
+    const availability = await availabilityOf(mineru, locale);
     if (availability.available) {
       try {
         const candidate = await runEngine(mineru, input);
@@ -151,23 +174,29 @@ export async function parsePdfWithEngine(input: ParsePdfInput): Promise<ImportRe
           : candidate;
       } catch (error) {
         if (selection.mode === 'mineru') throw toTouchstoneError(error, 'IMPORT_PARSE_FAILED');
-        warnings.push(`MinerU 解析失败，已回退内置解析：${messageOf(error)}`);
+        warnings.push(
+          translate(locale, 'service.staging.pdf.mineruParseFailed', { message: messageOf(error) }),
+        );
       }
     } else if (selection.mode === 'mineru') {
+      const reason =
+        availability.reason ?? translate(locale, 'service.staging.pdf.unavailableDefaultReason');
       throw new TouchstoneError(
         'IMPORT_PARSE_FAILED',
-        `MinerU 不可用：${availability.reason ?? '未检测到可用版本'}`,
+        translate(locale, 'service.staging.pdf.mineruUnavailableError', { reason }),
       );
     } else {
-      warnings.push(`MinerU 不可用，已回退内置解析：${availability.reason ?? '未检测到可用版本'}`);
+      const reason =
+        availability.reason ?? translate(locale, 'service.staging.pdf.unavailableDefaultReason');
+      warnings.push(translate(locale, 'service.staging.pdf.mineruUnavailableFallback', { reason }));
     }
   } else if (selection.mode === 'mineru') {
     throw new TouchstoneError(
       'IMPORT_PARSE_FAILED',
-      '未配置外部 PDF 引擎（MinerU），强制模式无法解析',
+      translate(locale, 'service.staging.pdf.notConfiguredError'),
     );
   } else {
-    warnings.push('未配置外部 PDF 引擎（MinerU），已回退内置解析');
+    warnings.push(translate(locale, 'service.staging.pdf.notConfiguredFallback'));
   }
 
   const builtin = await selection.builtin.parse({
@@ -177,6 +206,7 @@ export async function parsePdfWithEngine(input: ParsePdfInput): Promise<ImportRe
   });
   return importResultFromEngine(builtin, {
     originalPath: input.originalPath,
-    fallbackWarnings: [warnings.join('；')],
+    locale,
+    fallbackWarnings: [warnings.join(translate(locale, 'service.staging.pdf.warningSeparator'))],
   });
 }

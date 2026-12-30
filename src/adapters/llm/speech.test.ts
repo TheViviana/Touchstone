@@ -30,7 +30,7 @@ test('probe 自动发现语音模型，支持指定模型校验', async () => {
     models: ['tts-1', 'kokoro-speech'],
   });
   expect(await adapter.probe('kokoro-speech')).toMatchObject({ model: 'kokoro-speech' });
-  await expect(adapter.probe('nope')).rejects.toThrow('没有「nope」');
+  await expect(adapter.probe('nope')).rejects.toThrow('do not include "nope"');
 });
 
 test('probe 未发现语音模型时报错', async () => {
@@ -43,7 +43,7 @@ test('probe 未发现语音模型时报错', async () => {
       })),
     }),
   });
-  await expect(adapter.probe()).rejects.toThrow('未在服务模型列表里发现语音模型');
+  await expect(adapter.probe()).rejects.toThrow('No speech model found in the service model list');
 });
 
 test('synthesize 发送 model/input/voice/speed/response_format 并映射音频类型', async () => {
@@ -92,14 +92,14 @@ test('synthesize 默认音色/语速、无内容响应、HTTP 错误与超时', 
       speech: vi.fn(async () => ({ status: 200, contentType: '', bytes: new Uint8Array() })),
     }),
   });
-  await expect(empty.synthesize({ text: '嗨' })).rejects.toThrow('未返回音频数据');
+  await expect(empty.synthesize({ text: '嗨' })).rejects.toThrow('returned no audio data');
 
   const auth = createOpenAiSpeechAdapter({
     transport: transport({
       speech: vi.fn(async () => ({ status: 401, contentType: '', bytes: new Uint8Array() })),
     }),
   });
-  await expect(auth.synthesize({ text: '嗨' })).rejects.toThrow('鉴权失败');
+  await expect(auth.synthesize({ text: '嗨' })).rejects.toThrow('authentication failed');
 
   const failing = createOpenAiSpeechAdapter({
     transport: transport({
@@ -108,5 +108,5 @@ test('synthesize 默认音色/语速、无内容响应、HTTP 错误与超时', 
       }),
     }),
   });
-  await expect(failing.synthesize({ text: '嗨' })).rejects.toThrow('无法连接');
+  await expect(failing.synthesize({ text: '嗨' })).rejects.toThrow('is unreachable');
 });

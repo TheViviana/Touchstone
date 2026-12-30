@@ -114,7 +114,7 @@ export function createTauriPdfEngines(options: {
         return {
           mode,
           mineruAvailable: false,
-          reason: '官方 MinerU API 需要显式确认将文档上传到 mineru.net',
+          reason: 'Official MinerU API requires explicit consent to upload documents to mineru.net',
         };
       }
       const availability = await mineru.isAvailable();

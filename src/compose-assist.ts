@@ -30,7 +30,8 @@ import type {
   NoteRepository,
   SecretStore,
 } from '@ports';
-import type { PrivacyStats, PromptVariableValues } from '@kernel';
+import { translate as translateText } from '@kernel';
+import type { Locale, PrivacyStats, PromptVariableValues } from '@kernel';
 import {
   BUILTIN_MODULE_MANIFESTS,
   createDiagnosticsService,
@@ -171,29 +172,45 @@ export function buildAssistStack(input: AssistStackInput) {
     workspacePath: workspaceRoot || '.',
     logsPath: workspaceRoot ? `${workspaceRoot}/.touchstone/jobs` : '.touchstone/jobs',
     rag: { health: () => rag.rag.health() },
-    ragLabel:
+    ragLabel: (locale: Locale) =>
       ragEngine === 'external'
-        ? 'RAG2 桥'
+        ? translateText(locale, 'settings.diagnostics.service.rag.nameExternal')
         : ragEngine === 'off'
-          ? '检索（已关闭）'
-          : '内置检索引擎',
+          ? translateText(locale, 'settings.diagnostics.service.rag.nameOff')
+          : translateText(locale, 'settings.diagnostics.service.rag.name'),
     llm: { probe: () => omlx.probe() },
     ...(imports.pdfEngines
       ? {
           mineru: {
-            status: async () => {
+            status: async (locale: Locale = 'zh-Hans') => {
               const status = await imports.pdfEngines!.ready;
               if (status.mode === 'builtin') {
-                return { status: 'off' as const, detail: '未启用（使用内置解析器）' };
+                return {
+                  status: 'off' as const,
+                  detail: translateText(locale, 'settings.diagnostics.service.mineru.builtin'),
+                };
               }
               return status.mineruAvailable
                 ? {
                     status: 'ok' as const,
-                    detail: `MinerU 可用（${status.mode}${status.mineruVersion ? ` · v${status.mineruVersion}` : ''}）`,
+                    detail: translateText(locale, 'settings.diagnostics.service.mineru.available', {
+                      info: `${status.mode}${status.mineruVersion ? ` · v${status.mineruVersion}` : ''}`,
+                    }),
                   }
                 : {
                     status: 'warn' as const,
-                    detail: `MinerU 不可用：${status.reason ?? '未探测到'}`,
+                    detail: translateText(
+                      locale,
+                      'settings.diagnostics.service.mineru.unavailable',
+                      {
+                        reason:
+                          status.reason ??
+                          translateText(
+                            locale,
+                            'settings.diagnostics.service.mineru.reasonUnknown',
+                          ),
+                      },
+                    ),
                   };
             },
           },

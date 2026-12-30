@@ -127,12 +127,12 @@ export function createHtmlImporter(deps: {
       try {
         raw = await deps.readText(input.path);
       } catch (error) {
-        throw new TouchstoneError('IMPORT_PARSE_FAILED', `无法读取 HTML：${input.path}`, {
+        throw new TouchstoneError('IMPORT_PARSE_FAILED', `Failed to read HTML: ${input.path}`, {
           cause: error,
         });
       }
       if (!raw.trim()) {
-        throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 正文为空：${input.path}`);
+        throw new TouchstoneError('IMPORT_NO_TEXT', `HTML content is empty: ${input.path}`);
       }
 
       const { document } = parseHTML(normalizeDocument(raw));
@@ -141,7 +141,10 @@ export function createHtmlImporter(deps: {
       for (const node of dropped) node.remove();
       const root = selectRoot(document);
       if (!root) {
-        throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 没有可提取的正文：${input.path}`);
+        throw new TouchstoneError(
+          'IMPORT_NO_TEXT',
+          `HTML has no extractable content: ${input.path}`,
+        );
       }
 
       absolutizeLinks(root, baseUrl(document, input.originalPath || input.path));
@@ -152,7 +155,10 @@ export function createHtmlImporter(deps: {
 
       const markdown = htmlToMarkdown(root.innerHTML, issues);
       if (!markdown) {
-        throw new TouchstoneError('IMPORT_NO_TEXT', `HTML 没有可提取的正文：${input.path}`);
+        throw new TouchstoneError(
+          'IMPORT_NO_TEXT',
+          `HTML has no extractable content: ${input.path}`,
+        );
       }
 
       return {

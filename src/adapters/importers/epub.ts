@@ -157,7 +157,7 @@ export function createEpubImporter(deps: {
         book = await openBook(await deps.readBytes(input.path));
       } catch (error) {
         if (error instanceof TouchstoneError) throw error;
-        throw new TouchstoneError('IMPORT_PARSE_FAILED', `无法解析 EPUB：${input.path}`, {
+        throw new TouchstoneError('IMPORT_PARSE_FAILED', `Failed to parse EPUB: ${input.path}`, {
           cause: error,
         });
       }
@@ -174,9 +174,13 @@ export function createEpubImporter(deps: {
         try {
           document = await book.load(chapter.url);
         } catch (error) {
-          throw new TouchstoneError('IMPORT_PARSE_FAILED', `无法读取 EPUB 章节：${chapter.url}`, {
-            cause: error,
-          });
+          throw new TouchstoneError(
+            'IMPORT_PARSE_FAILED',
+            `Failed to read EPUB chapter: ${chapter.url}`,
+            {
+              cause: error,
+            },
+          );
         }
         const body = chapterBody(document);
         if (!body) continue;
@@ -192,7 +196,10 @@ export function createEpubImporter(deps: {
       }
 
       if (blocks.length === 0) {
-        throw new TouchstoneError('IMPORT_NO_TEXT', `EPUB 没有可提取的正文：${input.path}`);
+        throw new TouchstoneError(
+          'IMPORT_NO_TEXT',
+          `EPUB has no extractable content: ${input.path}`,
+        );
       }
 
       return {

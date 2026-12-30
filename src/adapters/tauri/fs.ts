@@ -45,7 +45,7 @@ function assertRelative(path: string): void {
     path.includes('\0') ||
     path.split('/').includes('..')
   ) {
-    throw new TouchstoneError('FILE_ESCAPE', `路径必须位于工作区内：${path}`);
+    throw new TouchstoneError('FILE_ESCAPE', `Path must be inside the workspace: ${path}`);
   }
 }
 

@@ -24,7 +24,7 @@ describe('Tauri 更新适配器', () => {
     const invalid = createTauriUpdater(async () => ({ version: '' }));
     await expect(invalid.currentVersion()).rejects.toMatchObject({
       code: 'STATE_INVALID',
-      message: '应用版本号格式非法',
+      message: 'Invalid app version format',
     });
     const nullInfo = createTauriUpdater(async () => null);
     await expect(nullInfo.currentVersion()).rejects.toMatchObject({ code: 'STATE_INVALID' });

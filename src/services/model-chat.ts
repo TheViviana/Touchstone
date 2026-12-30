@@ -1,5 +1,11 @@
-import { TouchstoneError, renderPromptVariables } from '@kernel';
-import type { PromptVariableValues } from '@kernel';
+import {
+  DEFAULT_LOCALE,
+  TouchstoneError,
+  applyOutputLanguage,
+  renderPromptVariables,
+  translate,
+} from '@kernel';
+import type { Locale, PromptVariableValues } from '@kernel';
 import type {
   ChatStreamEvent,
   CitationAnswer,
@@ -9,7 +15,7 @@ import type {
   CitationSource,
   CitationStreamHandlers,
 } from '@ports';
-import { DEFAULT_CHAT_PREFERENCES, type ChatPreferences } from './chat-preferences';
+import type { ChatPreferences } from './chat-preferences';
 
 export interface DirectModelMessage {
   role: 'system' | 'user' | 'assistant';
@@ -49,7 +55,18 @@ export interface ModelAwareCitationDeps {
   readonly prefs: () => ChatPreferences;
   /** 系统提示词 / 长期提示词变量取值（`{{user_name}}` 等）。 */
   readonly promptContext?: () => PromptVariableValues;
+  /** 默认拒答文案等可见提示语言，缺省简体。 */
+  readonly locale?: Locale;
 }
+
+export type ModelAskOptions = CitationAskOptions & { locale?: Locale };
+export type ModelStreamHandlers = CitationStreamHandlers & { locale?: Locale };
+
+/** 模型感知引用源：问答/流式额外接受 locale，用于默认拒答文案。 */
+export type ModelAwareCitationSource = Omit<CitationSource, 'ask' | 'streamAsk'> & {
+  ask(question: string, options?: ModelAskOptions): Promise<CitationAnswer>;
+  streamAsk?(question: string, handlers: ModelStreamHandlers): Promise<CitationAnswer>;
+};
 
 interface RetrievalPort {
   search(
@@ -67,37 +84,34 @@ interface RetrievalPort {
   >;
 }
 
-const DEFAULT_SYSTEM_PROMPT = [
-  '你是砚（Touchstone）的知识库助手。',
-  '只能依据用户提供的资料回答，不要编造资料之外的事实。',
-  '引用资料时在对应句末用 [1]、[2] 这样的编号标注，编号必须对应给定资料编号。',
-  '如果资料不足以回答，请明确说明“资料中未提及”，不要猜测。',
-].join('\n');
-
-const CHAT_SYSTEM_PROMPT = [
-  '你是砚（Touchstone）的知识库助手。',
-  '优先依据用户提供的参考资料回答；资料不足时可以说明局限，再按你的知识给出通用回答，并标明哪些不是资料原文。',
-  '引用资料时在对应句末用 [1]、[2] 这样的编号标注，编号必须对应给定资料编号。',
-].join('\n');
-
-/** 系统提示词优先级：设置里的自定义系统提示 → 对话模式/Query 模式默认提示词。 */
-export function resolveChatSystemPrompt(prefs: ChatPreferences): string {
+/** 未追加输出语言指令的基础系统提示词：自定义系统提示 → 对话模式/Query 模式默认提示词。 */
+function baseChatSystemPrompt(prefs: ChatPreferences, locale: Locale): string {
   if (prefs.systemPrompt.trim() !== '') return prefs.systemPrompt.trim();
-  return prefs.chatMode === 'chat'
-    ? CHAT_SYSTEM_PROMPT
-    : prefs.queryModePrompt.trim() || DEFAULT_SYSTEM_PROMPT;
+  if (prefs.chatMode === 'chat') return translate(locale, 'system.chat.chatPrompt');
+  return prefs.queryModePrompt.trim() || translate(locale, 'system.chat.defaultPrompt');
+}
+
+/** 系统提示词优先级：设置里的自定义系统提示 → 对话模式/Query 模式默认提示词；非简体末尾追加输出语言指令。 */
+export function resolveChatSystemPrompt(
+  prefs: ChatPreferences,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  return applyOutputLanguage(baseChatSystemPrompt(prefs, locale), locale);
 }
 
 function sourceContext(
   hits: Array<{ doc: string; text: string; section?: string }>,
   maxChars: number,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
   let remaining = maxChars;
   const parts: string[] = [];
   for (const [index, hit] of hits.entries()) {
     if (remaining <= 0) break;
-    const section = hit.section ? `｜章节：${hit.section}` : '';
-    const header = `[${index + 1}] 文档：${hit.doc}${section}\n`;
+    const section = hit.section
+      ? translate(locale, 'system.rag.label.sourceSection', { section: hit.section })
+      : '';
+    const header = `${translate(locale, 'system.rag.label.sourceDoc', { index: index + 1 })}${hit.doc}${section}\n`;
     const budget = Math.max(80, remaining - header.length);
     const body = hit.text.slice(0, budget);
     parts.push(`${header}${body}`);
@@ -144,22 +158,30 @@ function buildMessages(
   prefs: ChatPreferences,
   extra?: { extraPrompt?: string; memoryContext?: string; allowGeneral?: boolean },
   promptContext?: PromptVariableValues,
+  locale: Locale = DEFAULT_LOCALE,
 ): DirectModelMessage[] {
   const render = (text: string): string =>
     promptContext ? renderPromptVariables(text, promptContext).text : text;
   // 允许通用回答时按 Chat 模式解析系统提示词（保留用户自定义系统提示词，ADR 0091）。
   const promptPrefs = extra?.allowGeneral ? { ...prefs, chatMode: 'chat' as const } : prefs;
-  const blocks = [render(resolveChatSystemPrompt(promptPrefs))];
+  const blocks = [render(baseChatSystemPrompt(promptPrefs, locale))];
   if (extra?.extraPrompt?.trim())
-    blocks.push(`本次提示词要求：\n${render(extra.extraPrompt.trim())}`);
+    blocks.push(
+      `${translate(locale, 'system.rag.label.extraPrompt')}\n${render(extra.extraPrompt.trim())}`,
+    );
   if (extra?.memoryContext?.trim())
-    blocks.push(`长期回忆（供参考）：\n${render(extra.memoryContext.trim())}`);
+    blocks.push(
+      `${translate(locale, 'system.rag.label.memoryContext')}\n${render(extra.memoryContext.trim())}`,
+    );
   const system = blocks.join('\n\n');
   const content =
     hits.length > 0
-      ? `${system}\n\n参考资料：\n${sourceContext(hits, prefs.maxContextChars)}`
+      ? `${system}\n\n${translate(locale, 'system.rag.label.referenceContext')}\n${sourceContext(hits, prefs.maxContextChars, locale)}`
       : system;
-  const turns: DirectModelMessage[] = [{ role: 'system', content }];
+  // 输出语言指令只追加在最终系统消息最末尾（参考资料块之后），简体原样不改一字。
+  const turns: DirectModelMessage[] = [
+    { role: 'system', content: applyOutputLanguage(content, locale) },
+  ];
   for (const turn of (history ?? []).slice(-prefs.historyTurns)) {
     if (turn.content.trim() !== '') {
       turns.push({
@@ -179,10 +201,10 @@ function buildMessages(
  */
 export function createModelAwareCitationSource(
   deps: ModelAwareCitationDeps & { readonly retrieval?: RetrievalPort },
-): CitationSource {
+): ModelAwareCitationSource {
   const retrieval = deps.retrieval ?? (deps.rag as unknown as Partial<RetrievalPort>);
   if (typeof retrieval.search !== 'function') {
-    throw new TouchstoneError('STATE_INVALID', '模型直连问答缺少检索能力');
+    throw new TouchstoneError('STATE_INVALID', 'Direct model Q&A requires retrieval capability');
   }
 
   async function retrieve(question: string): Promise<
@@ -211,16 +233,30 @@ export function createModelAwareCitationSource(
     onDelta?: (text: string) => void,
     extra?: { extraPrompt?: string; memoryContext?: string; allowGeneral?: boolean },
     onReasoning?: (text: string) => void,
+    locale: Locale = deps.locale ?? DEFAULT_LOCALE,
   ): Promise<CitationAnswer> {
     const hits = await retrieve(question);
     const prefs = deps.prefs();
     if (hits.length === 0 && extra?.allowGeneral !== true) {
+      const storedRefusal = prefs.refusalResponse.trim();
+      const defaultRefusal = translate(DEFAULT_LOCALE, 'service.chat.refusalResponse');
       return {
-        answer: prefs.refusalResponse.trim() || DEFAULT_CHAT_PREFERENCES.refusalResponse,
+        answer:
+          storedRefusal && storedRefusal !== defaultRefusal
+            ? storedRefusal
+            : translate(locale, 'service.chat.refusalResponse'),
         citations: [],
       };
     }
-    const messages = buildMessages(question, hits, history, prefs, extra, deps.promptContext?.());
+    const messages = buildMessages(
+      question,
+      hits,
+      history,
+      prefs,
+      extra,
+      deps.promptContext?.(),
+      locale,
+    );
     let answer = '';
     const options = {
       messages,
@@ -259,19 +295,28 @@ export function createModelAwareCitationSource(
   }
 
   return {
-    async ask(question: string, options?: CitationAskOptions) {
+    async ask(question: string, options?: ModelAskOptions) {
       const model = options?.model?.trim() ?? '';
       if (!model) return deps.rag.ask(question, options);
-      return directAsk(question, model, options?.history, undefined, undefined, {
-        ...(options?.extraPrompt ? { extraPrompt: options.extraPrompt } : {}),
-        ...(options?.memoryContext ? { memoryContext: options.memoryContext } : {}),
-        ...(options?.allowGeneral ? { allowGeneral: true } : {}),
-      });
+      return directAsk(
+        question,
+        model,
+        options?.history,
+        undefined,
+        undefined,
+        {
+          ...(options?.extraPrompt ? { extraPrompt: options.extraPrompt } : {}),
+          ...(options?.memoryContext ? { memoryContext: options.memoryContext } : {}),
+          ...(options?.allowGeneral ? { allowGeneral: true } : {}),
+        },
+        undefined,
+        options?.locale,
+      );
     },
 
     ...(deps.rag.streamAsk
       ? {
-          async streamAsk(question: string, handlers: CitationStreamHandlers) {
+          async streamAsk(question: string, handlers: ModelStreamHandlers) {
             const model = handlers.model?.trim() ?? '';
             if (!model) return deps.rag.streamAsk!(question, handlers);
             return directAsk(
@@ -286,6 +331,7 @@ export function createModelAwareCitationSource(
                 ...(handlers.allowGeneral ? { allowGeneral: true } : {}),
               },
               handlers.onReasoning,
+              handlers.locale,
             );
           },
         }

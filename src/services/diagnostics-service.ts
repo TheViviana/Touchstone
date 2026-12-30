@@ -1,5 +1,5 @@
-import { TouchstoneError } from '@kernel';
-import type { PrivacyStats } from '@kernel';
+import { DEFAULT_LOCALE, TouchstoneError, translate } from '@kernel';
+import type { Locale, MessageKey, PrivacyStats } from '@kernel';
 import type {
   Clock,
   DatabaseBackups,
@@ -50,7 +50,7 @@ export interface DiagnosticsService {
   /** 是否注入了完整性对账端口；浏览器预览为 false，体检总览据此不再自动触发检查（T4 · E1）。 */
   readonly supportsIntegrity?: boolean;
   /** 聚合三个服务健康、索引漂移、路径、日志位置与模块清单（ADR 0035）。 */
-  snapshot(): Promise<DiagnosticsSnapshot>;
+  snapshot(locale?: Locale): Promise<DiagnosticsSnapshot>;
   /** 触发「从 Markdown 重建数据库」，原样返回结果供设置页展示。 */
   rebuildDatabase(): Promise<DbRebuildResult>;
   /** 导出脱敏诊断包到日志目录并返回路径（ADR 0060）。 */
@@ -79,10 +79,10 @@ export interface DiagnosticsServiceDeps {
     probe(): Promise<void>;
   };
   readonly mineru?: {
-    status(): Promise<{ status: HealthState; detail: string }>;
+    status(locale?: Locale): Promise<{ status: HealthState; detail: string }>;
   };
-  /** 检索服务展示名：内置检索引擎 / RAG2 桥 / 检索（已关闭）。 */
-  readonly ragLabel?: string;
+  /** 检索服务展示名：内置检索引擎 / RAG2 桥 / 检索（已关闭）；可按 locale 返回。 */
+  readonly ragLabel?: string | ((locale: Locale) => string);
   readonly database: DatabaseMaintenance;
   /** 诊断包出口；浏览器预览未注入时给出明确错误而不是静默成功。 */
   readonly exporter?: DiagnosticsExport;
@@ -103,12 +103,21 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+type TranslateParams = Readonly<Record<string, string | number>>;
+
+function serviceText(locale: Locale, suffix: string, params?: TranslateParams): string {
+  return translate(locale, `settings.diagnostics.service.${suffix}` as MessageKey, params);
+}
+
 export function createDiagnosticsService(deps: DiagnosticsServiceDeps): DiagnosticsService {
   return {
     supportsIntegrity: deps.integrity !== undefined,
-    async snapshot() {
+    async snapshot(locale: Locale = DEFAULT_LOCALE) {
       const services: ServiceHealth[] = [];
-      const ragName = deps.ragLabel ?? '内置检索引擎';
+      const ragName =
+        typeof deps.ragLabel === 'function'
+          ? deps.ragLabel(locale)
+          : (deps.ragLabel ?? serviceText(locale, 'rag.name'));
 
       let index: IndexHealth;
       try {
@@ -117,47 +126,56 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
           index = {
             chunks: health.chunks,
             drift: true,
-            detail: `索引有漂移（${health.chunks} 块）`,
+            detail: serviceText(locale, 'index.drift', { count: health.chunks }),
           };
           services.push({
             id: 'rag',
             name: ragName,
             status: 'warn',
-            detail: `已连接，索引有漂移（${health.chunks} 块）`,
+            detail: serviceText(locale, 'rag.connectedDrift', { count: health.chunks }),
           });
         } else {
           index = {
             chunks: health.chunks,
             drift: false,
-            detail: `索引一致（${health.chunks} 块）`,
+            detail: serviceText(locale, 'index.consistent', { count: health.chunks }),
           };
           services.push({
             id: 'rag',
             name: ragName,
             status: 'ok',
-            detail: `已连接，索引一致（${health.chunks} 块）`,
+            detail: serviceText(locale, 'rag.connectedConsistent', { count: health.chunks }),
           });
         }
       } catch (error) {
         const message = messageOf(error);
-        index = { chunks: null, drift: null, detail: `无法读取索引状态：${message}` };
+        index = {
+          chunks: null,
+          drift: null,
+          detail: serviceText(locale, 'index.unreadable', { message }),
+        };
         services.push({
           id: 'rag',
           name: ragName,
           status: 'warn',
-          detail: `无法连接：${message}`,
+          detail: serviceText(locale, 'rag.disconnected', { message }),
         });
       }
 
       try {
         await deps.llm.probe();
-        services.push({ id: 'llm', name: 'oMLX', status: 'ok', detail: '可用' });
+        services.push({
+          id: 'llm',
+          name: 'oMLX',
+          status: 'ok',
+          detail: serviceText(locale, 'llm.ok'),
+        });
       } catch (error) {
         services.push({
           id: 'llm',
           name: 'oMLX',
           status: 'warn',
-          detail: `不可用：${messageOf(error)}`,
+          detail: serviceText(locale, 'llm.unavailable', { message: messageOf(error) }),
         });
       }
 
@@ -166,11 +184,11 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
           id: 'mineru',
           name: 'MinerU',
           status: 'off',
-          detail: '未启用（使用内置解析器）',
+          detail: serviceText(locale, 'mineru.disabled'),
         });
       } else {
         try {
-          const status = await deps.mineru.status();
+          const status = await deps.mineru.status(locale);
           services.push({
             id: 'mineru',
             name: 'MinerU',
@@ -182,7 +200,7 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
             id: 'mineru',
             name: 'MinerU',
             status: 'warn',
-            detail: `状态未知：${messageOf(error)}`,
+            detail: serviceText(locale, 'mineru.unknown', { message: messageOf(error) }),
           });
         }
       }
@@ -204,45 +222,69 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
 
     exportBundle() {
       if (!deps.exporter) {
-        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持导出诊断包'));
+        return Promise.reject(
+          new TouchstoneError(
+            'STATE_INVALID',
+            'Diagnostics export is not supported in this environment',
+          ),
+        );
       }
       return deps.exporter.exportBundle();
     },
 
     checkIntegrity() {
       if (!deps.integrity) {
-        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持完整性检查'));
+        return Promise.reject(
+          new TouchstoneError(
+            'STATE_INVALID',
+            'Integrity check is not supported in this environment',
+          ),
+        );
       }
       return deps.integrity.check();
     },
 
     listTrash() {
       if (!deps.trash) {
-        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持回收站'));
+        return Promise.reject(
+          new TouchstoneError('STATE_INVALID', 'Trash is not supported in this environment'),
+        );
       }
       return deps.trash.list();
     },
 
     restoreTrash(id: string) {
       if (!deps.trash) {
-        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持回收站'));
+        return Promise.reject(
+          new TouchstoneError('STATE_INVALID', 'Trash is not supported in this environment'),
+        );
       }
       if (typeof id !== 'string' || id.trim() === '' || id.includes('/') || id.includes('..')) {
-        return Promise.reject(new TouchstoneError('FILE_ESCAPE', '非法回收站标识'));
+        return Promise.reject(new TouchstoneError('FILE_ESCAPE', 'Invalid trash entry id'));
       }
       return deps.trash.restore(id);
     },
 
     listDbBackups() {
       if (!deps.dbBackups) {
-        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持数据库备份'));
+        return Promise.reject(
+          new TouchstoneError(
+            'STATE_INVALID',
+            'Database backups are not supported in this environment',
+          ),
+        );
       }
       return deps.dbBackups.list();
     },
 
     restoreDbBackup(name: string) {
       if (!deps.dbBackups) {
-        return Promise.reject(new TouchstoneError('STATE_INVALID', '当前环境不支持数据库备份'));
+        return Promise.reject(
+          new TouchstoneError(
+            'STATE_INVALID',
+            'Database backups are not supported in this environment',
+          ),
+        );
       }
       if (
         typeof name !== 'string' ||
@@ -251,7 +293,7 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
         name.includes('\\') ||
         name.includes('..')
       ) {
-        return Promise.reject(new TouchstoneError('FILE_ESCAPE', '非法备份文件名'));
+        return Promise.reject(new TouchstoneError('FILE_ESCAPE', 'Invalid backup file name'));
       }
       return deps.dbBackups.restore(name);
     },

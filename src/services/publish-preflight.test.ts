@@ -141,3 +141,44 @@ test('withPublishLock 成功时释放失败会如实上抛', async () => {
 
   await expect(withPublishLock(lock, async () => 'ok')).rejects.toThrow('释放锁失败');
 });
+
+test('English：预检失败文案随 locale 输出', async () => {
+  const bridgeError = await checkPublishReady(
+    {
+      bridge: {
+        async health() {
+          throw new TouchstoneError('RAG_UNAVAILABLE', 'down');
+        },
+      },
+      llm: {
+        async probe() {},
+      },
+    },
+    'en',
+  ).catch((thrown: unknown) => thrown);
+  expect(bridgeError).toMatchObject({
+    code: 'RAG_PUBLISH_FAILED',
+    message: 'The RAG bridge is unavailable; publishing was aborted',
+  });
+
+  const llmError = await checkPublishReady(
+    {
+      bridge: {
+        async health() {
+          return HEALTH;
+        },
+      },
+      llm: {
+        async probe() {
+          throw new TouchstoneError('LLM_UNAVAILABLE', 'down');
+        },
+      },
+    },
+    'en',
+  ).catch((thrown: unknown) => thrown);
+  expect(llmError).toMatchObject({
+    code: 'RAG_PUBLISH_FAILED',
+    message: 'oMLX is unavailable; publishing was aborted',
+    cause: 'LLM_UNAVAILABLE',
+  });
+});

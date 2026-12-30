@@ -25,7 +25,7 @@ function isSkippedList(value: unknown): value is { path: string; reason: string 
 
 function parseResult(value: unknown): DbRebuildResult {
   if (typeof value !== 'object' || value === null) {
-    throw new TouchstoneError('STATE_INVALID', '数据库重建结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid database rebuild result format');
   }
   const payload = value as Partial<DbRebuildResult>;
   if (
@@ -33,7 +33,7 @@ function parseResult(value: unknown): DbRebuildResult {
     typeof payload.versions !== 'number' ||
     !isSkippedList(payload.skipped)
   ) {
-    throw new TouchstoneError('STATE_INVALID', '数据库重建结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid database rebuild result format');
   }
   return { notes: payload.notes, versions: payload.versions, skipped: payload.skipped };
 }
@@ -68,14 +68,14 @@ function isBackupEntry(value: unknown): value is DbBackupEntry {
 
 function parseBackups(value: unknown): DbBackupEntry[] {
   if (!Array.isArray(value) || !value.every(isBackupEntry)) {
-    throw new TouchstoneError('STATE_INVALID', '数据库备份列表格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid database backup list format');
   }
   return value;
 }
 
 function parseRestoreResult(value: unknown): DbRestoreResult {
   if (typeof value !== 'object' || value === null) {
-    throw new TouchstoneError('STATE_INVALID', '数据库恢复结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid database restore result format');
   }
   const payload = value as Record<string, unknown>;
   if (
@@ -83,7 +83,7 @@ function parseRestoreResult(value: unknown): DbRestoreResult {
     payload.restored.trim() === '' ||
     (payload.backupBefore !== null && typeof payload.backupBefore !== 'string')
   ) {
-    throw new TouchstoneError('STATE_INVALID', '数据库恢复结果格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid database restore result format');
   }
   return { restored: payload.restored, backupBefore: payload.backupBefore };
 }
@@ -111,7 +111,7 @@ export function createTauriDatabaseBackups(invoke: InvokeFn): DatabaseBackups {
 function parseRecoveryInfo(value: unknown): DbRecoveryInfo | null {
   if (value === null) return null;
   if (typeof value !== 'object') {
-    throw new TouchstoneError('STATE_INVALID', '数据库恢复状态格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid database recovery status format');
   }
   const payload = value as Record<string, unknown>;
   if (
@@ -121,7 +121,7 @@ function parseRecoveryInfo(value: unknown): DbRecoveryInfo | null {
     typeof payload.rebuiltVersions !== 'number' ||
     typeof payload.recoveredAt !== 'string'
   ) {
-    throw new TouchstoneError('STATE_INVALID', '数据库恢复状态格式非法');
+    throw new TouchstoneError('STATE_INVALID', 'Invalid database recovery status format');
   }
   return {
     quarantinedFile: payload.quarantinedFile,

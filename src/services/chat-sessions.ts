@@ -1,4 +1,5 @@
-import { isRecord } from '@kernel';
+import { DEFAULT_LOCALE, isRecord, translate } from '@kernel';
+import type { Locale } from '@kernel';
 import type { ChatHistoryStore, Clock, IdGenerator } from '@ports';
 import type { AskCitation, AskMessage } from './ask-service';
 
@@ -56,7 +57,7 @@ export interface ChatSnapshot {
 export interface ChatSessionStore {
   subscribe(listener: () => void): () => void;
   getSnapshot(): ChatSnapshot;
-  create(title?: string): string;
+  create(title?: string, options?: { locale?: Locale }): string;
   select(id: string): void;
   remove(id: string): void;
   rename(id: string, title: string): void;
@@ -335,11 +336,11 @@ export function createChatSessionStore(deps: ChatSessionStoreDeps): ChatSessionS
       await persist();
     },
 
-    create(title = '新对话') {
+    create(title?: string, options?: { locale?: Locale }) {
       const now = deps.clock.now();
       const session: ChatSession = {
         id: deps.ids.next('chat'),
-        title,
+        title: title ?? translate(options?.locale ?? DEFAULT_LOCALE, 'chat.defaultTitle'),
         createdAt: now,
         updatedAt: now,
         messages: [],

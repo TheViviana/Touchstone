@@ -1,5 +1,6 @@
 /** 图像生成服务：校验输入、合并已保存默认值、调用端口，并把确认后的图片落盘到 attachments/。 */
-import { TouchstoneError, toTouchstoneError } from '@kernel';
+import { DEFAULT_LOCALE, TouchstoneError, toTouchstoneError, translate } from '@kernel';
+import type { Locale } from '@kernel';
 import type { AppConfigStore, ImageGenerationPort } from '@ports';
 import { nextId } from './assistant-common';
 import type { AttachmentService } from './attachment-service';
@@ -35,16 +36,19 @@ export interface ImageService {
   listModels(): Promise<string[]>;
   probe(): Promise<{ model: string; models: string[] }>;
   defaults(): Promise<{ size: string; count: number; sizes: readonly string[] }>;
-  generate(input: {
-    prompt: string;
-    size?: string;
-    count?: number;
-    signal?: AbortSignal;
-  }): Promise<ImageGenerationView>;
+  generate(
+    input: {
+      prompt: string;
+      size?: string;
+      count?: number;
+      signal?: AbortSignal;
+    },
+    locale?: Locale,
+  ): Promise<ImageGenerationView>;
   /** 把预览图写到工作区 `attachments/<sha256>.<ext>`，返回工作区相对路径。 */
-  save(image: ImagePreview): Promise<string>;
+  save(image: ImagePreview, locale?: Locale): Promise<string>;
   /** 生成可插入正文的 Markdown 图片引用。 */
-  markdown(path: string, alt: string): string;
+  markdown(path: string, alt: string, locale?: Locale): string;
 }
 
 export interface ImageServiceDeps {
@@ -88,10 +92,13 @@ export function createImageService(deps: ImageServiceDeps): ImageService {
 
     defaults,
 
-    async generate(input) {
+    async generate(input, locale = DEFAULT_LOCALE) {
       const prompt = input.prompt.trim();
       if (prompt === '') {
-        throw new TouchstoneError('STATE_INVALID', '请输入图像提示词');
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.content.image.promptRequired'),
+        );
       }
       let cfgModel = '';
       let cfgSize = '1024x1024';
@@ -130,9 +137,12 @@ export function createImageService(deps: ImageServiceDeps): ImageService {
       };
     },
 
-    async save(image) {
+    async save(image, locale = DEFAULT_LOCALE) {
       if (image.bytes.length === 0) {
-        throw new TouchstoneError('STATE_INVALID', '图片内容为空，无法保存');
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.content.image.emptyBytes'),
+        );
       }
       return deps.attachments.save({
         name: `generated.${image.extension}`,
@@ -141,12 +151,12 @@ export function createImageService(deps: ImageServiceDeps): ImageService {
       });
     },
 
-    markdown(path, alt) {
+    markdown(path, alt, locale = DEFAULT_LOCALE) {
       const safe =
         alt
           .replace(/[\r\n]+/g, ' ')
           .replace(/[[\]]/g, '')
-          .trim() || '配图';
+          .trim() || translate(locale, 'service.content.image.defaultAlt');
       return `![${safe}](${path})`;
     },
   };

@@ -2,6 +2,8 @@
  * 对话生成偏好：对齐 AnythingLLM 工作区设置的 Chat Settings / LLM Preference，
  * 只迁移本机 RAG2 + OpenAI 兼容模型架构能实际消费的字段。
  */
+import { DEFAULT_LOCALE, translate } from '@kernel';
+import type { Locale } from '@kernel';
 import type { KeyValueStore } from '@ports';
 import { readRawValue, removeRawValue, writeRawValue } from './local-store';
 
@@ -36,11 +38,19 @@ export const DEFAULT_CHAT_PREFERENCES: ChatPreferences = {
   systemPrompt: '',
   similarityThreshold: 0.25,
   historyTurns: 20,
-  refusalResponse: '资料中未提及该问题的确切依据。',
+  refusalResponse: translate(DEFAULT_LOCALE, 'service.chat.refusalResponse'),
   queryModePrompt: '',
   maxContextChars: 6000,
   historyCharLimit: 300,
 };
+
+/** 按界面语言取默认对话偏好：未保存过偏好时的拒答文案随语言显示，不改存储格式。 */
+export function defaultChatPreferences(locale: Locale = DEFAULT_LOCALE): ChatPreferences {
+  return {
+    ...DEFAULT_CHAT_PREFERENCES,
+    refusalResponse: translate(locale, 'service.chat.refusalResponse'),
+  };
+}
 
 const KEY = 'touchstone.chat.preferences';
 const MIN_TEMPERATURE = 0;
@@ -66,6 +76,7 @@ function clamp(value: unknown, fallback: number, min: number, max: number): numb
 
 export function sanitizeChatPreferences(
   input: Partial<ChatPreferences> | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
 ): ChatPreferences {
   return {
     chatMode: input?.chatMode === 'chat' ? 'chat' : 'query',
@@ -95,7 +106,7 @@ export function sanitizeChatPreferences(
     refusalResponse:
       typeof input?.refusalResponse === 'string'
         ? input.refusalResponse.trim().slice(0, 1000)
-        : DEFAULT_CHAT_PREFERENCES.refusalResponse,
+        : translate(locale, 'service.chat.refusalResponse'),
     queryModePrompt:
       typeof input?.queryModePrompt === 'string' ? input.queryModePrompt.trim().slice(0, 4000) : '',
     maxContextChars: Math.round(
@@ -127,19 +138,22 @@ export interface ChatPreferencesStore {
   saveSelectedModel(model: string): void;
 }
 
-export function createChatPreferences(backend: KeyValueStore): ChatPreferencesStore {
+export function createChatPreferences(
+  backend: KeyValueStore,
+  locale: Locale = DEFAULT_LOCALE,
+): ChatPreferencesStore {
   return {
     load(): ChatPreferences {
       try {
         const raw = readRawValue(backend, KEY);
-        if (!raw) return { ...DEFAULT_CHAT_PREFERENCES };
-        return sanitizeChatPreferences(JSON.parse(raw) as Partial<ChatPreferences>);
+        if (!raw) return defaultChatPreferences(locale);
+        return sanitizeChatPreferences(JSON.parse(raw) as Partial<ChatPreferences>, locale);
       } catch {
-        return { ...DEFAULT_CHAT_PREFERENCES };
+        return defaultChatPreferences(locale);
       }
     },
     save(preferences: ChatPreferences): ChatPreferences {
-      const safe = sanitizeChatPreferences(preferences);
+      const safe = sanitizeChatPreferences(preferences, locale);
       writeRawValue(backend, KEY, JSON.stringify(safe));
       return safe;
     },

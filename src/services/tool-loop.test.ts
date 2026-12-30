@@ -239,6 +239,49 @@ describe('受控工具循环', () => {
     expect(result.events.filter((event) => event.id === 'p1')).toHaveLength(1);
     expect(seen.filter((event) => event.id === 'p1').at(-1)?.status).toBe('awaiting-confirm');
   });
+
+  test('locale=en 时工具摘要与等待确认提示为英文，未返回回答提示也跟随语言', async () => {
+    const loop = createToolLoop({
+      chat: {
+        chat: async (request) => {
+          if (request.messages.some((message) => message.role === 'tool')) {
+            return { content: 'Done' };
+          }
+          return {
+            content: '',
+            toolCalls: [
+              toolCall('e1', 'search_notes', { query: '自由' }),
+              toolCall('e2', 'read_passage', { noteId: 'n1' }),
+              toolCall('e3', 'read_passage', { noteId: 'missing' }),
+              toolCall('e4', 'list_published', {}),
+              toolCall('e5', 'propose_note', { title: 'Draft', markdown: '# Body' }),
+            ],
+          };
+        },
+      },
+      executors: executors(),
+    });
+    const events: AgentToolEvent[] = [];
+    const result = await loop.run({
+      question: 'q',
+      locale: 'en',
+      handlers: { onToolEvent: (event) => events.push({ ...event }) },
+    });
+    const latest = (id: string) => events.filter((event) => event.id === id).at(-1);
+    expect(result.answer).toBe('Done');
+    expect(latest('e1')?.result).toBe('2 search hits: 世界人权宣言, 历史文档');
+    expect(latest('e2')?.result).toBe('Read "世界人权宣言" (7 of 7 characters)');
+    expect(latest('e3')?.error).toBe('Note not found: missing');
+    expect(latest('e4')?.result).toBe('1 published document');
+    expect(latest('e5')?.result).toContain('Awaiting user confirmation');
+
+    const empty = createToolLoop({
+      chat: { chat: async () => ({ content: '' }) },
+      executors: executors(),
+    });
+    const emptyResult = await empty.run({ question: 'q', locale: 'en' });
+    expect(emptyResult.answer).toBe('The model returned no answer. Please try again.');
+  });
 });
 
 describe('草稿写入器：只写 staging/', () => {

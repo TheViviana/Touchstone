@@ -6,6 +6,7 @@
 import type { KeyValueStore, VerdictRecordStore } from '@ports';
 import {
   ANNOTATIONS_MAX,
+  DEFAULT_LOCALE,
   TouchstoneError,
   appendVerdictHistory,
   cleanAnnotationInput,
@@ -14,8 +15,10 @@ import {
   sanitizeAnnotations,
   sanitizeEvidenceList,
   sanitizeVerdictHistory,
+  translate,
 } from '@kernel';
 import type {
+  Locale,
   Verdict,
   VerdictAnnotation,
   VerdictAnnotationInput,
@@ -56,15 +59,16 @@ export interface VerdictRecords {
   all(): VerdictMap;
   get(noteId: string): VerdictRecord | null;
   /** 写入内存并等待落盘；写失败会回滚该条并抛出，调用方就地提示重试。 */
-  save(input: VerdictSaveInput): Promise<VerdictRecord>;
+  save(input: VerdictSaveInput, locale?: Locale): Promise<VerdictRecord>;
   /** 追加一条句级标注；笔记尚无结论记录时用 noteVerdict 作为主判定创建骨架，写失败回滚并抛出。 */
   saveAnnotation(
     noteId: string,
     input: VerdictAnnotationInput,
     noteVerdict?: Verdict,
+    locale?: Locale,
   ): Promise<VerdictRecord>;
   /** 删除一条句级标注；找不到记录或标注时抛出 STATE_INVALID，写失败回滚并抛出。 */
-  removeAnnotation(noteId: string, annotationId: string): Promise<VerdictRecord>;
+  removeAnnotation(noteId: string, annotationId: string, locale?: Locale): Promise<VerdictRecord>;
   /** 删除笔记时清掉其结论记录；返回是否确有记录被删除，写盘失败会抛出。 */
   remove(noteId: string): Promise<boolean>;
   /** 等待首次载入与旧 KV 迁移完成。 */
@@ -145,7 +149,11 @@ function snapshotOf(record: VerdictRecord | null): VerdictSnapshot | null {
   };
 }
 
-function buildRecord(input: VerdictSaveInput, previous?: VerdictRecord): VerdictRecord {
+function buildRecord(
+  input: VerdictSaveInput,
+  previous?: VerdictRecord,
+  locale: Locale = DEFAULT_LOCALE,
+): VerdictRecord {
   const updatedAt = input.updatedAt ?? new Date().toISOString();
   const verdict = input.verdict;
   const reason = sanitizeReason(input.reason);
@@ -156,6 +164,7 @@ function buildRecord(input: VerdictSaveInput, previous?: VerdictRecord): Verdict
     snapshotOf(previous ?? null),
     { verdict, reason, evidence, annotationCount: annotations.length },
     updatedAt,
+    locale,
   );
   const record: VerdictRecord = {
     noteId: input.noteId,
@@ -183,15 +192,19 @@ function buildAnnotationRecord(
   noteVerdict: Verdict | undefined,
   previous: VerdictRecord | undefined,
   now: string,
+  locale: Locale = DEFAULT_LOCALE,
 ): VerdictRecord {
   const clean = cleanAnnotationInput(input);
   if (!clean) {
-    throw new TouchstoneError('STATE_INVALID', '句级标注文本不能为空，请先在正文中选中一句话');
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      translate(locale, 'service.verdict.annotationEmpty'),
+    );
   }
   if (previous && previous.annotations.length >= ANNOTATIONS_MAX) {
     throw new TouchstoneError(
       'STATE_INVALID',
-      `句级标注最多保留 ${ANNOTATIONS_MAX} 条，请先删除不用的标注`,
+      translate(locale, 'service.verdict.annotationLimit', { max: ANNOTATIONS_MAX }),
     );
   }
   const existing: VerdictRecord = previous ?? {
@@ -220,6 +233,7 @@ function buildAnnotationRecord(
       annotationCount: annotations.length,
     },
     now,
+    locale,
   );
   return { ...existing, annotations, history, updatedAt: now };
 }
@@ -229,12 +243,19 @@ function buildAnnotationRemoval(
   annotationId: string,
   previous: VerdictRecord | undefined,
   now: string,
+  locale: Locale = DEFAULT_LOCALE,
 ): VerdictRecord {
   if (!previous) {
-    throw new TouchstoneError('STATE_INVALID', '未找到结论记录，无法删除句级标注');
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      translate(locale, 'service.verdict.annotationRecordMissing'),
+    );
   }
   if (!previous.annotations.some((item) => item.id === annotationId)) {
-    throw new TouchstoneError('STATE_INVALID', '未找到要删除的句级标注');
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      translate(locale, 'service.verdict.annotationMissing'),
+    );
   }
   const annotations = previous.annotations.filter((item) => item.id !== annotationId);
   const history = appendVerdictHistory(
@@ -247,6 +268,7 @@ function buildAnnotationRemoval(
       annotationCount: annotations.length,
     },
     now,
+    locale,
   );
   return { ...previous, noteId, annotations, history, updatedAt: now };
 }
@@ -331,12 +353,12 @@ function createRecordBackedVerdictRecords(
     get(noteId) {
       return Object.prototype.hasOwnProperty.call(state, noteId) ? (state[noteId] ?? null) : null;
     },
-    async save(input) {
+    async save(input, locale = DEFAULT_LOCALE) {
       await readyPromise;
       const previous = state[input.noteId];
-      return commit(buildRecord(input, previous), previous);
+      return commit(buildRecord(input, previous, locale), previous);
     },
-    async saveAnnotation(noteId, input, noteVerdict) {
+    async saveAnnotation(noteId, input, noteVerdict, locale = DEFAULT_LOCALE) {
       await readyPromise;
       const previous = state[noteId];
       const record = buildAnnotationRecord(
@@ -345,10 +367,11 @@ function createRecordBackedVerdictRecords(
         noteVerdict,
         previous,
         new Date().toISOString(),
+        locale,
       );
       return commit(record, previous);
     },
-    async removeAnnotation(noteId, annotationId) {
+    async removeAnnotation(noteId, annotationId, locale = DEFAULT_LOCALE) {
       await readyPromise;
       const previous = state[noteId];
       const record = buildAnnotationRemoval(
@@ -356,6 +379,7 @@ function createRecordBackedVerdictRecords(
         annotationId,
         previous,
         new Date().toISOString(),
+        locale,
       );
       return commit(record, previous);
     },
@@ -405,16 +429,16 @@ function createLegacyVerdictRecords(backend: KeyValueStore): VerdictRecords {
       const map = localStore.get();
       return Object.prototype.hasOwnProperty.call(map, noteId) ? (map[noteId] ?? null) : null;
     },
-    async save(input) {
+    async save(input, locale = DEFAULT_LOCALE) {
       const current = localStore.get();
       const previous = Object.prototype.hasOwnProperty.call(current, input.noteId)
         ? current[input.noteId]
         : undefined;
-      const record = buildRecord(input, previous);
+      const record = buildRecord(input, previous, locale);
       localStore.update((map) => ({ ...map, [record.noteId]: record }));
       return record;
     },
-    async saveAnnotation(noteId, input, noteVerdict) {
+    async saveAnnotation(noteId, input, noteVerdict, locale = DEFAULT_LOCALE) {
       const current = localStore.get();
       const previous = Object.prototype.hasOwnProperty.call(current, noteId)
         ? current[noteId]
@@ -425,11 +449,12 @@ function createLegacyVerdictRecords(backend: KeyValueStore): VerdictRecords {
         noteVerdict,
         previous,
         new Date().toISOString(),
+        locale,
       );
       localStore.update((map) => ({ ...map, [record.noteId]: record }));
       return record;
     },
-    async removeAnnotation(noteId, annotationId) {
+    async removeAnnotation(noteId, annotationId, locale = DEFAULT_LOCALE) {
       const current = localStore.get();
       const previous = Object.prototype.hasOwnProperty.call(current, noteId)
         ? current[noteId]
@@ -439,6 +464,7 @@ function createLegacyVerdictRecords(backend: KeyValueStore): VerdictRecords {
         annotationId,
         previous,
         new Date().toISOString(),
+        locale,
       );
       localStore.update((map) => ({ ...map, [record.noteId]: record }));
       return record;

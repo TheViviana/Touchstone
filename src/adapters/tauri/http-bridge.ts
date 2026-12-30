@@ -65,7 +65,7 @@ function isArrayBuffer(message: unknown): message is ArrayBuffer {
 }
 
 function abortedError(): Error {
-  const error = new Error('请求已取消');
+  const error = new Error('Request cancelled');
   error.name = 'AbortError';
   return error;
 }
@@ -111,7 +111,7 @@ function classify(url: URL, init: RequestInit): Route {
     const text = url.searchParams.get('q');
     const targetLang = url.searchParams.get('tl');
     if (text === null || text === '' || targetLang === null || targetLang === '') {
-      throw new Error('联网翻译请求缺少 q 或 tl');
+      throw new Error('Online translation request is missing q or tl');
     }
     return { kind: 'translate', provider: 'google', text, targetLang };
   }
@@ -119,7 +119,7 @@ function classify(url: URL, init: RequestInit): Route {
     const text = url.searchParams.get('q');
     const targetLang = (url.searchParams.get('langpair') ?? '').split('|')[1] ?? '';
     if (text === null || text === '' || targetLang === '') {
-      throw new Error('联网翻译请求缺少 q 或 langpair');
+      throw new Error('Online translation request is missing q or langpair');
     }
     return { kind: 'translate', provider: 'mymemory', text, targetLang };
   }
@@ -130,26 +130,26 @@ function classify(url: URL, init: RequestInit): Route {
   }
   if (pathname === LLM_MODELS_PATH || pathname.endsWith('/v1/models')) {
     if ((init.method ?? 'GET').toUpperCase() !== 'GET') {
-      throw new Error('模型列表只允许 GET');
+      throw new Error('Model list only allows GET');
     }
     return { kind: 'llm-models' };
   }
   if (pathname === LLM_PATH || pathname.endsWith('/v1/chat/completions')) {
     const body = requestBody(init);
-    if (body === undefined) throw new Error('模型请求缺少请求体');
+    if (body === undefined) throw new Error('Model request is missing a request body');
     return { kind: 'llm', body, stream: jsonField(body, 'stream') === true };
   }
   if (pathname === LLM_EMBED_PATH || pathname.endsWith('/v1/embeddings')) {
     const body = requestBody(init);
-    if (body === undefined) throw new Error('嵌入请求缺少请求体');
+    if (body === undefined) throw new Error('Embedding request is missing a request body');
     return { kind: 'llm-embed', body };
   }
   if (pathname === LLM_RERANK_PATH || pathname.endsWith('/v1/rerank')) {
     const body = requestBody(init);
-    if (body === undefined) throw new Error('重排请求缺少请求体');
+    if (body === undefined) throw new Error('Rerank request is missing a request body');
     return { kind: 'llm-rerank', body };
   }
-  throw new Error(`不允许的外部请求：${url.origin}${url.pathname}`);
+  throw new Error(`External request not allowed: ${url.origin}${url.pathname}`);
 }
 
 function normalizeStatus(value: unknown): number {
@@ -249,7 +249,7 @@ async function requestStream(
     cleanup();
     if (!settled) {
       settled = true;
-      rejectHeaders(new Error('流式响应缺少响应头'));
+      rejectHeaders(new Error('Streaming response is missing headers'));
       return;
     }
     try {
@@ -310,7 +310,7 @@ async function requestStream(
         new Error(
           typeof event.message === 'string' && event.message !== ''
             ? event.message
-            : '流式请求失败',
+            : 'Streaming request failed',
         ),
       );
     }

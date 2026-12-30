@@ -4,7 +4,8 @@ import type {
   CitationVerifyRequest,
   CitationVerifyResult,
 } from '@ports';
-import { TouchstoneError } from '@kernel';
+import { DEFAULT_LOCALE, TouchstoneError, translate } from '@kernel';
+import type { Locale } from '@kernel';
 
 export interface KnowledgeStatus {
   chunks: number;
@@ -44,8 +45,8 @@ export interface KnowledgeVerifyInput {
 
 export interface KnowledgeService {
   status(): Promise<KnowledgeStatus>;
-  search(query: string, options?: KnowledgeSearchOptions): Promise<KnowledgeHit[]>;
-  verify(input: KnowledgeVerifyInput): Promise<CitationVerifyResult>;
+  search(query: string, options?: KnowledgeSearchOptions, locale?: Locale): Promise<KnowledgeHit[]>;
+  verify(input: KnowledgeVerifyInput, locale?: Locale): Promise<CitationVerifyResult>;
   documents(): Promise<string[]>;
 }
 
@@ -91,9 +92,14 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): KnowledgeSer
       };
     },
 
-    async search(query, options = {}) {
+    async search(query, options = {}, locale: Locale = DEFAULT_LOCALE) {
       const trimmed = query.trim();
-      if (trimmed.length === 0) throw new TouchstoneError('STATE_INVALID', '检索词不能为空');
+      if (trimmed.length === 0) {
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.knowledge.search.emptyQuery'),
+        );
+      }
       const requested = options.topK ?? defaultTopK;
       const limit = Math.min(maxTopK, Math.max(1, Math.trunc(requested)));
       const hits = await deps.source.search(trimmed, {
@@ -104,9 +110,14 @@ export function createKnowledgeService(deps: KnowledgeServiceDeps): KnowledgeSer
       return hits.map(mapHit);
     },
 
-    async verify(input) {
+    async verify(input, locale: Locale = DEFAULT_LOCALE) {
       const answer = input.answer.trim();
-      if (answer.length === 0) throw new TouchstoneError('STATE_INVALID', '待校验答案不能为空');
+      if (answer.length === 0) {
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.knowledge.verify.emptyAnswer'),
+        );
+      }
       const query = input.query?.trim() ?? '';
       const requested = input.topK ?? 5;
       const topK = Math.min(maxTopK, Math.max(1, Math.trunc(requested)));

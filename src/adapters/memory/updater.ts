@@ -54,7 +54,10 @@ export function createMemoryUpdater(options: MemoryUpdaterOptions = {}): Updater
       calls.push('rollback');
       if (options.rollbackError !== undefined) throw options.rollbackError;
       if (!rollbackInfo.available) {
-        throw new TouchstoneError('FILE_NOT_FOUND', '没有可回滚的上一版本应用包');
+        throw new TouchstoneError(
+          'FILE_NOT_FOUND',
+          'No previous app version is available for rollback',
+        );
       }
       return (
         options.rollbackResult ?? {
@@ -69,7 +72,10 @@ export function createMemoryUpdater(options: MemoryUpdaterOptions = {}): Updater
 /** 无宿主环境（浏览器预览且未注入内存实现）的明确不可用实现。 */
 export function createUnavailableUpdater(): UpdaterPort {
   const unavailable = (): never => {
-    throw new TouchstoneError('STATE_INVALID', '当前环境不支持应用内更新');
+    throw new TouchstoneError(
+      'STATE_INVALID',
+      'In-app updates are not supported in this environment',
+    );
   };
   return {
     currentVersion: async () => '0.0.0-web',

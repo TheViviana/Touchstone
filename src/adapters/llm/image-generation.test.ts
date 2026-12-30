@@ -39,7 +39,7 @@ test('listModels 与 probe 从自动发现里挑图像模型，支持已验证�
     model: 'image-gen-x',
     models: ['gpt-4o', 'dall-e-3', 'image-gen-x'],
   });
-  await expect(adapter.probe('missing')).rejects.toThrow('没有「missing」');
+  await expect(adapter.probe('missing')).rejects.toThrow('do not include "missing"');
 });
 
 test('probe 未发现图像模型时给出可操作错误', async () => {
@@ -52,9 +52,9 @@ test('probe 未发现图像模型时给出可操作错误', async () => {
       })),
     }),
   });
-  await expect(adapter.probe()).rejects.toThrow('未在服务模型列表里发现图像模型');
+  await expect(adapter.probe()).rejects.toThrow('No image model found in the service model list');
   await expect(adapter.generate({ prompt: '猫' })).rejects.toThrow(
-    '未在服务模型列表里发现图像模型',
+    'No image model found in the service model list',
   );
 });
 
@@ -94,11 +94,11 @@ test('generate 支持 URL 返回（带响应头类型）与混合返回', async 
 
 test('generate 处理 401/404/507/429/5xx、非 JSON、缺 data、空 data、下载失败与非法 base64', async () => {
   for (const [status, text] of [
-    [401, '鉴权失败'],
+    [401, 'authentication failed'],
     [404, '404'],
     [429, '429'],
     [507, '507'],
-    [500, '暂时不可用'],
+    [500, 'temporarily unavailable'],
   ] as const) {
     const adapter = createOpenAiImageAdapter({
       transport: transport({
@@ -112,14 +112,14 @@ test('generate 处理 401/404/507/429/5xx、非 JSON、缺 data、空 data、下
       generate: vi.fn(async () => ({ status: 200, contentType: '', text: '<html>' })),
     }),
   });
-  await expect(nonJson.generate({ prompt: '猫' })).rejects.toThrow('非预期响应');
+  await expect(nonJson.generate({ prompt: '猫' })).rejects.toThrow('unexpected response');
 
   const noData = createOpenAiImageAdapter({
     transport: transport({
       generate: vi.fn(async () => ({ status: 200, contentType: '', text: '{"data":{}}' })),
     }),
   });
-  await expect(noData.generate({ prompt: '猫' })).rejects.toThrow('缺少 data 数组');
+  await expect(noData.generate({ prompt: '猫' })).rejects.toThrow('missing data array');
 
   const empty = createOpenAiImageAdapter({
     transport: transport({
@@ -130,7 +130,7 @@ test('generate 处理 401/404/507/429/5xx、非 JSON、缺 data、空 data、下
       })),
     }),
   });
-  await expect(empty.generate({ prompt: '猫' })).rejects.toThrow('未返回图片数据');
+  await expect(empty.generate({ prompt: '猫' })).rejects.toThrow('returned no image data');
 
   const badFetch = createOpenAiImageAdapter({
     transport: transport({
@@ -142,7 +142,9 @@ test('generate 处理 401/404/507/429/5xx、非 JSON、缺 data、空 data、下
       fetchImage: vi.fn(async () => ({ status: 404, contentType: '', bytes: new Uint8Array() })),
     }),
   });
-  await expect(badFetch.generate({ prompt: '猫' })).rejects.toThrow('下载生成的图片失败（404）');
+  await expect(badFetch.generate({ prompt: '猫' })).rejects.toThrow(
+    'Failed to download the generated image (404)',
+  );
 
   const badB64 = createOpenAiImageAdapter({
     transport: transport({
@@ -153,7 +155,7 @@ test('generate 处理 401/404/507/429/5xx、非 JSON、缺 data、空 data、下
       })),
     }),
   });
-  await expect(badB64.generate({ prompt: '猫' })).rejects.toThrow('base64 图片无法解码');
+  await expect(badB64.generate({ prompt: '猫' })).rejects.toThrow('could not be decoded');
 
   const emptyFetch = createOpenAiImageAdapter({
     transport: transport({
@@ -165,7 +167,7 @@ test('generate 处理 401/404/507/429/5xx、非 JSON、缺 data、空 data、下
       fetchImage: vi.fn(async () => ({ status: 200, contentType: '', bytes: new Uint8Array() })),
     }),
   });
-  await expect(emptyFetch.generate({ prompt: '猫' })).rejects.toThrow('未返回图片数据');
+  await expect(emptyFetch.generate({ prompt: '猫' })).rejects.toThrow('returned no image data');
 });
 
 test('取消信号与超时被映射为明确错误', async () => {
@@ -173,7 +175,7 @@ test('取消信号与超时被映射为明确错误', async () => {
   controller.abort();
   const adapter = createOpenAiImageAdapter({ transport: transport() });
   await expect(adapter.generate({ prompt: '猫', signal: controller.signal })).rejects.toThrow(
-    '已取消',
+    'Cancelled',
   );
   const timeout = createOpenAiImageAdapter({
     transport: transport({
@@ -184,11 +186,11 @@ test('取消信号与超时被映射为明确错误', async () => {
       }),
     }),
   });
-  await expect(timeout.listModels()).rejects.toThrow('请求超时');
+  await expect(timeout.listModels()).rejects.toThrow('request timed out');
   const modelsFail = createOpenAiImageAdapter({
     transport: transport({
       models: vi.fn(async () => ({ status: 401, contentType: '', text: '' })),
     }),
   });
-  await expect(modelsFail.listModels()).rejects.toThrow('鉴权失败');
+  await expect(modelsFail.listModels()).rejects.toThrow('authentication failed');
 });

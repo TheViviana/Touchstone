@@ -8,7 +8,7 @@ export function createImporterRegistry(importers: readonly Importer[]): Importer
     find(path) {
       const importer = importers.find((candidate) => candidate.supports(path));
       if (!importer) {
-        throw new TouchstoneError('IMPORT_UNSUPPORTED', `不支持的文件类型：${path}`);
+        throw new TouchstoneError('IMPORT_UNSUPPORTED', `Unsupported file type: ${path}`);
       }
       return importer;
     },

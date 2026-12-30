@@ -1,5 +1,5 @@
-import type { Note, NoteStatus, Verdict } from '@kernel';
-import { searchNotes, toTouchstoneError } from '@kernel';
+import type { Locale, MessageKey, Note, NoteStatus, Verdict } from '@kernel';
+import { searchNotes, toTouchstoneError, translate } from '@kernel';
 import type {
   Clock,
   FileWatcher,
@@ -21,9 +21,14 @@ export interface WorkspaceSnapshot {
   conflict: boolean;
   message: string;
   error: string | null;
-  /** 删除清理失败后可重试删除的笔记 id；仅 `message === '删除失败'` 时由界面展示重试入口。 */
+  /** 删除清理失败后可重试删除的笔记 id；仅非空时由界面展示重试入口。 */
   retryDeleteId: string | null;
   issues: NoteIssue[];
+}
+
+export interface CreateNoteOptions {
+  title?: string;
+  body?: string;
 }
 
 export interface WorkspaceStore {
@@ -31,7 +36,9 @@ export interface WorkspaceStore {
   getSnapshot(): WorkspaceSnapshot;
   load(): Promise<void>;
   open(id: string): Promise<void>;
-  create(): Promise<void>;
+  create(options?: CreateNoteOptions): Promise<void>;
+  /** 同步界面语言：后续状态提示按该语言生成；默认 zh-Hans。 */
+  setLocale?(locale: Locale): void;
   updateTitle(title: string): void;
   updateBody(body: string): void;
   setVerdict(verdict: Verdict): void;
@@ -93,11 +100,12 @@ function clone(note: Note): Note {
   };
 }
 
-function blankNote(deps: WorkspaceDeps): Note {
+function blankNote(deps: WorkspaceDeps, options: CreateNoteOptions = {}): Note {
   const now = deps.clock.now();
+  const title = options.title ?? translate('zh-Hans', 'service.workspace.untitledNote');
   return {
     id: deps.ids.next('note'),
-    title: '未命名笔记',
+    title,
     status: 'draft',
     verdict: 'open',
     tags: [],
@@ -112,7 +120,7 @@ function blankNote(deps: WorkspaceDeps): Note {
     },
     createdAt: now,
     updatedAt: now,
-    body: '# 未命名笔记\n\n',
+    body: options.body ?? `# ${title}\n\n`,
   };
 }
 
@@ -131,6 +139,9 @@ export function searchWorkspaceSnapshot(
 }
 
 export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
+  let currentLocale: Locale = 'zh-Hans';
+  const tr = (key: MessageKey, params?: Readonly<Record<string, string | number>>): string =>
+    translate(currentLocale, key, params);
   let snapshot: WorkspaceSnapshot = {
     status: 'loading',
     notes: [],
@@ -138,7 +149,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     query: '',
     dirty: false,
     conflict: false,
-    message: '正在读取工作区…',
+    message: translate('zh-Hans', 'service.workspace.loading'),
     error: null,
     retryDeleteId: null,
     issues: [],
@@ -174,11 +185,14 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         notes: snapshot.notes.map((item) => (item.id === note.id ? note : item)),
         dirty: false,
         conflict: false,
-        message: '已重新加载磁盘版本',
+        message: tr('service.workspace.reloaded'),
         error: null,
       });
     } catch (error) {
-      set({ error: toTouchstoneError(error).message, message: '重新加载失败' });
+      set({
+        error: toTouchstoneError(error).message,
+        message: tr('service.workspace.reloadFailed'),
+      });
     }
   }
 
@@ -213,7 +227,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       await reloadActive();
       return;
     }
-    set({ conflict: true, dirty: true, message: '文件已在外部修改，需选择处理方式' });
+    set({ conflict: true, dirty: true, message: tr('service.workspace.externalChanged') });
   }
 
   async function persist(target: Note, startRevision: number): Promise<boolean> {
@@ -231,7 +245,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           notes: snapshot.notes.map((note) => (note.id === next.id ? next : note)),
           dirty: false,
           conflict: false,
-          message: '已保存',
+          message: tr('service.workspace.saved'),
           error: null,
         });
       } else {
@@ -240,7 +254,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         set({
           conflict: false,
           notes: snapshot.notes.map((note) => (note.id === next.id ? next : note)),
-          message: '已保存，仍有未保存的修改',
+          message: tr('service.workspace.savedUnsynced'),
           error: null,
         });
       }
@@ -248,9 +262,9 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     } catch (error) {
       const mapped = toTouchstoneError(error);
       if (mapped.code === 'STATE_INVALID') {
-        set({ conflict: true, dirty: true, message: '文件已被外部修改，需选择处理方式' });
+        set({ conflict: true, dirty: true, message: tr('service.workspace.conflictBlocked') });
       } else {
-        set({ error: mapped.message, message: '保存失败' });
+        set({ error: mapped.message, message: tr('service.workspace.saveFailed') });
       }
       return false;
     } finally {
@@ -285,24 +299,26 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
     },
 
     async load() {
-      set({ status: 'loading', message: '正在读取工作区…', error: null });
+      set({ status: 'loading', message: tr('service.workspace.loading'), error: null });
       try {
         const notes = await readAll();
         const issues = await deps.repository.listInvalid();
         const base = notes.length
-          ? `已加载 ${notes.length} 篇笔记`
-          : '工作区为空，新建一篇笔记开始';
+          ? tr('service.workspace.loadedNotes', { count: notes.length })
+          : tr('service.workspace.empty');
         set({
           status: 'ready',
           notes,
           issues,
-          message: issues.length ? `${base}，${issues.length} 篇无法解析` : base,
+          message: issues.length
+            ? tr('service.workspace.loadedWithIssues', { base, count: issues.length })
+            : base,
         });
       } catch (error) {
         set({
           status: 'error',
           error: toTouchstoneError(error).message,
-          message: '工作区读取失败',
+          message: tr('service.workspace.loadFailed'),
         });
       }
     },
@@ -316,19 +332,25 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         set({ active: clone(note), dirty: false, conflict: false, error: null, message: '' });
         await startWatching(id);
       } catch (error) {
-        set({ error: toTouchstoneError(error).message, message: '打开失败' });
+        set({
+          error: toTouchstoneError(error).message,
+          message: tr('service.workspace.openFailed'),
+        });
       }
     },
 
-    async create() {
+    async create(options) {
       if (snapshot.dirty && !(await saveCurrent())) return;
-      const note = blankNote(deps);
+      const note = blankNote(deps, options);
       if (deps.baseline) {
         try {
           const baseline = await deps.baseline.record(note);
           note.cleaning = { mode: 'fidelity', report: baseline.path, coverage: baseline.coverage };
         } catch (error) {
-          set({ error: toTouchstoneError(error).message, message: '生成保真基线失败，未新建笔记' });
+          set({
+            error: toTouchstoneError(error).message,
+            message: tr('service.workspace.baselineFailed'),
+          });
           return;
         }
       }
@@ -342,36 +364,59 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           dirty: false,
           conflict: false,
           error: null,
-          message: '已新建笔记',
+          message: tr('service.workspace.created'),
         });
         await startWatching(note.id);
       } catch (error) {
-        set({ error: toTouchstoneError(error).message, message: '新建失败' });
+        set({
+          error: toTouchstoneError(error).message,
+          message: tr('service.workspace.createFailed'),
+        });
       }
+    },
+
+    setLocale(locale) {
+      currentLocale = locale;
     },
 
     updateTitle(title) {
       if (!snapshot.active) return;
       revision += 1;
-      set({ active: { ...snapshot.active, title }, dirty: true, message: '未保存' });
+      set({
+        active: { ...snapshot.active, title },
+        dirty: true,
+        message: tr('service.workspace.unsaved'),
+      });
     },
 
     updateBody(body) {
       if (!snapshot.active) return;
       revision += 1;
-      set({ active: { ...snapshot.active, body }, dirty: true, message: '未保存' });
+      set({
+        active: { ...snapshot.active, body },
+        dirty: true,
+        message: tr('service.workspace.unsaved'),
+      });
     },
 
     setVerdict(verdict) {
       if (!snapshot.active) return;
       revision += 1;
-      set({ active: { ...snapshot.active, verdict }, dirty: true, message: '未保存' });
+      set({
+        active: { ...snapshot.active, verdict },
+        dirty: true,
+        message: tr('service.workspace.unsaved'),
+      });
     },
 
     setStatus(status) {
       if (!snapshot.active) return;
       revision += 1;
-      set({ active: { ...snapshot.active, status }, dirty: true, message: '未保存' });
+      set({
+        active: { ...snapshot.active, status },
+        dirty: true,
+        message: tr('service.workspace.unsaved'),
+      });
     },
 
     setSummary(summary) {
@@ -380,7 +425,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       const next = { ...snapshot.active };
       if (summary === undefined) delete next.summary;
       else next.summary = summary;
-      set({ active: next, dirty: true, message: '未保存' });
+      set({ active: next, dirty: true, message: tr('service.workspace.unsaved') });
     },
 
     addTag(tag) {
@@ -391,7 +436,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       set({
         active: { ...snapshot.active, tags: [...snapshot.active.tags, normalized] },
         dirty: true,
-        message: '未保存',
+        message: tr('service.workspace.unsaved'),
       });
     },
 
@@ -406,11 +451,11 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
           : snapshot.notes.find((note) => note.id === id);
       if (!target) return false;
       set({ retryDeleteId: null });
-      const result = await deleteNote(deps, target);
+      const result = await deleteNote(deps, target, currentLocale);
       if (!result.ok) {
         set({
           error: result.error,
-          message: '删除失败',
+          message: tr('service.workspace.deleteFailed'),
           ...(result.retryable ? { retryDeleteId: id } : {}),
         });
         return false;
@@ -437,10 +482,11 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
       if (!active) return;
       const startRevision = revision;
       const now = deps.clock.now();
+      const copyTitle = tr('service.workspace.copyTitle', { title: active.title });
       const copy: Note = {
         ...clone(active),
         id: deps.ids.next('note'),
-        title: `${active.title}（副本）`,
+        title: copyTitle,
         createdAt: now,
         updatedAt: now,
         // 副本正文以新笔记为准：清掉手写简介，右栏回到按正文自动摘要。
@@ -468,7 +514,7 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
               ? {
                   ...clone(current),
                   id: copy.id,
-                  title: `${current.title}（副本）`,
+                  title: tr('service.workspace.copyTitle', { title: current.title }),
                   createdAt: copy.createdAt,
                   updatedAt: copy.updatedAt,
                   summary: undefined,
@@ -478,15 +524,24 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
             notes: [copy, ...snapshot.notes],
             dirty: editedDuringWrite,
             conflict: false,
-            message: editedDuringWrite ? '已另存副本，写盘期间的新编辑尚未保存' : '已另存副本',
+            message: editedDuringWrite
+              ? tr('service.workspace.copySavedDirty')
+              : tr('service.workspace.copySaved'),
             error: null,
           });
         } else {
-          set({ notes: [copy, ...snapshot.notes], message: '已另存副本', error: null });
+          set({
+            notes: [copy, ...snapshot.notes],
+            message: tr('service.workspace.copySaved'),
+            error: null,
+          });
         }
         await startWatching(copy.id);
       } catch (error) {
-        set({ error: toTouchstoneError(error).message, message: '另存副本失败' });
+        set({
+          error: toTouchstoneError(error).message,
+          message: tr('service.workspace.copyFailed'),
+        });
       }
     },
 
@@ -505,15 +560,23 @@ export function createWorkspaceStore(deps: WorkspaceDeps): WorkspaceStore {
         if (stillActive) savedHash = result.hash;
         set({
           ...(stillActive && !editedDuringWrite
-            ? { active: next, dirty: false, conflict: false, message: '已强制覆盖' }
+            ? {
+                active: next,
+                dirty: false,
+                conflict: false,
+                message: tr('service.workspace.overwritten'),
+              }
             : stillActive
-              ? { dirty: true, conflict: false, message: '已强制覆盖，写盘期间的新编辑尚未保存' }
-              : { message: '已强制覆盖' }),
+              ? { dirty: true, conflict: false, message: tr('service.workspace.overwrittenDirty') }
+              : { message: tr('service.workspace.overwritten') }),
           notes: snapshot.notes.map((note) => (note.id === next.id ? next : note)),
           error: null,
         });
       } catch (error) {
-        set({ error: toTouchstoneError(error).message, message: '覆盖失败' });
+        set({
+          error: toTouchstoneError(error).message,
+          message: tr('service.workspace.overwriteFailed'),
+        });
       } finally {
         writing = false;
       }

@@ -11,7 +11,10 @@ export function createMemoryPublishLock(): PublishLock {
   return {
     async acquire(): Promise<PublishLease> {
       if (held) {
-        throw new TouchstoneError('STATE_INVALID', '发布锁已被占用，请等待当前发布结束后重试');
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          'Publish lock is already held; wait for the current publish to finish and retry',
+        );
       }
       held = true;
       let released = false;

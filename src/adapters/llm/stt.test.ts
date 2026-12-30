@@ -30,7 +30,7 @@ test('probe 自动发现转写模型，支持指定模型与未发现提示', as
     models: ['whisper-1', 'gpt-4o-transcribe'],
   });
   expect(await adapter.probe('gpt-4o-transcribe')).toMatchObject({ model: 'gpt-4o-transcribe' });
-  await expect(adapter.probe('nope')).rejects.toThrow('没有「nope」');
+  await expect(adapter.probe('nope')).rejects.toThrow('do not include "nope"');
 
   const none = createOpenAiSttAdapter({
     transport: transport({
@@ -41,7 +41,9 @@ test('probe 自动发现转写模型，支持指定模型与未发现提示', as
       })),
     }),
   });
-  await expect(none.probe()).rejects.toThrow('未在服务模型列表里发现转写模型');
+  await expect(none.probe()).rejects.toThrow(
+    'No transcription model found in the service model list',
+  );
 });
 
 test('transcribe 发送模型、文件名、媒体类型与音频，并解析 text', async () => {
@@ -118,7 +120,7 @@ test('transcribe 在空录音、已取消、坏 JSON、空文本与 HTTP 错误�
     }),
   });
   await expect(badJson.transcribe({ audio: AUDIO, model: 'whisper-1' })).rejects.toThrow(
-    '不是合法 JSON',
+    'not valid JSON',
   );
 
   const emptyText = createOpenAiSttAdapter({
@@ -127,7 +129,7 @@ test('transcribe 在空录音、已取消、坏 JSON、空文本与 HTTP 错误�
     }),
   });
   await expect(emptyText.transcribe({ audio: AUDIO, model: 'whisper-1' })).rejects.toThrow(
-    '转写结果为空',
+    'Transcription is empty',
   );
 
   const unauthorized = createOpenAiSttAdapter({
@@ -156,6 +158,6 @@ test('transcribe 在空录音、已取消、坏 JSON、空文本与 HTTP 错误�
     }),
   });
   await expect(network.transcribe({ audio: AUDIO, model: 'whisper-1' })).rejects.toThrow(
-    '语音转写服务请求超时',
+    'Speech transcription service request timed out',
   );
 });

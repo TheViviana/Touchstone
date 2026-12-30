@@ -1,4 +1,4 @@
-import type { TranslationAlignment } from '@kernel';
+import type { Locale, TranslationAlignment } from '@kernel';
 
 /** 翻译端口：只描述能力，不依赖任何适配器或界面。 */
 
@@ -34,7 +34,7 @@ export interface TranslateChatPort {
   translate(
     text: string,
     targetLang: string,
-    handlers: { onDelta(text: string): void; signal?: AbortSignal },
+    handlers: { onDelta(text: string): void; signal?: AbortSignal; locale?: Locale },
   ): Promise<string>;
 }
 

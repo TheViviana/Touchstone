@@ -4,6 +4,7 @@
  */
 import type { MemoryRecordStore, VerdictRecordStore } from '@ports';
 import type { KeyValueStore } from '@ports';
+import type { Locale } from '@kernel';
 import { createProfileStore } from './assistant-profile';
 import type { ProfileStore } from './assistant-profile';
 import { createPromptLibrary, createSkillLibrary } from './assistant-library';
@@ -28,6 +29,8 @@ export interface AssistantStoresOptions {
   verdictRecordStore?: VerdictRecordStore;
   /** 向量缓存后端；缺省复用 backend。 */
   cache?: KeyValueStore;
+  /** 当前界面语言来源（compose 注入）；缺省时默认提示词/资料仍按简体与旧回落行为。 */
+  locale?: Locale | (() => Locale);
 }
 
 export function createAssistantStores(
@@ -39,8 +42,8 @@ export function createAssistantStores(
     ...(options.cache ? { cache: options.cache } : {}),
   };
   return {
-    profileStore: createProfileStore(backend),
-    promptLibrary: createPromptLibrary(backend),
+    profileStore: createProfileStore(backend, options.locale),
+    promptLibrary: createPromptLibrary(backend, options.locale),
     skillLibrary: createSkillLibrary(backend),
     memoryStore: createMemoryStore(backend, memoryOptions),
     verdictRecords: createVerdictRecords(

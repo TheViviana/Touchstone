@@ -103,12 +103,12 @@ export function createMarkdownImporter(deps: {
       try {
         raw = await deps.readText(input.path);
       } catch (error) {
-        throw new TouchstoneError('IMPORT_PARSE_FAILED', `无法读取 Markdown：${input.path}`, {
+        throw new TouchstoneError('IMPORT_PARSE_FAILED', `Failed to read Markdown: ${input.path}`, {
           cause: error,
         });
       }
       if (!raw.trim()) {
-        throw new TouchstoneError('IMPORT_NO_TEXT', `Markdown 正文为空：${input.path}`);
+        throw new TouchstoneError('IMPORT_NO_TEXT', `Markdown content is empty: ${input.path}`);
       }
       const markdown = mergeSoftWraps(normalizeMarkdown(raw));
       return {

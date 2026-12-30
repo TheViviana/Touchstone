@@ -67,13 +67,13 @@ function validate(
   seenIds: Set<string>,
   entries: ModuleEntryTable,
 ): string | null {
-  if (!ID_PATTERN.test(manifest.id)) return `模块 ID 不合法：${manifest.id}`;
-  if (seenIds.has(manifest.id)) return `模块 ID 重复：${manifest.id}`;
+  if (!ID_PATTERN.test(manifest.id)) return `Invalid module ID: ${manifest.id}`;
+  if (seenIds.has(manifest.id)) return `Duplicate module ID: ${manifest.id}`;
   if (!(MODULE_KINDS as readonly string[]).includes(manifest.kind)) {
-    return `不支持的模块类型：${manifest.kind}`;
+    return `Unsupported module kind: ${manifest.kind}`;
   }
   if (!Object.prototype.hasOwnProperty.call(entries, manifest.entry)) {
-    return `入口不存在：${manifest.entry}`;
+    return `Entry not found: ${manifest.entry}`;
   }
   return null;
 }
@@ -123,7 +123,7 @@ export function createModuleRegistry(deps: {
         statuses.push(item.status);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        statuses.push(baseStatus(item.manifest, `加载失败：${message}`));
+        statuses.push(baseStatus(item.manifest, `Failed to load: ${message}`));
       }
     }
     return statuses;

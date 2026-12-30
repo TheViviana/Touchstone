@@ -152,7 +152,10 @@ export function mineruParseArgs(
 export function assertOriginalsPath(path: string): void {
   const escaped = path.startsWith('/') || path.includes('..') || path.includes('\\');
   if (escaped || !path.startsWith(MINERU_ORIGINALS_PREFIX)) {
-    throw new TouchstoneError('FILE_ESCAPE', `外部引擎只允许读取原件：${path}`);
+    throw new TouchstoneError(
+      'FILE_ESCAPE',
+      `External engine may only read original files: ${path}`,
+    );
   }
 }
 
@@ -205,7 +208,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
     const outer = await deps.io.listFiles(dir);
     const archive = outer.find((file) => ARCHIVE_EXT.test(file));
     if (!archive) {
-      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU 没有产出 zip 包');
+      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU did not produce a zip archive');
     }
     // 产物统一解到临时目录的子目录里，退出时随 job 目录一起清掉。
     const dest = `${dir}/extracted`;
@@ -216,11 +219,14 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
     const middle = files.find((file) => MIDDLE_JSON.test(file));
     const markdownFile = files.find((file) => /\.md$/i.test(file));
     if (!markdownFile) {
-      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU 没有产出 Markdown');
+      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU did not produce Markdown');
     }
     if (!middle) {
       // 没有 Middle JSON 就没有结构真值，不能只信 Markdown 自报。
-      throw new TouchstoneError('IMPORT_PARSE_FAILED', 'MinerU 没有产出 Middle JSON，结构无法核对');
+      throw new TouchstoneError(
+        'IMPORT_PARSE_FAILED',
+        'MinerU did not produce Middle JSON; structure cannot be verified',
+      );
     }
 
     const warnings: string[] = [];
@@ -290,7 +296,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
       if (!probe.available || !probe.bin) {
         throw new TouchstoneError(
           'IMPORT_PARSE_FAILED',
-          probe.reason ?? 'MinerU 不可用，无法按强制模式解析',
+          probe.reason ?? 'MinerU is unavailable; cannot parse in forced mode',
         );
       }
 
@@ -300,7 +306,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
         if (bytes > MINERU_REMOTE_MAX_BYTES) {
           throw new TouchstoneError(
             'IMPORT_PARSE_FAILED',
-            '文件超过 MinerU 官方 API 单文件 200MB 上限，请改用本地解析或拆分文档',
+            'File exceeds MinerU official API 200MB per-file limit; use local parsing or split the document',
           );
         }
       }
@@ -312,7 +318,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
           if (pages !== null && pages > MINERU_OCR_MAX_PAGES) {
             throw new TouchstoneError(
               'IMPORT_PARSE_FAILED',
-              `PDF 共 ${pages} 页，强制 OCR 预计超过 30 分钟上限；请把 OCR 模式改为“自动”或“文本层”，或拆分文档后再导入`,
+              `PDF has ${pages} pages; forced OCR is expected to exceed the 30-minute limit; set OCR mode to "Auto" or "Text layer", or split the document before importing`,
             );
           }
         }
@@ -335,14 +341,14 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
         } catch (error) {
           throw new TouchstoneError(
             'IMPORT_PARSE_FAILED',
-            `MinerU 执行失败：${error instanceof Error ? error.message : String(error)}`,
+            `MinerU execution failed: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
         if (outcome.code !== 0) {
           // 只记退出码，不把 stdout/stderr 写进错误信息：里面可能带正文。
           throw new TouchstoneError(
             'IMPORT_PARSE_FAILED',
-            `MinerU 解析失败（退出码 ${outcome.code}），请查看任务日志`,
+            `MinerU parsing failed (exit code ${outcome.code}); see the job log`,
           );
         }
 

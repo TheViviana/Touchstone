@@ -10,8 +10,8 @@ import type {
 import { audioMediaType } from '../media-encode';
 import { assertMediaStatus, mapMediaError, parseModelsPayload } from './media-errors';
 
-const LABEL = '语音合成服务';
-const PAGE = '语音';
+const LABEL = 'Speech synthesis service';
+const PAGE = 'Speech';
 
 export interface OpenAiSpeechAdapterOptions {
   readonly transport: SpeechTransport;
@@ -37,7 +37,7 @@ export function createOpenAiSpeechAdapter(options: OpenAiSpeechAdapterOptions): 
     if (discovered.length === 0) {
       throw new TouchstoneError(
         'LLM_UNAVAILABLE',
-        `未在服务模型列表里发现语音模型（共 ${models.length} 个）；请确认服务支持 /v1/audio/speech，或在设置里重新检测`,
+        `No speech model found in the service model list (${models.length} total); confirm the service supports /v1/audio/speech or run detection again in Settings`,
       );
     }
     return discovered[0]!;
@@ -51,7 +51,7 @@ export function createOpenAiSpeechAdapter(options: OpenAiSpeechAdapterOptions): 
         if (!models.includes(wanted)) {
           throw new TouchstoneError(
             'LLM_UNAVAILABLE',
-            `已连接的模型里没有「${wanted}」；请点击「重新检测」从列表中选择`,
+            `The connected models do not include "${wanted}"; click "Detect again" to choose from the list`,
           );
         }
         return { model: wanted, models };
@@ -64,7 +64,7 @@ export function createOpenAiSpeechAdapter(options: OpenAiSpeechAdapterOptions): 
 
   async function synthesize(request: SpeechSynthesisRequest): Promise<SpeechAudio> {
     const signal = request.signal;
-    if (signal?.aborted) throw new TouchstoneError('CANCELLED', '已取消');
+    if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Cancelled');
     try {
       const models = await listModels(signal);
       const model = resolveModel(models, request.model);
@@ -82,7 +82,7 @@ export function createOpenAiSpeechAdapter(options: OpenAiSpeechAdapterOptions): 
       const response = await transport.speech(body, signal);
       assertMediaStatus(response.status, LABEL, PAGE);
       if (response.bytes.length === 0) {
-        throw new TouchstoneError('LLM_UNAVAILABLE', '语音服务未返回音频数据');
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'Speech service returned no audio data');
       }
       return {
         bytes: response.bytes,

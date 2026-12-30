@@ -56,6 +56,7 @@ test('advisory：逐句核验并统计，部分支持/未标注引用只提示�
       { index: 1, doc: '备份.md', section: '频率', text: '每周做一次全量备份' },
       { index: 2, doc: '恢复.md', text: '每季度恢复演练一次' },
     ],
+    locale: 'zh-Hans',
   });
 });
 
@@ -161,4 +162,63 @@ test('降级：缺模型、模型抛错、超时或缺少部分句子结论都�
     { signal },
   );
   expect(judgeSpy).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+});
+
+test('把解析后的 locale 传给引用核验端口，输入 locale 优先于服务依赖默认值', async () => {
+  const judge: ClaimJudgePort = {
+    judge: vi.fn(async () => [{ index: 0, verdict: 'supported' as const }]),
+  };
+  await service('advisory', judge).check({
+    question: 'q',
+    answer: '句子 [1]。',
+    citations,
+    locale: 'en',
+  });
+  expect(judge.judge).toHaveBeenLastCalledWith(expect.objectContaining({ locale: 'en' }));
+
+  const byDeps = createAnswerCheckService({
+    clock,
+    mode: () => 'advisory',
+    judge,
+    locale: 'zh-Hant',
+  });
+  await byDeps.check({ question: 'q', answer: '句子 [1]。', citations });
+  expect(judge.judge).toHaveBeenLastCalledWith(expect.objectContaining({ locale: 'zh-Hant' }));
+  await byDeps.check({ question: 'q', answer: '句子 [1]。', citations, locale: 'en' });
+  expect(judge.judge).toHaveBeenLastCalledWith(expect.objectContaining({ locale: 'en' }));
+});
+
+test('locale=en 时降级原因按语言输出，输入 locale 优先于服务依赖默认值', async () => {
+  const enMissing = await createAnswerCheckService({
+    clock,
+    mode: () => 'advisory',
+    locale: 'en',
+  }).check({ question: 'q', answer: '句子 [1]。', citations });
+  expect(enMissing.degradedReason).toBe('Citation verification model is not configured');
+
+  const slow = createAnswerCheckService({
+    clock,
+    mode: () => 'advisory',
+    judge: { judge: () => new Promise(() => undefined) },
+    timeoutMs: 5,
+    locale: 'en',
+  });
+  expect(
+    (await slow.check({ question: 'q', answer: '句子 [1]。', citations })).degradedReason,
+  ).toBe('Citation verification timed out');
+
+  const partial = createAnswerCheckService({
+    clock,
+    mode: () => 'advisory',
+    judge: { judge: vi.fn(async () => [{ index: 0, verdict: 'supported' as const }]) },
+    locale: 'en',
+  });
+  const missingVerdict = await partial.check({
+    question: 'q',
+    answer: '第一句 [1]。第二句 [2]。',
+    citations,
+  });
+  expect(missingVerdict.degradedReason).toBe(
+    'Citation verification results are missing some sentences',
+  );
 });

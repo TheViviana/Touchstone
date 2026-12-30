@@ -52,15 +52,15 @@ test('非法 JSON、条数不一致或空上下文都抛 LLM_UNAVAILABLE', async
   }
   await expect(run('不是 JSON', ['a'])).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
-    message: expect.stringContaining('上下文生成失败'),
+    message: expect.stringContaining('Context generation failed'),
   });
   await expect(run('{"contexts":["只有一条"]}', ['a', 'b'])).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
-    message: expect.stringContaining('上下文条数不一致'),
+    message: expect.stringContaining('Context count mismatch'),
   });
   await expect(run('{"contexts":["   "]}', ['a'])).rejects.toMatchObject({
     code: 'LLM_UNAVAILABLE',
-    message: expect.stringContaining('空上下文'),
+    message: expect.stringContaining('empty context'),
   });
 });
 

@@ -20,26 +20,29 @@ export function createTranslateChat(options: TranslateChatOptions): TranslateCha
 
   return {
     async translate(text, targetLang, handlers) {
-      if (text.trim() === '') throw new TouchstoneError('STATE_INVALID', '没有可翻译的内容');
+      if (text.trim() === '') throw new TouchstoneError('STATE_INVALID', 'Nothing to translate');
       if (isAborted(handlers.signal)) {
-        throw new TouchstoneError('CANCELLED', '已取消翻译');
+        throw new TouchstoneError('CANCELLED', 'Translation cancelled');
       }
       let output = '';
       for await (const delta of adapter.stream({
         signal: handlers.signal,
-        messages: [{ role: 'user', content: buildTranslatePrompt(text, targetLang) }],
+        messages: [
+          { role: 'user', content: buildTranslatePrompt(text, targetLang, handlers.locale) },
+        ],
       })) {
         if (isAborted(handlers.signal)) {
-          throw new TouchstoneError('CANCELLED', '已取消翻译');
+          throw new TouchstoneError('CANCELLED', 'Translation cancelled');
         }
         output += delta;
         handlers.onDelta(delta);
       }
       if (isAborted(handlers.signal)) {
-        throw new TouchstoneError('CANCELLED', '已取消翻译');
+        throw new TouchstoneError('CANCELLED', 'Translation cancelled');
       }
       const trimmed = output.trim();
-      if (trimmed === '') throw new TouchstoneError('LLM_UNAVAILABLE', 'AI 未返回译文');
+      if (trimmed === '')
+        throw new TouchstoneError('LLM_UNAVAILABLE', 'AI returned no translation');
       return trimmed;
     },
   };

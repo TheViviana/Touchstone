@@ -57,10 +57,10 @@ test('校验 ID 唯一、kind 合法、entry 存在：不合格模块禁用并�
   }));
   expect(byIndex).toEqual([
     { id: 'importer-markdown', enabled: true, reason: undefined },
-    { id: 'importer-markdown', enabled: false, reason: '模块 ID 重复：importer-markdown' },
-    { id: 'bad-kind', enabled: false, reason: '不支持的模块类型：plugin' },
-    { id: 'missing-entry', enabled: false, reason: '入口不存在：importer.docx' },
-    { id: 'Bad_ID', enabled: false, reason: '模块 ID 不合法：Bad_ID' },
+    { id: 'importer-markdown', enabled: false, reason: 'Duplicate module ID: importer-markdown' },
+    { id: 'bad-kind', enabled: false, reason: 'Unsupported module kind: plugin' },
+    { id: 'missing-entry', enabled: false, reason: 'Entry not found: importer.docx' },
+    { id: 'Bad_ID', enabled: false, reason: 'Invalid module ID: Bad_ID' },
     { id: 'ok-cleaner', enabled: true, reason: undefined },
   ]);
 });
@@ -92,7 +92,7 @@ test('入口工厂抛错只禁用该模块，不影响其他模块，且结果�
     ['broken-translator', false],
     ['ok-rag', true],
   ]);
-  expect(first[1]?.reason).toBe('加载失败：缺少端点配置');
+  expect(first[1]?.reason).toBe('Failed to load: 缺少端点配置');
   expect(second).toEqual(first);
   expect(calls).toBe(1);
 });

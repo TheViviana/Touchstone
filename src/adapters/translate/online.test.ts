@@ -179,7 +179,10 @@ test('两条线路都失败时返回网络错误，并重试一次', async () =>
   const online = createOnlineTranslate({ fetch, retryDelayMs: 0 });
   await expect(
     online.translate('甲。', '中文', { onSegment: () => undefined }),
-  ).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE', message: '联网翻译网络请求失败' });
+  ).rejects.toMatchObject({
+    code: 'LLM_UNAVAILABLE',
+    message: 'Online translation request failed',
+  });
   // 每条线路各两次（首次 + 重试）。
   expect(fetch).toHaveBeenCalledTimes(4);
 });
@@ -191,7 +194,7 @@ test('HTTP 错误与非法 JSON 都给出明确提示', async () => {
   });
   await expect(
     http.translate('甲。', '中文', { onSegment: () => undefined }),
-  ).rejects.toMatchObject({ message: '联网翻译服务返回错误状态' });
+  ).rejects.toMatchObject({ message: 'Online translation service returned an error status' });
 
   const invalid = createOnlineTranslate({
     fetch: async () => new Response('not json', { status: 200 }),
@@ -199,7 +202,7 @@ test('HTTP 错误与非法 JSON 都给出明确提示', async () => {
   });
   await expect(
     invalid.translate('甲。', '中文', { onSegment: () => undefined }),
-  ).rejects.toMatchObject({ message: '联网翻译响应格式非法' });
+  ).rejects.toMatchObject({ message: 'Online translation response is not valid' });
 });
 
 test('取消后不再继续翻译', async () => {
@@ -226,10 +229,10 @@ test('空文本与不支持的语言都被拦截', async () => {
   const online = createOnlineTranslate({ fetch: async () => json(googleBody('x')) });
   await expect(
     online.translate('   ', '中文', { onSegment: () => undefined }),
-  ).rejects.toMatchObject({ message: '没有可翻译的内容' });
+  ).rejects.toMatchObject({ message: 'Nothing to translate' });
   await expect(
     online.translate('甲。', '世界语', { onSegment: () => undefined }),
-  ).rejects.toMatchObject({ message: '不支持的目标语言' });
+  ).rejects.toMatchObject({ message: 'Unsupported target language' });
 });
 
 test('联网翻译发送前遮住 URL，返回后还原，纯 URL 段落不发请求', async () => {
@@ -286,6 +289,6 @@ test('纯 URL 文本没有可翻译内容时报错', async () => {
     online.translate('https://example.com/only\n\n<https://example.org/auto>', '中文', {
       onSegment: () => undefined,
     }),
-  ).rejects.toMatchObject({ message: '没有可翻译的内容' });
+  ).rejects.toMatchObject({ message: 'Nothing to translate' });
   expect(fetch).not.toHaveBeenCalled();
 });

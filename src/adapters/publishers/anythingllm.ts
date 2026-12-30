@@ -54,9 +54,13 @@ async function discardTemp(storage: PublishStorage, temp: string, cause: unknown
   try {
     await storage.remove(temp);
   } catch (cleanup) {
-    throw new TouchstoneError('RAG_PUBLISH_FAILED', `发布失败且临时文件未清理：${temp}`, {
-      cause: { write: cause, cleanup },
-    });
+    throw new TouchstoneError(
+      'RAG_PUBLISH_FAILED',
+      `Publish failed and the temporary file was not cleaned up: ${temp}`,
+      {
+        cause: { write: cause, cleanup },
+      },
+    );
   }
 }
 
@@ -70,13 +74,17 @@ async function writeTextAtomic(
   try {
     temp = await storage.writeTemp(path, contents);
   } catch (error) {
-    throw new TouchstoneError('RAG_PUBLISH_FAILED', `发布文件写入失败：${path}`, { cause: error });
+    throw new TouchstoneError('RAG_PUBLISH_FAILED', `Failed to write publish file: ${path}`, {
+      cause: error,
+    });
   }
   try {
     await storage.rename(temp, path);
   } catch (error) {
     await discardTemp(storage, temp, error);
-    throw new TouchstoneError('RAG_PUBLISH_FAILED', `发布文件写入失败：${path}`, { cause: error });
+    throw new TouchstoneError('RAG_PUBLISH_FAILED', `Failed to write publish file: ${path}`, {
+      cause: error,
+    });
   }
 }
 
@@ -142,7 +150,10 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
     try {
       return JSON.parse(raw) as PublishRecord;
     } catch {
-      throw new TouchstoneError('STATE_INVALID', `发布记录损坏：${logPathOf(docId)}`);
+      throw new TouchstoneError(
+        'STATE_INVALID',
+        `Publish record is corrupted: ${logPathOf(docId)}`,
+      );
     }
   }
 
@@ -163,7 +174,7 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
     } catch (error) {
       throw new TouchstoneError(
         'RAG_ROLLBACK_FAILED',
-        `发布记录写入失败后无法恢复旧文档：${docPath}`,
+        `Could not restore the previous document after publish record write failed: ${docPath}`,
         {
           cause: error,
         },
@@ -177,7 +188,7 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
       if (input.docId !== expected) {
         throw new TouchstoneError(
           'STATE_INVALID',
-          `docId 与笔记 ID 不匹配：${input.docId} ≠ ${expected}`,
+          `docId does not match note ID: ${input.docId} ≠ ${expected}`,
         );
       }
 
@@ -228,7 +239,10 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
     async withdraw(record: PublishRecord): Promise<void> {
       const current = await storage.read(record.docPath);
       if (current === null) {
-        throw new TouchstoneError('STATE_INVALID', `发布文档不存在，无法撤回：${record.docPath}`);
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          `Published document not found; cannot withdraw: ${record.docPath}`,
+        );
       }
       const target = trashPathOf(record.docPath);
       try {
@@ -236,7 +250,7 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
       } catch (error) {
         throw new TouchstoneError(
           'RAG_PUBLISH_FAILED',
-          `发布文档移入 trash 失败：${record.docPath}`,
+          `Failed to move the published document to trash: ${record.docPath}`,
           {
             cause: error,
           },
@@ -253,7 +267,7 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
         } catch (restoreError) {
           throw new TouchstoneError(
             'RAG_ROLLBACK_FAILED',
-            `撤回失败后无法恢复文档：${record.docPath}`,
+            `Could not restore the document after withdrawal failed: ${record.docPath}`,
             { cause: restoreError },
           );
         }
@@ -274,7 +288,7 @@ export function createAnythingLlmPublisher(options: AnythingLlmOptions): Anythin
       } catch (error) {
         throw new TouchstoneError(
           'RAG_ROLLBACK_FAILED',
-          `无法把文档标记为不一致：${record.docId}`,
+          `Could not mark the document as inconsistent: ${record.docId}`,
           { cause: error },
         );
       }

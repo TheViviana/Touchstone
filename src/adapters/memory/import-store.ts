@@ -67,7 +67,10 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
     async retain({ sourcePath, extension }): Promise<RetainedOriginal> {
       const contents = files.get(sourcePath);
       if (contents === undefined) {
-        throw new TouchstoneError('IMPORT_PARSE_FAILED', `源文件不可读：${sourcePath}`);
+        throw new TouchstoneError(
+          'IMPORT_PARSE_FAILED',
+          `Source file is unreadable: ${sourcePath}`,
+        );
       }
       const hash = await sha256Hex(contents);
       const path = `inbox/originals/${hash}${extension ? `.${extension}` : ''}`;
@@ -82,7 +85,7 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
     async readText(path) {
       const contents = files.get(path);
       if (contents === undefined) {
-        throw new TouchstoneError('STATE_INVALID', `文件不存在：${path}`);
+        throw new TouchstoneError('STATE_INVALID', `File not found: ${path}`);
       }
       return decoder.decode(contents);
     },
@@ -90,7 +93,7 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
     async readBytes(path) {
       const contents = files.get(path);
       if (contents === undefined) {
-        throw new TouchstoneError('STATE_INVALID', `文件不存在：${path}`);
+        throw new TouchstoneError('STATE_INVALID', `File not found: ${path}`);
       }
       return new Uint8Array(contents);
     },
@@ -142,7 +145,7 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
 
     async discardStaging(noteId) {
       if (!staged.has(noteId)) {
-        throw new TouchstoneError('STATE_INVALID', `暂存笔记不存在：${noteId}`);
+        throw new TouchstoneError('STATE_INVALID', `Staging note not found: ${noteId}`);
       }
       const path = `.touchstone/trash/${now()}/staging-${noteId}.md`;
       trashed.push({ noteId, path });

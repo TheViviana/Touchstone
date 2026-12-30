@@ -1,5 +1,6 @@
 /** 语音合成服务（TTS）：合并已保存的语音/音色/语速/格式默认值并调用 OpenAI 兼容端口。 */
-import { TouchstoneError, toTouchstoneError } from '@kernel';
+import { DEFAULT_LOCALE, TouchstoneError, toTouchstoneError, translate } from '@kernel';
+import type { Locale } from '@kernel';
 import type { AppConfigStore, SpeechAudio, SpeechPort } from '@ports';
 
 export const TTS_VOICE_OPTIONS = [
@@ -25,13 +26,16 @@ export const SPEECH_REQUEST_MAX_CHARS = 4000;
 export interface SpeechService {
   listModels(): Promise<string[]>;
   probe(): Promise<{ model: string; models: string[] }>;
-  synthesize(input: {
-    text: string;
-    voice?: string;
-    speed?: number;
-    format?: string;
-    signal?: AbortSignal;
-  }): Promise<SpeechAudio>;
+  synthesize(
+    input: {
+      text: string;
+      voice?: string;
+      speed?: number;
+      format?: string;
+      signal?: AbortSignal;
+    },
+    locale?: Locale,
+  ): Promise<SpeechAudio>;
 }
 
 export interface SpeechServiceDeps {
@@ -79,15 +83,20 @@ export function createSpeechService(deps: SpeechServiceDeps): SpeechService {
       return deps.port.probe(model || undefined);
     },
 
-    async synthesize(input) {
+    async synthesize(input, locale = DEFAULT_LOCALE) {
       const text = input.text.trim();
       if (text === '') {
-        throw new TouchstoneError('STATE_INVALID', '朗读文本为空');
+        throw new TouchstoneError(
+          'STATE_INVALID',
+          translate(locale, 'service.runtime.speech.textEmpty'),
+        );
       }
       if (text.length > SPEECH_REQUEST_MAX_CHARS) {
         throw new TouchstoneError(
           'STATE_INVALID',
-          `单段朗读文本超过 ${SPEECH_REQUEST_MAX_CHARS} 字，请等待自动分块或缩短选中内容`,
+          translate(locale, 'service.runtime.speech.textTooLong', {
+            max: SPEECH_REQUEST_MAX_CHARS,
+          }),
         );
       }
       const saved = await loadSettings();

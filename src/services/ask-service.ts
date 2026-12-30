@@ -1,12 +1,14 @@
 import type { Note } from '@kernel';
 import {
+  DEFAULT_LOCALE,
   TouchstoneError,
   contentHashOf,
   createPublishIdentity,
   locateSnippet,
   renderPromptVariables,
+  translate,
 } from '@kernel';
-import type { PromptVariableValues } from '@kernel';
+import type { Locale, PromptVariableValues } from '@kernel';
 import type { AgentDraftProposal, AgentDraftResult, SelfCheckMode } from '@ports';
 import type { AnswerCheckReport } from './answer-check-service';
 import type { AgentToolLoop, ToolLoopResult } from './tool-loop';
@@ -54,7 +56,11 @@ export interface AskVerifyInput {
   question: string;
   answer: string;
   citations: readonly AskCitation[];
+  locale?: Locale;
 }
+
+export type AskOptions = CitationAskOptions & { locale?: Locale };
+export type AskStreamHandlers = CitationStreamHandlers & { locale?: Locale };
 
 export interface AskServiceDeps {
   rag: CitationSource;
@@ -79,9 +85,9 @@ export interface AskFeedback {
 }
 
 export interface AskService {
-  ask(question: string, options?: CitationAskOptions): Promise<AskMessage>;
+  ask(question: string, options?: AskOptions): Promise<AskMessage>;
   /** 流式提问：桥每吐一段就回调 `onDelta`，收尾返回完整消息（引用映射与一次性一致）。 */
-  stream(question: string, handlers?: CitationStreamHandlers): Promise<AskMessage>;
+  stream(question: string, handlers?: AskStreamHandlers): Promise<AskMessage>;
   feedback(input: AskFeedback): Promise<void>;
   /** 引用核验与答案自检（可选）：仅配置 rag_self_check 非 off 时注入。 */
   verify?(input: AskVerifyInput): Promise<AnswerCheckReport>;
@@ -202,10 +208,13 @@ function createAskService(deps: AskServiceDeps): AskService {
     return { ...options, ...renderExtra(options) };
   }
 
-  function requireQuestion(question: string): string {
+  function requireQuestion(question: string, locale: Locale = DEFAULT_LOCALE): string {
     const trimmed = question.trim();
     if (trimmed.length === 0) {
-      throw new TouchstoneError('STATE_INVALID', '问题不能为空');
+      throw new TouchstoneError(
+        'STATE_INVALID',
+        translate(locale, 'system.chat.error.emptyQuestion'),
+      );
     }
     return trimmed;
   }
@@ -216,7 +225,7 @@ function createAskService(deps: AskServiceDeps): AskService {
 
   return {
     async ask(question, options) {
-      const trimmed = requireQuestion(question);
+      const trimmed = requireQuestion(question, options?.locale);
       const rendered = options ? withRenderedExtra(options) : undefined;
       if (toolsActive()) {
         const result = await deps.toolLoop!.run({
@@ -226,6 +235,7 @@ function createAskService(deps: AskServiceDeps): AskService {
           ...(rendered?.extraPrompt ? { extraPrompt: rendered.extraPrompt } : {}),
           ...(rendered?.memoryContext ? { memoryContext: rendered.memoryContext } : {}),
           ...(options?.allowGeneral ? { allowGeneral: true } : {}),
+          ...(options?.locale ? { locale: options.locale } : {}),
         });
         return finish(trimmed, { answer: result.answer, citations: result.citations });
       }
@@ -233,7 +243,7 @@ function createAskService(deps: AskServiceDeps): AskService {
     },
 
     async stream(question, handlers = {}) {
-      const trimmed = requireQuestion(question);
+      const trimmed = requireQuestion(question, handlers.locale);
       if (toolsActive()) {
         const rendered = withRenderedExtra({ ...handlers });
         const result: ToolLoopResult = await deps.toolLoop!.run({
@@ -244,6 +254,7 @@ function createAskService(deps: AskServiceDeps): AskService {
           ...(rendered.memoryContext ? { memoryContext: rendered.memoryContext } : {}),
           ...(handlers.allowGeneral ? { allowGeneral: true } : {}),
           ...(handlers.signal ? { signal: handlers.signal } : {}),
+          ...(handlers.locale ? { locale: handlers.locale } : {}),
           handlers: {
             ...(handlers.onDelta ? { onDelta: handlers.onDelta } : {}),
             ...(handlers.onReasoning ? { onReasoning: handlers.onReasoning } : {}),
@@ -267,6 +278,7 @@ function createAskService(deps: AskServiceDeps): AskService {
             ...(streamOptions.extraPrompt ? { extraPrompt: streamOptions.extraPrompt } : {}),
             ...(streamOptions.memoryContext ? { memoryContext: streamOptions.memoryContext } : {}),
             ...(handlers.allowGeneral ? { allowGeneral: true } : {}),
+            ...(handlers.locale ? { locale: handlers.locale } : {}),
           });
       if (!emitted && answer.answer.length > 0) handlers.onDelta?.(answer.answer);
       return finish(trimmed, answer);

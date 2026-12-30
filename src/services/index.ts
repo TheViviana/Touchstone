@@ -127,15 +127,23 @@ export {
   DEFAULT_GREETING,
   DEFAULT_PROFILE,
   chatMemoryText,
+  defaultGreeting,
   editorMemoryText,
   formatGreeting,
   parseImportedMarkdown,
+  promptVariableDefs,
 } from '@kernel';
-export type { UserProfile } from '@kernel';
+export type { PromptVariableDef, UserProfile } from '@kernel';
 export { createAssistantStores } from './assistant-stores';
-export type { AssistantStores } from './assistant-stores';
-export { createPromptLibrary, createSkillLibrary } from './assistant-library';
-export type { LibraryPrompt, PromptLibrary, SkillItem, SkillLibrary } from './assistant-library';
+export type { AssistantStores, AssistantStoresOptions } from './assistant-stores';
+export { createPromptLibrary, createSkillLibrary, defaultPrompts } from './assistant-library';
+export type {
+  LibraryPrompt,
+  PromptLibrary,
+  PromptState,
+  SkillItem,
+  SkillLibrary,
+} from './assistant-library';
 export { createMemoryStore } from './assistant-memory';
 export type { MemoryEntry, MemoryStore } from './assistant-memory';
 export type { AssistantScope } from './assistant-common';
@@ -171,6 +179,9 @@ export { STT_MAX_AUDIO_BYTES, STT_MAX_RECORD_SECONDS, createSttService } from '.
 export type { SttService } from './stt-service';
 export { createModelRouting } from './model-routing';
 export type { ModelRoutingStore } from './model-routing';
+export { createLocaleStore } from './locale-service';
+export type { LocaleStore } from './locale-service';
+export { LOCALE_STORAGE_KEY } from '@kernel';
 export { resolveChatSystemPrompt } from './model-chat';
 
 export { createAnswerCheckService } from './answer-check-service';

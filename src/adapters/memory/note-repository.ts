@@ -27,7 +27,7 @@ export function createMemoryNoteRepository(
 
     async read(id) {
       const note = store.get(id);
-      if (!note) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
+      if (!note) throw new TouchstoneError('STATE_INVALID', `Note not found: ${id}`);
       return note;
     },
 
@@ -36,7 +36,7 @@ export function createMemoryNoteRepository(
       if (options?.expectedHash) {
         const currentHash = current ? await sha256(current.body) : undefined;
         if (currentHash !== options.expectedHash) {
-          throw new TouchstoneError('STATE_INVALID', `笔记已被外部修改：${note.id}`);
+          throw new TouchstoneError('STATE_INVALID', `Note was modified externally: ${note.id}`);
         }
       }
       const next = { ...note, updatedAt: clock.now() };
@@ -46,19 +46,19 @@ export function createMemoryNoteRepository(
 
     async move(id, to) {
       const note = store.get(id);
-      if (!note) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
+      if (!note) throw new TouchstoneError('STATE_INVALID', `Note not found: ${id}`);
       store.set(id, { ...note, status: to, updatedAt: clock.now() });
     },
 
     async remove(id) {
-      if (!store.has(id)) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
+      if (!store.has(id)) throw new TouchstoneError('STATE_INVALID', `Note not found: ${id}`);
       store.delete(id);
       return `.touchstone/trash/${clock.now().replace(/[:.]/g, '-')}/${id}.md`;
     },
 
     async hash(id) {
       const note = store.get(id);
-      if (!note) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
+      if (!note) throw new TouchstoneError('STATE_INVALID', `Note not found: ${id}`);
       return sha256(note.body);
     },
   };

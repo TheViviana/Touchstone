@@ -1,4 +1,5 @@
-import type { Note } from '@kernel';
+import type { Locale, Note } from '@kernel';
+import { DEFAULT_LOCALE, translate } from '@kernel';
 import type {
   PublishLock,
   PublishLog,
@@ -54,9 +55,9 @@ export interface PublishPipelineDeps {
 
 export interface PublishPipeline {
   /** 发布事务：发布锁 → 预检（/health + oMLX）→ 写入 → 重建 → 重载 → 校验。 */
-  publish(note: Note): Promise<PublishOutcome>;
+  publish(note: Note, locale?: Locale): Promise<PublishOutcome>;
   /** 撤回事务：发布锁 → 移出文档 → 重建 → 重载 → 校验 `/docs` 已消失。 */
-  withdraw(noteId: string): Promise<PublishOutcome>;
+  withdraw(noteId: string, locale?: Locale): Promise<PublishOutcome>;
   /** 发布记录（含已撤回与不一致），供界面标记列表与判断撤回入口。 */
   records(): Promise<PublishRecordView[]>;
 }
@@ -135,12 +136,12 @@ export function createPublishPipeline(deps: PublishPipelineDeps): PublishPipelin
   }
 
   return {
-    publish(note) {
-      return transaction('publish', () => verifier.publish(note));
+    publish(note, locale = DEFAULT_LOCALE) {
+      return transaction('publish', () => verifier.publish(note, locale));
     },
 
-    withdraw(noteId) {
-      return transaction('withdraw', () => verifier.withdraw(noteId));
+    withdraw(noteId, locale = DEFAULT_LOCALE) {
+      return transaction('withdraw', () => verifier.withdraw(noteId, locale));
     },
 
     async records() {
@@ -154,9 +155,9 @@ export function canPublish(status: Note['status']): boolean {
   return status === 'reviewed' || status === 'published';
 }
 
-/** 发布状态对应的中文短语：界面与列表标记共用，避免两处文案漂移。 */
-export function publishStatusLabel(status: PublishStatus): string {
-  if (status === 'published') return '已发布';
-  if (status === 'withdrawn') return '已撤回';
-  return '不一致';
+/** 发布状态对应的短语：界面与列表标记共用，避免两处文案漂移。 */
+export function publishStatusLabel(status: PublishStatus, locale: Locale = DEFAULT_LOCALE): string {
+  if (status === 'published') return translate(locale, 'service.staging.publishStatus.published');
+  if (status === 'withdrawn') return translate(locale, 'service.staging.publishStatus.withdrawn');
+  return translate(locale, 'service.staging.publishStatus.failed');
 }

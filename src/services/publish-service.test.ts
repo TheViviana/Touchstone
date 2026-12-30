@@ -235,3 +235,17 @@ test('没有发布记录时撤回抛 STATE_INVALID', async () => {
   const { service } = setup();
   await expect(service.withdraw('note-missing')).rejects.toMatchObject({ code: 'STATE_INVALID' });
 });
+
+test('English：准入拒绝与撤回错误文案随 locale 输出，缺省仍为简体', async () => {
+  const { service } = setup();
+
+  await expect(service.publish(note({ status: 'draft' }), 'en')).rejects.toMatchObject({
+    message: 'A note with status draft cannot be published; review approval is required first',
+  });
+  await expect(service.withdraw('note-missing', 'en')).rejects.toMatchObject({
+    message: 'No published record to withdraw: note-missing',
+  });
+  await expect(service.publish(note({ status: 'draft' }))).rejects.toMatchObject({
+    message: '状态为 draft 的笔记不能发布，需先审核通过',
+  });
+});

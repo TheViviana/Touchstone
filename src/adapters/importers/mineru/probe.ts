@@ -75,14 +75,18 @@ async function inspect(bin: string, run: MineruRunner): Promise<MineruProbeResul
       timeoutMs: MINERU_PROBE_TIMEOUT_MS,
     });
   } catch (error) {
-    return { available: false, bin, reason: `探测 MinerU 版本失败：${messageOf(error)}` };
+    return { available: false, bin, reason: `Failed to probe MinerU version: ${messageOf(error)}` };
   }
   if (output.code !== 0) {
-    return { available: false, bin, reason: `探测 MinerU 版本失败（退出码 ${output.code}）` };
+    return {
+      available: false,
+      bin,
+      reason: `Failed to probe MinerU version (exit code ${output.code})`,
+    };
   }
   const version = parseMineruVersion(`${output.stdout}\n${output.stderr}`);
   if (!version) {
-    return { available: false, bin, reason: '无法从 MinerU 输出识别版本号' };
+    return { available: false, bin, reason: 'Could not detect the version from MinerU output' };
   }
   const hint = mineruVersionHint(version);
   if (hint !== '') {
@@ -98,7 +102,8 @@ export async function probeMineru(deps: MineruProbeDeps = {}): Promise<MineruPro
   if (!run) {
     return {
       available: false,
-      reason: '未接入外部进程执行器：MinerU 需要本地进程桥，暂不可用',
+      reason:
+        'External process runner not available: MinerU requires the local process bridge and is unavailable',
     };
   }
 
@@ -116,6 +121,6 @@ export async function probeMineru(deps: MineruProbeDeps = {}): Promise<MineruPro
   if (failure) return failure;
   return {
     available: false,
-    reason: `未找到 ${MINERU_CANDIDATE_NAMES.join(' / ')}：可用 ${MINERU_BIN_ENV} 指定绝对路径`,
+    reason: `Not found: ${MINERU_CANDIDATE_NAMES.join(' / ')}; set ${MINERU_BIN_ENV} to an absolute path`,
   };
 }

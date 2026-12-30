@@ -9,8 +9,8 @@ import type {
 } from '@ports';
 import { assertMediaStatus, mapMediaError, parseModelsPayload } from './media-errors';
 
-const LABEL = '语音转写服务';
-const PAGE = '语音';
+const LABEL = 'Speech transcription service';
+const PAGE = 'Speech';
 
 export interface OpenAiSttAdapterOptions {
   readonly transport: SttTransport;
@@ -30,14 +30,17 @@ function parseTranscript(text: string, model: string): SttTranscript {
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new TouchstoneError('LLM_UNAVAILABLE', `${LABEL}返回的转写结果不是合法 JSON`);
+    throw new TouchstoneError(
+      'LLM_UNAVAILABLE',
+      `${LABEL} returned a transcription result that is not valid JSON`,
+    );
   }
   const record = (parsed && typeof parsed === 'object' ? parsed : {}) as { text?: unknown };
   const value = typeof record.text === 'string' ? record.text.trim() : '';
   if (value === '') {
     throw new TouchstoneError(
       'LLM_UNAVAILABLE',
-      '转写结果为空：没有识别到语音，请重试或换一段更清晰的录音',
+      'Transcription is empty: no speech detected; retry or use a clearer recording',
     );
   }
   return { text: value, model };
@@ -63,7 +66,7 @@ export function createOpenAiSttAdapter(options: OpenAiSttAdapterOptions): SttPor
     if (discovered.length === 0) {
       throw new TouchstoneError(
         'LLM_UNAVAILABLE',
-        `未在服务模型列表里发现转写模型（共 ${models.length} 个）；请确认服务支持 /v1/audio/transcriptions，或在设置里重新检测`,
+        `No transcription model found in the service model list (${models.length} total); confirm the service supports /v1/audio/transcriptions or run detection again in Settings`,
       );
     }
     return discovered[0]!;
@@ -77,7 +80,7 @@ export function createOpenAiSttAdapter(options: OpenAiSttAdapterOptions): SttPor
         if (!models.includes(wanted)) {
           throw new TouchstoneError(
             'LLM_UNAVAILABLE',
-            `已连接的模型里没有「${wanted}」；请点击「重新检测」从列表中选择`,
+            `The connected models do not include "${wanted}"; click "Detect again" to choose from the list`,
           );
         }
         return { model: wanted, models };
@@ -90,9 +93,9 @@ export function createOpenAiSttAdapter(options: OpenAiSttAdapterOptions): SttPor
 
   async function transcribe(request: SttTranscriptionRequest): Promise<SttTranscript> {
     const signal = request.signal;
-    if (signal?.aborted) throw new TouchstoneError('CANCELLED', '已取消');
+    if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Cancelled');
     if (request.audio.length === 0) {
-      throw new TouchstoneError('STATE_INVALID', '录音为空，无法转写');
+      throw new TouchstoneError('STATE_INVALID', 'Recording is empty; cannot transcribe');
     }
     try {
       const models = await listModels(signal);

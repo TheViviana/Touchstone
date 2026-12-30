@@ -5,7 +5,7 @@ import type { FsPort } from './fs';
 
 function notePath(id: string): string {
   if (!/^[A-Za-z0-9._-]+$/.test(id)) {
-    throw new TouchstoneError('FILE_ESCAPE', `非法笔记 id：${id}`);
+    throw new TouchstoneError('FILE_ESCAPE', `Invalid note id: ${id}`);
   }
   return `library/${id}.md`;
 }
@@ -17,17 +17,17 @@ export function serializeNote(note: Note): string {
 
 export function parseNote(raw: string): Note {
   if (!raw.startsWith('---\n')) {
-    throw new TouchstoneError('STATE_INVALID', '笔记缺少 frontmatter');
+    throw new TouchstoneError('STATE_INVALID', 'Note is missing frontmatter');
   }
   const end = raw.indexOf('\n---', 4);
   if (end === -1) {
-    throw new TouchstoneError('STATE_INVALID', '笔记 frontmatter 未闭合');
+    throw new TouchstoneError('STATE_INVALID', 'Note frontmatter is not closed');
   }
   let value: unknown;
   try {
     value = JSON.parse(raw.slice(4, end));
   } catch {
-    throw new TouchstoneError('STATE_INVALID', '笔记 frontmatter 不是合法 JSON');
+    throw new TouchstoneError('STATE_INVALID', 'Note frontmatter is not valid JSON');
   }
   const meta = parseNoteMeta(value);
   const bodyStart = raw.indexOf('\n', end + 4);
@@ -61,7 +61,7 @@ export function createTauriNoteRepository(deps: { fs: FsPort; clock: Clock }): N
     const stat = await fs.stat(path);
     const currentHash = stat.exists ? await fs.hashFile(path) : undefined;
     if (options?.expectedHash !== undefined && options.expectedHash !== currentHash) {
-      throw new TouchstoneError('STATE_INVALID', `笔记已被外部修改：${note.id}`);
+      throw new TouchstoneError('STATE_INVALID', `Note was modified externally: ${note.id}`);
     }
     const result = await fs.writeAtomic(path, serializeNote({ ...note, updatedAt: clock.now() }));
     return { hash: result.hash };
@@ -89,7 +89,7 @@ export function createTauriNoteRepository(deps: { fs: FsPort; clock: Clock }): N
     async remove(id) {
       const path = notePath(id);
       const stat = await fs.stat(path);
-      if (!stat.exists) throw new TouchstoneError('STATE_INVALID', `笔记不存在：${id}`);
+      if (!stat.exists) throw new TouchstoneError('STATE_INVALID', `Note not found: ${id}`);
       // 删除只移动笔记文件；原件、导入记录与覆盖报告留在工作区，便于追查。
       return fs.moveToTrash(path);
     },

@@ -17,8 +17,10 @@ import {
   searchSectionIndex,
   tokenCoverage,
   tokenizeForSearch,
+  DEFAULT_LOCALE,
+  translate,
 } from '@kernel';
-import type { FusedHit, QueryVariant, RagChunk, RagHit, SectionIndex } from '@kernel';
+import type { FusedHit, Locale, QueryVariant, RagChunk, RagHit, SectionIndex } from '@kernel';
 import { buildAuxiliaryHits } from './retrieval-aux';
 import type { AuxiliaryRankState } from './retrieval-aux';
 import type {
@@ -39,6 +41,8 @@ export interface RetrievalServiceDeps {
   engine?: () => 'builtin' | 'external' | 'off';
   model?: string;
   now?: () => number;
+  /** 检索降级 warning 等可见提示语言，缺省简体。 */
+  locale?: Locale;
 }
 
 const SUPPLEMENT_WINDOW = {
@@ -140,6 +144,7 @@ export type RetrievalSearch = (
  */
 export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSearch {
   const now = deps.now ?? (() => globalThis.performance?.now() ?? Date.now());
+  const locale = deps.locale ?? DEFAULT_LOCALE;
   let cache: ChunkCache | null = null;
 
   async function ensureCache(fp: string): Promise<ChunkCache | null> {
@@ -376,7 +381,11 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
           }
         }
       } catch (error) {
-        warnings.push(`章节补充重排失败，已忽略：${messageOf(error)}`);
+        warnings.push(
+          translate(locale, 'service.chat.retrieval.sectionRerankFailed', {
+            reason: messageOf(error),
+          }),
+        );
       }
     }
   }
@@ -399,7 +408,10 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
       ...(deps.model ? { model: deps.model } : {}),
     });
     if (embedded.vectors.length !== variants.length) {
-      throw new TouchstoneError('RAG_VERIFY_FAILED', '查询嵌入条数与子查询数不一致');
+      throw new TouchstoneError(
+        'RAG_VERIFY_FAILED',
+        'Query embedding count does not match the number of sub-queries',
+      );
     }
     const queryVectors = embedded.vectors.map(normalize);
 
@@ -468,7 +480,7 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
             run.candidateIds.map((id) => current.byId.get(id)!.text),
           );
           if (scores === null) {
-            degraded = '重排不可用，已回退 RRF 分数';
+            degraded = translate(locale, 'service.chat.retrieval.rerankUnavailable');
             break;
           }
           for (const [id, score] of scores) {
@@ -477,7 +489,9 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
             }
           }
         } catch (error) {
-          degraded = `重排失败，已回退 RRF 分数：${messageOf(error)}`;
+          degraded = translate(locale, 'service.chat.retrieval.rerankFailed', {
+            reason: messageOf(error),
+          });
           break;
         }
       }

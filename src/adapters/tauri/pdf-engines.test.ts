@@ -145,7 +145,7 @@ test('官方模式未显式授权时不探测、不解析，直接提示需授�
   expect(await bootstrap.ready).toEqual({
     mode: 'mineru',
     mineruAvailable: false,
-    reason: '官方 MinerU API 需要显式确认将文档上传到 mineru.net',
+    reason: 'Official MinerU API requires explicit consent to upload documents to mineru.net',
   });
   expect(bootstrap.selection.mode).toBe('mineru');
   expect(calls).toEqual(['config_load']);

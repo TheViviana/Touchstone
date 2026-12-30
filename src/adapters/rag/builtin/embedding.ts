@@ -32,7 +32,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = (): void => {
       clearTimeout(timer);
-      reject(new TouchstoneError('CANCELLED', '嵌入请求已取消'));
+      reject(new TouchstoneError('CANCELLED', 'Embedding request cancelled'));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
   });
@@ -59,7 +59,7 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
   ): Promise<EmbeddingResult> {
     let attempt = 0;
     for (;;) {
-      if (signal?.aborted) throw new TouchstoneError('CANCELLED', '嵌入请求已取消');
+      if (signal?.aborted) throw new TouchstoneError('CANCELLED', 'Embedding request cancelled');
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       const forwardAbort = (): void => controller.abort();
@@ -75,45 +75,65 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
             signal: controller.signal,
           });
         } catch {
-          if (signal?.aborted) throw new TouchstoneError('CANCELLED', '嵌入请求已取消');
-          throw new TouchstoneError('RAG_UNAVAILABLE', `无法连接嵌入端点：${url}`, {
-            cause: 'EMBED_UNREACHABLE',
-          });
+          if (signal?.aborted)
+            throw new TouchstoneError('CANCELLED', 'Embedding request cancelled');
+          throw new TouchstoneError(
+            'RAG_UNAVAILABLE',
+            `Unable to connect to embedding endpoint: ${url}`,
+            {
+              cause: 'EMBED_UNREACHABLE',
+            },
+          );
         }
         if (response.status === 401 || response.status === 403) {
-          throw new TouchstoneError('LLM_AUTH_FAILED', '嵌入端点鉴权失败');
+          throw new TouchstoneError('LLM_AUTH_FAILED', 'Embedding endpoint authentication failed');
         }
         if (response.status >= 500 || response.status === 429) {
           retryable = true;
-          throw new TouchstoneError('RAG_UNAVAILABLE', `嵌入端点返回 ${response.status}`);
+          throw new TouchstoneError(
+            'RAG_UNAVAILABLE',
+            `Embedding endpoint returned ${response.status}`,
+          );
         }
         if (!response.ok) {
-          throw new TouchstoneError('RAG_UNAVAILABLE', `嵌入端点返回 ${response.status}`);
+          throw new TouchstoneError(
+            'RAG_UNAVAILABLE',
+            `Embedding endpoint returned ${response.status}`,
+          );
         }
         let payload: EmbeddingResponse;
         try {
           payload = (await response.json()) as EmbeddingResponse;
         } catch {
-          throw new TouchstoneError('RAG_VERIFY_FAILED', '嵌入响应不是合法 JSON');
+          throw new TouchstoneError('RAG_VERIFY_FAILED', 'Embedding response is not valid JSON');
         }
         const rows = payload.data;
         if (!Array.isArray(rows) || rows.length !== texts.length) {
-          throw new TouchstoneError('RAG_VERIFY_FAILED', '嵌入响应条数与请求不一致');
+          throw new TouchstoneError(
+            'RAG_VERIFY_FAILED',
+            'Embedding response count does not match the request',
+          );
         }
         const ordered = [...rows].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
         const vectors: number[][] = [];
         let dim = 0;
         for (const row of ordered) {
           if (!Array.isArray(row.embedding) || row.embedding.length === 0) {
-            throw new TouchstoneError('RAG_VERIFY_FAILED', '嵌入响应缺少向量');
+            throw new TouchstoneError('RAG_VERIFY_FAILED', 'Embedding response is missing vectors');
           }
           const vector = row.embedding.map((value) => Number(value));
           if (vector.some((value) => !Number.isFinite(value))) {
-            throw new TouchstoneError('RAG_VERIFY_FAILED', '嵌入向量包含非数值');
+            throw new TouchstoneError(
+              'RAG_VERIFY_FAILED',
+              'Embedding vector contains non-numeric values',
+            );
           }
           if (dim === 0) dim = vector.length;
           if (vector.length !== dim) {
-            throw new TouchstoneError('RAG_VERIFY_FAILED', '嵌入向量维度不一致');
+            throw new TouchstoneError(
+              'RAG_VERIFY_FAILED',
+              'Embedding vector dimensions are inconsistent',
+            );
           }
           vectors.push(vector);
         }
@@ -124,7 +144,7 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
         if (error instanceof TouchstoneError && error.code === 'CANCELLED') throw error;
         if (!retryable || attempt >= maxRetries) {
           if (error instanceof TouchstoneError) throw error;
-          throw new TouchstoneError('RAG_UNAVAILABLE', '嵌入请求失败');
+          throw new TouchstoneError('RAG_UNAVAILABLE', 'Embedding request failed');
         }
         attempt += 1;
         await sleep(retryDelayMs * 2 ** (attempt - 1), signal);
@@ -148,7 +168,10 @@ export function createOpenAiEmbedding(options: OpenAiEmbeddingOptions): Embeddin
         resolvedModel = result.model;
         if (dim === 0) dim = result.dim;
         if (result.dim !== dim) {
-          throw new TouchstoneError('RAG_VERIFY_FAILED', '不同批次的嵌入维度不一致');
+          throw new TouchstoneError(
+            'RAG_VERIFY_FAILED',
+            'Embedding dimensions differ across batches',
+          );
         }
         vectors.push(...result.vectors);
       }
