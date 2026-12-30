@@ -348,3 +348,118 @@ test('设置模型面板英文快照', async ({ page }) => {
   await expectNoHorizontalOverflow(page);
   await expect(page).toHaveScreenshot('settings-models-en.png', SNAPSHOT);
 });
+
+const EN_CHAT_NOTE_BODY =
+  '# Backup strategy\n\nRun a full backup weekly and an incremental backup daily.\n';
+const EN_CHAT_ANSWER = 'Run a full backup weekly and an incremental backup daily.';
+const EN_CHAT_NOTE_PATH = '/tmp/touchstone-e2e/backup-en.md';
+
+async function publishEnglishBackupNote(page: Page): Promise<void> {
+  await stubBuiltinHost(page, {
+    sources: { [EN_CHAT_NOTE_PATH]: EN_CHAT_NOTE_BODY },
+    answer: EN_CHAT_ANSWER,
+  });
+  await page.goto('/');
+  await dropMarkdown(page, {
+    path: EN_CHAT_NOTE_PATH,
+    name: 'backup-en.md',
+    body: EN_CHAT_NOTE_BODY,
+  });
+  await expect(page.getByTestId('staging-title')).toContainText('Backup strategy', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('enter-review').click();
+  const row = page.getByTestId('note-row').filter({ hasText: 'Backup strategy' });
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await row.click();
+  await page.getByTestId('publish-action').click();
+  await expect(page.getByTestId('publish-success')).toBeVisible({ timeout: 15_000 });
+}
+
+test('工作台英文 1024 快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await page.goto('/');
+  await createEnglishNote(page, 'Backup strategy', EN_NOTE_BODY);
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('workbench-en-1024.png', SNAPSHOT);
+});
+
+test('工作台深色英文 1024 快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'dark');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await page.goto('/');
+  await createEnglishNote(page, 'Backup strategy', EN_NOTE_BODY);
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('workbench-dark-en-1024.png', SNAPSHOT);
+});
+
+test('设置通用面板英文 1024 快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await page.goto('/');
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('settings-nav-general').click();
+  await expect(page.getByTestId('settings-dialog')).toBeVisible();
+  await expect(page.getByTestId('general-locale-group')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('settings-general-en-1024.png', SNAPSHOT);
+});
+
+test('导入覆盖报告英文 1024 快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await stubBuiltinHost(page, {
+    sources: { [EN_CHAT_NOTE_PATH]: EN_CHAT_NOTE_BODY },
+    answer: EN_CHAT_ANSWER,
+  });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await page.goto('/');
+  await dropMarkdown(page, {
+    path: EN_CHAT_NOTE_PATH,
+    name: 'backup-en.md',
+    body: EN_CHAT_NOTE_BODY,
+  });
+  await expect(page.getByTestId('staging-title')).toContainText('Backup strategy', {
+    timeout: 15_000,
+  });
+  await expect(page.getByTestId('coverage-verdict')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('import-coverage-en-1024.png', SNAPSHOT);
+});
+
+test('对话引用英文 1024 快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await publishEnglishBackupNote(page);
+  await page.getByTestId('nav-chat').click();
+  await page.getByLabel('Ask the knowledge base').fill('How do I back up?');
+  await page.getByTestId('chat-send').click();
+  await expect(page.getByTestId('chat-messages')).toContainText(EN_CHAT_ANSWER, {
+    timeout: 15_000,
+  });
+  await expect(page.locator('[data-testid="citation-item"]').first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('chat-citations-en-1024.png', SNAPSHOT);
+});

@@ -50,7 +50,7 @@ export const serviceWorkspaceMessages = {
     '產生保真基線失敗，未新建筆記',
     'Failed to generate the fidelity baseline; no note was created',
   ],
-  'service.workspace.created': ['已新建笔记', '已新建筆記', 'Note created'],
+  'service.workspace.created': ['已新建笔记', '已新建筆記', 'Created'],
   'service.workspace.createFailed': ['新建失败', '新建失敗', 'Create failed'],
   'service.workspace.unsaved': ['未保存', '未儲存', 'Unsaved'],
   'service.workspace.deleteFailed': ['删除失败', '刪除失敗', 'Delete failed'],

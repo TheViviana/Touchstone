@@ -296,3 +296,14 @@
   color: var(--text-tertiary);
   font-size: var(--fs-12);
 }
+
+/* 发布行允许折行与收缩：次要提示过长时整段换行，不把工具栏撑出容器。 */
+.publish-panel__row {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.publish-panel__hint {
+  flex: 0 1 auto;
+  max-width: 100%;
+}

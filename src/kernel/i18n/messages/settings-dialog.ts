@@ -30,7 +30,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.general.hint': [
     '名字、问候语与对话历史',
     '名字、問候語與對話歷史',
-    'Name, greeting, and chat history',
+    'Name, greeting, chat log',
   ],
   'settings.dialog.page.general.keywords': [
     '通用 个人资料 名字 您的名字 问候语 对话历史 清空 anythingllm general profile name greeting chat history clear language locale interface',
@@ -42,7 +42,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.appearance.hint': [
     '主题、主色与辅助色',
     '主題、主色與輔助色',
-    'Theme, accent, and secondary colors',
+    'Theme, accent, and colors',
   ],
   'settings.dialog.page.appearance.keywords': [
     '主题 颜色 主色 辅助色 材质 浅色 深色 theme color accent secondary material light dark appearance window',
@@ -54,7 +54,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.editor.hint': [
     '默认视图、字号与行号',
     '預設檢視、字號與行號',
-    'Default view, font size, and line numbers',
+    'Views, font, line numbers',
   ],
   'settings.dialog.page.editor.keywords': [
     '笔记 编辑 阅读 分栏 字号 行高 行号 栏宽 notes editor reading font size line height line numbers column width',
@@ -66,7 +66,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.models.hint': [
     '提供商、模型与翻译',
     '提供商、模型與翻譯',
-    'Providers, models, and translation',
+    'Providers, models, translate',
   ],
   'settings.dialog.page.models.keywords': [
     '模型 omlx api key 翻译 目标语言 服务 model models provider translation translate target language service',
@@ -78,7 +78,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.image.hint': [
     '服务地址、模型发现与默认参数',
     '服務位址、模型發現與預設參數',
-    'Service URL, model discovery, and defaults',
+    'Service, models, defaults',
   ],
   'settings.dialog.page.image.keywords': [
     '图像 图片 生成 配图 image dall-e flux 模型 尺寸 比例 generation picture size ratio',
@@ -90,7 +90,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.speech.hint': [
     '朗读合成服务、音色与试听',
     '朗讀合成服務、音色與試聽',
-    'Speech synthesis service, voices, and preview',
+    'Synthesis, voices, preview',
   ],
   'settings.dialog.page.speech.keywords': [
     '语音 朗读 tts speech 音色 语速 试听 合成 转写 录音 麦克风 stt 语音输入 voice read aloud timbre speed preview synthesis transcription recording microphone input',
@@ -102,7 +102,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.routing.hint': [
     '对话、写作、翻译分别选模型',
     '對話、寫作、翻譯分別選模型',
-    'Choose models for chat, writing, and translation',
+    'Models for each task',
   ],
   'settings.dialog.page.routing.keywords': [
     '路由 模型 对话 写作 翻译 route 生效 routing chat writing translation model effective',
@@ -114,7 +114,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.rag.hint': [
     '连接、召回与索引维护',
     '連線、召回與索引維護',
-    'Connection, retrieval, and index maintenance',
+    'Connection, retrieval, index',
   ],
   'settings.dialog.page.rag.keywords': [
     '知识库 rag rag2 桥 检索 召回 索引 重载 重建 anythingllm knowledge base bridge retrieval recall index reload rebuild',
@@ -138,7 +138,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.prompts.hint': [
     '两套界面的长期提示词与回忆',
     '兩套介面的長期提示詞與回憶',
-    'Long-term prompts and memory for both interfaces',
+    'Long-term prompts, memory',
   ],
   'settings.dialog.page.prompts.keywords': [
     '提示词 长期提示词 内置提示词 回忆 导入 md 编辑 问答 资料库 prompt prompts memory recall built-in edit q&a library',
@@ -150,7 +150,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.skills.hint': [
     '导入、添加与全局启用技能',
     '匯入、新增與全域啟用技能',
-    'Import, add, and globally enable skills',
+    'Import, add, enable skills',
   ],
   'settings.dialog.page.skills.keywords': [
     'skill 技能 导入 添加 全局 通用 选择 skills add global general select enable import',
@@ -166,7 +166,7 @@ export const settingsDialogMessages = {
   'settings.dialog.page.diagnostics.hint': [
     '服务健康、索引与数据库',
     '服務健康、索引與資料庫',
-    'Service health, index, and database',
+    'Health, index, database',
   ],
   'settings.dialog.page.diagnostics.keywords': [
     '诊断 健康 状态 服务 索引 重建 数据库 模块 日志 工作区 diagnostics health status service index rebuild database module logs workspace error maintenance',

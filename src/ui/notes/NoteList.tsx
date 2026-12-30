@@ -236,7 +236,7 @@ export function NoteList({
         </div>
         <div className="stat" data-testid="stat-open">
           <span className="stat__value">{stats.open}</span>{' '}
-          <span className="stat__label">{t('workspace.verdict.open')}</span>
+          <span className="stat__label">{t('workspace.noteList.stats.open')}</span>
         </div>
       </div>
       <div

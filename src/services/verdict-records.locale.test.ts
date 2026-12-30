@@ -31,7 +31,7 @@ test('save 可选 locale：新历史摘要按 locale 生成，已落盘旧摘要
     'en',
   );
   expect(en.history[0]?.summary).toBe(
-    'Record created: verdict "Supported", with reason, 1 evidence item',
+    'Record created: verdict "Support", with reason, 1 evidence item',
   );
 
   const next = await records.save(
@@ -45,8 +45,8 @@ test('save 可选 locale：新历史摘要按 locale 生成，已落盘旧摘要
     'en',
   );
   expect(next.history.map((item) => item.summary)).toEqual([
-    'Record created: verdict "Supported", with reason, 1 evidence item',
-    'verdict "Supported" → "Refuted"',
+    'Record created: verdict "Support", with reason, 1 evidence item',
+    'verdict "Support" → "Refute"',
   ]);
 
   const annotated = await records.saveAnnotation(

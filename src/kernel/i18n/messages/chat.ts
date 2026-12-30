@@ -151,7 +151,7 @@ export const chatMessages = {
   ],
   'chat.citation.section': ['章节', '章節', 'Section'],
   'chat.citation.chunkId': ['块 ID', '區塊 ID', 'Chunk ID'],
-  'chat.citation.rrScore': ['重排分', '重排分', 'Rerank score'],
+  'chat.citation.rrScore': ['重排分', '重排分', 'Rerank'],
   'chat.citation.clickToOpenTitle': [
     '点击打开原文笔记',
     '點擊開啟原文筆記',

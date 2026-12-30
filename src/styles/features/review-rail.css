@@ -146,3 +146,17 @@
 .rail__panel--article {
   padding: 6px 10px 14px;
 }
+
+/* 标题过长时单行省略，把切换按钮留在可视区内。 */
+.rail__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail__switch {
+  flex: none;
+  white-space: nowrap;
+}

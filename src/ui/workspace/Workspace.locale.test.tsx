@@ -110,7 +110,7 @@ test('英文 NoteList：空态、按钮、搜索与筛选 aria 均为英文', as
   expect(screen.getByText('No notes yet. Click "New" to get started.')).toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'Filter by verdict' })).toBeInTheDocument();
   expect(screen.getByTestId('verdict-filter-all')).toHaveTextContent('All');
-  expect(screen.getByTestId('verdict-filter-open')).toHaveTextContent('To verify');
+  expect(screen.getByTestId('verdict-filter-open')).toHaveTextContent('Open');
   expect(screen.getByTestId('stat-notes')).toHaveTextContent('Notes');
   expect(screen.getByTestId('stat-tags')).toHaveTextContent('Tags');
 
@@ -174,8 +174,8 @@ test('切换 English 后 NoteList 状态标签从简体变为 Draft/Published', 
   act(() => services.locale.set('en'));
 
   const englishRows = screen.getAllByTestId('note-row');
-  expect(englishRows[0]).toHaveTextContent('Draft · To verify');
-  expect(englishRows[1]).toHaveTextContent('Published · Supported');
+  expect(englishRows[0]).toHaveTextContent('Draft · Open');
+  expect(englishRows[1]).toHaveTextContent('Published · Support');
   expect(document.documentElement.lang).toBe('en');
   expect(document.documentElement.dataset.locale).toBe('en');
 });
@@ -213,7 +213,7 @@ test('workspace-meta 三语 helper：状态与结论在简体、繁体、英文�
   expect(statusLabel('published', 'zh-Hant')).toBe('已發布');
   expect(statusLabel('published', 'en')).toBe('Published');
   expect(statusLabel('weird', 'en')).toBe('weird');
-  expect(verdictLabel('supported', 'en')).toBe('Supported');
+  expect(verdictLabel('supported', 'en')).toBe('Support');
   expect(verdictLabel('refuted', 'zh-Hant')).toBe('證偽');
-  expect(verdictLabel('open', 'en')).toBe('To verify');
+  expect(verdictLabel('open', 'en')).toBe('Open');
 });

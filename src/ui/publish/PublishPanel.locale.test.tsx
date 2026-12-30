@@ -96,7 +96,7 @@ test('English：未发布状态、发布按钮与审核提示', () => {
   expect(screen.getByRole('region', { name: 'Publish to knowledge base' })).toBeVisible();
   expect(screen.getByTestId('publish-status')).toHaveTextContent('RAG Not published');
   expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
-  expect(screen.getByText('Review approval is required before publishing')).toBeVisible();
+  expect(screen.getByText('Needs review')).toBeVisible();
 });
 
 test('English：发布与撤回进度、成功摘要与状态标签', async () => {

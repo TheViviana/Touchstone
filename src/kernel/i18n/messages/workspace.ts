@@ -5,13 +5,13 @@ export const workspaceMessages = {
   'workspace.untitledNote': ['未命名笔记', '未命名筆記', 'Untitled note'],
 
   'workspace.status.draft': ['草稿', '草稿', 'Draft'],
-  'workspace.status.cleaned': ['已清洗', '已清洗', 'Cleaned'],
+  'workspace.status.cleaned': ['已清洗', '已清洗', 'Clean'],
   'workspace.status.reviewed': ['已审核', '已審核', 'Reviewed'],
   'workspace.status.published': ['已发布', '已發布', 'Published'],
   'workspace.status.withdrawn': ['已撤回', '已撤回', 'Withdrawn'],
-  'workspace.verdict.supported': ['支持', '支持', 'Supported'],
-  'workspace.verdict.refuted': ['证伪', '證偽', 'Refuted'],
-  'workspace.verdict.open': ['待验证', '待驗證', 'To verify'],
+  'workspace.verdict.supported': ['支持', '支持', 'Support'],
+  'workspace.verdict.refuted': ['证伪', '證偽', 'Refute'],
+  'workspace.verdict.open': ['待验证', '待驗證', 'Open'],
   'workspace.publishStatus.failed': ['不一致', '不一致', 'Inconsistent'],
 
   'workspace.app.updateAvailable': [
@@ -159,6 +159,7 @@ export const workspaceMessages = {
   'workspace.noteList.stats.notes': ['笔记', '筆記', 'Notes'],
   'workspace.noteList.stats.tags': ['标签', '標籤', 'Tags'],
   'workspace.noteList.stats.verified': ['已验证', '已驗證', 'Verified'],
+  'workspace.noteList.stats.open': ['待验证', '待驗證', 'Open'],
   'workspace.noteList.verdictFilterAria': ['按结论筛选', '按結論篩選', 'Filter by verdict'],
   'workspace.noteList.verdictFilterOptionAria': [
     '按结论筛选：{label}',

@@ -189,7 +189,9 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
           </button>
         )}
         {!publishable && !withdrawable && (
-          <span className="publish-panel__hint">{t('staging.publish.needReview')}</span>
+          <span className="publish-panel__hint" title={t('staging.publish.needReview')}>
+            {t('staging.publish.needReview')}
+          </span>
         )}
       </div>
       {busy && (

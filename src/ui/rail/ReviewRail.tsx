@@ -75,7 +75,14 @@ export function ReviewRail({
     <aside className="rail" aria-label={t('knowledge.rail.asideAria')} hidden={panel.collapsed}>
       <div className="rail__content">
         <header className="rail__head">
-          <h2 className="rail__title">
+          <h2
+            className="rail__title"
+            title={
+              tab === 'article' && article
+                ? article.note.title || t('knowledge.article.untitledNote')
+                : t('knowledge.rail.titleReview')
+            }
+          >
             {tab === 'article' && article
               ? article.note.title || t('knowledge.article.untitledNote')
               : t('knowledge.rail.titleReview')}

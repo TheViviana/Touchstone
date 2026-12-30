@@ -239,3 +239,13 @@
   color: var(--text-tertiary);
   font-size: var(--fs-12);
 }
+
+/* 英文统计标签更长：仅英文下收紧列间距与内边距，保证 Verified 等标签完整显示。 */
+html[lang='en'] .stats {
+  gap: 3px;
+  padding: 0 10px 6px;
+}
+
+html[lang='en'] .stat {
+  padding: 6px 4px;
+}

@@ -350,6 +350,11 @@
   background: var(--surface-2);
 }
 
+/* 引用字段名保持单行，值列自适应剩余宽度。 */
+.citation-inspector__field dt {
+  white-space: nowrap;
+}
+
 .citation-card__head {
   display: flex;
   flex-direction: column;

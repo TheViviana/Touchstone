@@ -332,3 +332,8 @@
   font-size: var(--fs-16, 16px);
   font-weight: 600;
 }
+
+/* 英文标签更长：上下文条放不下时折行，不压缩控件。 */
+.assistant-context--composer {
+  flex-wrap: wrap;
+}

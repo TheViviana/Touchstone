@@ -73,9 +73,7 @@ test('en：摘要用英文模板与单复数，分支覆盖与 zh-Hans 一一对
       snap({ reason: '理由', evidence: [{ kind: 'manual', text: '证据' }], annotationCount: 1 }),
       'en',
     ),
-  ).toBe(
-    'Record created: verdict "To verify", with reason, 1 evidence item, 1 sentence annotation',
-  );
+  ).toBe('Record created: verdict "Open", with reason, 1 evidence item, 1 sentence annotation');
   expect(
     summarizeVerdictChange(
       null,
@@ -89,9 +87,7 @@ test('en：摘要用英文模板与单复数，分支覆盖与 zh-Hans 一一对
       }),
       'en',
     ),
-  ).toBe(
-    'Record created: verdict "To verify", with reason, 2 evidence items, 2 sentence annotations',
-  );
+  ).toBe('Record created: verdict "Open", with reason, 2 evidence items, 2 sentence annotations');
   expect(
     summarizeVerdictChange(
       snap({ verdict: 'open', reason: '待核', evidence: [{ kind: 'manual', text: '旧' }] }),
@@ -107,7 +103,7 @@ test('en：摘要用英文模板与单复数，分支覆盖与 zh-Hans 一一对
       'en',
     ),
   ).toBe(
-    'verdict "To verify" → "Supported"; reason cleared; evidence items 1 → 2; added 2 sentence annotations',
+    'verdict "Open" → "Support"; reason cleared; evidence items 1 → 2; added 2 sentence annotations',
   );
   expect(
     summarizeVerdictChange(
@@ -125,9 +121,7 @@ test('en：摘要用英文模板与单复数，分支覆盖与 zh-Hans 一一对
       }),
       'en',
     ),
-  ).toBe(
-    'verdict "To verify" → "Refuted"; reason changed; evidence updated; sentence annotations 2 → 1',
-  );
+  ).toBe('verdict "Open" → "Refute"; reason changed; evidence updated; sentence annotations 2 → 1');
   expect(
     summarizeVerdictChange(
       snap({ reason: 'x', annotationCount: 1 }),
@@ -165,7 +159,7 @@ test('zh-Hant：摘要用繁体模板与繁体判定标签', () => {
 
 test('appendVerdictHistory 按 locale 生成新摘要，sanitizeVerdictHistory 回退与旧摘要保持', () => {
   const en = appendVerdictHistory([], null, snap({ reason: 'r' }), 't1', 'en');
-  expect(en[0]?.summary).toBe('Record created: verdict "To verify", with reason');
+  expect(en[0]?.summary).toBe('Record created: verdict "Open", with reason');
   const next = appendVerdictHistory(
     en,
     snap({ reason: 'r' }),
@@ -174,8 +168,8 @@ test('appendVerdictHistory 按 locale 生成新摘要，sanitizeVerdictHistory �
     'en',
   );
   expect(next.map((item) => item.summary)).toEqual([
-    'Record created: verdict "To verify", with reason',
-    'verdict "To verify" → "Refuted"',
+    'Record created: verdict "Open", with reason',
+    'verdict "Open" → "Refute"',
   ]);
 
   expect(sanitizeVerdictHistory([{ at: 't1' }])[0]?.summary).toBe('更新记录');

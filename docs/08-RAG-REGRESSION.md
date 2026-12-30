@@ -383,34 +383,35 @@ A/B（fact 30 题，默认档 fast）：
 | REG-038 | 引用校准只补高相关原始正文并排除导读索引/已有引用，同文档按答案支撑择优 | `src/kernel/rag/citation-calibration.test.ts`  |
 | REG-039 | 方式追问主命中为章节开头时取同章节后续窗口并优先预算                    | `src/kernel/rag/aux-context.test.ts`           |
 
-| 编号      | 场景                                                        | 测试                                |
-| --------- | ----------------------------------------------------------- | ----------------------------------- |
-| UI-E2E-01 | 新建、编辑、保存、表格渲染                                  | `e2e/workbench.spec.ts`             |
-| UI-E2E-02 | 自动保存与结论统计联动                                      | `e2e/workbench.spec.ts`             |
-| UI-E2E-03 | 搜索过滤列表                                                | `e2e/workbench.spec.ts`             |
-| UI-E2E-04 | 右栏七段文章关联，概念可写解释                              | `e2e/reading.spec.ts`               |
-| UI-E2E-05 | 点阵大纲生成与阅读态跳转                                    | `e2e/reading.spec.ts`               |
-| UI-E2E-06 | 联网翻译外框卡片与关闭恢复原文                              | `e2e/reading.spec.ts`               |
-| UI-E2E-07 | KaTeX 公式与缺失图片占位                                    | `e2e/reading.spec.ts`               |
-| UI-E2E-08 | 双链跳转与原路退回                                          | `e2e/reading.spec.ts`               |
-| UI-E2E-09 | 命令面板搜索并执行                                          | `e2e/reading.spec.ts`               |
-| UI-E2E-10 | 审核后刷新待审核区不再出现该条                              | `e2e/publish.spec.ts`               |
-| UI-E2E-11 | 导入→审核→发布→校验→撤回全链路                              | `e2e/publish.spec.ts`               |
-| UI-E2E-12 | 对话视图流式回答与引用回跳                                  | `e2e/workspace.spec.ts`             |
-| UI-E2E-13 | 对话工具卡片：`propose_note` 待确认→确认仅写 staging        | `e2e/tools.spec.ts`                 |
-| UI-E2E-14 | 首次配置向导：跳过记住偏好、检测连接并保存配置完成          | `e2e/onboarding.spec.ts`            |
-| UI-E2E-15 | 三语切换、刷新持久化、异常 locale 回落与英文界面走查        | `e2e/i18n.spec.ts`                  |
-| UI-VIS-01 | 工作台浅色 / 深色视觉快照（本机维护）                       | `e2e/visual.spec.ts`                |
-| UI-VIS-02 | 阅读与点阵大纲视觉快照                                      | `e2e/visual.spec.ts`                |
-| UI-VIS-03 | 审核态发布面板视觉快照                                      | `e2e/visual.spec.ts`                |
-| UI-VIS-04 | 液态玻璃工作台浅色 / 深色视觉快照                           | `e2e/visual.spec.ts`                |
-| UI-VIS-05 | 设置外观 / 诊断面板视觉快照                                 | `e2e/visual.spec.ts`                |
-| UI-VIS-06 | 对话引用检查器视觉快照                                      | `e2e/visual.spec.ts`                |
-| UI-VIS-07 | 命令面板浮层视觉快照                                        | `e2e/visual.spec.ts`                |
-| UI-VIS-08 | 知识库视图视觉快照                                          | `e2e/visual.spec.ts`                |
-| UI-VIS-09 | 导入覆盖报告视觉快照                                        | `e2e/visual.spec.ts`                |
-| UI-VIS-10 | 设置通用英文 / 设置外观繁体 / 工作台英文 / 设置模型英文快照 | `e2e/visual.spec.ts`                |
-| CSP-01    | src 外网字面量全部登记进 CSP                                | `tests/config/tauri-config.test.ts` |
+| 编号      | 场景                                                                                                          | 测试                                |
+| --------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| UI-E2E-01 | 新建、编辑、保存、表格渲染                                                                                    | `e2e/workbench.spec.ts`             |
+| UI-E2E-02 | 自动保存与结论统计联动                                                                                        | `e2e/workbench.spec.ts`             |
+| UI-E2E-03 | 搜索过滤列表                                                                                                  | `e2e/workbench.spec.ts`             |
+| UI-E2E-04 | 右栏七段文章关联，概念可写解释                                                                                | `e2e/reading.spec.ts`               |
+| UI-E2E-05 | 点阵大纲生成与阅读态跳转                                                                                      | `e2e/reading.spec.ts`               |
+| UI-E2E-06 | 联网翻译外框卡片与关闭恢复原文                                                                                | `e2e/reading.spec.ts`               |
+| UI-E2E-07 | KaTeX 公式与缺失图片占位                                                                                      | `e2e/reading.spec.ts`               |
+| UI-E2E-08 | 双链跳转与原路退回                                                                                            | `e2e/reading.spec.ts`               |
+| UI-E2E-09 | 命令面板搜索并执行                                                                                            | `e2e/reading.spec.ts`               |
+| UI-E2E-10 | 审核后刷新待审核区不再出现该条                                                                                | `e2e/publish.spec.ts`               |
+| UI-E2E-11 | 导入→审核→发布→校验→撤回全链路                                                                                | `e2e/publish.spec.ts`               |
+| UI-E2E-12 | 对话视图流式回答与引用回跳                                                                                    | `e2e/workspace.spec.ts`             |
+| UI-E2E-13 | 对话工具卡片：`propose_note` 待确认→确认仅写 staging                                                          | `e2e/tools.spec.ts`                 |
+| UI-E2E-14 | 首次配置向导：跳过记住偏好、检测连接并保存配置完成                                                            | `e2e/onboarding.spec.ts`            |
+| UI-E2E-15 | 三语切换、刷新持久化、异常 locale 回落与英文界面走查                                                          | `e2e/i18n.spec.ts`                  |
+| UI-E2E-16 | 英文与简体 1280×720 / 1024×680 布局无溢出、控件不裁切、英文已审核头条与简体同为两行、三语头条字号一致（11px） | `e2e/layout-en.spec.ts`             |
+| UI-VIS-01 | 工作台浅色 / 深色视觉快照（本机维护）                                                                         | `e2e/visual.spec.ts`                |
+| UI-VIS-02 | 阅读与点阵大纲视觉快照                                                                                        | `e2e/visual.spec.ts`                |
+| UI-VIS-03 | 审核态发布面板视觉快照                                                                                        | `e2e/visual.spec.ts`                |
+| UI-VIS-04 | 液态玻璃工作台浅色 / 深色视觉快照                                                                             | `e2e/visual.spec.ts`                |
+| UI-VIS-05 | 设置外观 / 诊断面板视觉快照                                                                                   | `e2e/visual.spec.ts`                |
+| UI-VIS-06 | 对话引用检查器视觉快照                                                                                        | `e2e/visual.spec.ts`                |
+| UI-VIS-07 | 命令面板浮层视觉快照                                                                                          | `e2e/visual.spec.ts`                |
+| UI-VIS-08 | 知识库视图视觉快照                                                                                            | `e2e/visual.spec.ts`                |
+| UI-VIS-09 | 导入覆盖报告视觉快照                                                                                          | `e2e/visual.spec.ts`                |
+| UI-VIS-10 | 设置通用英文 / 设置外观繁体 / 工作台英文 / 设置模型英文 / 英文 1024 快照                                      | `e2e/visual.spec.ts`                |
+| CSP-01    | src 外网字面量全部登记进 CSP                                                                                  | `tests/config/tauri-config.test.ts` |
 
 映射表由 `pnpm gate:reg` 校验：编号连续唯一、测试文件存在、每个编号都在对应测试文件里以 `REG-xxx` 标记出现；改测试时同步改表。
 

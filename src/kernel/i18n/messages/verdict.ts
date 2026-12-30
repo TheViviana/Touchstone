@@ -14,14 +14,14 @@ export const verdictMessages = {
   'verdict.bar.advisory.refuted': [
     '结论检验：当前为「证伪」且尚未记录理由/证据；证伪表示该笔记的主张已被证据推翻，建议写明反例或矛盾来源后再发布，如已发布建议撤回（不阻断发布）。',
     '結論檢驗：目前為「證偽」且尚未記錄理由/證據；證偽表示該筆記的主張已被證據推翻，建議寫明反例或矛盾來源後再發布，如已發布建議撤回（不阻斷發布）。',
-    'Verdict check: this note is "Refuted" and has no recorded reason or evidence yet. Refuted means the claim in this note has been overturned by evidence; note the counterexample or contradiction before publishing, and withdraw it if already published (publishing is not blocked).',
+    'Verdict check: this note is "Refute" and has no recorded reason or evidence yet. Refute means the claim in this note has been overturned by evidence; note the counterexample or contradiction before publishing, and withdraw it if already published (publishing is not blocked).',
   ],
   'verdict.bar.advisory.open': [
     '结论检验：当前为「待验证」且尚未记录理由/证据；建议补充结论记录后再发布（不阻断发布）。',
     '結論檢驗：目前為「待驗證」且尚未記錄理由/證據；建議補充結論記錄後再發布（不阻斷發布）。',
-    'Verdict check: this note is "To verify" and has no recorded reason or evidence yet. Consider adding a verdict record before publishing (publishing is not blocked).',
+    'Verdict check: this note is "Open" and has no recorded reason or evidence yet. Consider adding a verdict record before publishing (publishing is not blocked).',
   ],
-  'verdict.bar.toggle.title': ['结论记录', '結論記錄', 'Verdict record'],
+  'verdict.bar.toggle.title': ['结论记录', '結論記錄', 'Verdict'],
   'verdict.bar.toggle.staleTitle': [
     '正文已变动，结论记录可能已过期',
     '正文已變動，結論記錄可能已過期',
@@ -61,7 +61,7 @@ export const verdictMessages = {
   'verdict.bar.reasonPlaceholder.open': [
     '为什么仍待验证？',
     '為什麼仍待驗證？',
-    'Why is it still to verify?',
+    'Why is it still open?',
   ],
   'verdict.bar.evidenceLabel': [
     '证据与引用（每行一条：页码、链接、[[笔记 id 或标题]] 或 > 引用）',
@@ -122,7 +122,7 @@ export const verdictMessages = {
   'verdict.bar.recordedAt': ['已记录于 {time}', '已記錄於 {time}', 'Recorded at {time}'],
   'verdict.bar.unsaved': ['尚未保存记录', '尚未儲存記錄', 'No record saved yet'],
 
-  'verdict.sentence.title': ['句级标注', '句級標註', 'Sentence annotations'],
+  'verdict.sentence.title': ['句级标注', '句級標註', 'Annotate'],
   'verdict.sentence.panelTitle': [
     '句级标注（{count}）',
     '句級標註（{count}）',

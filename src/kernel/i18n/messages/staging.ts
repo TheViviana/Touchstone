@@ -321,11 +321,7 @@ export const stagingMessages = {
   'staging.publish.unpublished': ['未发布', '未發布', 'Not published'],
   'staging.publish.publish': ['发布', '發布', 'Publish'],
   'staging.publish.withdraw': ['撤回', '撤回', 'Withdraw'],
-  'staging.publish.needReview': [
-    '需先审核通过才能发布',
-    '需先審核通過才能發布',
-    'Review approval is required before publishing',
-  ],
+  'staging.publish.needReview': ['需先审核通过才能发布', '需先審核通過才能發布', 'Needs review'],
   'staging.publish.progress.publish': [
     '发布中：预检 → 写入 → 重建 → 重载 → 校验…',
     '發布中：預檢 → 寫入 → 重建 → 重載 → 驗證…',

@@ -326,3 +326,16 @@ textarea.editor-modal__body {
   resize: vertical;
   line-height: 1.7;
 }
+
+/* 英文等长文案下操作行整行折行：按钮保持自然宽度，不被压缩或省略。 */
+.staging-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.staging-actions .button {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  overflow: visible;
+  text-overflow: clip;
+}

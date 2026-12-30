@@ -65,7 +65,7 @@ test('en：system 用英文模板且末尾只追加一次输出语言指令，us
   expect(messages.user).toBe(
     [
       '# Note: 备份策略',
-      'Current verdict: To verify',
+      'Current verdict: Open',
       'Existing reason: 还没核对来源',
       'Existing evidence: \n- 第 12 页原文\n- https://example.org/ref',
       '',

@@ -184,7 +184,7 @@ test('结论建议按 locale 生成提示词并本地化解析错误', async () 
   expect(enSystem.split(outputLanguageInstruction('en')).length - 1).toBe(1);
   const enUser = callsOf(en.generate)[0]?.user ?? '';
   expect(enUser).toContain('# Note: 备份策略');
-  expect(enUser).toContain('Current verdict: Supported');
+  expect(enUser).toContain('Current verdict: Support');
 
   const zh = serviceWith({ generate: validDraft() });
   await zh.service.suggestVerdict(args);

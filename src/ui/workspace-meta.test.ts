@@ -50,8 +50,8 @@ test('状态与结论 helper 支持三语，未知值回落原值', () => {
   expect(statusLabel('published', 'en')).toBe('Published');
   expect(statusLabel('unknown', 'en')).toBe('unknown');
 
-  expect(verdictLabel('supported', 'en')).toBe('Supported');
+  expect(verdictLabel('supported', 'en')).toBe('Support');
   expect(verdictLabel('refuted', 'zh-Hant')).toBe('證偽');
-  expect(verdictLabel('open', 'en')).toBe('To verify');
+  expect(verdictLabel('open', 'en')).toBe('Open');
   expect(verdictLabel('unknown', 'zh-Hant')).toBe('unknown');
 });
