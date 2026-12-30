@@ -33,6 +33,17 @@
 
 ## 四、记录（倒序）
 
+### CL-373 · 2026-12-30 · 依赖安全 · pnpm override 将传递依赖 katex 统一到 0.19.2
+
+- 依据：GitHub 默认分支 Dependabot 告警 #1（low，GHSA-238p-pmpm-9mq7 / CVE-2026-103923）：`pnpm-lock.yaml` 中传递依赖 `katex@0.16.47`（经 `micromark-extension-math@3.1.0` 的 `katex: ^0.16.0` 解析）落在受影响范围 `>= 0.11.0, < 0.18.2`，修复版为 `0.18.2`；项目直接依赖 `katex` 已是 `^0.19.2`。
+- 改动文件：
+  - `pnpm-workspace.yaml`：`overrides` 增加 `katex: ^0.19.2`（pnpm 12 不再读取 `package.json` 的 `pnpm.overrides`，沿用项目既有 overrides 位置），并补充注释。
+  - `pnpm-lock.yaml`：`pnpm install --ignore-scripts` 重新解析，`katex` 由 `0.16.47`/`0.19.2` 两版收敛为唯一 `0.19.2`，`micromark-extension-math@3.1.0` 的依赖指向 `0.19.2`。
+  - `docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm install --ignore-scripts` → `Packages: +1 -2`，锁文件通过供应链策略；`pnpm why katex` → `Found 1 version of katex`（`0.19.2`，`micromark-extension-math@3.1.0` 与项目共用）；`pnpm exec vitest run src/kernel/markdown src/ui/markdown` → 13 文件 / 101 用例通过；`pnpm format:check`、`pnpm lint`、`pnpm typecheck` → 退出码 0；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed，Vitest 291 文件 / 2034 用例通过），退出码 0。
+- 结论：通过；`katex` 已统一到已修复的 `0.19.2`，`micromark-extension-math` 仅调用 `renderToString`（本项目未启用 `mathHtml` 路径），Markdown 解析与公式渲染用例无回归。
+- 遗留项：改动未 `git add` / commit / push；推送后需确认 GitHub Dependabot 告警自动关闭。
+
 ### CL-372 · 2026-12-30 · 桌面端 E2E · WebDriver fill 适配 contenteditable 问答输入框
 
 - 依据：CL-371 推送后 GitHub Actions run `52735787666` 的 `e2e-desktop` job 失败（`RB-09`），报错 `The HTMLInputElement.value setter can only be used on instances of HTMLInputElement`：CL-368 已将 `chat-input` 从 `<textarea>` 改为 `contenteditable`，而 `scripts/e2e-desktop/webdriver.mjs` 的 `fill` 只走原生 `value` setter。
