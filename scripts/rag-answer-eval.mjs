@@ -16,7 +16,9 @@ import { checkGold } from './rag-gold-check.mjs';
  * - 稳定性：默认连跑 3 轮，同一题跨轮对错翻转记为 unstable；门禁取最差一轮。
  * - 温度：由桥固定（`--temperature`，默认 0），脚本不传，避免调用方漏传导致漂移。
  * - 语言：金样 `meta.lang === 'en'` 时报告默认写 `reports/rag-answer-eval-en.json`、
- *   live 历史追加到 `docs/baselines/rag-answer-en-history.jsonl`，不污染中文历史。
+ *   live 历史追加到 `docs/baselines/rag-answer-en-history.jsonl`，不污染中文历史；同口径下
+ *   问答以 `locale=en` 发给桥（对齐产品英文界面 `ask.stream({locale})`），中文金样默认不传。
+ * - 状态：总准确率、引用命中率与分题型阈值任一不达标，历史行即记 `failed`。
  *
  * 离线只校验结构；`--live` 才访问桥。
  */
@@ -106,6 +108,33 @@ export function resolveEvalPaths(gold, out) {
     report: out || (english ? DEFAULT_REPORT_EN : DEFAULT_REPORT),
     history: english ? DEFAULT_HISTORY_EN : DEFAULT_HISTORY,
   };
+}
+
+const EVAL_LOCALES = ['zh-Hans', 'zh-Hant', 'en'];
+
+/**
+ * 问答语言口径：与产品一致——界面语言 `locale` 随每次提问传给引用源（见 `ChatView` 的 `ask.stream({locale})`）。
+ * 英文金样默认以 `locale=en` 运行（英文系统提示词 + 输出语言指令）；中文金样默认不传 `locale`，
+ * 保持原有 `zh-Hans` 口径一字不变；显式 `--locale` 优先。
+ */
+export function resolveEvalLocale(gold, explicit = '') {
+  const value = String(explicit ?? '').trim();
+  if (value !== '') {
+    if (!EVAL_LOCALES.includes(value)) {
+      throw new Error(`--locale 只能是 ${EVAL_LOCALES.join(' / ')}`);
+    }
+    return value;
+  }
+  return gold?.meta?.lang === 'en' ? 'en' : null;
+}
+
+/** 单次 run 的退出判定：总准确率、引用命中率、分题型三者任一不达标即 failed。 */
+export function evalStatus(agg, thresholds) {
+  const failed =
+    agg.worstAccuracy < thresholds.accuracy ||
+    agg.worstCitationHitRate < thresholds.citationHitRate ||
+    (Array.isArray(agg.perTypeProblems) && agg.perTypeProblems.length > 0);
+  return failed ? 'failed' : 'passed';
 }
 
 function citationMatchesStrict(item, answer, citations) {
@@ -257,13 +286,17 @@ async function fetchJson(url, init, timeoutMs) {
   return response.json();
 }
 
-async function fetchAnswer(baseUrl, question, timeoutMs) {
+async function fetchAnswer(baseUrl, question, timeoutMs, locale) {
   return fetchJson(
     `${baseUrl}/ask`,
     {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ query: question, stream: false }),
+      body: JSON.stringify({
+        query: question,
+        stream: false,
+        ...(locale ? { locale } : {}),
+      }),
     },
     timeoutMs,
   );
@@ -280,6 +313,7 @@ function parseArgs(argv) {
     runs: Number(value('--runs', 0)) || 0,
     tag: value('--tag', ''),
     out: value('--out', ''),
+    locale: value('--locale', ''),
     timeoutMs: Number(value('--timeout-ms', 240_000)),
     strictCitation: !argv.includes('--no-strict-citation'),
   };
@@ -352,6 +386,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const gold = JSON.parse(readFileSync(join(root, args.gold), 'utf8'));
   const paths = resolveEvalPaths(gold, args.out);
+  const locale = resolveEvalLocale(gold, args.locale);
   const problems = validateGold(gold);
   if (problems.length > 0) {
     for (const problem of problems) process.stderr.write(`rag-answer-eval: ${problem}\n`);
@@ -375,7 +410,7 @@ async function main() {
     const responses = {};
     for (const item of gold.items) {
       try {
-        responses[item.id] = await fetchAnswer(baseUrl, item.q, args.timeoutMs);
+        responses[item.id] = await fetchAnswer(baseUrl, item.q, args.timeoutMs, locale);
       } catch (error) {
         responses[item.id] = { answer: '', citations: [], error: String(error?.message ?? error) };
       }
@@ -397,6 +432,7 @@ async function main() {
     baseUrl,
     gold: args.gold,
     ...(args.tag ? { tag: args.tag } : {}),
+    ...(locale ? { locale } : {}),
     health,
     strictCitation: args.strictCitation,
     thresholds: {
@@ -420,6 +456,8 @@ async function main() {
     misses,
     answers: answerLog,
   };
+  const status = evalStatus(agg, { accuracy: minAccuracy, citationHitRate: minCitation });
+
   const reportPath = join(root, paths.report);
   mkdirSync(dirname(reportPath), { recursive: true });
   writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
@@ -438,6 +476,8 @@ async function main() {
         accuracyThreshold: minAccuracy,
         citationThreshold: minCitation,
         misses,
+        status,
+        ...(locale ? { locale } : {}),
         commit: evidenceCommit() ?? undefined,
         ...(health.engine ? { engine: health.engine } : {}),
         ...(args.tag ? { tag: args.tag } : {}),
@@ -447,12 +487,10 @@ async function main() {
 
   process.stdout.write(
     `rag-answer-eval: worst accuracy=${agg.worstAccuracy} mean=${agg.meanAccuracy} ` +
-      `citation=${agg.worstCitationHitRate} unstable=${agg.unstable.length} → ${paths.report}\n`,
+      `citation=${agg.worstCitationHitRate} unstable=${agg.unstable.length} ` +
+      `locale=${locale ?? 'default'} → ${paths.report}\n`,
   );
-  const failed =
-    agg.worstAccuracy < minAccuracy ||
-    agg.worstCitationHitRate < minCitation ||
-    agg.perTypeProblems.length > 0;
+  const failed = status === 'failed';
   if (failed) {
     if (agg.perTypeProblems.length > 0) {
       process.stderr.write(`rag-answer-eval: 分题型未达标 ${agg.perTypeProblems.join('；')}\n`);

@@ -267,6 +267,20 @@ test('答案级评测历史：准确率与引用命中率都达标才 passed，�
     misses: [],
   });
   assert.equal(lowCitation.status, 'failed');
+
+  // 语言口径只在显式传入时落盘，旧的中文历史行形状不变。
+  assert.equal('locale' in passed, false);
+  const englishRow = answerHistoryEntry({
+    at: 't2',
+    items: 60,
+    correct: 55,
+    accuracy: 0.9167,
+    citationHitRate: 0.9,
+    misses: [],
+    locale: 'en',
+  });
+  assert.equal(englishRow.locale, 'en');
+  assert.equal(englishRow.status, 'passed');
 });
 
 test('答案级评测发布判定：失败无豁免阻断，有有效豁免放行，旧行按默认阈值回放', () => {

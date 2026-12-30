@@ -13,9 +13,10 @@
  * 只读：不写工作区、不写索引；索引只在内存里，进程退出即消失。
  *
  * 接口：
- *   GET  /health → {ok,engine,tier,docs,chunks,dim,embedModel,chatModel,temperature}
+ *   GET  /health → {ok,engine,tier,docs,chunks,dim,embedModel,chatModel,temperature,rankMode,locale}
  *   POST /search {"query":"…","topn":8} → {hits:[{doc,chunk_id,text,score}]}
- *   POST /ask    {"query":"…"} → {answer,citations,trace_id,hits,abstained,elapsedMs}
+ *   POST /ask    {"query":"…","locale":"en"} → {answer,citations,trace_id,hits,abstained,elapsedMs,locale}
+ *                （`locale` 可选，缺省用 `--locale`，默认 zh-Hans；对齐产品界面语言传给引用源）
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -29,6 +30,8 @@ const DEFAULT_LLM_URL = 'http://127.0.0.1:8000';
 const DEFAULT_EMBED_MODEL = 'bge-m3-mlx-4bit';
 const DEFAULT_TEMPERATURE = 0;
 const MAX_BODY_BYTES = 256 * 1024;
+const SUPPORTED_LOCALES = ['zh-Hans', 'zh-Hant', 'en'];
+const DEFAULT_LOCALE = 'zh-Hans';
 
 const RETRIEVAL_DEFAULTS = {
   topK: 8,
@@ -41,6 +44,19 @@ const RETRIEVAL_DEFAULTS = {
 };
 
 class BadRequest extends Error {}
+
+/**
+ * 对齐产品实际调用：英文/繁体界面下 `ChatView` 每次问答都会把界面 `locale`
+ * 传给 `ask.stream`，内置引用源据此换系统提示词并追加输出语言指令。
+ * 桥默认仍是产品缺省 `zh-Hans`；显式传 `--locale` 或 `/ask` 的 `locale` 才切换。
+ */
+export function resolveLocale(value, label) {
+  if (value === undefined || value === null || value === '') return DEFAULT_LOCALE;
+  if (typeof value !== 'string' || !SUPPORTED_LOCALES.includes(value)) {
+    throw new BadRequest(`${label} 只能是 ${SUPPORTED_LOCALES.join(' / ')}`);
+  }
+  return value;
+}
 
 function errorText(error) {
   return error instanceof Error ? error.message : String(error);
@@ -77,6 +93,8 @@ function usage() {
     '  --rerank-timeout-ms <n> 重排请求超时，默认 15000（与适配器默认一致）',
     '  --rerank-api-key <key> 重排端点 Bearer key（或 TOUCHSTONE_RERANK_API_KEY；默认复用 --api-key）',
     '  --tier <name>        档位标签：baseline（默认）/ fast / deep，仅写入结果便于对比',
+    `  --locale <name>      问答输出语言：${SUPPORTED_LOCALES.join(' / ')}，默认 ${DEFAULT_LOCALE}（与产品缺省一致）；` +
+      '英文/繁体评测用 en / zh-Hant 对齐界面语言',
     '  --embed-batch-size <n> 嵌入批量，默认 16',
     '  -h, --help           打印帮助',
   ].join('\n');
@@ -97,6 +115,7 @@ export function parseOptions(argv) {
       topn: { type: 'string' },
       'min-score': { type: 'string' },
       tier: { type: 'string' },
+      locale: { type: 'string' },
       'rank-mode': { type: 'string' },
       'rerank-url': { type: 'string' },
       'rerank-model': { type: 'string' },
@@ -155,6 +174,7 @@ export function parseOptions(argv) {
       process.env.TOUCHSTONE_LLM_API_KEY,
     ),
     tier: firstNonEmpty(values.tier, 'baseline'),
+    locale: resolveLocale(firstNonEmpty(values.locale), '--locale'),
     embedBatchSize: Number(values['embed-batch-size'] ?? 16),
   };
 }
@@ -421,6 +441,7 @@ async function handle(req, res, state) {
       chatModel: state.options.chatModel,
       temperature: state.options.temperature,
       rankMode: state.options.rankMode,
+      locale: state.options.locale,
       corpus: state.options.corpus,
     });
     return;
@@ -448,14 +469,17 @@ async function handle(req, res, state) {
       throw new BadRequest('query 必须是非空字符串');
     }
     const started = Date.now();
+    const locale =
+      body.locale === undefined ? state.options.locale : resolveLocale(body.locale, 'locale');
     const outcome = await state.retrieval.search(body.query);
-    const answer = await state.citationSource.ask(body.query);
+    const answer = await state.citationSource.ask(body.query, { locale });
     sendJson(res, 200, {
       ...answer,
       hits: publicHits(outcome.hits),
       abstained: outcome.no_evidence,
       abstain_reason: outcome.abstain_reason,
       tier: state.tier,
+      locale,
       elapsedMs: Date.now() - started,
     });
     return;
@@ -490,7 +514,7 @@ async function main() {
     process.stdout.write(
       `rag-gold-bridge: http://127.0.0.1:${options.port} ｜ 语料 ${state.docs.length} 篇 ｜ ` +
         `块 ${state.chunks.length} ｜ ${state.dim} 维 ｜ 嵌入 ${state.model} ｜ ` +
-        `生成 ${options.chatModel} ｜ 温度 ${options.temperature} ｜ 档位 ${state.tier}\n`,
+        `生成 ${options.chatModel} ｜ 温度 ${options.temperature} ｜ 语言 ${options.locale} ｜ 档位 ${state.tier}\n`,
     );
     const shutdown = () => {
       server.closeAllConnections?.();

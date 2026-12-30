@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parseOptions } from '../../scripts/rag-gold-bridge.mjs';
+import { parseOptions, resolveLocale } from '../../scripts/rag-gold-bridge.mjs';
 
 const baseArgs = ['--corpus', '/tmp/gold-corpus', '--chat-model', 'chat-m'];
 
@@ -29,6 +29,18 @@ test('gold 桥 --rerank-api-key 默认复用 --api-key，并支持 TOUCHSTONE_RE
     if (previous === undefined) delete process.env.TOUCHSTONE_RERANK_API_KEY;
     else process.env.TOUCHSTONE_RERANK_API_KEY = previous;
   }
+});
+
+test('gold 桥 --locale 默认 zh-Hans（与产品缺省一致），可显式切 en / zh-Hant，非法值拒绝', () => {
+  assert.equal(parseOptions(baseArgs).locale, 'zh-Hans');
+  assert.equal(parseOptions([...baseArgs, '--locale', 'en']).locale, 'en');
+  assert.equal(parseOptions([...baseArgs, '--locale', 'zh-Hant']).locale, 'zh-Hant');
+  assert.throws(() => parseOptions([...baseArgs, '--locale', 'fr']), /--locale/);
+  // `/ask` 请求级 locale 走同一套校验；缺省回落桥默认值。
+  assert.equal(resolveLocale(undefined, 'locale'), 'zh-Hans');
+  assert.equal(resolveLocale('en', 'locale'), 'en');
+  assert.throws(() => resolveLocale('ja', 'locale'), /locale/);
+  assert.throws(() => resolveLocale(123, 'locale'), /locale/);
 });
 
 test('gold 桥 --help 注明 --rerank-url 是 base URL（…/v1 或根，勿传完整端点）', () => {

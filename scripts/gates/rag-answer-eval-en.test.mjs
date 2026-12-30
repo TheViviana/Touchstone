@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+  evalStatus,
   isRefusal,
   normalizeAnswer,
+  resolveEvalLocale,
   resolveEvalPaths,
   scoreAnswerItem,
   scoreGroups,
@@ -181,6 +183,27 @@ test('英文 refuse 与 fact 答案判分：拒答判据与英文要点均可命
     const item = en.items.find((entry) => entry.id === id);
     assert.equal(scoreAnswerItem(item, { answer, citations: [] }).correct, true, `${id} 应判对`);
   }
+});
+
+test('英文金样默认以 locale=en 运行（对齐产品界面语言），中文金样默认不传，显式 --locale 优先', () => {
+  assert.equal(resolveEvalLocale(en, ''), 'en');
+  assert.equal(resolveEvalLocale(zh, ''), null);
+  assert.equal(resolveEvalLocale(zh, 'en'), 'en');
+  assert.equal(resolveEvalLocale(en, 'zh-Hans'), 'zh-Hans');
+  assert.equal(resolveEvalLocale(en, 'zh-Hant'), 'zh-Hant');
+  assert.throws(() => resolveEvalLocale(en, 'fr'), /--locale/);
+});
+
+test('评测状态：分题型未达标也记 failed，不被总准确率/引用命中掩盖', () => {
+  const thresholds = { accuracy: 0.9, citationHitRate: 0.85 };
+  const passing = { worstAccuracy: 0.95, worstCitationHitRate: 0.9, perTypeProblems: [] };
+  assert.equal(evalStatus(passing, thresholds), 'passed');
+  assert.equal(
+    evalStatus({ ...passing, perTypeProblems: ['bait 最差一轮 0.5 < 0.75'] }, thresholds),
+    'failed',
+  );
+  assert.equal(evalStatus({ ...passing, worstAccuracy: 0.89 }, thresholds), 'failed');
+  assert.equal(evalStatus({ ...passing, worstCitationHitRate: 0.84 }, thresholds), 'failed');
 });
 
 test('报告与历史落点：英文金样走独立文件，显式 --out 优先，中文默认不变', () => {

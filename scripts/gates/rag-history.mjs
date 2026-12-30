@@ -41,6 +41,7 @@ export function answerHistoryEntry({
   misses,
   status,
   commit,
+  locale,
 }) {
   const passed =
     Number(accuracy) >= Number(accuracyThreshold) &&
@@ -54,6 +55,7 @@ export function answerHistoryEntry({
     accuracyThreshold,
     citationThreshold,
     misses,
+    ...(locale ? { locale } : {}),
     ...(commit ? { commit } : {}),
     status: status ?? (passed ? 'passed' : 'failed'),
   };
