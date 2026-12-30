@@ -21,6 +21,38 @@ const zh = JSON.parse(
 );
 const CJK = /[\u4e00-\u9fff]/;
 
+/**
+ * 英文金样相对 v3 的登记例外（CL-387，理由写在 meta.enOverrides）：
+ * - doc：英文双语条目增补英文版本（中英任一版本均可接受）；F13 增补同义答案文档。
+ * - evidence：为英文等价判据补语料原句（B01 原先无引文）。
+ * 除登记项外，doc / evidence / neg_keys / src_chunk / since 必须与 v3 完全一致。
+ */
+const EN_DOC_ADDITIONS = {
+  F08: ['05-Twelve-Factor/更新稿-英文/logs.md'],
+  F13: ['04-Google代码评审/review/reviewer/standard.md'],
+  F18: ['05-Twelve-Factor/更新稿-英文/config.md'],
+  F20: ['05-Twelve-Factor/更新稿-英文/port-binding.md'],
+};
+const EN_EVIDENCE_ADDITIONS = {
+  F22: [
+    {
+      doc: '05-Twelve-Factor/更新稿-英文/disposability.md',
+      quote:
+        'ceasing to listen on the service port—refusing new requests while allowing current ones to finish',
+    },
+  ],
+  B01: [
+    {
+      doc: '02-ProGit/03-Git-分支.md',
+      quote: '变基操作的实质是丢弃一些现有的提交，然后相应地新建一些内容一样但实际上不同的提交。',
+    },
+    {
+      doc: '02-ProGit/03-Git-分支.md',
+      quote: '如果提交存在于你的仓库之外，而别人可能基于这些提交进行开发，那么不要执行变基。',
+    },
+  ],
+};
+
 test('英文金样 60 题通过离线校验，题量/配额/ID/type 与 v3 完全一致', () => {
   assert.deepEqual(validateGold(en), []);
   assert.equal(en.items.length, 60);
@@ -37,14 +69,22 @@ test('英文金样 60 题通过离线校验，题量/配额/ID/type 与 v3 完�
   );
 });
 
-test('每题 q 为非空英文，doc/evidence/neg_keys 与 v3 一致，英文判据结构合法', () => {
+test('每题 q 为非空英文，doc/evidence 仅在登记例外处补充，其余与 v3 一致，英文判据结构合法', () => {
   for (let index = 0; index < zh.items.length; index += 1) {
     const enItem = en.items[index];
     const zhItem = zh.items[index];
     assert.ok(String(enItem.q).trim().length > 0, `${enItem.id} q 为空`);
     assert.ok(!CJK.test(enItem.q), `${enItem.id} q 含中文`);
-    assert.deepEqual(enItem.doc, zhItem.doc, `${enItem.id} doc 与 v3 不一致`);
-    assert.deepEqual(enItem.evidence, zhItem.evidence, `${enItem.id} evidence 与 v3 不一致`);
+    assert.deepEqual(
+      enItem.doc,
+      [...zhItem.doc, ...(EN_DOC_ADDITIONS[enItem.id] ?? [])],
+      `${enItem.id} doc 与 v3 + 登记例外不一致`,
+    );
+    assert.deepEqual(
+      enItem.evidence ?? [],
+      [...(zhItem.evidence ?? []), ...(EN_EVIDENCE_ADDITIONS[enItem.id] ?? [])],
+      `${enItem.id} evidence 与 v3 + 登记例外不一致`,
+    );
     assert.deepEqual(enItem.neg_keys, zhItem.neg_keys, `${enItem.id} neg_keys 与 v3 不一致`);
     assert.deepEqual(enItem.src_chunk, zhItem.src_chunk, `${enItem.id} src_chunk 与 v3 不一致`);
     assert.equal(enItem.since, zhItem.since, `${enItem.id} since 与 v3 不一致`);
