@@ -110,7 +110,7 @@ test('ChatHeaderMenu 不存在的提示词回退为不使用，禁用时不可�
   );
 });
 
-test('SkillPicker 固定按钮在输入框上方列出内置与用户技能并保留已选状态', async () => {
+test('SkillPicker 固定按钮列出技能，选中后自动收起，再次打开可叠加，点击空白或 Esc 收起', async () => {
   const skill = services.assistant.skillLibrary.save({ name: '引用规范', content: '编号引用' });
   const { container } = renderWithServices(<SkillHarness />, services);
 
@@ -119,33 +119,43 @@ test('SkillPicker 固定按钮在输入框上方列出内置与用户技能并�
   expect(screen.getByTestId('chat-skill-menu')).toBeVisible();
   expect(screen.getAllByTestId('chat-skill-option')).toHaveLength(9);
   expect(screen.getByTestId('chat-skill-menu')).toHaveTextContent('内置');
+  expect(screen.getByTestId('chat-skill-menu')).toHaveTextContent('再次打开可叠加');
   expect(screen.getByRole('option', { name: '不使用技能' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
 
+  // 选中一个技能后菜单立即收起。
   await userEvent.click(screen.getByRole('option', { name: /引用规范/ }));
   expect(screen.getByTestId('selected-skill')).toHaveTextContent(skill.id);
-  // 多选叠加：点击条目保持菜单展开，可继续勾选其他技能。
-  expect(screen.getByTestId('chat-skill-menu')).toBeVisible();
+  expect(screen.queryByTestId('chat-skill-menu')).not.toBeInTheDocument();
   expect(screen.getByTestId('chat-skill-trigger')).toHaveTextContent('技能 1');
   expect(screen.getByTestId('chat-skill-trigger')).toHaveAttribute(
     'aria-label',
     `选择技能：已选 ${skill.name}`,
   );
 
+  // 再次打开可继续叠加第二个技能，选中后再自动收起。
+  await userEvent.click(screen.getByTestId('chat-skill-trigger'));
+  expect(screen.getByTestId('chat-skill-menu')).toHaveTextContent('已选 1 个');
+  expect(screen.getByRole('option', { name: /引用规范/ })).toHaveAttribute('aria-selected', 'true');
   await userEvent.click(screen.getByRole('option', { name: /头脑风暴/ }));
   expect(screen.getByTestId('selected-skill')).toHaveTextContent(
     `${skill.id},builtin-skill-brainstorming`,
   );
-  expect(screen.getByTestId('chat-skill-menu')).toHaveTextContent('已选 2 个');
+  expect(screen.queryByTestId('chat-skill-menu')).not.toBeInTheDocument();
   expect(screen.getByTestId('chat-skill-trigger')).toHaveTextContent('技能 2');
+
+  // 重新打开取消勾选已选技能后同样收起。
+  await userEvent.click(screen.getByTestId('chat-skill-trigger'));
+  expect(screen.getByTestId('chat-skill-menu')).toHaveTextContent('已选 2 个');
   expect(screen.getByRole('option', { name: /引用规范/ })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('option', { name: /头脑风暴/ })).toHaveAttribute('aria-selected', 'true');
-
   await userEvent.click(screen.getByRole('option', { name: /引用规范/ }));
   expect(screen.getByTestId('selected-skill')).toHaveTextContent('builtin-skill-brainstorming');
-  expect(screen.getByTestId('chat-skill-menu')).toBeVisible();
+  expect(screen.queryByTestId('chat-skill-menu')).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByTestId('chat-skill-trigger'));
   await userEvent.click(screen.getByRole('option', { name: '不使用技能' }));
   expect(screen.getByTestId('selected-skill')).toHaveTextContent('none');
   expect(screen.queryByTestId('chat-skill-menu')).not.toBeInTheDocument();

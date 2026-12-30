@@ -118,7 +118,9 @@ export function MessageList({
                   data-testid="chat-inline-skill"
                   title={`使用的技能：${skill.name}`}
                 >
-                  <Icon name={skillVisual(skill).icon} size={12} />
+                  <span className="chat-message__skill-icon" aria-hidden="true">
+                    <Icon name={skillVisual(skill).icon} size={13} />
+                  </span>
                   {skill.name}
                 </span>
               ))}

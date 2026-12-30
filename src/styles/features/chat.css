@@ -290,14 +290,17 @@
 }
 
 .chat-message__skill {
+  display: inline;
+  margin-right: 5px;
+  color: var(--accent-ink);
+  font-weight: inherit;
+}
+
+.chat-message__skill-icon {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  margin-right: 6px;
-  color: var(--accent-ink);
-  font-weight: 600;
-  white-space: nowrap;
-  vertical-align: -1px;
+  margin-right: 3px;
+  vertical-align: -2px;
 }
 
 .chat-message__cursor {

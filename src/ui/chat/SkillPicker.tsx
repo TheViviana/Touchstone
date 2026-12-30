@@ -12,7 +12,7 @@ export interface SkillPickerProps {
 
 /**
  * 问答输入区固定的「技能」按钮：点击在输入框上方展开主题化技能列表，
- * 支持多选叠加，点击条目只切换勾选不关闭；输入 `/` 的快捷唤出继续保留（CL-365）。
+ * 点击条目选中后自动收起（再次打开可继续叠加，或点击空白/Esc 收起）；输入 `/` 的快捷唤出继续保留（CL-369）。
  */
 export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
   const [open, setOpen] = useState(false);
@@ -57,6 +57,7 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
 
   function toggle(id: string): void {
     onChange(value.includes(id) ? value.filter((item) => item !== id) : [...value, id]);
+    setOpen(false);
   }
 
   function clear(): void {
@@ -77,7 +78,7 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
             ? `选择技能：已选 ${selectedSkills.map((skill) => skill.name).join('、')}`
             : '选择技能'
         }
-        title="选择本次提问使用的技能（可多选）"
+        title="选择本次提问使用的技能（再次打开可叠加）"
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
       >
@@ -97,7 +98,7 @@ export function SkillPicker({ value, onChange, disabled }: SkillPickerProps) {
           data-testid="chat-skill-menu"
         >
           <p className="skill-picker__hint">
-            选择本次提问使用的技能（可多选叠加）
+            选择本次提问使用的技能（再次打开可叠加）
             {selectedSkills.length > 0 ? ` · 已选 ${selectedSkills.length} 个` : ''}
           </p>
           <button

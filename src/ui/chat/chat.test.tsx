@@ -288,7 +288,7 @@ test('Enter 发送，Shift+Enter 换行', async () => {
   const input = screen.getByLabelText('向知识库提问');
   await userEvent.type(input, '第一行');
   await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
-  expect(input).toHaveValue('第一行\n');
+  expect(input.querySelectorAll('br:not([data-editor-fill])')).toHaveLength(1);
 
   await userEvent.type(input, '备份怎么做');
   await userEvent.keyboard('{Enter}');

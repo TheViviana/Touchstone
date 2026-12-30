@@ -1,13 +1,38 @@
 import type { AskCitation, ChatMessage, SkillItem } from '@services';
 import { stripModelProtocolXml } from './protocol-xml';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type {
+  ClipboardEvent as ReactClipboardEvent,
+  FormEvent,
+  KeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from 'react';
 import { Icon } from '../shell/Icon';
 import { useSkills } from '../assistant/useAssistantLibrary';
 import { useSpeechSnapshot } from '../speech/useSpeech';
 import { toggleSpeech } from '../speech/speech-runtime';
 import { DictationButton } from '../dictation/DictationButton';
 import { skillVisual } from './skill-identity';
+import {
+  appendPlainText,
+  bindSlashDismiss,
+  clearEditor,
+  currentRangeIn,
+  deleteAdjacentToken,
+  deleteBeforeCaret,
+  getTextBeforeCaret,
+  insertLineBreakAtCaret,
+  insertPlainTextAtCaret,
+  insertSkillToken,
+  normalizeCaretFromPointer,
+  readEditorSkillIds,
+  ensureCaretOutsideToken,
+  readEditorText,
+  removeTokenById,
+} from './composer-editor';
+import type { ComposerSkillToken } from './composer-editor';
 
 export interface ComposerProps {
   disabled: boolean;
@@ -33,10 +58,7 @@ function clampHeight(value: number): number {
 }
 
 interface SlashToken {
-  /** `/` 的位置。 */
-  start: number;
-  /** 光标位置（token 末尾，不含尾部空格）。 */
-  end: number;
+  /** 当前 `/` 后输入的关键词。 */
   query: string;
 }
 
@@ -54,11 +76,12 @@ export function Composer({
   const [slash, setSlash] = useState<SlashToken | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
   const [inputHeight, setInputHeight] = useState(INPUT_DEFAULT_HEIGHT);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const pendingCursor = useRef<number | null>(null);
-  const activeSkills = skillIds
-    .map((id) => skills.find((skill) => skill.id === id))
-    .filter((skill): skill is SkillItem => Boolean(skill));
+  const editorRef = useRef<HTMLDivElement>(null);
+  const slashMenuRef = useRef<HTMLDivElement>(null);
+  const iconTemplatesRef = useRef<HTMLSpanElement>(null);
+  const savedRangeRef = useRef<Range | null>(null);
+  const skillIdsRef = useRef(skillIds);
+  skillIdsRef.current = skillIds;
   const matches = useMemo(() => {
     if (!slash) return [];
     const query = slash.query.trim().toLowerCase();
@@ -70,38 +93,117 @@ export function Composer({
   }, [slash, skills]);
   const activeSlashIndex = matches.length === 0 ? 0 : Math.min(slashIndex, matches.length - 1);
 
+  // 斜杠技能菜单：点击菜单与输入框以外任意处、或按 Esc 自动收起，不常驻遮挡界面。
   useEffect(() => {
-    const position = pendingCursor.current;
-    if (position === null) return;
-    pendingCursor.current = null;
-    const input = inputRef.current;
-    if (!input) return;
-    const target = Math.min(position, input.value.length);
-    input.focus();
-    input.setSelectionRange(target, target);
-  }, [value]);
+    if (!slash) return;
+    return bindSlashDismiss(editorRef.current, slashMenuRef.current, () => setSlash(null));
+  }, [slash]);
 
-  function detectSlash(next: string, cursor: number): void {
-    const before = next.slice(0, cursor);
-    const match = /(?:^|\s)\/([^\s/]*)$/.exec(before);
+  function saveSelection(): void {
+    const editor = editorRef.current;
+    if (!editor) return;
+    ensureCaretOutsideToken(editor);
+    const range = currentRangeIn(editor);
+    if (range) savedRangeRef.current = range;
+  }
+
+  function handleEditorMouseUp(event: ReactMouseEvent<HTMLDivElement>): void {
+    const editor = editorRef.current;
+    if (!editor) return;
+    normalizeCaretFromPointer(editor, event.clientX);
+    saveSelection();
+  }
+
+  function iconTemplateFor(id: string): Element | null {
+    const root = iconTemplatesRef.current;
+    if (!root) return null;
+    for (const child of Array.from(root.children)) {
+      if ((child as HTMLElement).dataset.chatSkillIcon === id) {
+        return child.querySelector('svg');
+      }
+    }
+    return null;
+  }
+
+  function tokenData(skill: SkillItem): ComposerSkillToken {
+    return { id: skill.id, name: skill.name, tone: skillVisual(skill).tone };
+  }
+
+  function syncSkillsFromDom(editor: HTMLElement): void {
+    const ids = readEditorSkillIds(editor);
+    if (ids.join('\u0000') !== skillIdsRef.current.join('\u0000')) onSkillChange?.(ids);
+  }
+
+  // 外部（固定「技能」按钮 / 斜杠菜单）增删 skillIds 时，把它们同步为输入框里的行内 token。
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    let changed = false;
+    for (const id of readEditorSkillIds(editor)) {
+      if (!skillIds.includes(id)) {
+        removeTokenById(editor, id);
+        changed = true;
+      }
+    }
+    let cursor =
+      savedRangeRef.current && editor.contains(savedRangeRef.current.startContainer)
+        ? savedRangeRef.current.cloneRange()
+        : null;
+    for (const id of skillIds) {
+      const skill = skills.find((item) => item.id === id);
+      if (!skill) continue;
+      const result = insertSkillToken(editor, tokenData(skill), iconTemplateFor(id), cursor);
+      cursor = result.range;
+      changed = true;
+    }
+    if (!changed) return;
+    savedRangeRef.current = cursor;
+    setValue(readEditorText(editor));
+    // 仅由 props 驱动同步，不回传 onSkillChange，避免循环。
+  }, [skillIds, skills]);
+
+  function detectSlash(before: string): void {
+    const match = /\/([^\s/]*)$/.exec(before);
     if (!match) {
       setSlash(null);
       return;
     }
-    const query = match[1] ?? '';
-    setSlash({ start: cursor - query.length - 1, end: cursor, query });
+    setSlash({ query: match[1] ?? '' });
     setSlashIndex(0);
   }
 
+  function handleInput(): void {
+    const editor = editorRef.current;
+    if (!editor) return;
+    setValue(readEditorText(editor));
+    detectSlash(getTextBeforeCaret(editor));
+    syncSkillsFromDom(editor);
+    saveSelection();
+  }
+
+  function handlePaste(event: ReactClipboardEvent<HTMLDivElement>): void {
+    const editor = editorRef.current;
+    if (!editor) return;
+    event.preventDefault();
+    const text = event.clipboardData.getData('text/plain');
+    if (!text) return;
+    insertPlainTextAtCaret(editor, text);
+    setValue(readEditorText(editor));
+    detectSlash(getTextBeforeCaret(editor));
+    saveSelection();
+  }
+
   function applySkill(skill: SkillItem): void {
-    if (!slash) return;
-    const before = value.slice(0, slash.start);
-    const after = value.slice(slash.end);
-    const next = `${before}${after}`.replace(/[ \t]{2,}/g, ' ');
-    if (!skillIds.includes(skill.id)) onSkillChange?.([...skillIds, skill.id]);
-    pendingCursor.current = before.length;
-    setValue(next);
+    const editor = editorRef.current;
+    if (!editor || !slash) return;
+    deleteBeforeCaret(editor, slash.query.length + 1);
+    const result = insertSkillToken(editor, tokenData(skill), iconTemplateFor(skill.id));
+    savedRangeRef.current = result.range;
+    setValue(readEditorText(editor));
+    syncSkillsFromDom(editor);
+    // 选中一个技能后菜单立即收起；需要叠加时再次输入 `/` 或重新打开技能列表。
     setSlash(null);
+    setSlashIndex(0);
   }
 
   /** 直接输入 `/技能名 问题` 时，在发送前自动拆出技能名并作为本次技能。 */
@@ -121,21 +223,31 @@ export function Composer({
   }
 
   function submit() {
-    const trimmed = value.trim();
+    const editor = editorRef.current;
+    const raw = editor ? readEditorText(editor) : value;
+    const trimmed = raw.trim();
     if (trimmed.length === 0 || disabled) return;
     const leading = parseLeadingSkill(trimmed);
     const question = leading ? leading.question : trimmed;
-    const ids = leading
-      ? skillIds.includes(leading.skillId)
-        ? skillIds
-        : [...skillIds, leading.skillId]
-      : skillIds;
+    const currentIds = editor ? readEditorSkillIds(editor) : skillIds;
+    const ids =
+      leading && !currentIds.includes(leading.skillId)
+        ? [...currentIds, leading.skillId]
+        : currentIds;
     if (ids.length > 0) onSend(question, ids);
     else onSend(question);
-    // 技能已随消息发出并内联记录在用户消息中，发送后清空输入区选择，不保留独立标签。
+    // 技能已随消息发出并内联记录在用户消息中，发送后清空编辑器与技能 token。
+    if (editor) clearEditor(editor);
     if (ids.length > 0) onSkillChange?.([]);
+    savedRangeRef.current = null;
     setValue('');
     setSlash(null);
+  }
+
+  function syncAfterKeyEdit(editor: HTMLElement): void {
+    setValue(readEditorText(editor));
+    syncSkillsFromDom(editor);
+    saveSelection();
   }
 
   /** 自定义高度拖拽：按 0.5 倍位移换算，明显慢于浏览器原生 textarea 拉伸。 */
@@ -163,7 +275,12 @@ export function Composer({
     setInputHeight((current) => clampHeight(current + delta));
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const editor = editorRef.current;
+    // 兜底：选区落在 token 内部时先移到 token 后，否则 WebKit 会丢弃后续按键/输入法组合。
+    if (editor) ensureCaretOutsideToken(editor);
+    // 输入法组合期间不要拦截 Enter / Backspace / 方向键。
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (slash) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
@@ -189,9 +306,25 @@ export function Composer({
         return;
       }
     }
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter') {
       event.preventDefault();
-      submit();
+      if (event.shiftKey) {
+        if (!editor) return;
+        insertLineBreakAtCaret(editor);
+        setSlash(null);
+        syncAfterKeyEdit(editor);
+      } else {
+        submit();
+      }
+      return;
+    }
+    if ((event.key === 'Backspace' || event.key === 'Delete') && editor) {
+      const direction = event.key === 'Backspace' ? 'back' : 'forward';
+      if (deleteAdjacentToken(editor, direction)) {
+        event.preventDefault();
+        setSlash(null);
+        syncAfterKeyEdit(editor);
+      }
     }
   }
 
@@ -206,6 +339,7 @@ export function Composer({
       <div className="chat-composer__field">
         {slash ? (
           <div
+            ref={slashMenuRef}
             id="chat-slash-menu"
             className="chat-slash-menu"
             role="listbox"
@@ -242,55 +376,44 @@ export function Composer({
             )}
           </div>
         ) : null}
-        {activeSkills.length > 0 ? (
-          <div className="chat-composer__active-skill">
-            {activeSkills.map((activeSkill) => {
-              const activeVisual = skillVisual(activeSkill);
-              return (
-                <span
-                  key={activeSkill.id}
-                  className={`chat-skill-chip skill-tone-${activeVisual.tone}`}
-                  data-testid="chat-active-skill"
-                >
-                  <span className="chat-skill-chip__icon" aria-hidden="true">
-                    <Icon name={activeVisual.icon} size={12} />
-                  </span>
-                  <span className="chat-skill-chip__label">技能：{activeSkill.name}</span>
-                  <button
-                    type="button"
-                    className="chat-skill-chip__remove"
-                    aria-label={`移除技能 ${activeSkill.name}`}
-                    disabled={disabled}
-                    onClick={() => onSkillChange?.(skillIds.filter((id) => id !== activeSkill.id))}
-                  >
-                    ×
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        ) : null}
-        <textarea
-          ref={inputRef}
+        <span
+          ref={iconTemplatesRef}
+          className="chat-composer__icon-templates"
+          hidden
+          aria-hidden="true"
+        >
+          {skills.map((skill) => (
+            <i key={skill.id} data-chat-skill-icon={skill.id}>
+              <Icon name={skillVisual(skill).icon} size={14} />
+            </i>
+          ))}
+        </span>
+        <div
+          ref={editorRef}
           className="chat-composer__input"
           data-testid="chat-input"
+          role="textbox"
           aria-label="向知识库提问"
+          aria-multiline="true"
           aria-expanded={slash !== null}
           aria-controls={slash ? 'chat-slash-menu' : undefined}
-          placeholder={
+          aria-disabled={disabled}
+          data-placeholder={
             disabled
               ? '生成中，可先停止再继续提问'
               : '问点什么…输入 / 调用技能，Enter 发送，Shift+Enter 换行'
           }
+          data-empty={value.length === 0 ? 'true' : 'false'}
+          contentEditable={!disabled}
+          suppressContentEditableWarning
           style={{ height: inputHeight }}
-          value={value}
-          disabled={disabled}
-          onChange={(event) => {
-            const next = event.target.value;
-            setValue(next);
-            detectSlash(next, event.target.selectionStart ?? next.length);
-          }}
+          onInput={handleInput}
           onKeyDown={handleKeyDown}
+          onKeyUp={saveSelection}
+          onMouseUp={handleEditorMouseUp}
+          onFocus={saveSelection}
+          onBlur={saveSelection}
+          onPaste={handlePaste}
         />
       </div>
       <div className="chat-composer__actions">
@@ -301,12 +424,13 @@ export function Composer({
             scope="chat"
             testId="chat-dictation"
             disabled={disabled}
-            onText={(text) =>
-              setValue((previous) => {
-                const base = previous.trimEnd();
-                return base ? `${base} ${text}` : text;
-              })
-            }
+            onText={(text) => {
+              const editor = editorRef.current;
+              if (!editor) return;
+              appendPlainText(editor, text);
+              setValue(readEditorText(editor));
+              saveSelection();
+            }}
           />
           <button
             type="submit"

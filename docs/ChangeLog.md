@@ -33,6 +33,76 @@
 
 ## 四、记录（倒序）
 
+### CL-371 · 2026-12-30 · 问答输入区 · 技能前后自动补空格并把光标放进可渲染文本节点
+
+- 依据：用户反馈「可以输入，但是使用技能光标位置显示不正常，而且技能前有文字需要加一个空格，技能后有文字也得需要加一个空格」。Playwright WebKit 复现确认：选完技能后选区停在 token 元素边界（range rect 为 0，WebKit 不渲染光标），且输入框 DOM 中 token 与前后文字没有空格。
+- 改动文件：
+  - `src/ui/chat/composer-editor.ts`：`insertSkillToken` 在 token 前有文字/技能时补一个空格、后侧无空白时始终补一个空格，并把光标放进 token 后的空格文本节点；`placeCaretAtToken` 前/后均落到相邻空格文本节点的合法偏移（前：空格节点 offset 0，后：空格节点 offset 1），同时补充字符元素、换行与末尾兜底；`caretAfterToken` 对已有 token 返回文本节点光标；`readEditorText` 序列化时忽略 token 及两侧排版空格（合并为一个/不残留首尾空格）；`removeTokenWithSpacing`/`removeTokenById`/`deleteAdjacentToken` 删除 token 时收掉自动空格，Backspace 位于技能后空格文本内也直接删技能，叠放技能删其一保留与相邻文字/技能的一个空格。
+  - 单测：`src/ui/chat/composer-editor.test.ts`（新增技能前后自动空格与正文序列化、开头/中间/末尾插入光标落点、换行/块元素边界兜底、已有末尾 token 去重落位、删除合并空格与叠放技能空格保留、无选区降级等用例）、`src/ui/chat/Composer.test.tsx`（WebKit token 内选区移出断言改为落在文本节点）。
+  - 文档与基线：`docs/09-UI-STYLE-PROMPT.md`、`docs/adr/0093-multi-skill-stack-and-inline-skill-display.md`（CL-371 修订）、`docs/baselines/coverage.json`、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）；本轮无 CSS 改动，`css-lines.json` 不变。
+- 验证命令与结果：临时 Playwright WebKit（`--browser=webkit`）真实页面验证 3 个场景通过：固定技能列表选技能（前文已有文字、开头选技能）与 `/头脑风暴` 斜杠选技能后，token 前后均有独立空格文本节点，选区落在 token 后空格文本节点 offset 1，`range.getBoundingClientRect()` 为 x=438/y=550.8/h=15.3（修复前 0×0），继续输入「后文」正常且保持单空格；临时 spec 已删除。`pnpm typecheck`、`pnpm lint`、`pnpm format:check`、`pnpm gate:file-size` → 退出码 0；`pnpm test:coverage` → 291 文件 / 2024 声明用例（运行时 2034，each 展开 5 组）通过，98.56% 行 / 96.77% 语句 / 97.10% 函数 / 90.16% 分支（15724/15953 行、17669/18258 语句、4122/4245 函数、12024/13335 分支）；`pnpm build` → 成功，2.44 s（js gzip 1427954 B，合计 1394.49 kB；css gzip 28478 B，27.81 kB）；`pnpm gate:bundle-size`、`pnpm gate:test-count` → ok。
+- 补充验证：`pnpm test:e2e` → 30 passed；`pnpm test:rag-regression` → `rag-regression: offline schema ok (60 items)`；`pnpm test:fault-injection` → `fault-injection: ok (10 categories, 17 anchors, 17 passed)`；`pnpm gate:coverage-delta`（lines 98.56% / baseline 98.56%）、`pnpm gate:baseline`（覆盖率基线 98.56%/90.16%、Rust 85.6685%、用例 2024 个）、`pnpm gate:docs`、`pnpm gate:adr`（93 docs）、`pnpm gate:changelog`（CL-001..CL-371, archived 264）→ ok；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed），退出码 0。
+- 结论：通过；技能与前后文字自动保留一个空格，选技能后光标在 WebKit 中可见且位置正确，继续输入中英文及删除行为正常。
+- 遗留项：延续「先不提交」约定，改动未 `git add` / commit / push。
+
+### CL-370 · 2026-12-30 · 问答输入区 · 修复 WebKit 光标落入技能 token 导致无法输入文字
+
+- 依据：用户反馈「文本框内现在不能输入文字了」。用 Playwright WebKit（Tauri macOS WKWebView 同内核）复现：选中技能后点击输入框，WebKit 把光标放进 `contenteditable=false` 技能 token 的文本节点内，后续键盘/输入法输入被丢弃；Chromium 未复现。
+- 改动文件：
+  - `src/ui/chat/composer-editor.ts`：新增 `selectionToken`（识别选区是否落在 token 内部）、`placeCaretAtToken`（把折叠光标摆到 token 前/后）、`ensureCaretOutsideToken`、`normalizeCaretFromPointer`（按鼠标横坐标决定 token 前/后）、`bindSlashDismiss`（把斜杠菜单外部关闭监听从 Composer 迁入，保持单文件 ≤600 行）。
+  - `src/ui/chat/Composer.tsx`：`onMouseUp` 改 `handleEditorMouseUp` 调用 `normalizeCaretFromPointer`；`saveSelection` 调用 `ensureCaretOutsideToken`；`handleKeyDown` 在 IME 组合判断前兜底移出 token；斜杠菜单关闭改用 `bindSlashDismiss`，文件 618→593 行。
+  - 单测：`src/ui/chat/composer-editor.test.ts`（新增 token 内选区识别与移到前/后、pointer 归一化断言）、`src/ui/chat/Composer.test.tsx`（新增 mouseUp/keyDown 将 token 内选区移出 token 的回归用例）。
+  - 文档与基线：`docs/09-UI-STYLE-PROMPT.md`、`docs/adr/0093-multi-skill-stack-and-inline-skill-display.md`（CL-370 修订）、`docs/baselines/coverage.json`、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）；无 CSS 改动。
+- 验证命令与结果：临时 Playwright WebKit（`--browser=webkit`）真实复现修复前点击技能后输入 `world`/中文无效；修复后选中技能（含仅 token 场景）直接输入或点击输入框后输入中英文均进入输入框。`pnpm typecheck`、`pnpm lint`、`pnpm format:check`、`pnpm gate:file-size` → 退出码 0；`pnpm test:coverage` → 291 文件 / 2017 声明用例（运行时 2027）通过，98.55% 行 / 96.73% 语句 / 97.09% 函数 / 90.20% 分支（15624/15853 行、17561/18154 语句、4115/4238 函数、11914/13207 分支）；`pnpm build` → 成功，2.44 s（js gzip 1427433 B、css gzip 28478 B）；`pnpm gate:bundle-size`、`pnpm gate:test-count` → ok。
+- 补充验证：`pnpm test:e2e` → 30 passed；`pnpm test:rag-regression` → `rag-regression: offline schema ok (60 items)`；`pnpm test:fault-injection` → `fault-injection: ok (10 categories, 17 anchors, 17 passed)`；`pnpm gate:test-count`（files 291 / runtime 2027 / source 2017）、`pnpm gate:baseline`（覆盖率基线 98.55%/90.2%、用例 2017）、`pnpm gate:coverage-delta`、`pnpm gate:docs`、`pnpm gate:adr`（93 docs）、`pnpm gate:changelog`（CL-001..CL-370）→ ok；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed），退出码 0。
+- 结论：通过；WebKit 下选择技能后光标不再停留在不可编辑 token 内部，可正常继续输入中英文。
+- 遗留项：延续「先不提交」约定，改动未 `git add` / commit / push。
+
+### CL-369 · 2026-12-30 · 问答输入区 · 两个技能浮窗选中即关闭、点击空白自动关闭且互斥
+
+- 依据：用户反馈斜杠菜单与固定「技能」列表会同时常驻叠出，要求两个浮窗都在选择技能后、点击空白处后自动关闭，不能常驻。
+- 改动文件：
+  - `src/ui/chat/SkillPicker.tsx`：`toggle` 选中/取消技能后立即 `setOpen(false)`（再次打开可继续叠加），保留 document `pointerdown` 外部点击与 Esc 收起；触发器 title 与菜单提示改为「再次打开可叠加」。
+  - `src/ui/chat/Composer.tsx`：移除 `SlashToken.picked` 与选中后保持展开逻辑，`applySkill` 选中即 `setSlash(null)`；新增斜杠菜单 `slashMenuRef` 与 document `pointerdown`/`Escape` 监听，点击菜单与输入框以外任意处（含固定技能按钮）或按 Esc 自动收起，点击固定技能按钮时与 `SkillPicker` 互斥不叠出。
+  - 单测：`src/ui/chat/Composer.test.tsx`（选中即关闭、再次输入 `/` 叠加、新增点击空白/Esc 关闭且点击输入框不关闭用例）、`src/ui/chat/chat-tools.test.tsx`（固定列表选中即收起、重新打开叠加/取消、外部点击与 Esc 收起）、`src/ui/chat/chat-answer.test.tsx`（新增两个浮窗互斥与选中/点空白自动关闭集成用例）。
+  - 文档与基线：`docs/09-UI-STYLE-PROMPT.md`、`docs/adr/0093-multi-skill-stack-and-inline-skill-display.md`（CL-369 修订）、`docs/baselines/coverage.json`（分支 90.19→90.22，其余保持）、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）；本轮无 CSS 改动，`css-lines.json` 不变。
+- 验证命令与结果：`pnpm typecheck`、`pnpm lint`、`pnpm format:check` → 退出码 0；`pnpm test:coverage` → 291 文件 / 2015 声明用例（运行时 2025）通过，98.55% 行 / 96.73% 语句 / 97.09% 函数 / 90.22% 分支（15594/15823 行、17525/18116 语句、4108/4231 函数、11892/13181 分支）；`pnpm build` → 成功，2.44 s（js gzip 1427165 B、css gzip 28478 B）；`pnpm gate:bundle-size`、`pnpm gate:test-count`、`pnpm gate:file-size` → ok；临时 Playwright 真实浏览器验证 `/` 菜单打开时点击固定技能按钮斜杠菜单即收起、选中技能后固定列表关闭且 token 插入、再次打开后点击空白关闭、斜杠菜单点击选项关闭。
+- 补充验证：`pnpm test:e2e` → 30 passed；`pnpm test:rag-regression` → `rag-regression: offline schema ok (60 items)`；`pnpm test:fault-injection` → `fault-injection: ok (10 categories, 17 anchors, 17 passed)`；`pnpm gate:test-count`（files 291 / runtime 2025 / source 2015）、`pnpm gate:baseline`（覆盖率基线 98.55%/90.22%、用例 2015）、`pnpm gate:coverage-delta`、`pnpm gate:docs`、`pnpm gate:adr`（93 docs）、`pnpm gate:changelog`（CL-001..CL-369）→ ok；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed），退出码 0。
+- 结论：通过；两个技能浮窗选中后与点击空白/Esc 后均自动关闭，互不叠出；多技能叠加改为重新打开固定列表或再次输入 `/` 添加。
+- 遗留项：延续「先不提交」约定，改动未 `git add` / commit / push。
+
+### CL-368 · 2026-12-30 · 问答输入区 · 行内技能 token 编辑器（可像文字一样删除、自然换行、多选保持展开）
+
+- 依据：用户要求输入框内已选技能像普通文字一样能按 Backspace/Delete 删除、参与自然换行，技能列表选中后保持展开可继续叠加，外观参考「文字中嵌入图标+技能名」但保留现有技能配色。
+- 改动文件：
+  - `src/ui/chat/composer-editor.ts`（新建）：`contenteditable` 行内编辑辅助（`readEditorText` 跳过技能 token 与占位 `br[data-editor-fill]`、`readEditorSkillIds`、`getTextBeforeCaret`、选区恢复、技能 token 创建/插入/移除、纯文本粘贴/转写追加、`insertLineBreakAtCaret` 插入 `<br>` 并在末尾补占位、按字符删除与相邻 token 整体删除）。
+  - `src/ui/chat/Composer.tsx`：输入框由 `textarea` + 独立 chip 行改为 `contenteditable` 编辑器；技能以 `contenteditable=false` 行内 token 嵌入文字流（图标 + 名称、`--skill-tone` 色相、无底色无边框），外部 `skillIds` 增删与 DOM 双向同步，Backspace/Delete 删除相邻 token，`/` 菜单选中后进入 `picked` 保持展开可继续叠加（Enter 再按发送，Esc 或输入普通文字收起），粘贴纯文本、`Shift+Enter` 为 `<br>` 软换行、IME 组合期间不拦截按键，发送后清空编辑器与技能选择。
+  - `src/styles/features/chat-composer.css`：删除旧 flex 并排与 `.chat-skill-chip`/`.chat-composer__active-skill` 样式；新 `.chat-composer__input`（`white-space:pre-wrap; overflow-wrap:anywhere`、`data-empty` 占位）、行内 token `.chat-composer__skill-token`/图标/名称省略、隐藏图标模板。
+  - 单测：`src/ui/chat/composer-editor.test.ts`（新建 15 个辅助函数用例）、`src/ui/chat/Composer.test.tsx`（更新为 contenteditable 断言，新增混排换行/删除、粘贴、选中保持展开再发送、仅技能名不发送、外部同步、IME、Delete、多技能与输入法用例）、`src/ui/chat/chat-answer.test.tsx`、`src/ui/chat/chat.test.ts`（行内 token 与 `<br>` 断言）。
+  - 文档与基线：`docs/09-UI-STYLE-PROMPT.md`、`docs/adr/0093-multi-skill-stack-and-inline-skill-display.md`（CL-368 修订）、`docs/baselines/coverage.json`（98.55% / 96.73% / 97.09% / 90.19%）、`docs/baselines/css-lines.json`（chat-composer.css 411→379）、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm typecheck`、`pnpm lint`、`pnpm format:check` → 退出码 0；`pnpm test:coverage` → 291 文件 / 2013 声明用例（运行时 2023）通过，98.55% 行 / 96.73% 语句 / 97.09% 函数 / 90.19% 分支（15585/15814 行、17516/18107 语句、4106/4229 函数、11889/13181 分支）；`pnpm build` → 成功，2.48 s（js gzip 1427158 B、css gzip 28478 B）；`pnpm gate:bundle-size` → ok；临时 Playwright 浅/深截图确认技能 token 与前后文字同一行、自然换行、Backspace 删除 token 不影响文字、固定技能按钮连续选两个保持展开与多色保留。
+- 补充验证：`pnpm test:e2e` → 30 passed；`pnpm test:rag-regression` → `rag-regression: offline schema ok (60 items)`；`pnpm test:fault-injection` → `fault-injection: ok (10 categories, 17 anchors, 17 passed)`；`pnpm gate:file-size`、`pnpm gate:test-count`（files 291 / runtime 2023）→ ok；`pnpm gate:baseline`、`pnpm gate:coverage-delta`、`pnpm gate:docs`、`pnpm gate:adr`（93 docs）、`pnpm gate:changelog`（CL-001..CL-368）→ ok；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed），退出码 0。
+- 结论：通过；输入框内技能成为可嵌入文字流的行内 token，支持自然换行、按 Backspace/Delete 像字符一样删除，斜杠菜单与固定技能列表均保持展开可叠加，配色沿用技能色相。
+- 遗留项：延续「先不提交」约定，改动未 `git add` / commit / push。
+
+### CL-367 · 2026-12-30 · 问答输入区 · 已选技能与输入文字同行显示
+
+- 依据：用户要求选择技能后技能在输入框内不要单独占一行，要和普通文本一样显示在同一行（参考现代 Agent 输入框）。
+- 改动文件：`src/styles/features/chat-composer.css`（`.chat-composer__field` 改为 `display:flex; align-items:flex-start; gap:6px`；`.chat-composer__active-skill` 改为 `flex:0 1 auto`、`max-width:70%`、顶部对齐 `padding:3px 0 0 4px`；`.chat-composer__input` 改为 `flex:1 1 0; min-width:0` 占右侧剩余宽度）、`docs/09-UI-STYLE-PROMPT.md`、`docs/adr/0093-multi-skill-stack-and-inline-skill-display.md`（修订记录）、`docs/baselines/css-lines.json`（chat-composer.css 404→411）、`docs/baselines/coverage.json`、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm typecheck` → 退出码 0；`pnpm exec vitest run src/ui/chat/Composer.test.tsx src/ui/chat/chat-tools.test.tsx` → 2 文件 / 11 用例通过；临时 Playwright 浅色截图确认 `技能：头脑风暴 ×` 标签与输入文字 `帮我想一个新功能的方向` 同一行；`pnpm test:coverage` → 290 文件 / 2001 用例通过，98.53% 行 / 96.73% 语句 / 97.07% 函数 / 90.20% 分支；`pnpm build` → 成功（js gzip 1425148 B、css gzip 28556 B）；`pnpm gate:file-size`、`pnpm gate:bundle-size`、`pnpm gate:test-count` → ok。
+- 补充验证：`pnpm test:e2e` → 30 passed；`pnpm test:rag-regression` → `rag-regression: offline schema ok (60 items)`；`pnpm test:fault-injection` → `fault-injection: ok (10 categories, 17 anchors, 17 passed)`；`pnpm gate:baseline`、`pnpm gate:file-size`、`pnpm gate:adr`（93 docs）→ ok；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed），退出码 0。
+- 结论：通过；已选技能标签与输入文字保持同一行，输入区不再出现独立技能行。
+- 遗留项：改动未 `git add` / commit / push。
+
+### CL-366 · 2026-12-30 · 问答界面 · 消息内联技能改为真正行内文本流（同文字一行）
+
+- 依据：用户要求技能使用后像参考图一样与问题文字同一行显示，颜色保持主色不变。
+- 改动文件：`src/ui/chat/MessageList.tsx`（技能名前加 13px 行内图标容器 `.chat-message__skill-icon`）、`src/styles/features/chat.css`（`.chat-message__skill` 由 `inline-flex`/600 字重/`vertical-align` 改为 `display:inline`、`font-weight:inherit`、`margin-right:5px`，图标容器 `inline-flex` 3px 间距并 `vertical-align:-2px`，保留 `--accent-ink` 主色、无底色块）、`docs/09-UI-STYLE-PROMPT.md`、`docs/adr/0093-multi-skill-stack-and-inline-skill-display.md`（修订记录）、`docs/baselines/css-lines.json`（chat.css 537→540）、`docs/baselines/coverage.json`、`Prompt.md` 第七节、`docs/ChangeLog.md`（本条目）。
+- 验证命令与结果：`pnpm typecheck` → 退出码 0；`pnpm exec vitest run src/ui/chat/chat-answer.test.tsx` → 7 用例通过；临时 Playwright 深色截图确认技能图标 + 名称与问题正文同行、主色正常；`pnpm test:coverage` → 290 文件 / 2001 用例通过，98.53% 行 / 96.73% 语句 / 97.07% 函数 / 90.20% 分支；`pnpm build` → 成功（js gzip 1425148 B、css gzip 28528 B）；`pnpm gate:file-size`、`pnpm gate:bundle-size`、`pnpm gate:test-count` → ok。
+- 补充验证：`pnpm test:e2e` → 30 passed；`pnpm test:rag-regression` → `rag-regression: offline schema ok (60 items)`；`pnpm test:fault-injection` → `fault-injection: ok (10 categories, 17 anchors, 17 passed)`；`pnpm gate:baseline`、`pnpm gate:file-size`、`pnpm gate:adr`（93 docs）→ ok；`pnpm check` → `[check] all steps passed`（含 Rust 358 passed），退出码 0。
+- 结论：通过；技能图标 + 名称与问题正文严格同行，主色与无底色风格保持不变。
+- 遗留项：改动未 `git add` / commit / push。
+
 ### CL-365 · 2026-12-30 · 问答界面 · 头脑风暴介绍中文化、多技能叠加与消息内联主色技能
 
 - 依据：用户本轮三点：① 头脑风暴介绍改中文；② 软件改三语并加入设置（评估为独立 i18n 改造，本轮未实施）；③ 技能使用后像豆包一样直接内联在消息内容中并使用主色，不要独立内容块，并询问是否支持多技能叠加（本轮实现）；ADR 0093（新增）。

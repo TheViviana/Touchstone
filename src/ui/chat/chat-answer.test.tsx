@@ -1,6 +1,6 @@
 import type { AskCitation, AskMessage, AskService, ChatSessionStore } from '@services';
 import { createChatSessionStore } from '@services';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { renderWithServices } from '../../test/render';
@@ -88,7 +88,7 @@ test('对话界面可选用长期提示词与技能、附带回忆，并在回�
   await userEvent.type(screen.getByLabelText('向知识库提问'), '/引用');
   await userEvent.click(await screen.findByRole('option', { name: /引用规范/ }));
   await userEvent.keyboard('{Escape}');
-  expect(screen.getByTestId('chat-active-skill')).toHaveTextContent('技能：引用规范');
+  expect(screen.getByTestId('chat-active-skill')).toHaveTextContent('引用规范');
   await ask();
 
   await screen.findByText('回答正文');
@@ -292,4 +292,26 @@ test('未配置核验时不显示核验入口', async () => {
   await ask('问题');
   await screen.findByTestId('chat-answer');
   expect(screen.queryByTestId('answer-check')).not.toBeInTheDocument();
+});
+
+test('斜杠菜单与固定技能列表互斥，选中技能或点击空白后自动关闭', async () => {
+  skillLibrary.save({ name: '浮窗技能', content: '测试浮窗' });
+  setup(vi.fn(async () => message()));
+  const input = screen.getByLabelText('向知识库提问');
+  await userEvent.type(input, '/浮窗');
+  expect(screen.getByTestId('chat-slash-menu')).toBeVisible();
+  // 点击固定「技能」按钮打开列表时，斜杠菜单自动收起，不叠成两个浮窗。
+  await userEvent.click(screen.getByTestId('chat-skill-trigger'));
+  expect(screen.queryByTestId('chat-slash-menu')).not.toBeInTheDocument();
+  expect(screen.getByTestId('chat-skill-menu')).toBeVisible();
+  await userEvent.click(screen.getByRole('option', { name: /浮窗技能/ }));
+  expect(screen.queryByTestId('chat-skill-menu')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('chat-slash-menu')).not.toBeInTheDocument();
+  expect(screen.getByTestId('chat-active-skill')).toHaveTextContent('浮窗技能');
+
+  // 斜杠菜单点击空白处收起。
+  await userEvent.type(input, '/');
+  expect(screen.getByTestId('chat-slash-menu')).toBeVisible();
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByTestId('chat-slash-menu')).not.toBeInTheDocument();
 });
