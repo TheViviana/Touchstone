@@ -51,6 +51,13 @@ const EN_EVIDENCE_ADDITIONS = {
       quote: '如果提交存在于你的仓库之外，而别人可能基于这些提交进行开发，那么不要执行变基。',
     },
   ],
+  B06: [
+    {
+      doc: '04-Google代码评审/review/developer/handling-comments.md',
+      quote:
+        'think of it as their attempt to help you, the codebase, and Google, rather than as a personal attack on you or your abilities.',
+    },
+  ],
 };
 
 test('英文金样 60 题通过离线校验，题量/配额/ID/type 与 v3 完全一致', () => {
@@ -151,6 +158,10 @@ test('英文拒答识别：常见英文表达命中，正常英文答案不误�
 
 test('英文归一化与语义分组：大小写、连字符、空白与 markdown 符号均可匹配', () => {
   assert.equal(normalizeAnswer('  Build-Metadata *Ignored*  '), 'buildmetadataignored');
+  // 推理模型输出的排版连字符（U+2011 等）与 ASCII '-' 等价
+  assert.equal(normalizeAnswer('self‑contained'), 'selfcontained');
+  assert.equal(scoreGroups('**1.0.0‑alpha < 1.0.0**', [['1.0.0-alpha<1.0.0']]).ratio, 1);
+  assert.equal(scoreGroups('`cd` is a shell built‑in.', [['built-in', 'builtin']]).ratio, 1);
   assert.equal(
     scoreGroups('Build metadata is ignored; precedence stays the same.', [
       ['ignored', 'no effect'],

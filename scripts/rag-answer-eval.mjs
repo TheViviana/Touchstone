@@ -71,10 +71,16 @@ const DEFAULT_HISTORY = 'docs/baselines/rag-answer-history.jsonl';
 const DEFAULT_HISTORY_EN = 'docs/baselines/rag-answer-en-history.jsonl';
 
 export function normalizeAnswer(text) {
-  return String(text ?? '')
-    .toLowerCase()
-    .replace(/[`*_#>~|\-[\]()]/g, '')
-    .replace(/\s+/g, '');
+  return (
+    String(text ?? '')
+      .toLowerCase()
+      // 排版连字符/破折号（U+2010–U+2015、U+2212、U+FF0D）与 ASCII '-' 等价：
+      // 推理模型常输出 U+2011 不换行连字符（self‑contained、1.0.0‑alpha、built‑in），
+      // 语义与语料/判据里的 '-' 相同，不应因字符变体判错。
+      .replace(/[\u2010-\u2015\u2212\uFF0D]/g, '-')
+      .replace(/[`*_#>~|\-[\]()]/g, '')
+      .replace(/\s+/g, '')
+  );
 }
 
 /** answer_keys 是语义分组：组内任一写法命中即该组满足；没有 answer_keys 时回退 keys。 */

@@ -35,7 +35,7 @@
       "refuse": 0.9,
       "stabilityRuns": 3
     },
-    "enOverrides": "英文金样口径（2026-12-31，CL-387）：①英文双语条目接受中英任一版本，doc 在原中文期望之外增补英文版（F08 + 更新稿-英文/logs.md，F18 + 更新稿-英文/config.md，F20 + 更新稿-英文/port-binding.md）；②F13 问题在 corpus 中有两处等价的“目标”表述，doc 增补 review/reviewer/standard.md；③F02 英文改写补足 JGit 嵌入场景，避免“fetch tags from origin”被读成 git fetch --tags；④F22/B01 的 answer_keys 增补与语料原句等价的英文表述（引文见各自 evidence），B04 判据未放宽（语料原句只写 stdout/标准输出，模型漏答该要点）。"
+    "enOverrides": "英文金样口径（2026-12-31，CL-387）：①英文双语条目接受中英任一版本，doc 在原中文期望之外增补英文版（F08 + 更新稿-英文/logs.md，F18 + 更新稿-英文/config.md，F20 + 更新稿-英文/port-binding.md）；②F13 问题在 corpus 中有两处等价的“目标”表述，doc 增补 review/reviewer/standard.md；③F02 英文改写补足 JGit 嵌入场景，避免“fetch tags from origin”被读成 git fetch --tags；④F22/B01 的 answer_keys 增补与语料原句等价的英文表述（引文见各自 evidence），B04 判据未放宽（语料原句只写 stdout/标准输出，模型漏答该要点）。 2026-12-31 第二轮（CL-388）：M13 增补“不跟随克隆分发”的英文等价写法（not copied automatically/when you clone 等）；B06 增补 handling-comments.md 原句引文与 personal attack 判据；同时 normalizeAnswer 将排版连字符 U+2010–U+2015/U+2212/U+FF0D 归一为 ASCII \"-\"（修复 self‑contained/1.0.0‑alpha/built‑in 等被误判）。"
   },
   "items": [
     {
@@ -1312,7 +1312,12 @@
           "distributed separately",
           "by other means",
           "manually",
-          "must be distributed manually"
+          "must be distributed manually",
+          "not copied automatically",
+          "not copied when you clone",
+          "not copied when cloning",
+          "not copied during clone",
+          "not copied by clone"
         ]
       ],
       "evidence": [
@@ -1463,13 +1468,18 @@
           "not the author",
           "impersonal",
           "not the person",
-          "not personal"
+          "not personal",
+          "personal attack"
         ]
       ],
       "evidence": [
         {
           "doc": "04-Google代码评审/review/reviewer/comments.md",
           "quote": "making comments about the code and never making comments about the developer"
+        },
+        {
+          "doc": "04-Google代码评审/review/developer/handling-comments.md",
+          "quote": "think of it as their attempt to help you, the codebase, and Google, rather than as a personal attack on you or your abilities."
         }
       ],
       "since": "v3"
