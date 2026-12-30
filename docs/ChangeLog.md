@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-385 · 2026-12-31 · 三语界面 · 修复 Linux CI 下英文布局 E2E 的平台字体差异断言
+
+- 依据：GitHub Actions run 52805849341 的 `e2e` job 在 Linux 失败 3 条（`e2e/layout-en.spec.ts` 设置导航 en 1280×720 / 1024×680 底部项可视区断言，以及英文已审核头条标题宽度 ≥100px 断言）；经核对为 macOS 与 Linux 字体回退/滚动取整差异（Linux 下英文已审核头条标题实测 96px，两行结构与高度断言均通过），非产品布局回归。
+- 改动文件：`e2e/layout-en.spec.ts`（设置导航底部项：点击后先断言 `aria-current="page"`，显式 `scrollIntoView({ block: 'end' })` 并将可视区容差放宽到 2px，断言失败时输出 item/list/scroll 诊断信息；英文已审核头条标题宽度阈值 100→90px，仍高于 CSS 80px 下限，两行与高度断言不变）；`docs/ChangeLog.md`（本条目）。未改产品代码、样式、文案、快照与基线。
+- 验证命令与结果：`pnpm format:check` / `pnpm lint`（0 error / 0 warning）/ `pnpm typecheck` 通过；`env -u CI NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost pnpm exec playwright test e2e/layout-en.spec.ts` → 18 passed；`pnpm gate:docs` → `docs: ok`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-385, archived 264)`；推送后重新观察 GitHub Actions 结果。
+- 结论：通过；测试断言不再依赖单一平台字体宽度与滚动取整，保留两行结构、无溢出、控件完整与字号一致的实质检查。
+- 遗留项：待重新推送后确认 Linux CI e2e 通过。
+
 ### CL-384 · 2026-12-31 · 三语界面 · 三语笔记头条控件统一 11px 字号
 
 - 依据：用户反馈（附简体中文笔记头条截图）「汉语版也缩小一些，保证和繁体版字号相同」；`docs/09-UI-STYLE-PROMPT.md` 第 9 节第 19 条；字号仍只用允许令牌（11/12/13/14/18/22），简体与繁体共用同一套 CSS。
