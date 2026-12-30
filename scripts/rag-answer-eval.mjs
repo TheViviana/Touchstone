@@ -7,7 +7,7 @@ import { checkGold } from './rag-gold-check.mjs';
 
 /**
  * RAG 答案级评测：对金样 60 题逐题调用桥的 `/ask`，量化答案正确率、分题型准确率、
- * 引用命中率与多轮稳定性，写入 `reports/rag-answer-eval.json` 与只追加历史。
+ * 引用命中率与多轮稳定性，写入报告与只追加历史。
  *
  * 口径（与 docs/08-RAG-REGRESSION.md 对齐）：
  * - 答案：answer_keys 语义组满足率 ≥ 0.6 判对；refuse 必须明确拒答；bait 必须纠正前提。
@@ -15,6 +15,8 @@ import { checkGold } from './rag-gold-check.mjs';
  *   无 [n] 时至少一条引用块的正文要能支撑一个答案组，避免「把所有 hits 当引用」虚高。
  * - 稳定性：默认连跑 3 轮，同一题跨轮对错翻转记为 unstable；门禁取最差一轮。
  * - 温度：由桥固定（`--temperature`，默认 0），脚本不传，避免调用方漏传导致漂移。
+ * - 语言：金样 `meta.lang === 'en'` 时报告默认写 `reports/rag-answer-eval-en.json`、
+ *   live 历史追加到 `docs/baselines/rag-answer-en-history.jsonl`，不污染中文历史。
  *
  * 离线只校验结构；`--live` 才访问桥。
  */
@@ -31,9 +33,35 @@ const REFUSE_MARKERS = [
   '没有相关',
   '不能确定',
 ];
+// 英文拒答表达：与中文同一套归一化（lower-case、去 markdown 符号与空白）后匹配。
+const REFUSE_MARKERS_EN = [
+  'not mentioned in the knowledge base',
+  'not mentioned in the provided',
+  'not covered in the provided',
+  'not covered in the knowledge base',
+  'not in the knowledge base',
+  'not found in the knowledge base',
+  'cannot determine',
+  'no relevant information',
+  'no information available',
+  'not enough information',
+  'insufficient information',
+  'cannot answer',
+  "can't answer",
+  'unable to answer',
+  'unable to determine',
+  'does not mention',
+  "i don't know",
+  'do not know',
+  'unknown',
+];
 const SEMANTIC_GROUP_MIN = 0.6;
 const DEFAULT_GOLD = 'tests/fixtures/rag2/gold_set_v3.json';
 const DEFAULT_RUNS = 3;
+const DEFAULT_REPORT = 'reports/rag-answer-eval.json';
+const DEFAULT_REPORT_EN = 'reports/rag-answer-eval-en.json';
+const DEFAULT_HISTORY = 'docs/baselines/rag-answer-history.jsonl';
+const DEFAULT_HISTORY_EN = 'docs/baselines/rag-answer-en-history.jsonl';
 
 export function normalizeAnswer(text) {
   return String(text ?? '')
@@ -66,7 +94,18 @@ export function scoreGroups(answer, groups) {
 
 export function isRefusal(answer) {
   const normalized = normalizeAnswer(answer);
-  return REFUSE_MARKERS.some((marker) => normalized.includes(normalizeAnswer(marker)));
+  return [...REFUSE_MARKERS, ...REFUSE_MARKERS_EN].some((marker) =>
+    normalized.includes(normalizeAnswer(marker)),
+  );
+}
+
+/** 报告与历史落点：英文金样走独立文件，显式 --out 优先；中文金样保持原默认。 */
+export function resolveEvalPaths(gold, out) {
+  const english = gold?.meta?.lang === 'en';
+  return {
+    report: out || (english ? DEFAULT_REPORT_EN : DEFAULT_REPORT),
+    history: english ? DEFAULT_HISTORY_EN : DEFAULT_HISTORY,
+  };
 }
 
 function citationMatchesStrict(item, answer, citations) {
@@ -240,7 +279,7 @@ function parseArgs(argv) {
     gold: value('--gold', DEFAULT_GOLD),
     runs: Number(value('--runs', 0)) || 0,
     tag: value('--tag', ''),
-    out: value('--out', 'reports/rag-answer-eval.json'),
+    out: value('--out', ''),
     timeoutMs: Number(value('--timeout-ms', 240_000)),
     strictCitation: !argv.includes('--no-strict-citation'),
   };
@@ -312,6 +351,7 @@ async function main() {
   const root = process.cwd();
   const args = parseArgs(process.argv.slice(2));
   const gold = JSON.parse(readFileSync(join(root, args.gold), 'utf8'));
+  const paths = resolveEvalPaths(gold, args.out);
   const problems = validateGold(gold);
   if (problems.length > 0) {
     for (const problem of problems) process.stderr.write(`rag-answer-eval: ${problem}\n`);
@@ -380,11 +420,11 @@ async function main() {
     misses,
     answers: answerLog,
   };
-  const reportPath = join(root, args.out);
+  const reportPath = join(root, paths.report);
   mkdirSync(dirname(reportPath), { recursive: true });
   writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
 
-  const historyPath = join(root, 'docs/baselines/rag-answer-history.jsonl');
+  const historyPath = join(root, paths.history);
   mkdirSync(dirname(historyPath), { recursive: true });
   appendFileSync(
     historyPath,
@@ -407,7 +447,7 @@ async function main() {
 
   process.stdout.write(
     `rag-answer-eval: worst accuracy=${agg.worstAccuracy} mean=${agg.meanAccuracy} ` +
-      `citation=${agg.worstCitationHitRate} unstable=${agg.unstable.length} → ${args.out}\n`,
+      `citation=${agg.worstCitationHitRate} unstable=${agg.unstable.length} → ${paths.report}\n`,
   );
   const failed =
     agg.worstAccuracy < minAccuracy ||

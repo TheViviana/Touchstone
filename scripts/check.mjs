@@ -32,6 +32,7 @@ const webSteps = [
   ['gate:changelog', ['pnpm', 'gate:changelog']],
   ['gate:flaky', ['pnpm', 'gate:flaky']],
   ['gate:ipc', ['pnpm', 'gate:ipc']],
+  ['gate:i18n', ['pnpm', 'gate:i18n']],
   ['gate:reg', ['pnpm', 'gate:reg']],
   ['test:gates', ['pnpm', 'test:gates']],
   ...(coverage
@@ -44,6 +45,7 @@ const webSteps = [
   ['test:import', ['pnpm', 'test:import']],
   ['test:contract', ['pnpm', 'test:contract']],
   ['test:rag-regression', ['pnpm', 'test:rag-regression']],
+  ['test:answer-eval:en', ['pnpm', 'test:answer-eval:en']],
   ['build', ['pnpm', 'build']],
   ['gate:bundle-size', ['pnpm', 'gate:bundle-size']],
   ['gate:baseline', ['pnpm', 'gate:baseline']],

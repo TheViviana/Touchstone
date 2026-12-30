@@ -256,3 +256,95 @@ test('导入覆盖报告快照', async ({ page }) => {
   await expect(page.getByTestId('coverage-verdict')).toContainText('通过');
   await expect(page).toHaveScreenshot('import-coverage.png', SNAPSHOT);
 });
+
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const ok = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+  );
+  expect(ok, '页面不应出现横向溢出').toBe(true);
+}
+
+async function createEnglishNote(page: Page, title: string, body: string): Promise<void> {
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByLabel('Note title').fill(title);
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeVisible();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(body);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.editor-meta')).toHaveText('Saved');
+}
+
+const EN_NOTE_BODY = [
+  '# Backup strategy',
+  '',
+  'Run a **full backup** weekly and an incremental backup daily, keeping four weeks.',
+  '',
+  '## Restore drill',
+  '',
+  '- Rehearse once per quarter',
+  '- Record restore duration',
+].join('\n');
+
+test('设置通用面板英文快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await page.goto('/');
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('settings-nav-general').click();
+  await expect(page.getByTestId('settings-dialog')).toBeVisible();
+  await expect(page.getByTestId('general-locale-group')).toBeVisible();
+  await expect(page.getByTestId('settings-dialog')).toContainText('Interface language');
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('settings-general-en.png', SNAPSHOT);
+});
+
+test('设置外观面板繁体快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'zh-Hant');
+  });
+  await page.goto('/');
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('settings-nav-appearance').click();
+  await expect(page.getByTestId('settings-panel-appearance')).toBeVisible();
+  await expect(page.getByTestId('settings-dialog')).toContainText('外觀與視窗');
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('settings-appearance-zh-Hant.png', SNAPSHOT);
+});
+
+test('工作台英文快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await page.goto('/');
+  await createEnglishNote(page, 'Backup strategy', EN_NOTE_BODY);
+  await expect(page.getByTestId('workspace-view')).toBeVisible();
+  await expect(page.getByTestId('note-row').filter({ hasText: 'Backup strategy' })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('workbench-en.png', SNAPSHOT);
+});
+
+test('设置模型面板英文快照', async ({ page }) => {
+  if (skipOnCi()) return;
+  await page.clock.setFixedTime(FIXED_TIME);
+  await stubBuiltinHost(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem('touchstone.theme', 'light');
+    window.localStorage.setItem('touchstone.locale', 'en');
+  });
+  await page.goto('/');
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('settings-nav-models').click();
+  await expect(page.getByTestId('settings-panel-models')).toBeVisible();
+  await expect(page.getByTestId('settings-dialog')).toContainText('Models & translation');
+  await expectNoHorizontalOverflow(page);
+  await expect(page).toHaveScreenshot('settings-models-en.png', SNAPSHOT);
+});

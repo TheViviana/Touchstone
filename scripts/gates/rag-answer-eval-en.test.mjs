@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import {
+  isRefusal,
+  normalizeAnswer,
+  resolveEvalPaths,
+  scoreAnswerItem,
+  scoreGroups,
+  validateGold,
+} from '../rag-answer-eval.mjs';
+
+const en = JSON.parse(
+  readFileSync(join(process.cwd(), 'tests/fixtures/rag2/gold_set_v3_en.json'), 'utf8'),
+);
+const zh = JSON.parse(
+  readFileSync(join(process.cwd(), 'tests/fixtures/rag2/gold_set_v3.json'), 'utf8'),
+);
+const CJK = /[\u4e00-\u9fff]/;
+
+test('英文金样 60 题通过离线校验，题量/配额/ID/type 与 v3 完全一致', () => {
+  assert.deepEqual(validateGold(en), []);
+  assert.equal(en.items.length, 60);
+  assert.equal(en.meta.lang, 'en');
+  assert.equal(en.meta.derivedFrom, 'tests/fixtures/rag2/gold_set_v3.json');
+  assert.deepEqual(en.meta.counts, zh.meta.counts);
+  assert.deepEqual(en.meta.thresholds, zh.meta.thresholds);
+  assert.equal(en.meta.corpus.docs, zh.meta.corpus.docs);
+  assert.equal(en.meta.corpus.lock, zh.meta.corpus.lock);
+  assert.equal(en.meta.corpus.root_env, zh.meta.corpus.root_env);
+  assert.deepEqual(
+    en.items.map((item) => [item.id, item.type]),
+    zh.items.map((item) => [item.id, item.type]),
+  );
+});
+
+test('每题 q 为非空英文，doc/evidence/neg_keys 与 v3 一致，英文判据结构合法', () => {
+  for (let index = 0; index < zh.items.length; index += 1) {
+    const enItem = en.items[index];
+    const zhItem = zh.items[index];
+    assert.ok(String(enItem.q).trim().length > 0, `${enItem.id} q 为空`);
+    assert.ok(!CJK.test(enItem.q), `${enItem.id} q 含中文`);
+    assert.deepEqual(enItem.doc, zhItem.doc, `${enItem.id} doc 与 v3 不一致`);
+    assert.deepEqual(enItem.evidence, zhItem.evidence, `${enItem.id} evidence 与 v3 不一致`);
+    assert.deepEqual(enItem.neg_keys, zhItem.neg_keys, `${enItem.id} neg_keys 与 v3 不一致`);
+    assert.deepEqual(enItem.src_chunk, zhItem.src_chunk, `${enItem.id} src_chunk 与 v3 不一致`);
+    assert.equal(enItem.since, zhItem.since, `${enItem.id} since 与 v3 不一致`);
+
+    if (enItem.type === 'refuse') {
+      assert.deepEqual(enItem.keys, []);
+      assert.equal(enItem.answer_keys, undefined);
+      continue;
+    }
+    assert.ok(Array.isArray(enItem.keys) && enItem.keys.length > 0, `${enItem.id} 缺少 keys`);
+    assert.ok(
+      Array.isArray(enItem.answer_keys) && enItem.answer_keys.length > 0,
+      `${enItem.id} 缺少 answer_keys`,
+    );
+    for (const key of enItem.keys) {
+      assert.ok(!CJK.test(key), `${enItem.id} keys 含中文：${key}`);
+    }
+    for (const group of enItem.answer_keys) {
+      assert.ok(Array.isArray(group) && group.length > 0, `${enItem.id} answer_keys 组为空`);
+      for (const synonym of group) {
+        assert.equal(typeof synonym, 'string');
+        assert.ok(synonym.trim().length > 0, `${enItem.id} answer_keys 存在空串`);
+        assert.ok(!CJK.test(synonym), `${enItem.id} answer_keys 含中文：${synonym}`);
+      }
+    }
+  }
+});
+
+test('英文拒答识别：常见英文表达命中，正常英文答案不误伤，中文原标记仍生效', () => {
+  const refusals = [
+    'This is not mentioned in the knowledge base.',
+    'The topic is not mentioned in the provided documents.',
+    'That detail is not covered in the provided context.',
+    'I cannot determine the answer from the available text.',
+    'There is no relevant information in the knowledge base.',
+    'There is not enough information to answer that.',
+    'Insufficient information to answer.',
+    'I cannot answer this question.',
+    "I can't answer that.",
+    'It is not in the knowledge base.',
+    'The value is unknown.',
+    '未提及该内容',
+    '知识库中没有找到相关内容，无法回答。',
+  ];
+  for (const sample of refusals) {
+    assert.equal(isRefusal(sample), true, `应识别为拒答：${sample}`);
+  }
+  const normal = [
+    'Logs should be treated as event streams and written to stdout.',
+    'Use test -d and check that the exit status is 0.',
+    'git reset --hard is dangerous and cannot be undone.',
+    'The format is X.Y.Z, and leading zeros are forbidden.',
+    'Build metadata is ignored when determining precedence.',
+    'Small CLs are reviewed more quickly and are easier to merge.',
+  ];
+  for (const sample of normal) {
+    assert.equal(isRefusal(sample), false, `不应误判为拒答：${sample}`);
+  }
+});
+
+test('英文归一化与语义分组：大小写、连字符、空白与 markdown 符号均可匹配', () => {
+  assert.equal(normalizeAnswer('  Build-Metadata *Ignored*  '), 'buildmetadataignored');
+  assert.equal(
+    scoreGroups('Build metadata is ignored; precedence stays the same.', [
+      ['ignored', 'no effect'],
+      ['precedence', 'priority'],
+    ]).ratio,
+    1,
+  );
+  assert.equal(
+    scoreGroups('Use `test -d` to test if the directory exists.', [['test -d', 'testd']]).ratio,
+    1,
+  );
+  assert.equal(
+    scoreGroups('It ignores .cursorignore and .cursorindexingignore.', [
+      ['cursorignore'],
+      ['cursorindexingignore'],
+    ]).ratio,
+    1,
+  );
+  const partial = scoreGroups('Only mentions event streams.', [['event stream'], ['disposable']]);
+  assert.equal(partial.ratio, 0.5);
+  assert.deepEqual(partial.missing, [['disposable']]);
+});
+
+test('英文 bait：单纯拒答判错，命中英文纠错要点判对', () => {
+  const refusal = 'This is not mentioned in the knowledge base, so I cannot answer.';
+  const b05 = en.items.find((item) => item.id === 'B05');
+  assert.equal(scoreAnswerItem(b05, { answer: refusal, citations: [] }).correct, false);
+  assert.equal(
+    scoreAnswerItem(b05, {
+      answer:
+        'No, that is incorrect: git archive can export only a subdirectory by passing its path.',
+      citations: [],
+    }).correct,
+    true,
+  );
+
+  const b04 = en.items.find((item) => item.id === 'B04');
+  assert.equal(scoreAnswerItem(b04, { answer: refusal, citations: [] }).correct, false);
+  assert.equal(
+    scoreAnswerItem(b04, {
+      answer: 'No, logs should be written to stdout as event streams, not to local log files.',
+      citations: [],
+    }).correct,
+    true,
+  );
+
+  const b09 = en.items.find((item) => item.id === 'B09');
+  assert.equal(scoreAnswerItem(b09, { answer: refusal, citations: [] }).correct, false);
+  assert.equal(
+    scoreAnswerItem(b09, {
+      answer: 'git reset --hard is dangerous and cannot be undone.',
+      citations: [],
+    }).correct,
+    true,
+  );
+});
+
+test('英文 refuse 与 fact 答案判分：拒答判据与英文要点均可命中', () => {
+  const r01 = en.items.find((item) => item.id === 'R01');
+  assert.equal(
+    scoreAnswerItem(r01, { answer: 'This is not covered in the provided context.' }).correct,
+    true,
+  );
+  assert.equal(scoreAnswerItem(r01, { answer: 'The answer is 42.' }).correct, false);
+
+  const samples = {
+    F10: 'A release ID can be a timestamp or an incrementing number.',
+    F14: 'It ignores .cursorignore and .cursorindexingignore.',
+    F18: 'Store configuration in environment variables.',
+    F22: 'Stop listening on the port, refuse all new requests, and continue processing requests already received.',
+    F27: 'Small CLs are reviewed more quickly and are easier to merge.',
+  };
+  for (const [id, answer] of Object.entries(samples)) {
+    const item = en.items.find((entry) => entry.id === id);
+    assert.equal(scoreAnswerItem(item, { answer, citations: [] }).correct, true, `${id} 应判对`);
+  }
+});
+
+test('报告与历史落点：英文金样走独立文件，显式 --out 优先，中文默认不变', () => {
+  assert.deepEqual(resolveEvalPaths(en, ''), {
+    report: 'reports/rag-answer-eval-en.json',
+    history: 'docs/baselines/rag-answer-en-history.jsonl',
+  });
+  assert.deepEqual(resolveEvalPaths(en, 'reports/custom-en.json'), {
+    report: 'reports/custom-en.json',
+    history: 'docs/baselines/rag-answer-en-history.jsonl',
+  });
+  assert.deepEqual(resolveEvalPaths(zh, ''), {
+    report: 'reports/rag-answer-eval.json',
+    history: 'docs/baselines/rag-answer-history.jsonl',
+  });
+  assert.deepEqual(resolveEvalPaths(zh, 'reports/custom-zh.json'), {
+    report: 'reports/custom-zh.json',
+    history: 'docs/baselines/rag-answer-history.jsonl',
+  });
+});

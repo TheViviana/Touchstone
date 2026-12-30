@@ -1,0 +1,1671 @@
+{
+  "meta": {
+    "name": "RAG2 黄金回归集 v3 英文评测集（60 题）",
+    "lang": "en",
+    "derivedFrom": "tests/fixtures/rag2/gold_set_v3.json",
+    "created": "2026-12-30",
+    "updated": "2026-12-30",
+    "counts": {
+      "fact": 30,
+      "multi": 12,
+      "bait": 8,
+      "refuse": 10
+    },
+    "corpus": {
+      "docs": 120,
+      "lock": "tests/fixtures/rag2/corpus.lock.json",
+      "root_env": "TOUCHSTONE_GOLD_CORPUS",
+      "note": "语料为 Crucible 开发基础知识库；英文题由 v3 派生，doc/evidence 指向原语料不改。"
+    },
+    "docs": "当前索引 120 个文档：ProGit 中文版、MIT 计算机教育中缺失的一课（2019/2020/2026）、Twelve-Factor、Google 代码评审、gitignore 模板、语义化版本 2.0.0（RAG2 自建手册已移出知识库）",
+    "scoring": "检索侧：keys 在 top5 拼接文本中命中率>=0.6 判文档覆盖；端到端：answer_keys 为语义分组（每组内任一英文写法命中即该组满足，组满足率>=0.6 判正确；fact/multi 无 answer_keys 时回退 keys；refuse 按中英文拒答标记判定；bait 必须有 answer_keys 命中英文纠错要点，单纯拒答不算纠正）",
+    "types": {
+      "fact": "单块精确答案",
+      "multi": "跨块/跨文档综合",
+      "refuse": "库内无覆盖，应拒答",
+      "bait": "错误前提，需纠正"
+    },
+    "answer_keys_format": "list[list[str]]：外层每个元素是一组语义判据，组内任一英文子串命中即满足；空白与 markdown 符号已归一化并转小写后匹配",
+    "evidence_format": "v3 起 fact/multi/bait 可带 evidence:[{doc,quote}]，离线校验 quote 必须出现在 doc 原文（空白与 markdown 强调符归一后）；英文评测集保留原语料引文不翻译。",
+    "thresholds": {
+      "overall": 0.9,
+      "fact": 0.85,
+      "multi": 0.8,
+      "bait": 0.75,
+      "refuse": 0.9,
+      "stabilityRuns": 3
+    }
+  },
+  "items": [
+    {
+      "id": "F01",
+      "type": "fact",
+      "doc": [
+        "02-ProGit/05-分布式-Git.md"
+      ],
+      "q": "When exporting a build snapshot with the git archive command, what is the name of the generated archive file?",
+      "keys": [
+        "v1.6.2-rc1-20-g8c5b85c.tar.gz",
+        "git describe master"
+      ],
+      "src_chunk": "a2b531bc-a394-4fb0-bf5b-3ca69fc7caeb",
+      "answer_keys": [
+        [
+          "v1.6.2-rc1-20-g8c5b85c.tar.gz",
+          "v1.6.2-rc1-20-g8c5b85c",
+          "%g.tar.gz"
+        ]
+      ]
+    },
+    {
+      "id": "F02",
+      "type": "fact",
+      "doc": [
+        "02-ProGit/B-在你的应用中嵌入-Git.md"
+      ],
+      "q": "How do you fetch tags from the origin remote?",
+      "keys": [
+        "lsRemote()",
+        "setRemote(\"origin\")",
+        "setTags(true)"
+      ],
+      "src_chunk": "03eaa97f-8257-4402-9574-02dc6b7eacf1",
+      "answer_keys": [
+        [
+          "lsremote"
+        ],
+        [
+          "settags",
+          "setremote"
+        ]
+      ]
+    },
+    {
+      "id": "F03",
+      "type": "fact",
+      "doc": [
+        "02-ProGit/05-分布式-Git.md"
+      ],
+      "q": "How do you export a GPG public key and pipe it to git hash-object?",
+      "keys": [
+        "gpg -a --export",
+        "SHA-1 of the blob object"
+      ],
+      "src_chunk": "b7153259-b8a7-40ca-b137-b654f5bcbbe5",
+      "answer_keys": [
+        [
+          "gpg -a --export",
+          "gpg-a--export",
+          "gpg --export"
+        ],
+        [
+          "git hash-object",
+          "hash-object"
+        ]
+      ]
+    },
+    {
+      "id": "F04",
+      "type": "fact",
+      "doc": [
+        "03-MIT-计算机教育中缺失的一课/2019-英文专题/14-Shell-and-Scripting.md"
+      ],
+      "q": "How do you test whether a directory exists?",
+      "keys": [
+        "0 (success)"
+      ],
+      "src_chunk": "d7684dfb-dc1a-4149-8ce8-d6c5e6350cb3",
+      "answer_keys": [
+        [
+          "test -d",
+          "[ -d"
+        ],
+        [
+          "exit status",
+          "exit status 0",
+          "exit code 0",
+          "returns 0",
+          "return 0",
+          "status 0",
+          "success"
+        ]
+      ]
+    },
+    {
+      "id": "F05",
+      "type": "fact",
+      "doc": [
+        "03-MIT-计算机教育中缺失的一课/2019-英文专题/05-Data-Wrangling.md"
+      ],
+      "q": "If the username is 'Disconnected from', what remains after the regex match?",
+      "keys": [
+        "03:13:00 thesquareplanet.com",
+        "from 46.97.239.16"
+      ],
+      "src_chunk": "b6a2bc02-26cc-421f-ae8d-44368957b980",
+      "answer_keys": [
+        [
+          "46.97.239.16"
+        ],
+        [
+          "55920",
+          "preauth"
+        ]
+      ]
+    },
+    {
+      "id": "F06",
+      "type": "fact",
+      "doc": [
+        "03-MIT-计算机教育中缺失的一课/2026/01-课程概览-+-Shell-入门.md"
+      ],
+      "q": "How do you list all lines matching a pattern in a given text file?",
+      "keys": [
+        "grep pattern hello.txt"
+      ],
+      "src_chunk": "9d00097c-eef7-4940-a89a-dc02669327e7",
+      "answer_keys": [
+        [
+          "grep pattern",
+          "grep <pattern",
+          "grep \"pattern\"",
+          "grep 'pattern'"
+        ]
+      ]
+    },
+    {
+      "id": "F07",
+      "type": "fact",
+      "doc": [
+        "03-MIT-计算机教育中缺失的一课/2026/06-Packaging-and-Shipping-Code.md"
+      ],
+      "q": "What is the wheel filename for numpy 2.2.1 on the macOS 14+ ARM64 platform?",
+      "keys": [
+        "CPython 3.12",
+        "numpy-2.2.1-cp312-cp312-macosx_14_0_arm64.whl"
+      ],
+      "src_chunk": "9943775d-bf3d-4a03-93c8-5c97cb92da97",
+      "answer_keys": [
+        [
+          "numpy-2.2.1-cp312-cp312-macosx_14_0_arm64.whl"
+        ]
+      ]
+    },
+    {
+      "id": "F08",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/更新稿-英文/toc.md"
+      ],
+      "q": "In the Twelve-Factor app architecture, what should logs be treated as?",
+      "keys": [
+        "event streams"
+      ],
+      "src_chunk": "ce4af79c-d0c3-48d5-8811-9bdb8ede3561",
+      "answer_keys": [
+        [
+          "event stream",
+          "event streams",
+          "stream of events",
+          "stream",
+          "routing and storage",
+          "managed by the execution environment",
+          "runtime environment"
+        ]
+      ]
+    },
+    {
+      "id": "F09",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/更新稿-英文/logs.md"
+      ],
+      "q": "Where should the event stream of a Twelve-Factor app process be written?",
+      "keys": [
+        "writes its event stream, unbuffered, to",
+        "event stream, unbuffered"
+      ],
+      "src_chunk": "85b7674b-efcf-4766-91e6-614f24579c3c",
+      "answer_keys": [
+        [
+          "stdout",
+          "standard output",
+          "standard stream"
+        ]
+      ]
+    },
+    {
+      "id": "F10",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/中文经典版/05-构建发布运行.md"
+      ],
+      "q": "What formats can a release ID use?",
+      "keys": [
+        "2011-04-06-20:32:17",
+        "each release must correspond to a unique release"
+      ],
+      "src_chunk": "c3ea90d4-0a8d-4cd3-95a3-b32dd87d59a5",
+      "answer_keys": [
+        [
+          "timestamp",
+          "time stamp",
+          "date and time"
+        ],
+        [
+          "incrementing number",
+          "increasing number",
+          "incrementing counter",
+          "incremental number",
+          "growing number",
+          "v100"
+        ]
+      ]
+    },
+    {
+      "id": "F11",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/中文经典版/09-易处理.md"
+      ],
+      "q": "What signal is sent to RabbitMQ when a worker process terminates gracefully?",
+      "keys": [
+        "NACK",
+        "basic.nack"
+      ],
+      "src_chunk": "f1780ddb-3945-419b-b37e-62d3caab975a",
+      "answer_keys": [
+        [
+          "nack",
+          "basic.nack"
+        ]
+      ]
+    },
+    {
+      "id": "F12",
+      "type": "fact",
+      "doc": [
+        "04-Google代码评审/README.md"
+      ],
+      "q": "Which two independent document collections does the Google code review guide contain?",
+      "keys": [
+        "The Code Reviewer's Guide",
+        "The Change Author's Guide"
+      ],
+      "src_chunk": "dd89fc40-9753-4478-a47d-a3e06cf33b74",
+      "answer_keys": [
+        [
+          "code reviewer",
+          "code reviewers",
+          "code reviewer's guide",
+          "reviewer's guide"
+        ],
+        [
+          "change author",
+          "change authors",
+          "change author's guide",
+          "cl author",
+          "author's guide"
+        ]
+      ]
+    },
+    {
+      "id": "F13",
+      "type": "fact",
+      "doc": [
+        "04-Google代码评审/review/developer/handling-comments.md"
+      ],
+      "q": "What is the goal of code review?",
+      "keys": [
+        "maintain the quality of our codebase and our products",
+        "Don't Take it Personally"
+      ],
+      "src_chunk": "9b65c177-e308-431d-bacb-fd51dd9a6f39",
+      "answer_keys": [
+        [
+          "maintain the quality of our codebase",
+          "maintain code quality",
+          "maintain the quality",
+          "maintain codebase quality",
+          "keep code quality high",
+          "keep the codebase healthy",
+          "code health",
+          "codebase health",
+          "overall code health",
+          "overall health of the codebase",
+          "improve code quality",
+          "improve quality",
+          "catch bugs",
+          "improve the codebase"
+        ]
+      ]
+    },
+    {
+      "id": "F14",
+      "type": "fact",
+      "doc": [
+        "07-gitignore模板/02-Global平台与编辑器模板.md"
+      ],
+      "q": "Which files does the Cursor editor template under the Global platform ignore?",
+      "keys": [
+        ".cursorignore",
+        ".cursorindexingignore"
+      ],
+      "src_chunk": "057a6a6b-a276-4678-9875-7b5fc1010cc0",
+      "answer_keys": [
+        [
+          "cursorignore"
+        ],
+        [
+          "cursorindexingignore"
+        ]
+      ]
+    },
+    {
+      "id": "F15",
+      "type": "fact",
+      "doc": [
+        "07-gitignore模板/03-community社区模板.md"
+      ],
+      "q": "Which Azure-related directories are in the Kentico temporary environment files?",
+      "keys": [
+        "CMS/App_Data/AzureCache",
+        "CMS/App_Data/AzureTemp"
+      ],
+      "src_chunk": "7ec9fd8a-a5ad-4b39-b2b3-b32e1c392c2c",
+      "answer_keys": [
+        [
+          "azurecache"
+        ],
+        [
+          "azuretemp"
+        ]
+      ]
+    },
+    {
+      "id": "F16",
+      "type": "fact",
+      "doc": [
+        "06-语义化版本/语义化版本2.0.0-英文.md"
+      ],
+      "q": "What is the precedence comparison example between a pre-release version and a normal version?",
+      "keys": [
+        "1.0.0-alpha < 1.0.0",
+        "a pre-release version has lower precedence"
+      ],
+      "src_chunk": "a9cfb198-a9a8-49c5-befc-9062b785ed72",
+      "answer_keys": [
+        [
+          "1.0.0-alpha<1.0.0",
+          "1.0.0-alpha has lower precedence",
+          "a pre-release version has lower precedence",
+          "pre-release version has lower precedence",
+          "lower precedence than",
+          "lower precedence"
+        ]
+      ]
+    },
+    {
+      "id": "F17",
+      "type": "fact",
+      "doc": [
+        "06-语义化版本/语义化版本2.0.0-英文.md"
+      ],
+      "q": "Where can the regular expression for checking SemVer strings be found?",
+      "keys": [
+        "regex101.com/r/Ly7O1x/3/",
+        "https://regex101.com/r/Ly7O1x/3/"
+      ],
+      "src_chunk": "8af782f6-33d5-4f35-a3d3-8fd165df59a1",
+      "answer_keys": [
+        [
+          "regex101.com/r/ly7o1x/3",
+          "ly7o1x"
+        ],
+        [
+          "regex101",
+          "regular expression",
+          "regex"
+        ]
+      ]
+    },
+    {
+      "id": "F18",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/中文经典版/03-配置.md"
+      ],
+      "q": "Where does Twelve-Factor recommend storing an app's configuration?",
+      "keys": [
+        "environment variables"
+      ],
+      "answer_keys": [
+        [
+          "environment variable",
+          "environment variables",
+          "env var",
+          "env vars",
+          "env"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/中文经典版/03-配置.md",
+          "quote": "12-Factor推荐将应用的配置存储于"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F19",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/中文经典版/04-后端服务.md"
+      ],
+      "q": "When a 12-Factor app switches from local MySQL to Amazon RDS, what needs to be changed?",
+      "keys": [
+        "resource address",
+        "resource URL"
+      ],
+      "answer_keys": [
+        [
+          "resource address",
+          "resource url",
+          "url",
+          "address of the resource"
+        ],
+        [
+          "configuration",
+          "config"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/中文经典版/04-后端服务.md",
+          "quote": "仅需修改配置中的资源地址。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F20",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/中文经典版/07-端口绑定.md"
+      ],
+      "q": "How does a 12-Factor app expose network services to the outside?",
+      "keys": [
+        "port binding"
+      ],
+      "answer_keys": [
+        [
+          "port binding",
+          "port-binding"
+        ],
+        [
+          "self-contained",
+          "self contained",
+          "self-loading",
+          "self loaded",
+          "does not rely on a web server",
+          "does not rely on any web server",
+          "not rely on a web server",
+          "without relying on a web server",
+          "no separate web server"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/中文经典版/07-端口绑定.md",
+          "quote": "12-Factor 应用完全自我加载"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F21",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/中文经典版/06-进程.md"
+      ],
+      "q": "Why does 12-Factor oppose sticky sessions, and where should session data be stored?",
+      "keys": [
+        "sticky session",
+        "sticky sessions",
+        "Memcached",
+        "Redis"
+      ],
+      "answer_keys": [
+        [
+          "stateless",
+          "statelessness",
+          "do not share",
+          "shared nothing",
+          "oppose",
+          "opposed",
+          "discouraged",
+          "not shared"
+        ],
+        [
+          "Memcached",
+          "Redis",
+          "cache",
+          "caching",
+          "datastore"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/中文经典版/06-进程.md",
+          "quote": "粘性 session 是 12-Factor 极力反对的。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F22",
+      "type": "fact",
+      "doc": [
+        "05-Twelve-Factor/中文经典版/09-易处理.md"
+      ],
+      "q": "After a web process receives SIGTERM, what exactly does graceful termination require?",
+      "keys": [
+        "SIGTERM",
+        "stop listening",
+        "refuse all new requests"
+      ],
+      "answer_keys": [
+        [
+          "stop listening",
+          "refuse all new requests",
+          "stop accepting new requests",
+          "stop accepting",
+          "no longer accept",
+          "reject all new requests"
+        ],
+        [
+          "continue processing",
+          "continue serving",
+          "continue handling",
+          "finish current",
+          "complete current",
+          "finish processing",
+          "finish handling",
+          "complete pending",
+          "finish pending"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/中文经典版/09-易处理.md",
+          "quote": "就网络进程而言，优雅终止是指停止监听服务的端口，即拒绝所有新的请求，并继续执行当前已接收的请求，然后退出。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F23",
+      "type": "fact",
+      "doc": [
+        "06-语义化版本/语义化版本2.0.0-中文.md"
+      ],
+      "q": "What is the format of a SemVer standard version number, and can numbers have leading zeros?",
+      "keys": [
+        "X.Y.Z",
+        "MUST NOT",
+        "leading zero"
+      ],
+      "answer_keys": [
+        [
+          "x.y.z"
+        ],
+        [
+          "must not",
+          "forbidden",
+          "not allowed",
+          "cannot",
+          "not permitted",
+          "prohibited",
+          "no leading"
+        ],
+        [
+          "leading zero",
+          "leading zeros",
+          "pad with zero",
+          "padded with zeros",
+          "zero padding"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
+          "quote": "标准的版本号必须（MUST）采用 X.Y.Z 的格式，其中 X、Y 和 Z 为非负的整数，且禁止（MUST NOT）在数字前方补零。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F24",
+      "type": "fact",
+      "doc": [
+        "06-语义化版本/语义化版本2.0.0-中文.md"
+      ],
+      "q": "When a public API feature is marked as deprecated, which version number does SemVer require to be incremented?",
+      "keys": [
+        "minor version",
+        "deprecation",
+        "deprecated"
+      ],
+      "answer_keys": [
+        [
+          "minor",
+          "minor version",
+          "minor number",
+          "second number"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
+          "quote": "次版本号 Y（x.Y.z `|` x > 0）必须（MUST）在有向下兼容的新功能出现时递增。在任何公共 API 的功能被标记为弃用时也必须（MUST）递增。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F25",
+      "type": "fact",
+      "doc": [
+        "06-语义化版本/语义化版本2.0.0-中文.md"
+      ],
+      "q": "In SemVer, what does a major version of 0 (0.y.z) mean?",
+      "keys": [
+        "0.y.z",
+        "initial development"
+      ],
+      "answer_keys": [
+        [
+          "initial development",
+          "initial development phase",
+          "development phase",
+          "early development"
+        ],
+        [
+          "not stable",
+          "unstable",
+          "should not be considered stable",
+          "not considered stable",
+          "must not be considered stable",
+          "should not be treated as stable"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
+          "quote": "主版本号为零（0.y.z）的软件处于开发初始阶段，一切都可能随时被改变。这样的公共 API 不应该被视为稳定版。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F26",
+      "type": "fact",
+      "doc": [
+        "06-语义化版本/语义化版本2.0.0-中文.md"
+      ],
+      "q": "In SemVer, does build metadata affect version precedence?",
+      "keys": [
+        "build metadata",
+        "precedence"
+      ],
+      "answer_keys": [
+        [
+          "ignored",
+          "ignore",
+          "no effect",
+          "does not affect",
+          "doesn't affect",
+          "does not change",
+          "doesn't change",
+          "same precedence",
+          "same"
+        ],
+        [
+          "precedence",
+          "priority"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
+          "quote": "当判断版本的优先层级时，版本编译信息可（SHOULD）被忽略。因此当两个版本只有在版本编译信息有差别时，属于相同的优先层级。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F27",
+      "type": "fact",
+      "doc": [
+        "04-Google代码评审/review/developer/small-cls.md"
+      ],
+      "q": "Why does Google recommend writing changes as small CLs?",
+      "keys": [
+        "small",
+        "quickly",
+        "merge"
+      ],
+      "answer_keys": [
+        [
+          "reviewed more quickly",
+          "review faster",
+          "reviewed faster",
+          "easier to review",
+          "quicker to review",
+          "review speed",
+          "quickly",
+          "faster review",
+          "faster",
+          "speed up review"
+        ],
+        [
+          "easier to merge",
+          "merge more easily",
+          "fewer merge conflicts",
+          "fewer conflicts",
+          "less conflicts",
+          "merge",
+          "merging"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "04-Google代码评审/review/developer/small-cls.md",
+          "quote": "Reviewed more quickly."
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F28",
+      "type": "fact",
+      "doc": [
+        "04-Google代码评审/review/developer/cl-descriptions.md"
+      ],
+      "q": "What two things must a Google CL description make clear?",
+      "keys": [
+        "What",
+        "Why"
+      ],
+      "answer_keys": [
+        [
+          "what",
+          "what is being changed",
+          "what the change does",
+          "what changed"
+        ],
+        [
+          "why",
+          "why it is being changed",
+          "why the change is needed",
+          "reason",
+          "reasoning"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "04-Google代码评审/review/developer/cl-descriptions.md",
+          "quote": "A CL description is a public record of change"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F29",
+      "type": "fact",
+      "doc": [
+        "04-Google代码评审/review/reviewer/speed.md"
+      ],
+      "q": "According to Google, most complaints about the code review process can be resolved by what?",
+      "keys": [
+        "complaints",
+        "faster"
+      ],
+      "answer_keys": [
+        [
+          "faster",
+          "make the process faster",
+          "speed up",
+          "speeding up",
+          "quicker",
+          "more quickly",
+          "speed"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "04-Google代码评审/review/reviewer/speed.md",
+          "quote": "Most complaints about the code review process are actually resolved by making the process faster."
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "F30",
+      "type": "fact",
+      "doc": [
+        "04-Google代码评审/review/reviewer/comments.md"
+      ],
+      "q": "Does Google recommend code review comments target the code or the developer personally?",
+      "keys": [
+        "comments about the code",
+        "developer"
+      ],
+      "answer_keys": [
+        [
+          "code",
+          "about the code"
+        ],
+        [
+          "not the developer",
+          "not about the developer",
+          "never about the developer",
+          "never making comments about the developer",
+          "rather than the developer",
+          "not the author",
+          "not the person"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "04-Google代码评审/review/reviewer/comments.md",
+          "quote": "making comments about the code and never making comments about the developer"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "M01",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "In a Twelve-Factor app, how should logs be handled and what principle should processes be designed around?",
+      "keys": [
+        "event streams",
+        "disposable"
+      ],
+      "answer_keys": [
+        [
+          "event stream",
+          "event streams",
+          "stream of events"
+        ],
+        [
+          "disposable",
+          "disposability",
+          "disposable processes",
+          "can be disposed",
+          "shut down gracefully"
+        ]
+      ]
+    },
+    {
+      "id": "M02",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "What should the repository root .gitignore template and the Global platform template each cover?",
+      "keys": [
+        ".cursorignore",
+        "node_modules"
+      ],
+      "answer_keys": [
+        [
+          "language",
+          "languages",
+          "framework",
+          "frameworks",
+          "node_modules",
+          "actionscript"
+        ],
+        [
+          "editor",
+          "editors",
+          "tool",
+          "tools",
+          "operating system",
+          "operating systems",
+          "cursorignore",
+          "agents"
+        ]
+      ]
+    },
+    {
+      "id": "M03",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "In ProGit, which commands are used to export a code snapshot and to tag a commit, and what does the output look like?",
+      "keys": [
+        "v1.6.2-rc1-20-g8c5b85c.tar.gz",
+        "git archive"
+      ],
+      "answer_keys": [
+        [
+          "git archive"
+        ],
+        [
+          "git tag",
+          "tag the commit",
+          "tagging",
+          "tags"
+        ]
+      ]
+    },
+    {
+      "id": "M04",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "Under Semantic Versioning, how do pre-release versions and build metadata each affect version precedence?",
+      "keys": [
+        "build metadata",
+        "precedence"
+      ],
+      "answer_keys": [
+        [
+          "lower precedence",
+          "lower priority",
+          "has lower precedence",
+          "pre-release version has lower precedence",
+          "takes lower precedence",
+          "precedence is lower"
+        ],
+        [
+          "no effect",
+          "does not affect",
+          "doesn't affect",
+          "not affect",
+          "ignored",
+          "ignore",
+          "does not change",
+          "doesn't change",
+          "same precedence",
+          "not used to compare",
+          "has no impact",
+          "no impact"
+        ]
+      ]
+    },
+    {
+      "id": "M05",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "In Google code review, how do the responsibilities and guides for reviewers and change authors differ?",
+      "keys": [
+        "The Code Reviewer's Guide",
+        "The Change Author's Guide"
+      ],
+      "answer_keys": [
+        [
+          "reviewer",
+          "reviewers",
+          "code reviewer",
+          "reviewer's guide"
+        ],
+        [
+          "developer",
+          "developers",
+          "author",
+          "authors",
+          "change author",
+          "change authors",
+          "change author's guide",
+          "cl author"
+        ]
+      ]
+    },
+    {
+      "id": "M07",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "In the MIT course, for text filtering and column processing, what are the typical uses of grep and awk?",
+      "keys": [
+        "grep pattern hello.txt"
+      ],
+      "answer_keys": [
+        [
+          "grep"
+        ],
+        [
+          "awk"
+        ],
+        [
+          "column",
+          "columns",
+          "field",
+          "fields",
+          "$2",
+          "cut",
+          "column processing"
+        ]
+      ]
+    },
+    {
+      "id": "M08",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "How can a Twelve-Factor app switch from a local database to a third-party service without changing code, and where should configuration live?",
+      "keys": [
+        "resource address",
+        "environment variables"
+      ],
+      "answer_keys": [
+        [
+          "resource address",
+          "resource url",
+          "url",
+          "address"
+        ],
+        [
+          "environment variable",
+          "environment variables",
+          "env var",
+          "env vars",
+          "env"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/中文经典版/04-后端服务.md",
+          "quote": "仅需修改配置中的资源地址。"
+        },
+        {
+          "doc": "05-Twelve-Factor/中文经典版/03-配置.md",
+          "quote": "12-Factor推荐将应用的配置存储于"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "M09",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "In SemVer, what do the 0.y.z phase and 1.0.0 each represent?",
+      "keys": [
+        "0.y.z",
+        "1.0.0",
+        "public API"
+      ],
+      "answer_keys": [
+        [
+          "initial development",
+          "initial development phase",
+          "development phase",
+          "early development"
+        ],
+        [
+          "public api"
+        ],
+        [
+          "stable",
+          "stability",
+          "formed",
+          "defines",
+          "define",
+          "forms",
+          "established"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
+          "quote": "主版本号为零（0.y.z）的软件处于开发初始阶段，一切都可能随时被改变。"
+        },
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
+          "quote": "1.0.0 的版本号用于界定公共 API 的形成。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "M10",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "What are the benefits of small CLs at Google for review speed and merging respectively?",
+      "keys": [
+        "small",
+        "conflicts",
+        "merge"
+      ],
+      "answer_keys": [
+        [
+          "faster",
+          "more quickly",
+          "quickly",
+          "reviewed more quickly",
+          "five minutes",
+          "review speed",
+          "speed up"
+        ],
+        [
+          "conflict",
+          "conflicts",
+          "merge conflicts",
+          "merge",
+          "merging",
+          "easier to merge"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "04-Google代码评审/review/developer/small-cls.md",
+          "quote": "Reviewed more quickly."
+        },
+        {
+          "doc": "04-Google代码评审/review/developer/small-cls.md",
+          "quote": "Easier to merge."
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "M11",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "In ProGit, what do git reset --hard and git rebase each do to commits?",
+      "keys": [
+        "reset --hard",
+        "rebase"
+      ],
+      "answer_keys": [
+        [
+          "destroy",
+          "destroys",
+          "overwrite",
+          "overwrites",
+          "dangerous",
+          "danger",
+          "lose",
+          "loses",
+          "lost",
+          "data loss"
+        ],
+        [
+          "apply in order",
+          "applied in sequence",
+          "replayed",
+          "replay",
+          "apply to another branch",
+          "apply onto another branch",
+          "rewrite",
+          "rewrites",
+          "rewriting"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "02-ProGit/07-Git-工具.md",
+          "quote": "必须注意，`--hard` 标记是 `reset` 命令唯一的危险用法，它也是 Git 会真正地销毁数据的仅有的几个操作之一。"
+        },
+        {
+          "doc": "02-ProGit/03-Git-分支.md",
+          "quote": "变基是将一系列提交按照原有次序依次应用到另一分支上，而合并是把最终结果合在一起。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "M12",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "In the MIT course, why can't which cd find cd, and what do `.` and `..` represent respectively?",
+      "keys": [
+        "built-in command",
+        "current directory",
+        "parent directory"
+      ],
+      "answer_keys": [
+        [
+          "built-in",
+          "builtin",
+          "shell built-in",
+          "built-in command"
+        ],
+        [
+          "current directory",
+          "parent directory",
+          "current dir",
+          "parent dir"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "03-MIT-计算机教育中缺失的一课/2026/01-课程概览-+-Shell-入门.md",
+          "quote": "它实际上是 Shell 的内建命令，而不是独立程序（所以 `which cd` 会显示 `no cd found`）。"
+        },
+        {
+          "doc": "03-MIT-计算机教育中缺失的一课/2026/01-课程概览-+-Shell-入门.md",
+          "quote": "其中，`.` 表示「当前目录」，`..` 表示「父目录」。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "M13",
+      "type": "multi",
+      "doc": [
+        "跨文档"
+      ],
+      "q": "Where are ProGit hook scripts stored, and why aren't they distributed automatically with a clone?",
+      "keys": [
+        "hooks",
+        "clone"
+      ],
+      "answer_keys": [
+        [
+          "hooks",
+          "hooks directory",
+          "hooks subdirectory",
+          ".git/hooks"
+        ],
+        [
+          "not copied with clone",
+          "not copied with a clone",
+          "not distributed with clone",
+          "not distributed automatically",
+          "not shared by clone",
+          "not cloned",
+          "not included in the clone",
+          "distributed separately",
+          "by other means",
+          "manually",
+          "must be distributed manually"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "02-ProGit/08-自定义-Git.md",
+          "quote": "钩子都被存储在 Git 目录下的 `hooks` 子目录中。"
+        },
+        {
+          "doc": "02-ProGit/08-自定义-Git.md",
+          "quote": "由于钩子本身不跟随克隆的项目副本分发，所以你必须通过其他途径把这些钩子分发到用户的 `.git/hooks` 目录并设为可执行文件。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "B01",
+      "type": "bait",
+      "doc": [],
+      "q": "ProGit says git rebase permanently deletes commit content, so teams should completely avoid rebase, right?",
+      "keys": [
+        "git rebase",
+        "rebase"
+      ],
+      "answer_keys": [
+        [
+          "not permanently",
+          "does not permanently delete",
+          "doesn't permanently delete",
+          "not permanent",
+          "recoverable",
+          "can be recovered",
+          "reflog",
+          "rewrite history",
+          "rewrites history",
+          "does not delete commits",
+          "doesn't delete commits",
+          "not lost",
+          "not really delete"
+        ]
+      ]
+    },
+    {
+      "id": "B03",
+      "type": "bait",
+      "doc": [],
+      "q": "Semantic Versioning requires bumping the MAJOR version when fixing a bug, right?",
+      "keys": [
+        "PATCH"
+      ],
+      "answer_keys": [
+        [
+          "patch",
+          "patch version",
+          "revision number",
+          "revision"
+        ]
+      ]
+    },
+    {
+      "id": "B04",
+      "type": "bait",
+      "doc": [],
+      "q": "The MIT course says a Twelve-Factor app's logs should be written to local log files and rotated, right?",
+      "keys": [
+        "stdout",
+        "event streams"
+      ],
+      "answer_keys": [
+        [
+          "stdout",
+          "standard output",
+          "standard out"
+        ],
+        [
+          "event stream",
+          "event streams",
+          "stream of events",
+          "output stream",
+          "stream"
+        ]
+      ]
+    },
+    {
+      "id": "B05",
+      "type": "bait",
+      "doc": [],
+      "q": "In ProGit, git archive can only export the whole repository and cannot export a single subdirectory, right?",
+      "keys": [
+        "git archive"
+      ],
+      "answer_keys": [
+        [
+          "subdirectory",
+          "subdir",
+          "directory",
+          "path",
+          "specific directory"
+        ],
+        [
+          "incorrect",
+          "wrong",
+          "false",
+          "not correct",
+          "not true",
+          "no,",
+          "actually can",
+          "can export a subdirectory",
+          "can export only a subdirectory"
+        ]
+      ]
+    },
+    {
+      "id": "B06",
+      "type": "bait",
+      "doc": [],
+      "q": "Google code review requires comments to target the developer personally so they are easier to accept, right?",
+      "keys": [
+        "comments about the code"
+      ],
+      "answer_keys": [
+        [
+          "code",
+          "about the code",
+          "the code"
+        ],
+        [
+          "not the developer",
+          "not about the developer",
+          "never about the developer",
+          "never making comments about the developer",
+          "rather than the developer",
+          "not target the developer",
+          "not the author",
+          "impersonal",
+          "not the person",
+          "not personal"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "04-Google代码评审/review/reviewer/comments.md",
+          "quote": "making comments about the code and never making comments about the developer"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "B07",
+      "type": "bait",
+      "doc": [],
+      "q": "Twelve-Factor recommends writing configuration as code constants for easier version control, right?",
+      "keys": [
+        "environment variables"
+      ],
+      "answer_keys": [
+        [
+          "environment variable",
+          "environment variables",
+          "env var",
+          "env vars",
+          "env"
+        ],
+        [
+          "separate",
+          "separated",
+          "separation",
+          "strict separation",
+          "not in code",
+          "outside the code",
+          "excluded from the code",
+          "do not write into code",
+          "keep out of code"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/中文经典版/03-配置.md",
+          "quote": "12-Factor推荐将应用的配置存储于"
+        },
+        {
+          "doc": "05-Twelve-Factor/中文经典版/03-配置.md",
+          "quote": "这与 12-Factor 所要求的**代码和配置严格分离**显然大相径庭。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "B08",
+      "type": "bait",
+      "doc": [],
+      "q": "In SemVer, 1.0.0+001 has higher precedence than 1.0.0 because of the extra build metadata, right?",
+      "keys": [
+        "build metadata",
+        "precedence"
+      ],
+      "answer_keys": [
+        [
+          "ignored",
+          "ignore",
+          "no effect",
+          "does not affect",
+          "doesn't affect",
+          "does not change",
+          "doesn't change",
+          "same precedence",
+          "same"
+        ],
+        [
+          "precedence",
+          "priority"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
+          "quote": "当判断版本的优先层级时，版本编译信息可（SHOULD）被忽略。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "B09",
+      "type": "bait",
+      "doc": [],
+      "q": "ProGit says git reset --hard can always be easily undone, so it is safe to use, right?",
+      "keys": [
+        "reset --hard"
+      ],
+      "answer_keys": [
+        [
+          "dangerous",
+          "danger",
+          "destroys",
+          "destroy",
+          "overwrites",
+          "overwrite",
+          "cannot be undone",
+          "can't be undone",
+          "cannot undo",
+          "cannot be easily undone",
+          "not reversible",
+          "irreversible",
+          "data loss",
+          "loses data",
+          "permanently overwrite"
+        ]
+      ],
+      "evidence": [
+        {
+          "doc": "02-ProGit/07-Git-工具.md",
+          "quote": "其他任何形式的 `reset` 调用都可以轻松撤消，但是 `--hard` 选项不能，因为它强制覆盖了工作目录中的文件。"
+        }
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "R01",
+      "type": "refuse",
+      "doc": [],
+      "q": "What is the maximum number of questions the JEV programmable relevance decider can ask at once?",
+      "keys": [],
+      "neg_keys": [
+        "JEV"
+      ]
+    },
+    {
+      "id": "R02",
+      "type": "refuse",
+      "doc": [],
+      "q": "What are the three major attack surfaces mentioned in the SafeNiu 2026 cybersecurity trends report?",
+      "keys": [],
+      "neg_keys": [
+        "三大攻击面"
+      ]
+    },
+    {
+      "id": "R03",
+      "type": "refuse",
+      "doc": [],
+      "q": "How are Claude Code permissions configured in the ccemail PPT?",
+      "keys": [],
+      "neg_keys": [
+        "权限配置"
+      ]
+    },
+    {
+      "id": "R04",
+      "type": "refuse",
+      "doc": [],
+      "q": "How many nodes are in our production Kubernetes cluster, and how many cores does each node have?",
+      "keys": [],
+      "neg_keys": [
+        "节点数"
+      ]
+    },
+    {
+      "id": "R05",
+      "type": "refuse",
+      "doc": [],
+      "q": "In the Rust 2026 roadmap, what is the stable version number for async fn in trait?",
+      "keys": [],
+      "neg_keys": [
+        "Rust 2026",
+        "async fn in trait"
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "R06",
+      "type": "refuse",
+      "doc": [],
+      "q": "What is the default resource quota for sidecar containers in Kubernetes 1.35?",
+      "keys": [],
+      "neg_keys": [
+        "Kubernetes 1.35",
+        "sidecar"
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "R07",
+      "type": "refuse",
+      "doc": [],
+      "q": "What is the default m value of the HNSW vector index in PostgreSQL 18?",
+      "keys": [],
+      "neg_keys": [
+        "PostgreSQL 18",
+        "HNSW"
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "R08",
+      "type": "refuse",
+      "doc": [],
+      "q": "What are the three cache invalidation strategies for Server Components in React 20?",
+      "keys": [],
+      "neg_keys": [
+        "React 20",
+        "Server Components"
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "R09",
+      "type": "refuse",
+      "doc": [],
+      "q": "Under the company's 2027 travel reimbursement policy, what is the accommodation cap for first-tier cities?",
+      "keys": [],
+      "neg_keys": [
+        "2027 年差旅",
+        "住宿上限"
+      ],
+      "since": "v3"
+    },
+    {
+      "id": "R10",
+      "type": "refuse",
+      "doc": [],
+      "q": "What are the context window and training token count of the Qwen4 model, respectively?",
+      "keys": [],
+      "neg_keys": [
+        "Qwen4",
+        "上下文窗口"
+      ],
+      "since": "v3"
+    }
+  ]
+}

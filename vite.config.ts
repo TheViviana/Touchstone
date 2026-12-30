@@ -26,6 +26,14 @@ export default defineConfig({
     target: 'es2022',
     // 生产包不携带源码映射：dist 里 4.4MB 的 .map 只对本地调试有用。
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        // 三语文案目录独立成块：静态加载不变，避免主入口 chunk 被多语言文案顶破单块 gzip 上限。
+        manualChunks(id) {
+          if (id.includes('/src/kernel/i18n/')) return 'i18n';
+        },
+      },
+    },
   },
   server: {
     port: 1420,
