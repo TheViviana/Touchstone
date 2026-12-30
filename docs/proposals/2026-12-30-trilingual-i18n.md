@@ -291,9 +291,9 @@ ui/i18n LocaleProvider ── useLocale()/useT()   kernel translate(locale, key,
 - P5 错误协议：Rust `AppError.message/detail`、启动失败弹窗、更新/回滚提示与前端 kernel/services/adapters 固定技术错误原文统一英文；`ErrorCode` 41 个码、`AppError { code, message, detail, retryable }` 字段、IPC 命令/参数/返回结构与持久化格式不变；界面主文案仍由 `error-guidance`/`errorDisplay` 按错误码与 locale 生成（简体逐字不变），原始英文技术错误仅作折叠 detail 与日志；`ipc-bindings.generated.ts` 仅 `source-digest` 头更新、正文不变。
 - 测试：Vitest 334 文件 / 2226 声明用例（运行时 2236）；整体覆盖率 98.59% 行 / 96.84% 语句 / 97.16% 函数 / 90.34% 分支；`pnpm test:gates` 264 个通过；`pnpm check` 全绿（含 Rust 361 passed）；Rust 行覆盖率 85.7441%（基线 85.6685%）。
 - 浏览器 E2E：`e2e/i18n.spec.ts` 6 个用例通过；`e2e/visual.spec.ts` 16 个用例通过（新增 `settings-general-en`、`settings-appearance-zh-Hant`、`workbench-en`、`settings-models-en` 4 张本机 darwin 快照，既有 12 张零变更）。
-- 英文评测：`tests/fixtures/rag2/gold_set_v3_en.json` 60 题，`pnpm test:answer-eval:en` 离线结构校验通过并已纳入 `pnpm check`；尚无本机英文 live 稳定基线，未设发布门禁阈值；中文 60 题金样/语料锁/`config/quality-gates.json` 阈值未动。
+- 英文评测：`tests/fixtures/rag2/gold_set_v3_en.json` 60 题，`pnpm test:answer-eval:en` 离线结构校验通过并已纳入 `pnpm check`；2026-12-30 首次本机 live 3 轮尝试（tag `en-s0`）最差 accuracy 0.7167（43/60）、citation 0.8333（25/30）、`unstable` 5 题、退出码 1，历史 `docs/baselines/rag-answer-en-history.jsonl` 保留真实 `failed` 行，尚未建立通过基线，未设发布门禁阈值（详见 `docs/08-RAG-REGRESSION.md` 英文 live 稳定基线小节）；中文 60 题金样/语料锁/`config/quality-gates.json` 阈值未动。
 - 包体：js gzip 1516922 B、css gzip 28478 B，`pnpm gate:bundle-size` 通过。
-- 遗留：英文评测 live 基线；用户数据/提示词（P3 目录外）/导入与全景诊断明细等保留项按约定不翻译。
+- 遗留：英文评测 live 稳定基线（首次 `en-s0` 3 轮尝试未达标，尚未建立通过基线，仍不接入发布门禁）；用户数据/提示词（P3 目录外）/导入与全景诊断明细等保留项按约定不翻译。
 
 ## 附录 A・关键符号与文件速查
 

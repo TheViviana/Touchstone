@@ -57,7 +57,31 @@ TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval --live
 - **命令**：`pnpm test:answer-eval:en` 做离线结构校验（`pnpm check` 与 `--ci` 均已注册该步骤）；live 用法为 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval:en --live`。英文金样未显式传 `--out` 时报告默认写 `reports/rag-answer-eval-en.json`，live 历史追加到 `docs/baselines/rag-answer-en-history.jsonl`，不写入中文 `rag-answer-history.jsonl`；显式 `--out` 优先，中文金样默认路径与历史不变。
 - **口径**：与中文同口径——`answer_keys` 语义分组满足率 ≥ 0.6 判对；`refuse` 按拒答标记判定（在原有中文关键词外补充英文拒答表达，如 `not mentioned in the knowledge base`、`not covered in the provided`、`cannot determine`、`not enough information`、`cannot answer`、`not in the knowledge base`、`unknown` 等，归一化后匹配）；`bait` 必须命中英文纠错要点，单纯拒答不算通过。
 - **离线/在线边界**：离线只做 `validateGold` 结构校验并打印 `offline schema ok (60 items)`，不访问桥；live 指向隔离桥（8011/8014），生产 8010 只读。
-- **阈值与门禁状态**：`thresholds` 暂按中文现有口径记录在英文 fixture 的 `meta.thresholds`（overall 0.9 / fact 0.85 / multi 0.8 / bait 0.75 / refuse 0.9 / stabilityRuns 3），**不并入** `config/quality-gates.json`，当前不设发布门禁、不冒充通过；原因是尚无本机英文 live 稳定基线证据。英文历史文件仅在 live 时由脚本追加，当前未创建、无历史行。
+- **阈值与门禁状态**：`thresholds` 暂按中文现有口径记录在英文 fixture 的 `meta.thresholds`（overall 0.9 / fact 0.85 / multi 0.8 / bait 0.75 / refuse 0.9 / stabilityRuns 3），**不并入** `config/quality-gates.json`，不接入 `release:check`、不设发布门禁、不冒充通过。2026-12-30 已完成首次本机英文 live 3 轮尝试（tag `en-s0`），未达现有参考阈值，**尚未建立通过基线**（见下节「英文 live 稳定基线」）；英文历史文件仅由 live 脚本追加，当前含 1 条真实 `failed` 行。
+
+### 英文 live 稳定基线（2026-12-30，en-s0）
+
+- **环境**：本机 oMLX `http://127.0.0.1:8000`；隔离 gold 桥端口 8014（不碰生产 8010）；语料 120 篇 / 2743 块 / 1024 维（Crucible 开发基础知识库 `01-完整Markdown知识库`，`TOUCHSTONE_GOLD_CORPUS` 指向该目录，语料锁通过）；嵌入 `bge-m3-mlx-4bit`，对话 `Qwen3.5-9B-OptiQ-4bit`，温度 0；出厂默认检索/重排：`engine=builtin`、`rankMode=fast`、`rerank=false`、`minScore=0`、`topK=8`。
+- **运行**：`TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval:en --live --runs 3 --tag en-s0`，退出码 1；报告 `reports/rag-answer-eval-en.json`（不入库），历史 `docs/baselines/rag-answer-en-history.jsonl` 追加真实 `failed` 行（绑定有效代码提交 `8ce84f866817b60de0aecfbdd9e94bd05944a2e2`）。
+
+| 指标                   | 第 1 轮         | 第 2 轮         | 第 3 轮         | 最差   | 均值   | 门槛 | 判定           |
+| ---------------------- | --------------- | --------------- | --------------- | ------ | ------ | ---- | -------------- |
+| 总准确率               | 0.7667（46/60） | 0.7167（43/60） | 0.7167（43/60） | 0.7167 | 0.7334 | 0.90 | 未通过         |
+| fact                   | 0.7667（23/30） | 0.6667（20/30） | 0.6667（20/30） | 0.6667 | 0.7000 | 0.85 | 未通过         |
+| multi                  | 0.8333（10/12） | 0.8333（10/12） | 0.8333（10/12） | 0.8333 | 0.8333 | 0.80 | 通过           |
+| bait                   | 0.3750（3/8）   | 0.3750（3/8）   | 0.3750（3/8）   | 0.3750 | 0.3750 | 0.75 | 未通过         |
+| refuse                 | 1.0000（10/10） | 1.0000（10/10） | 1.0000（10/10） | 1.0000 | 1.0000 | 0.90 | 通过           |
+| 引用命中（文档级）     | 0.8333（25/30） | 0.8333（25/30） | 0.8333（25/30） | 0.8333 | 0.8333 | 0.85 | 未通过         |
+| 引用支撑（块级，诊断） | 20/30（weak 5） | 20/30（weak 5） | 20/30（weak 5） | 0.6667 | —      | —    | 单列，不入阈值 |
+
+- **稳定性与 miss**：跨轮翻转 `unstable=[F05,F20,F21,M08,M13]`（5 题）；miss 并集 `F02,F04,F14,F19,F22,F26,F30,M02,M08,B01,B04,B05,B06,B09,F05,F20,F21,M13`（18 题）。逐轮 miss：run1 14 题（`F02,F04,F14,F19,F22,F26,F30,M02,M08,B01,B04,B05,B06,B09`）；run2/run3 各 17 题（`F02,F04,F05,F14,F19,F20,F21,F22,F26,F30,M02,M13,B01,B04,B05,B06,B09`）。
+- **判定**：**未通过，尚未建立英文 live 稳定基线**。总准确率最差 0.7167 < 0.90、引用命中 0.8333 < 0.85、fact 0.6667 < 0.85、bait 0.3750 < 0.75，且 `unstable` 非空。历史行保留真实 `failed`，未改阈值、未改英文金样/语料/中文历史、未改变产品默认与桥配置。
+- **错题分析（根因）**：
+  1. **语言口径（主因）**：gold 桥沿用产品默认 `zh-Hans` 系统提示词（未注入 `locale=en` 输出语言指令），模型对英文问题大量用中文作答；英文 `answer_keys` 仅含英文写法，语义正确的中文答案被判错。典型：F04（答“退出状态 0（成功）”未命中 `exit status`/`success`）、F26（答“被忽略/相同优先层级”未命中 `ignored`/`same`）、F30、B01、B04、B05、B06、B09、M02、F20、F21、M13 等。
+  2. **英文判据对同义改写偏严**：F22 答 “allowing current ones to finish” 未命中 `finish current`/`continue processing` 等；F19/M08 用 “resource handle” 未命中 `resource address`/`url`（中文经典版原文为“资源地址”，英文更新稿用 “resource handle”）。
+  3. **检索与双语文档口径**：引用 miss 5 题（`F02,F08,F13,F18,F20`，3 轮一致）均因期望文档未进 top8：F02 期望 `02-ProGit/B-在你的应用中嵌入-Git.md`、F13 期望 `04-Google代码评审/review/developer/handling-comments.md`、F08 期望 `05-Twelve-Factor/更新稿-英文/toc.md` 均不在前 8；F18/F20 期望中文经典版 `03-配置.md`/`07-端口绑定.md`，英文查询实际命中并引用 `更新稿-英文/config.md`/`port-binding.md`。F02 因期望文档未召回而拒答（中文）。
+  4. **模型答错/不稳定**：F14 将同一文档误读为 `.cursorrules/.cursor/...`（实际 `Global/Cursor.gitignore` 为 `.cursorignore`/`.cursorindexingignore`）；F05 第 2/3 轮漏掉 `46.97.239.16` 与 `55920`（第 1 轮命中）。
+- **结论与下一步**：本批不修改英文金样、不调整阈值、不改变产品默认与桥配置。后续独立决策：①英文评测是否显式以 `locale=en`（英文系统提示词 + 输出语言指令）运行，或明确英文金样是否接受中英双语答案键（需先立口径，不得削弱判据）；②英文查询下双语文档的期望文档口径（中文经典版 vs 英文更新稿）；③英文检索召回 F02/F13/F08 与 F18/F20 的版本选择；④英文判据补充等价表述（F22、F19/M08）须逐条附语料引文后再改并重跑。另发现判分脚本分题型阈值已进入退出码，但 `answerHistoryEntry` 未把分题型结果写入历史 `status`（本次总准确率未达标，`status` 仍为 `failed`），后续修脚本需先让代码提交生效再重跑 live。
 
 ## 五、基线（2026-12-26，S0）
 
