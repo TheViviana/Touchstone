@@ -273,6 +273,8 @@ test('英文 refuse 与 fact 答案判分：拒答判据与英文要点均可命
     F10: 'A release ID can be a timestamp or an incrementing number.',
     F14: 'It ignores .cursorignore and .cursorindexingignore.',
     F18: 'Store configuration in environment variables.',
+    // CL-393：F20 第 1 组补语料原句写法 binding to a port（en-s5 中该表述被判据漏收）
+    F20: 'A twelve-factor app is completely self-contained and exports HTTP as a service by binding to a port.',
     F22: 'Stop listening on the port, refuse all new requests, and continue processing requests already received.',
     F27: 'Small CLs are reviewed more quickly and are easier to merge.',
   };

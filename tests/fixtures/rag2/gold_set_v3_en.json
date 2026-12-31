@@ -35,7 +35,7 @@
       "refuse": 0.9,
       "stabilityRuns": 3
     },
-    "enOverrides": "英文金样口径（2026-12-31，CL-387）：①英文双语条目接受中英任一版本，doc 在原中文期望之外增补英文版（F08 + 更新稿-英文/logs.md，F18 + 更新稿-英文/config.md，F20 + 更新稿-英文/port-binding.md）；②F13 问题在 corpus 中有两处等价的“目标”表述，doc 增补 review/reviewer/standard.md；③F02 英文改写补足 JGit 嵌入场景，避免“fetch tags from origin”被读成 git fetch --tags；④F22/B01 的 answer_keys 增补与语料原句等价的英文表述（引文见各自 evidence），B04 判据未放宽（语料原句只写 stdout/标准输出，模型漏答该要点）。 2026-12-31 第二轮（CL-388）：M13 增补“不跟随克隆分发”的英文等价写法（not copied automatically/when you clone 等）；B06 增补 handling-comments.md 原句引文与 personal attack 判据；同时 normalizeAnswer 将排版连字符 U+2010–U+2015/U+2212/U+FF0D 归一为 ASCII \"-\"（修复 self‑contained/1.0.0‑alpha/built‑in 等被误判）。 2026-12-31 第三轮（CL-391）：F10/F19/F23/F25/F26 的 doc 增补对应英文版（更新稿-英文/build-release-run.md、backing-services.md、06-语义化版本/语义化版本2.0.0-英文.md），evidence 补英文原句引文，F23 判据补 leading zeroes 写法；英文金样不再需要答案键锚点例外。"
+    "enOverrides": "英文金样口径（2026-12-31，CL-387）：①英文双语条目接受中英任一版本，doc 在原中文期望之外增补英文版（F08 + 更新稿-英文/logs.md，F18 + 更新稿-英文/config.md，F20 + 更新稿-英文/port-binding.md）；②F13 问题在 corpus 中有两处等价的“目标”表述，doc 增补 review/reviewer/standard.md；③F02 英文改写补足 JGit 嵌入场景，避免“fetch tags from origin”被读成 git fetch --tags；④F22/B01 的 answer_keys 增补与语料原句等价的英文表述（引文见各自 evidence），B04 判据未放宽（语料原句只写 stdout/标准输出，模型漏答该要点）。 2026-12-31 第二轮（CL-388）：M13 增补“不跟随克隆分发”的英文等价写法（not copied automatically/when you clone 等）；B06 增补 handling-comments.md 原句引文与 personal attack 判据；同时 normalizeAnswer 将排版连字符 U+2010–U+2015/U+2212/U+FF0D 归一为 ASCII \"-\"（修复 self‑contained/1.0.0‑alpha/built‑in 等被误判）。 2026-12-31 第三轮（CL-391）：F10/F19/F23/F25/F26 的 doc 增补对应英文版（更新稿-英文/build-release-run.md、backing-services.md、06-语义化版本/语义化版本2.0.0-英文.md），evidence 补英文原句引文，F23 判据补 leading zeroes 写法；英文金样不再需要答案键锚点例外。 2026-12-31 第四轮（CL-393）：F20 第 1 组答案键补语料原句等价写法 binding to a port（更新稿-英文/port-binding.md 第 5 行 “A twelve-factor app is completely self-contained and exports HTTP as a service by binding to a port.”，第 30、35 行亦为 binding to a port），保留 port binding / port-binding；依据为 en-s5 中 Qwen3.5-9B 答 “by binding to a port” 被判据漏收。中文金样 gold_set_v3.json 的 F20 未动。"
   },
   "items": [
     {
@@ -517,7 +517,8 @@
       "answer_keys": [
         [
           "port binding",
-          "port-binding"
+          "port-binding",
+          "binding to a port"
         ],
         [
           "self-contained",
