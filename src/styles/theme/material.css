@@ -35,81 +35,272 @@ html[data-material='on'] body {
 html[data-material='on'] .app-shell {
   background: transparent;
 }
-/* 材质开启：窗口级面板成为厚玻璃板（ADR 0044）。
-   面保持平整，质感只出现在边缘：顶缘一线光、内侧一线、外缘一枚发丝、下方一道短影。
-   固定弹层（设置/暂存编辑/图片灯箱）已 Portal 到 body，窗口不再包含 fixed 后代，
-   因此可以安全使用 backdrop-filter，不会劫持弹层定位。 */
-html[data-material='on'] .app-titlebar,
-html[data-material='on'] .app-statusbar,
-html[data-material='on'] .left-nav,
-html[data-material='on'] .sidebar,
-html[data-material='on'] .editor,
-html[data-material='on'] .rail,
-html[data-material='on'] .chat-sessions,
-html[data-material='on'] .chat-main,
-html[data-material='on'] .citation-inspector,
-html[data-material='on'] .knowledge-view,
-html[data-material='on'] .route-placeholder,
-html[data-material='on'] .panorama-panel,
-html[data-material='on'] .editor-modal__panel {
-  position: relative;
+
+/* ================= 液态玻璃 v2（ADR 0095）：只改材质，几何冻结 =================
+   四参数：--band 3px 清晰边带 / --lens-blur 5px 内部磨砂 / --ring-blur 1px 边缘采样 /
+   --chroma 0（顶光、内影、彩边一律归零，发丝边改由容器自身的 1px border 承担）。
+
+   每块玻璃只有三层，全部是容器内部的绝对定位覆盖层，不参与任何布局计算：
+     ::before  内缩一个 band，铺底色 + 内部磨砂（最外 3px 因此保持清晰）
+     ::after   用 mask 挖出 band 环，只做 1px 采样位移（边缘见光）
+     容器自身   1px 发丝边（--line），不加 transform / margin / padding / 负 inset
+   材质开关只改颜色、透明度与模糊；位置、尺寸、圆角、状态判定区一律不动。 */
+
+/* 厚玻璃：窗口面板与浮层。底色搬进内缩覆盖层，自身只留发丝边。 */
+html[data-material='on']
+  :is(
+    .app-titlebar,
+    .app-statusbar,
+    .left-nav,
+    .sidebar,
+    .editor,
+    .rail,
+    .chat-sessions,
+    .chat-main,
+    .citation-inspector,
+    .knowledge-view,
+    .route-placeholder,
+    .panorama-panel,
+    .settings-modal,
+    .onboarding-modal,
+    .rail__pending-pop,
+    .outline-tip,
+    .task-menu__popover,
+    .chat-header-menu__pop,
+    .popover,
+    .palette,
+    .model-picker__menu,
+    .skill-picker__menu,
+    .editor-modal__panel
+  ) {
+  --glass-r: var(--r-card);
+  --glass-tint: var(--surface-1);
   border-color: var(--glass-border);
-  box-shadow: var(--glass-panel-shadow);
+  background-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 只有静态面板需要补一个定位上下文来托住覆盖层；已经是 absolute/fixed 的浮层一律不碰
+   position，否则 top/right 会从「相对锚点」退化成「相对自身静态位置」，浮层会整块跑位。 */
+html[data-material='on']
+  :is(
+    .app-statusbar,
+    .left-nav,
+    .sidebar,
+    .editor,
+    .rail,
+    .chat-sessions,
+    .chat-main,
+    .citation-inspector,
+    .knowledge-view,
+    .route-placeholder,
+    .panorama-panel,
+    .onboarding-modal,
+    .palette,
+    .editor-modal__panel
+  ) {
+  position: relative;
+}
+
+/* 底色按既有厚度取令牌：正文面板最厚，导航与栏位更薄，浮层最厚。 */
+html[data-material='on'] .editor,
+html[data-material='on'] .chat-main,
+html[data-material='on'] .citation-inspector {
+  --glass-tint: var(--glass-content-bg);
+}
+html[data-material='on'] .left-nav {
+  --glass-tint: var(--rail-surface);
+}
+html[data-material='on'] .app-statusbar {
+  --glass-tint: var(--chrome-surface);
+}
+/* 浮层最厚：底色取 --pop-bg，几乎不透明，只留一线背景。 */
+html[data-material='on']
+  :is(
+    .settings-modal,
+    .onboarding-modal,
+    .rail__pending-pop,
+    .outline-tip,
+    .task-menu__popover,
+    .chat-header-menu__pop,
+    .popover,
+    .palette,
+    .model-picker__menu,
+    .skill-picker__menu,
+    .editor-modal__panel
+  ) {
+  --glass-tint: var(--pop-bg);
+}
+
+/* 内部磨砂层与边缘带：两块玻璃共用同一套几何，只有内缩量与模糊量不同。 */
+html[data-material='on']
+  :is(
+    .app-titlebar,
+    .app-statusbar,
+    .left-nav,
+    .sidebar,
+    .editor,
+    .rail,
+    .chat-sessions,
+    .chat-main,
+    .citation-inspector,
+    .knowledge-view,
+    .route-placeholder,
+    .panorama-panel,
+    .settings-modal,
+    .onboarding-modal,
+    .rail__pending-pop,
+    .outline-tip,
+    .task-menu__popover,
+    .chat-header-menu__pop,
+    .popover,
+    .palette,
+    .model-picker__menu,
+    .skill-picker__menu,
+    .editor-modal__panel
+  )::before {
+  content: '';
+  position: absolute;
+  inset: var(--band);
+  z-index: -1;
+  border-radius: calc(var(--glass-r) - var(--band) + 2px);
+  background-color: var(--glass-tint);
   backdrop-filter: var(--glass-panel-blur);
   -webkit-backdrop-filter: var(--glass-panel-blur);
+  pointer-events: none;
 }
 
-/* 正文面板（编辑区与会话主区）再厚一档，长篇阅读不随背景流动（ADR 0044）。 */
-html[data-material='on'] .editor,
-html[data-material='on'] .chat-main {
-  background-color: var(--glass-content-bg);
+html[data-material='on']
+  :is(
+    .app-titlebar,
+    .app-statusbar,
+    .left-nav,
+    .sidebar,
+    .editor,
+    .rail,
+    .chat-sessions,
+    .chat-main,
+    .citation-inspector,
+    .knowledge-view,
+    .route-placeholder,
+    .panorama-panel,
+    .settings-modal,
+    .onboarding-modal,
+    .rail__pending-pop,
+    .outline-tip,
+    .task-menu__popover,
+    .chat-header-menu__pop,
+    .popover,
+    .palette,
+    .model-picker__menu,
+    .skill-picker__menu,
+    .editor-modal__panel
+  )::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: var(--band) solid transparent;
+  border-radius: inherit;
+  /* 只留 border-box 减去 content-box 的 band 环，环内不做任何渐变。 */
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  backdrop-filter: var(--glass-ring-blur);
+  -webkit-backdrop-filter: var(--glass-ring-blur);
+  pointer-events: none;
 }
 
-/* 面板内嵌卡片：比面板更实一层，只补顶缘一线光与外缘发丝，不铺面渐变。 */
-html[data-material='on'] .stat,
-html[data-material='on'] .settings-card,
-html[data-material='on'] .settings-editor-preview,
-html[data-material='on'] .rail-link,
-html[data-material='on'] .concept,
-html[data-material='on'] .import-dropzone,
-html[data-material='on'] .staging-item,
-html[data-material='on'] .staging-diff,
-html[data-material='on'] .coverage-card,
-html[data-material='on'] .coverage-block,
-html[data-material='on'] .job-log__item,
-html[data-material='on'] .chat-composer,
-html[data-material='on'] .citation-inspector__item,
-html[data-material='on'] .citation-card,
-html[data-material='on'] .knowledge-stat,
-html[data-material='on'] .knowledge-hit,
-html[data-material='on'] .knowledge-doc-group,
-html[data-material='on'] .knowledge-verify-result,
-html[data-material='on'] .writing-panel,
-html[data-material='on'] .panorama-node,
-html[data-material='on'] .panorama-inference,
-html[data-material='on'] .panorama-edge,
-html[data-material='on'] .panorama-doc__body {
+/* 面板内嵌卡片：底色留在容器上，只补内部磨砂、发丝边与一圈边缘带。
+   卡片不是层叠上下文，边缘带压到底色之下会被 78% 的底色吃掉，因此画在内容之上——
+   它只覆盖卡片内边距里最外 3px 一圈，不进入文字区，也不新增层叠上下文。 */
+html[data-material='on']
+  :is(
+    .stat,
+    .settings-card,
+    .settings-editor-preview,
+    .rail-link,
+    .concept,
+    .import-dropzone,
+    .staging-item,
+    .staging-diff,
+    .coverage-card,
+    .coverage-block,
+    .job-log__item,
+    .chat-composer,
+    .citation-inspector__item,
+    .citation-card,
+    .knowledge-stat,
+    .knowledge-hit,
+    .knowledge-doc-group,
+    .knowledge-verify-result,
+    .writing-panel,
+    .panorama-node,
+    .panorama-inference,
+    .panorama-edge,
+    .panorama-doc__body
+  ) {
+  position: relative;
   border-color: var(--glass-border);
-  box-shadow: var(--glass-inner-shadow);
+  box-shadow: none;
   backdrop-filter: var(--glass-inner-blur);
   -webkit-backdrop-filter: var(--glass-inner-blur);
 }
 
-/* 浮层最厚：设置窗口、命令面板、任务菜单、模型菜单与暂存编辑弹窗统一收口。 */
-html[data-material='on'] .settings-modal,
-html[data-material='on'] .rail__pending-pop,
-html[data-material='on'] .outline-tip,
-html[data-material='on'] .task-menu__popover,
-html[data-material='on'] .popover,
-html[data-material='on'] .palette,
-html[data-material='on'] .model-picker__menu,
-html[data-material='on'] .editor-modal__panel {
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-pop-shadow);
+html[data-material='on']
+  :is(
+    .stat,
+    .settings-card,
+    .settings-editor-preview,
+    .rail-link,
+    .concept,
+    .import-dropzone,
+    .staging-item,
+    .staging-diff,
+    .coverage-card,
+    .coverage-block,
+    .job-log__item,
+    .chat-composer,
+    .citation-inspector__item,
+    .citation-card,
+    .knowledge-stat,
+    .knowledge-hit,
+    .knowledge-doc-group,
+    .knowledge-verify-result,
+    .writing-panel,
+    .panorama-node,
+    .panorama-inference,
+    .panorama-edge,
+    .panorama-doc__body
+  )::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: var(--band) solid transparent;
+  border-radius: inherit;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  backdrop-filter: var(--glass-ring-blur);
+  -webkit-backdrop-filter: var(--glass-ring-blur);
+  pointer-events: none;
 }
 
-/* 单一状态：悬停、选中、展开共用同一块薄玻璃——只加顶缘一线光与外缘发丝，
-   不再各自造渐变、重投影或发光；主色仍只表达「当前选中」。 */
+/* 单一状态：悬停、选中、展开共用同一块薄玻璃——只换底色与描边，不再各自造高光或投影；
+   主色仍只表达「当前选中」。 */
 html[data-material='on']
   :is(
     .left-nav__item:hover:not(:disabled),
@@ -121,11 +312,9 @@ html[data-material='on']
     .palette__item:hover,
     .model-picker__option:hover
   ) {
-  border-color: var(--glass-border);
+  border-color: var(--glass-state-edge);
   background-color: var(--glass-state);
-  box-shadow:
-    inset 0 1px 0 var(--glass-state-rim),
-    0 0 0 1px var(--glass-state-edge);
+  box-shadow: none;
 }
 
 html[data-material='on']
@@ -134,29 +323,20 @@ html[data-material='on']
     .note-item--active,
     .seg__btn[aria-pressed='true'],
     .button--icon[aria-pressed='true'],
-    .concept[data-open='true']
-  ) {
-  box-shadow:
-    inset 0 1px 0 var(--glass-state-rim),
-    0 0 0 1px var(--glass-state-edge);
-}
-
-/* 带主色边或主色底的选中项保留主色，只补顶缘一线光，避免多出第二道外圈。 */
-html[data-material='on']
-  :is(
+    .concept[data-open='true'],
     .settings-nav__item[aria-current='page'],
     .settings-choice[aria-checked='true'],
     .chip[aria-pressed='true']
   ) {
-  box-shadow: inset 0 1px 0 var(--glass-state-rim);
+  box-shadow: none;
 }
 
-/* 输入框是浅玻璃槽：面平整，顶缘一线光，外缘发丝；焦点仍由主色边承担。 */
+/* 输入框是浅玻璃槽：底色来自 --glass-control，描边走发丝边，焦点仍由主色边承担。 */
 html[data-material='on'] :is(.input, .chat-composer):not(:focus-within),
 html[data-material='on'] .settings-nav__search:not(:focus-within) {
   border-color: var(--glass-edge);
   background-color: var(--glass-control);
-  box-shadow: inset 0 1px 0 var(--glass-control-rim);
+  box-shadow: none;
 }
 
 html[data-material='on'] :is(.input, .chat-composer):not(:focus-within):hover,
@@ -164,16 +344,14 @@ html[data-material='on'] .settings-nav__search:not(:focus-within):hover {
   border-color: var(--glass-state-edge);
 }
 
-/* 默认按钮是浅玻璃控件：不抢主操作的主色，只保留顶缘一线光与一枚接触影。 */
+/* 默认按钮是浅玻璃控件：不抢主操作的主色，只保留底色与描边。 */
 html[data-material='on']
   .button:not(.button--accent):not(.button--soft):not(.button--ghost):not(.button--danger):not(
     [aria-pressed='true']
   ) {
   border-color: var(--glass-edge);
   background-color: var(--glass-control);
-  box-shadow:
-    inset 0 1px 0 var(--glass-control-rim),
-    0 1px 2px var(--glass-contact);
+  box-shadow: none;
 }
 
 html[data-material='on']
@@ -189,5 +367,5 @@ html[data-material='on']
     [aria-pressed='true']
   ):active:not(:disabled) {
   background-color: var(--glass-state);
-  box-shadow: inset 0 1px 0 var(--glass-control-rim);
+  box-shadow: none;
 }

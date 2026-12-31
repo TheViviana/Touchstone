@@ -33,6 +33,27 @@
 
 ## 四、记录（倒序）
 
+### CL-390 · 2026-12-31 · 外观 · 液态玻璃按四参数重做（几何冻结），发丝边取代四道收口
+
+- 依据：用户工作单《液态玻璃效果修正提示词 v1（砚 Touchstone）》四项参数（边缘带 3px、内部磨砂 5px、边缘采样 1px、收口/色散 0）与几何冻结六条；ADR 0044 第 6 条「材质开启时 20px 圆角、8px 缝隙不改变」与该工作单冲突，按工作单「如需更新另开 ADR」另立 ADR 0095，ADR 0044 结论不改。
+- 改动文件：
+  - `src/styles/theme/material.css`（重写为 v2 三层覆盖层：面板/浮层用负层级 `::before` 内缩 `--band` 铺 `--glass-tint` + `--glass-panel-blur`、`::after` 用两层 mask + `mask-composite: exclude` 挖 band 环做 `--glass-ring-blur` 的 1px 采样；内嵌卡片底色留在容器、只补内部磨砂与 `z-index: 0` 的环；只给静态面板补 `position: relative` 定位上下文，`absolute`/`fixed` 浮层不改 `position`；状态、输入框与默认按钮收敛为同一块薄玻璃，阴影全部 `none`） 194→351 行。
+  - `src/styles/tokens.css`（新增共享四参数 `--band: 3px` / `--lens-blur: 5px` / `--ring-blur: 1px` / `--chroma: 0` 与 `--glass-ring-blur`；`--pop-bg` 与 `--surface-1` 等混合比例抬到可读性下限 72% 以上（面板 72%、卡片 78%、内嵌槽 84%、rail 72%、chrome 76%、正文面板 82%、浮层 96%）；`--glass-border` 由 `transparent` 改 `var(--line)`；收口令牌全部 `none`/`transparent`；删除 `[data-material='on']` 里的 `--r-card/--r-inner/--gap` 几何块，`prefers-reduced-transparency` 改为四参数归零） 459→466 行。
+  - `tests/config/material-css.test.ts`（mask 禁令改为「命中 `mask-composite` 的规则必须消费 `var(--glass-ring-blur)`、只写 `exclude`、不带 `background-image`」；reduced-transparency 断言由 `--r-card: 12px` 改 `--band: 0px`；新增「材质分支不得携带几何令牌」用例）6 条。
+  - `e2e/workspace.spec.ts`（液态玻璃用例改读 `::before`/`::after` 计算样式：radius 12px、gap 3px、面板 `backdrop-filter: none`、`::before` inset 3px + `blur(5px)` + 底色不透明度 ≥0.7、`::after` `blur(1px)`；新增浮层 `position` 断言——任务浮层必须仍为 `absolute`、命令面板为 `relative`）。
+  - `e2e/visual.spec.ts-snapshots/workbench-material-light-darwin.png`、`workbench-material-dark-darwin.png`（`--update-snapshots` 重生成）。
+  - `docs/adr/0095-liquid-glass-v2-four-params-and-geometry-freeze.md`（新建）、`docs/adr/README.md`（登记索引、下一位 0096）、`docs/09-UI-STYLE-PROMPT.md` 第八节、`docs/04-USER-GUIDE.md` 外观说明、`docs/baselines/css-lines.json`、`Prompt.md` 第七节用例数、`docs/ChangeLog.md` 本条目。
+  - 未改：配色、字体、圆角与缝隙值、信息架构、`data-testid`/`aria-*`、ADR 0044 正文、其他未提交的 RAG 相关改动。
+- 验证命令与结果：
+  - 几何冻结（webkit 1360×860@2x）：`.app-titlebar`(3,3,1354,36) / `.app-titlebar__drag`(79,4,1107,34) / `.app-titlebar__actions`(1192,7,156,28) / `.app-body`(3,42,1354,784) / `.app-statusbar`(3,829,1354,28) / `.task-menu__popover`(956,39,360,78) 在 on 与 off 两侧 **x/y/w/h 差值全 0**；标题栏越界扫描 `overflow: []`；浅/深 × base/popover/palette/settings 全页元素按类名序号对齐对比 81/89/106/190、81/89/106/190，`differingCount` 全 0。
+  - 变量审计：on = band `3px` / lens `5px` / ring `1px` / chroma `0` / gap `3px` / rCard `12px` / rInner `10px`；off = `0px/0px/0px/0` + `gap 3px` / `rCard 12px` / `rInner 10px`。
+  - `pnpm exec vitest run tests/config/material-css.test.ts` → 6 passed；`pnpm test:unit` → 334 文件 / 2237 用例 passed（声明 2227）；`pnpm exec playwright test` → 63 passed（含重生成的液态玻璃视觉快照）；`pnpm build` → 退出码 0。
+  - 首轮回归：`absolute` 浮层（`.task-menu__popover`）被材质规则改写 `position` 后 y 从 39 退到 -18（浮层被窗口裁掉），定位上下文改为只作用于静态面板后回到 39，并补了 e2e 断言。
+  - 门禁：`pnpm gate:file-size` → `file-size: ok`；`pnpm gate:baseline` → `baseline: ok (覆盖率基线 98.59%/90.34%、Rust 85.6685%、用例 2227 个)`；`pnpm gate:test-count` → `test-count: ok (runtime 2237, source 2227, files 334, each 5)`；`pnpm gate:adr` → `adr: ok (95 docs)`；`pnpm gate:changelog` → `changelog: ok (CL-001..CL-390, archived 264)`；`pnpm gate:paths` / `gate:license` / `gate:flaky` / `gate:ipc` / `gate:reg` / `gate:i18n` / `gate:bundle-size` → 均 ok；`pnpm format:check` → 全绿；`pnpm lint` → 0 error 0 warning；`pnpm typecheck` → 退出码 0；`pnpm build` → `✓ built`，退出码 0。
+  - `pnpm check` → 在 `gate:docs` 停住：`DOC_MISSING docs/08-RAG-REGRESSION.md -> config.md`。该行来自本轮之前就已在工作区的 RAG 文档改动（英文引语里的 `config.md` 相对链接被文档门禁当成仓库内链接），与本次材质无关：在 `HEAD` 的干净 worktree 里跑 `node scripts/gates/docs.mjs` 为 `docs: ok`，可确认是本条之外的既有未提交改动引起；本次未改该文件。
+- 结论：**通过**。材质在保持几何完全不变的前提下换成「3px 边带 + 5px 磨砂 + 1px 采样」的平玻璃，收口高光/投影/彩边归零，边界只由 1px 发丝边与边带承担；浅深两色可读性靠 72% 以上底色保证。
+- 遗留项：老工作单要求的 `.p-blur/.p-lens/.p-tint/.p-rim` 四类名在仓库中不存在（只在预览页里），本次以伪元素三层等价实现并在 ADR 0095 据实记录；`--chroma` 保留为令牌但只做归零，未实现 0 以外的色散分支；深色主题下浮层透出的底层文字在 4x 放大时仍有极淡鬼影（4% 透出，属设计内「只留一线背景」）；改动未 commit / push。
+
 ### CL-389 · 2026-12-31 · RAG 评测 · 英文金样纳入 `rag-gold-check` 的 `checkGold` 校验，5 题遗留登记例外
 
 - 依据：用户决策 P0「提交文档并推送 + 给英文 gold 加 `checkGold` 门禁校验（允许 7 条历史遗留进已知例外表）」；CL-388 遗留项（`pnpm test:rag-gold` 的 `GOLD_PATH` 原只硬编码中文金样，英文金样内容漂移不进任何校验）。

@@ -49,7 +49,8 @@ test('材质块不允许渐变、饱和度或亮度增益，旧渐变令牌不�
   // Playwright 无法模拟 prefers-reduced-transparency，这条回退只能留在源码层。
   expect(tokensCss).toContain('@media (prefers-reduced-transparency: reduce)');
   expect(tokensCss).toMatch(/prefers-reduced-transparency: reduce[\s\S]*--glass-panel-blur: none/);
-  expect(tokensCss).toMatch(/prefers-reduced-transparency: reduce[\s\S]*--r-card: 12px/);
+  // v2 起几何令牌不再随材质开关变化，回落时只需把四参数归零（ADR 0095）。
+  expect(tokensCss).toMatch(/prefers-reduced-transparency: reduce[\s\S]*--band: 0px/);
 });
 
 test('材质关闭时不残留玻璃模糊与混色，默认仍是实色', () => {
@@ -59,8 +60,8 @@ test('材质关闭时不残留玻璃模糊与混色，默认仍是实色', () =>
   expect(off).not.toContain('color-mix');
 });
 
-test('窗口、内嵌卡与浮层不铺背景渐变、不创建 isolation、不用 mask 合成', () => {
-  const start = appCss.indexOf("html[data-material='on'] .app-titlebar");
+test('窗口、内嵌卡与浮层不铺背景渐变、不创建 isolation、不用 mask 铺渐变亮边', () => {
+  const start = appCss.indexOf('/* ================= 液态玻璃 v2');
   expect(start).toBeGreaterThan(-1);
   const material = appCss.slice(start);
   // 结构锚点：三段材质规则都必须存在，否则下面的禁令会空转。
@@ -69,7 +70,29 @@ test('窗口、内嵌卡与浮层不铺背景渐变、不创建 isolation、不�
   }
   expect(material).not.toContain('background-image');
   expect(material).not.toContain('isolation');
-  expect(material).not.toContain('mask-composite');
+  // mask 只允许用来把边缘带挖成环（ADR 0095）：命中 mask-composite 的规则必须消费
+  // --glass-ring-blur，且只写 exclude；不用 mask 画渐变亮边。
+  const maskRules = material.match(/[^{}]+\{[^{}]*mask-composite[^{}]*\}/g) ?? [];
+  expect(maskRules.length).toBeGreaterThan(0);
+  for (const rule of maskRules) {
+    expect(rule).toContain('var(--glass-ring-blur)');
+    expect(rule).toContain('mask-composite: exclude');
+    expect(rule).not.toContain('background-image');
+  }
+});
+
+test('材质分支不得携带几何令牌：缝隙与圆角不随材质开关变化', () => {
+  // ADR 0095：--gap / --r-card / --r-inner 一旦写进 [data-material] 分支，
+  // 材质开关就会移动窗口面板，这是标题栏左右各移 5px、交通灯错位的根因。
+  const branches = [...tokensCss.matchAll(/\[data-material[^{]*\{[^}]*\}/g)].map(
+    (match) => match[0],
+  );
+  expect(branches.length).toBeGreaterThan(0);
+  for (const branch of branches) {
+    for (const token of ['--gap:', '--r-card:', '--r-inner:']) {
+      expect(branch).not.toContain(token);
+    }
+  }
 });
 
 test('动态背景画布不承担窗口磨砂，也不在画布上铺渐变', () => {
