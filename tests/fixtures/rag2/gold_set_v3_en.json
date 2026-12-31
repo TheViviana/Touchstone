@@ -35,7 +35,7 @@
       "refuse": 0.9,
       "stabilityRuns": 3
     },
-    "enOverrides": "英文金样口径（2026-12-31，CL-387）：①英文双语条目接受中英任一版本，doc 在原中文期望之外增补英文版（F08 + 更新稿-英文/logs.md，F18 + 更新稿-英文/config.md，F20 + 更新稿-英文/port-binding.md）；②F13 问题在 corpus 中有两处等价的“目标”表述，doc 增补 review/reviewer/standard.md；③F02 英文改写补足 JGit 嵌入场景，避免“fetch tags from origin”被读成 git fetch --tags；④F22/B01 的 answer_keys 增补与语料原句等价的英文表述（引文见各自 evidence），B04 判据未放宽（语料原句只写 stdout/标准输出，模型漏答该要点）。 2026-12-31 第二轮（CL-388）：M13 增补“不跟随克隆分发”的英文等价写法（not copied automatically/when you clone 等）；B06 增补 handling-comments.md 原句引文与 personal attack 判据；同时 normalizeAnswer 将排版连字符 U+2010–U+2015/U+2212/U+FF0D 归一为 ASCII \"-\"（修复 self‑contained/1.0.0‑alpha/built‑in 等被误判）。"
+    "enOverrides": "英文金样口径（2026-12-31，CL-387）：①英文双语条目接受中英任一版本，doc 在原中文期望之外增补英文版（F08 + 更新稿-英文/logs.md，F18 + 更新稿-英文/config.md，F20 + 更新稿-英文/port-binding.md）；②F13 问题在 corpus 中有两处等价的“目标”表述，doc 增补 review/reviewer/standard.md；③F02 英文改写补足 JGit 嵌入场景，避免“fetch tags from origin”被读成 git fetch --tags；④F22/B01 的 answer_keys 增补与语料原句等价的英文表述（引文见各自 evidence），B04 判据未放宽（语料原句只写 stdout/标准输出，模型漏答该要点）。 2026-12-31 第二轮（CL-388）：M13 增补“不跟随克隆分发”的英文等价写法（not copied automatically/when you clone 等）；B06 增补 handling-comments.md 原句引文与 personal attack 判据；同时 normalizeAnswer 将排版连字符 U+2010–U+2015/U+2212/U+FF0D 归一为 ASCII \"-\"（修复 self‑contained/1.0.0‑alpha/built‑in 等被误判）。 2026-12-31 第三轮（CL-391）：F10/F19/F23/F25/F26 的 doc 增补对应英文版（更新稿-英文/build-release-run.md、backing-services.md、06-语义化版本/语义化版本2.0.0-英文.md），evidence 补英文原句引文，F23 判据补 leading zeroes 写法；英文金样不再需要答案键锚点例外。"
   },
   "items": [
     {
@@ -240,7 +240,8 @@
       "id": "F10",
       "type": "fact",
       "doc": [
-        "05-Twelve-Factor/中文经典版/05-构建发布运行.md"
+        "05-Twelve-Factor/中文经典版/05-构建发布运行.md",
+        "05-Twelve-Factor/更新稿-英文/build-release-run.md"
       ],
       "q": "What formats can a release ID use?",
       "keys": [
@@ -262,6 +263,12 @@
           "growing number",
           "v100"
         ]
+      ],
+      "evidence": [
+        {
+          "doc": "05-Twelve-Factor/更新稿-英文/build-release-run.md",
+          "quote": "Every release should always have a unique release ID, such as a timestamp of the release (for example, `2011-04-06-20:32:17`) or an incrementing number (such as `v100`)."
+        }
       ]
     },
     {
@@ -464,7 +471,8 @@
       "id": "F19",
       "type": "fact",
       "doc": [
-        "05-Twelve-Factor/中文经典版/04-后端服务.md"
+        "05-Twelve-Factor/中文经典版/04-后端服务.md",
+        "05-Twelve-Factor/更新稿-英文/backing-services.md"
       ],
       "q": "When a 12-Factor app switches from local MySQL to Amazon RDS, what needs to be changed?",
       "keys": [
@@ -487,6 +495,10 @@
         {
           "doc": "05-Twelve-Factor/中文经典版/04-后端服务.md",
           "quote": "仅需修改配置中的资源地址。"
+        },
+        {
+          "doc": "05-Twelve-Factor/更新稿-英文/backing-services.md",
+          "quote": "The code for a twelve-factor app makes no distinction between local and third-party services; to the app, both are _attached resources_, accessed via a URL or other locator/credentials stored in the [config](config.md)."
         }
       ],
       "since": "v3"
@@ -620,7 +632,8 @@
       "id": "F23",
       "type": "fact",
       "doc": [
-        "06-语义化版本/语义化版本2.0.0-中文.md"
+        "06-语义化版本/语义化版本2.0.0-中文.md",
+        "06-语义化版本/语义化版本2.0.0-英文.md"
       ],
       "q": "What is the format of a SemVer standard version number, and can numbers have leading zeros?",
       "keys": [
@@ -646,13 +659,18 @@
           "leading zeros",
           "pad with zero",
           "padded with zeros",
-          "zero padding"
+          "zero padding",
+          "leading zeroes"
         ]
       ],
       "evidence": [
         {
           "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
           "quote": "标准的版本号必须（MUST）采用 X.Y.Z 的格式，其中 X、Y 和 Z 为非负的整数，且禁止（MUST NOT）在数字前方补零。"
+        },
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-英文.md",
+          "quote": "A normal version number MUST take the form X.Y.Z where X, Y, and Z are non-negative integers, and MUST NOT contain leading zeroes."
         }
       ],
       "since": "v3"
@@ -689,7 +707,8 @@
       "id": "F25",
       "type": "fact",
       "doc": [
-        "06-语义化版本/语义化版本2.0.0-中文.md"
+        "06-语义化版本/语义化版本2.0.0-中文.md",
+        "06-语义化版本/语义化版本2.0.0-英文.md"
       ],
       "q": "In SemVer, what does a major version of 0 (0.y.z) mean?",
       "keys": [
@@ -716,6 +735,10 @@
         {
           "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
           "quote": "主版本号为零（0.y.z）的软件处于开发初始阶段，一切都可能随时被改变。这样的公共 API 不应该被视为稳定版。"
+        },
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-英文.md",
+          "quote": "Major version zero (0.y.z) is for initial development. Anything MAY change at any time. The public API SHOULD NOT be considered stable."
         }
       ],
       "since": "v3"
@@ -724,7 +747,8 @@
       "id": "F26",
       "type": "fact",
       "doc": [
-        "06-语义化版本/语义化版本2.0.0-中文.md"
+        "06-语义化版本/语义化版本2.0.0-中文.md",
+        "06-语义化版本/语义化版本2.0.0-英文.md"
       ],
       "q": "In SemVer, does build metadata affect version precedence?",
       "keys": [
@@ -752,6 +776,10 @@
         {
           "doc": "06-语义化版本/语义化版本2.0.0-中文.md",
           "quote": "当判断版本的优先层级时，版本编译信息可（SHOULD）被忽略。因此当两个版本只有在版本编译信息有差别时，属于相同的优先层级。"
+        },
+        {
+          "doc": "06-语义化版本/语义化版本2.0.0-英文.md",
+          "quote": "Build metadata MUST be ignored when determining version precedence. Thus two versions that differ only in the build metadata, have the same precedence."
         }
       ],
       "since": "v3"

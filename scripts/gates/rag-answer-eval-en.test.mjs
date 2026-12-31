@@ -24,23 +24,63 @@ const zh = JSON.parse(
 const CJK = /[\u4e00-\u9fff]/;
 
 /**
- * 英文金样相对 v3 的登记例外（CL-387，理由写在 meta.enOverrides）：
+ * 英文金样相对 v3 的登记例外（CL-387/CL-391，理由写在 meta.enOverrides）：
  * - doc：英文双语条目增补英文版本（中英任一版本均可接受）；F13 增补同义答案文档。
- * - evidence：为英文等价判据补语料原句（B01 原先无引文）。
+ * - evidence：为英文等价判据补语料原句（B01 原先无引文；CL-391 为 F10/F19/F23/F25/F26 补英文原句）。
  * 除登记项外，doc / evidence / neg_keys / src_chunk / since 必须与 v3 完全一致。
  */
 const EN_DOC_ADDITIONS = {
   F08: ['05-Twelve-Factor/更新稿-英文/logs.md'],
+  F10: ['05-Twelve-Factor/更新稿-英文/build-release-run.md'],
   F13: ['04-Google代码评审/review/reviewer/standard.md'],
   F18: ['05-Twelve-Factor/更新稿-英文/config.md'],
+  F19: ['05-Twelve-Factor/更新稿-英文/backing-services.md'],
   F20: ['05-Twelve-Factor/更新稿-英文/port-binding.md'],
+  F23: ['06-语义化版本/语义化版本2.0.0-英文.md'],
+  F25: ['06-语义化版本/语义化版本2.0.0-英文.md'],
+  F26: ['06-语义化版本/语义化版本2.0.0-英文.md'],
 };
 const EN_EVIDENCE_ADDITIONS = {
+  F10: [
+    {
+      doc: '05-Twelve-Factor/更新稿-英文/build-release-run.md',
+      quote:
+        'Every release should always have a unique release ID, such as a timestamp of the release (for example, `2011-04-06-20:32:17`) or an incrementing number (such as `v100`).',
+    },
+  ],
+  F19: [
+    {
+      doc: '05-Twelve-Factor/更新稿-英文/backing-services.md',
+      quote:
+        'The code for a twelve-factor app makes no distinction between local and third-party services; to the app, both are _attached resources_, accessed via a URL or other locator/credentials stored in the [config](config.md).',
+    },
+  ],
   F22: [
     {
       doc: '05-Twelve-Factor/更新稿-英文/disposability.md',
       quote:
         'ceasing to listen on the service port—refusing new requests while allowing current ones to finish',
+    },
+  ],
+  F23: [
+    {
+      doc: '06-语义化版本/语义化版本2.0.0-英文.md',
+      quote:
+        'A normal version number MUST take the form X.Y.Z where X, Y, and Z are non-negative integers, and MUST NOT contain leading zeroes.',
+    },
+  ],
+  F25: [
+    {
+      doc: '06-语义化版本/语义化版本2.0.0-英文.md',
+      quote:
+        'Major version zero (0.y.z) is for initial development. Anything MAY change at any time. The public API SHOULD NOT be considered stable.',
+    },
+  ],
+  F26: [
+    {
+      doc: '06-语义化版本/语义化版本2.0.0-英文.md',
+      quote:
+        'Build metadata MUST be ignored when determining version precedence. Thus two versions that differ only in the build metadata, have the same precedence.',
     },
   ],
   B01: [
@@ -306,14 +346,8 @@ function syntheticGold() {
   return { items };
 }
 
-test('英文金样 checkGold 登记遗留表锁定为 F10/F19/F23/F25/F26，且无语料时只做结构校验', () => {
-  assert.deepEqual(Object.keys(EN_KNOWN_CONTENT_EXCEPTIONS).sort(), [
-    'F10',
-    'F19',
-    'F23',
-    'F25',
-    'F26',
-  ]);
+test('英文金样 checkGold 登记遗留表已清空（CL-391），且无语料时只做结构校验', () => {
+  assert.deepEqual(Object.keys(EN_KNOWN_CONTENT_EXCEPTIONS), []);
   const noCorpus = checkGold(en);
   assert.deepEqual(noCorpus.problems, []);
   assert.equal(noCorpus.checkedContent, false);

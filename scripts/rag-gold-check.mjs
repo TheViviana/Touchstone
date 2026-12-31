@@ -5,8 +5,8 @@
  * - 结构：题数、分题型配额、ID 唯一、字段形状；
  * - 语料：doc 路径存在且不越界；evidence.quote 必须在原文里（空白与 markdown 强调符归一后）；
  * - 答案键：每个语义组至少有一支能在该题证据或原文里找到，防止凭空造键；
- * - 英文金样同跑上述校验；仅 5 题英文判据在纯中文原文无锚点的历史遗留登记在
- *   EN_KNOWN_CONTENT_EXCEPTIONS，只豁免「答案组在原文找不到依据」；
+ * - 英文金样同跑上述校验；如未来出现英文判据在原文找不到锚点的登记遗留，
+ *   写进 EN_KNOWN_CONTENT_EXCEPTIONS（当前为空，CL-391 已清空），只豁免「答案组在原文找不到依据」；
  * - 语料锁：记录每篇文档 sha256 与字符数，评测前校验，避免「语料换了、数字还在比」。
  *
  * 语料根目录不写死在仓库里：用 `--corpus` 或 `TOUCHSTONE_GOLD_CORPUS` 指定。
@@ -23,20 +23,16 @@ const EXPECTED_COUNTS = { fact: 30, multi: 12, bait: 8, refuse: 10 };
 const EXPECTED_TOTAL = 60;
 
 /**
- * 英文金样内容校验的登记遗留（CL-389）：这 5 题的英文判据是中文答案的翻译，
- * 而金样只期望中文语料文档，英文写法在原文里找不到字面锚点。
- * 只豁免「答案组在原文找不到依据」一项：结构、doc 存在性、引文命中照常报错。
- * 整改方向是 `doc` 增补对应英文版文档（`06-语义化版本/语义化版本2.0.0-英文.md`、
- * `05-Twelve-Factor/更新稿-英文/build-release-run.md`、`backing-services.md`）并补足写法，
- * 修复后必须从这里移除；仍留在表里会提示「例外未触发」。
+ * 英文金样内容校验的登记遗留表（当前为空）。
+ *
+ * CL-389 曾登记 F10/F19/F23/F25/F26 共 7 条「答案组在原文找不到依据」——原因是原题只期望
+ * 中文语料文档、英文判据是中文答案的翻译。CL-391 已按双语口径在 doc 增补对应英文版
+ * （05-Twelve-Factor/更新稿-英文/build-release-run.md、backing-services.md、
+ * 06-语义化版本/语义化版本2.0.0-英文.md）并补英文原句引文与 leading zeroes 写法，例外全部清零。
+ * 表保留为空：只豁免「答案组在原文找不到依据」一项，结构/doc 存在性/引文命中照常报错；
+ * 新登记项修复后必须移除，仍留在表里会提示「例外未触发」。
  */
-export const EN_KNOWN_CONTENT_EXCEPTIONS = {
-  F10: '原题只期望 05-Twelve-Factor/中文经典版/05-构建发布运行.md，英文判据 timestamp/incrementing number 在中文原文无英文锚点',
-  F19: '原题只期望 05-Twelve-Factor/中文经典版/04-后端服务.md，英文判据 configuration/config 在中文原文无英文锚点',
-  F23: '原题只期望 06-语义化版本/语义化版本2.0.0-中文.md，英文判据 leading zero/pad with zero 在中文原文无英文锚点（英文版写作 leading zeroes）',
-  F25: '原题只期望 06-语义化版本/语义化版本2.0.0-中文.md，英文判据 initial development/not stable 在中文原文无英文锚点',
-  F26: '原题只期望 06-语义化版本/语义化版本2.0.0-中文.md，英文判据 ignored/same precedence/precedence 在中文原文无英文锚点',
-};
+export const EN_KNOWN_CONTENT_EXCEPTIONS = {};
 
 function fail(problems, message) {
   problems.push(message);
@@ -293,9 +289,12 @@ function main() {
     `rag-gold-check: ok（${EXPECTED_TOTAL} 题；${summary(result.counts)}；内容校验 ${result.checkedContent ? '已执行' : '跳过'}）\n`,
   );
   const exceptionTotal = Object.keys(EN_KNOWN_CONTENT_EXCEPTIONS).length;
-  const exceptionSummary = enResult.checkedContent
-    ? `登记遗留例外 ${enResult.exceptionsTriggered ?? 0}/${exceptionTotal} 条命中`
-    : `登记遗留例外 ${exceptionTotal} 条（无语料不核对）`;
+  const exceptionSummary =
+    exceptionTotal === 0
+      ? '无登记遗留例外'
+      : enResult.checkedContent
+        ? `登记遗留例外 ${enResult.exceptionsTriggered ?? 0}/${exceptionTotal} 条命中`
+        : `登记遗留例外 ${exceptionTotal} 条（无语料不核对）`;
   process.stdout.write(
     `rag-gold-check: 英文金样 ok（${EXPECTED_TOTAL} 题；${summary(enResult.counts)}；内容校验 ${
       enResult.checkedContent ? '已执行' : '跳过'
