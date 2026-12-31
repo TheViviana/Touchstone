@@ -54,6 +54,10 @@ const EN_EVIDENCE_ADDITIONS = {
       quote:
         'The code for a twelve-factor app makes no distinction between local and third-party services; to the app, both are _attached resources_, accessed via a URL or other locator/credentials stored in the [config](config.md).',
     },
+    {
+      doc: '05-Twelve-Factor/更新稿-英文/backing-services.md',
+      quote: 'In both cases, only the resource handle in the config needs to change.',
+    },
   ],
   F22: [
     {
@@ -273,6 +277,8 @@ test('英文 refuse 与 fact 答案判分：拒答判据与英文要点均可命
     F10: 'A release ID can be a timestamp or an incrementing number.',
     F14: 'It ignores .cursorignore and .cursorindexingignore.',
     F18: 'Store configuration in environment variables.',
+    // CL-396：F19 第 1 组补语料原句写法 resource handle（en-s8 三轮均用该措辞被判据漏收）
+    F19: 'Only the resource handle in the config needs to change; no code changes are required.',
     // CL-393：F20 第 1 组补语料原句写法 binding to a port（en-s5 中该表述被判据漏收）
     F20: 'A twelve-factor app is completely self-contained and exports HTTP as a service by binding to a port.',
     F22: 'Stop listening on the port, refuse all new requests, and continue processing requests already received.',
