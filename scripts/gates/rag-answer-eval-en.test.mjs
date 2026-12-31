@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -12,6 +13,7 @@ import {
   scoreGroups,
   validateGold,
 } from '../rag-answer-eval.mjs';
+import { checkGold, EN_KNOWN_CONTENT_EXCEPTIONS } from '../rag-gold-check.mjs';
 
 const en = JSON.parse(
   readFileSync(join(process.cwd(), 'tests/fixtures/rag2/gold_set_v3_en.json'), 'utf8'),
@@ -278,4 +280,72 @@ test('报告与历史落点：英文金样走独立文件，显式 --out 优先�
     report: 'reports/custom-zh.json',
     history: 'docs/baselines/rag-answer-history.jsonl',
   });
+});
+
+/** 构造 60 题最小金样：所有答案组在语料里都找不到依据，用于验证 checkGold 的登记例外机制。 */
+function syntheticGold() {
+  const items = [];
+  const pad = (n) => String(n).padStart(2, '0');
+  const factual = (id, type) => ({
+    id,
+    type,
+    q: 'q',
+    doc: ['doc.md'],
+    keys: ['k'],
+    answer_keys: [['missing-anchor']],
+  });
+  for (let i = 1; i <= 30; i += 1) items.push(factual(`F${pad(i)}`, 'fact'));
+  for (let i = 1; i <= 12; i += 1) items.push(factual(`M${pad(i)}`, 'multi'));
+  for (let i = 1; i <= 8; i += 1) items.push(factual(`B${pad(i)}`, 'bait'));
+  for (let i = 1; i <= 10; i += 1) {
+    items.push({ id: `R${pad(i)}`, type: 'refuse', q: 'q', keys: [], neg_keys: ['x'] });
+  }
+  items.find((item) => item.id === 'F10').evidence = [
+    { doc: 'doc.md', quote: 'not-present-in-doc' },
+  ];
+  return { items };
+}
+
+test('英文金样 checkGold 登记遗留表锁定为 F10/F19/F23/F25/F26，且无语料时只做结构校验', () => {
+  assert.deepEqual(Object.keys(EN_KNOWN_CONTENT_EXCEPTIONS).sort(), [
+    'F10',
+    'F19',
+    'F23',
+    'F25',
+    'F26',
+  ]);
+  const noCorpus = checkGold(en);
+  assert.deepEqual(noCorpus.problems, []);
+  assert.equal(noCorpus.checkedContent, false);
+});
+
+test('checkGold 登记例外只豁免「答案组在原文找不到依据」，其余问题照报，未触发的例外给出提示', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rag-gold-check-'));
+  try {
+    writeFileSync(join(dir, 'doc.md'), 'hello world');
+    const gold = syntheticGold();
+    const base = checkGold(gold, { corpusRoot: dir });
+    assert.equal(base.checkedContent, true);
+    assert.equal(base.problems.length, 51);
+    assert.equal(base.exceptionsTriggered, 0);
+
+    const allowed = checkGold(gold, {
+      corpusRoot: dir,
+      answerKeyMissAllowlist: { F10: '登记遗留', R01: '已修复但未移除' },
+    });
+    assert.equal(allowed.problems.length, 50);
+    assert.ok(
+      !allowed.problems.some((problem) => problem.startsWith('F10 的答案组')),
+      'F10 答案组锚点问题应被登记例外豁免',
+    );
+    assert.ok(
+      allowed.problems.some((problem) => problem.startsWith('F10 引文')),
+      'F10 的引文缺失不属于豁免范围，必须照报',
+    );
+    assert.equal(allowed.exceptionsTriggered, 1);
+    assert.equal(allowed.warnings.length, 1);
+    assert.match(allowed.warnings[0], /R01.*移除/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

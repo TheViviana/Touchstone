@@ -1,10 +1,12 @@
 /**
- * 金样（tests/fixtures/rag2/gold_set_v3.json）离线校验与语料锁维护。
+ * 金样（tests/fixtures/rag2/gold_set_v3.json 与英文派生 gold_set_v3_en.json）离线校验与语料锁维护。
  *
  * 目的：v3 起题库扩到 60 题，题目必须能在语料里找到出处，而不是凭印象写答案键。
  * - 结构：题数、分题型配额、ID 唯一、字段形状；
  * - 语料：doc 路径存在且不越界；evidence.quote 必须在原文里（空白与 markdown 强调符归一后）；
  * - 答案键：每个语义组至少有一支能在该题证据或原文里找到，防止凭空造键；
+ * - 英文金样同跑上述校验；仅 5 题英文判据在纯中文原文无锚点的历史遗留登记在
+ *   EN_KNOWN_CONTENT_EXCEPTIONS，只豁免「答案组在原文找不到依据」；
  * - 语料锁：记录每篇文档 sha256 与字符数，评测前校验，避免「语料换了、数字还在比」。
  *
  * 语料根目录不写死在仓库里：用 `--corpus` 或 `TOUCHSTONE_GOLD_CORPUS` 指定。
@@ -15,9 +17,26 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { join, normalize, relative, resolve } from 'node:path';
 
 const GOLD_PATH = 'tests/fixtures/rag2/gold_set_v3.json';
+const EN_GOLD_PATH = 'tests/fixtures/rag2/gold_set_v3_en.json';
 const LOCK_PATH = 'tests/fixtures/rag2/corpus.lock.json';
 const EXPECTED_COUNTS = { fact: 30, multi: 12, bait: 8, refuse: 10 };
 const EXPECTED_TOTAL = 60;
+
+/**
+ * 英文金样内容校验的登记遗留（CL-389）：这 5 题的英文判据是中文答案的翻译，
+ * 而金样只期望中文语料文档，英文写法在原文里找不到字面锚点。
+ * 只豁免「答案组在原文找不到依据」一项：结构、doc 存在性、引文命中照常报错。
+ * 整改方向是 `doc` 增补对应英文版文档（`06-语义化版本/语义化版本2.0.0-英文.md`、
+ * `05-Twelve-Factor/更新稿-英文/build-release-run.md`、`backing-services.md`）并补足写法，
+ * 修复后必须从这里移除；仍留在表里会提示「例外未触发」。
+ */
+export const EN_KNOWN_CONTENT_EXCEPTIONS = {
+  F10: '原题只期望 05-Twelve-Factor/中文经典版/05-构建发布运行.md，英文判据 timestamp/incrementing number 在中文原文无英文锚点',
+  F19: '原题只期望 05-Twelve-Factor/中文经典版/04-后端服务.md，英文判据 configuration/config 在中文原文无英文锚点',
+  F23: '原题只期望 06-语义化版本/语义化版本2.0.0-中文.md，英文判据 leading zero/pad with zero 在中文原文无英文锚点（英文版写作 leading zeroes）',
+  F25: '原题只期望 06-语义化版本/语义化版本2.0.0-中文.md，英文判据 initial development/not stable 在中文原文无英文锚点',
+  F26: '原题只期望 06-语义化版本/语义化版本2.0.0-中文.md，英文判据 ignored/same precedence/precedence 在中文原文无英文锚点',
+};
 
 function fail(problems, message) {
   problems.push(message);
@@ -69,6 +88,8 @@ export function checkGold(gold, options = {}) {
   const problems = [];
   const warnings = [];
   const items = Array.isArray(gold?.items) ? gold.items : [];
+  const allowAnswerKeyMiss = new Set(Object.keys(options.answerKeyMissAllowlist ?? {}));
+  const exceptionsTriggered = new Set();
   if (items.length !== EXPECTED_TOTAL) {
     fail(problems, `题数应为 ${EXPECTED_TOTAL}，实际 ${items.length}`);
   }
@@ -177,11 +198,26 @@ export function checkGold(gold, options = {}) {
     for (const group of item.answer_keys ?? []) {
       const hit = group.some((key) => haystack.includes(normalizeText(key).toLowerCase()));
       if (!hit) {
+        if (allowAnswerKeyMiss.has(item.id)) {
+          exceptionsTriggered.add(item.id);
+          continue;
+        }
         fail(problems, `${item.id} 的答案组 [${group.join(' / ')}] 在原文中找不到依据`);
       }
     }
   }
-  return { problems, warnings, checkedContent: true, counts };
+  for (const id of allowAnswerKeyMiss) {
+    if (!exceptionsTriggered.has(id)) {
+      warnings.push(`${id} 的登记遗留例外未触发，请从 EN_KNOWN_CONTENT_EXCEPTIONS 移除`);
+    }
+  }
+  return {
+    problems,
+    warnings,
+    checkedContent: true,
+    counts,
+    exceptionsTriggered: exceptionsTriggered.size,
+  };
 }
 
 function checkLock(lock, corpusRoot, problems) {
@@ -212,6 +248,7 @@ function main() {
   const corpusRoot = corpusArg ?? process.env.TOUCHSTONE_GOLD_CORPUS;
   const updateLock = argv.includes('--update-lock');
   const gold = readJson(GOLD_PATH);
+  const enGold = readJson(EN_GOLD_PATH);
   const problems = [];
 
   if (updateLock) {
@@ -231,18 +268,38 @@ function main() {
 
   const result = checkGold(gold, { corpusRoot });
   problems.push(...result.problems);
+  const enResult = checkGold(enGold, {
+    corpusRoot,
+    answerKeyMissAllowlist: EN_KNOWN_CONTENT_EXCEPTIONS,
+  });
+  problems.push(...enResult.problems.map((problem) => `[英文金样] ${problem}`));
   if (corpusRoot && existsSync(corpusRoot)) {
     checkLock(buildLock(resolve(corpusRoot)), corpusRoot, problems);
   }
-  for (const warning of result.warnings) process.stderr.write(`rag-gold-check: 提示 ${warning}\n`);
+  const warnings = [
+    ...result.warnings,
+    ...enResult.warnings.map((warning) => `[英文金样] ${warning}`),
+  ];
+  for (const warning of warnings) process.stderr.write(`rag-gold-check: 提示 ${warning}\n`);
   if (problems.length > 0) {
     for (const problem of problems) process.stderr.write(`rag-gold-check: ${problem}\n`);
     process.exit(1);
   }
-  process.stdout.write(
-    `rag-gold-check: ok（${EXPECTED_TOTAL} 题；${Object.entries(result.counts)
+  const summary = (counts) =>
+    Object.entries(counts)
       .map(([type, count]) => `${type}=${count}`)
-      .join(' ')}；内容校验 ${result.checkedContent ? '已执行' : '跳过'}）\n`,
+      .join(' ');
+  process.stdout.write(
+    `rag-gold-check: ok（${EXPECTED_TOTAL} 题；${summary(result.counts)}；内容校验 ${result.checkedContent ? '已执行' : '跳过'}）\n`,
+  );
+  const exceptionTotal = Object.keys(EN_KNOWN_CONTENT_EXCEPTIONS).length;
+  const exceptionSummary = enResult.checkedContent
+    ? `登记遗留例外 ${enResult.exceptionsTriggered ?? 0}/${exceptionTotal} 条命中`
+    : `登记遗留例外 ${exceptionTotal} 条（无语料不核对）`;
+  process.stdout.write(
+    `rag-gold-check: 英文金样 ok（${EXPECTED_TOTAL} 题；${summary(enResult.counts)}；内容校验 ${
+      enResult.checkedContent ? '已执行' : '跳过'
+    }；${exceptionSummary}）\n`,
   );
 }
 
