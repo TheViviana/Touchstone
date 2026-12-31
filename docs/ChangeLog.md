@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-397 · 2026-12-31 · RAG 评测 · 中文金样 v3.1 修订 B05 为 export-ignore 口径，中英两套基线重跑
+
+- 依据：CL-396 遗留项①——`B05` 原题干（`git archive` 不能只导出子目录）全库无原文，候选①改写为有语料锚点的 `export-ignore` 口径需先批准修订中文金样；用户 2026-12-31 批准「中文金样 v3.1」并重跑中英两套基线。
+- 改动文件：`tests/fixtures/rag2/gold_set_v3.json`（`B05` 题干/keys/answer_keys/evidence 改写，`meta.updated` 2026-12-31、新增 `meta.revision` 记 v3.1）、`tests/fixtures/rag2/gold_set_v3_en.json`（英文派生同步 `B05`，`evidence` 与中文版逐字一致）、`scripts/gates/rag-answer-eval-en.test.mjs`（`B05` 判分样本改为 `export-ignore` 口径）、`docs/08-RAG-REGRESSION.md`（「B05 已修订（v3.1）」段、新增中文 live 复测与 en-s10 小节、尝试次数 10→11、英文历史 10→11 行）、`docs/06-TESTING.md`、`docs/adr/0094-trilingual-i18n.md` 第 27 行、`docs/proposals/2026-12-30-trilingual-i18n.md`（三处同步 11 次/11 行）、`docs/baselines/rag-answer-history.jsonl` 与 `docs/baselines/rag-answer-en-history.jsonl`（各追加 1 条真实 `passed` 行，绑定 `3a1889e`）、`docs/ChangeLog.md` 本条目。语料锁、`config/quality-gates.json` 阈值、产品默认模型与 `locale` 缺省、版本号未动。
+- 验证命令与结果：`TOUCHSTONE_GOLD_CORPUS="<语料根>/01-完整Markdown知识库" pnpm test:rag-gold` → 中文 `ok（60 题；fact=30 multi=12 bait=8 refuse=10；内容校验 已执行）`、英文 `ok（…；无登记遗留例外）`；`node --test scripts/gates/rag-answer-eval-en.test.mjs` → 11/11；`pnpm test:gates` → 268/268；`pnpm test:answer-eval` / `:en` → offline schema ok；`pnpm gate:baseline` ok（用例 2229）、`gate:test-count` ok（2239/2229/335）；中文 live `TOUCHSTONE_RAG_URL=http://127.0.0.1:8017 pnpm test:answer-eval --live --runs 3 --tag zh-b05v31` → 三轮 `accuracy=1 (60/60) citation=0.9667 (29/30)`、`unstable=0`、分题型三轮全 1.0、`misses=[]`、退出码 0、`passed`（绑定 `3a1889e`）；英文 live `… pnpm test:answer-eval:en --live --runs 3 --tag en-s10` → 三轮 `accuracy=0.9333 (56/60) citation=1 (30/30)`、fact 0.9333 / multi 1.0 / bait 0.75 / refuse 1.0、`unstable=0`、miss `F05,F14,B04,B05`、退出码 0、`passed`（绑定 `3a1889e`）。
+- 结论：通过（修订获授权、两套基线均记真实 `passed`）。中文 `1.0000 / citation 0.9667`（60/60，较上一批 0.9667 提升，`B05` 以 `export-ignore` 答对、`F17`/`M12` 不再失分）；英文 `0.9333 / citation 1.0000`，较 `en-s9` 少 1 题，唯一差异是 `B05`——新口径下模型未给出 `export-ignore`，属真实缺口而非判据缺陷。英文基线仍不并入 `config/quality-gates.json`、不接入 `release:check`。
+- 遗留项：①`B05` 在英文侧仍错（语料第 751–752、761 行明确写了 `export-ignore`，属检索/生成未取到该块，可作为检索侧或提示词侧的下一项改进目标）；②`F05`（IP/端口数值）、`F14`（读错 `Global/Cursor.gitignore`）、`B04`（漏 `stdout`）仍稳定错；③中文引用命中 0.9667 有 1 篇文档级偏差未定位；④gpt-oss-20b 尚未在 v3.1 口径下重测。
+
 ### CL-396 · 2026-12-31 · RAG 评测 · 英文金样 F19 补 resource handle、en-s9 成为英文正式基线、B05 定为随机项
 
 - 依据：CL-395 遗留项①——英文语料 `05-Twelve-Factor/更新稿-英文/backing-services.md` 第 65–66 行原句为 “In both cases, only the resource handle in the config needs to change.”，而 `F19.answer_keys` 只收 `resource address`/`resource url`/`url`/`address of the resource`，`en-s8` 三轮均答 “only the resource handle in the configuration needs to change” 被判据漏收；CL-395 遗留项⑤——`en-s8` 先跑后提交、历史行绑定旧提交，须在提交后代码上重跑；CL-394 遗留项①——`B05` 三候选待拍板。
