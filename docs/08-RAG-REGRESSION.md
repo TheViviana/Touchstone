@@ -19,7 +19,7 @@
 ## 三、命令
 
 ```bash
-# 1. 结构与语料锁（离线，CI 默认）：题量/配额/ID/字段 + 引文原文命中 + 答案键依据
+# 1. 结构与语料锁（离线，CI 默认）：题量/配额/ID/字段 + 引文原文命中 + 答案键依据；中文金样与英文金样（gold_set_v3_en.json）一并校验
 pnpm test:rag-gold
 # 指定语料根目录（不设则跳过内容校验，只校结构）
 TOUCHSTONE_GOLD_CORPUS="/path/to/markdown" pnpm test:rag-gold
@@ -53,11 +53,13 @@ TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval --live
 
 ### 英文评测集（v3 派生）
 
-- **来源**：`tests/fixtures/rag2/gold_set_v3_en.json` 由 `gold_set_v3.json` 派生，共 60 题、顺序与配额不变（fact 30 / multi 12 / bait 8 / refuse 10），`id`、`type`、`doc`、`evidence`、`src_chunk`、`neg_keys` 与 v3 完全一致；`q`、`keys`、`answer_keys` 用英文编写（技术标识符、命令、版本号、文件名、URL、代码片段原样保留），`evidence.quote` 保留原语料引文不翻译。`meta.lang="en"`、`meta.derivedFrom` 指向 v3。
-- **命令**：`pnpm test:answer-eval:en` 做离线结构校验（`pnpm check` 与 `--ci` 均已注册该步骤）；live 用法为 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval:en --live`。英文金样未显式传 `--out` 时报告默认写 `reports/rag-answer-eval-en.json`，live 历史追加到 `docs/baselines/rag-answer-en-history.jsonl`，不写入中文 `rag-answer-history.jsonl`；显式 `--out` 优先，中文金样默认路径与历史不变。
-- **口径**：与中文同口径——`answer_keys` 语义分组满足率 ≥ 0.6 判对；`refuse` 按拒答标记判定（在原有中文关键词外补充英文拒答表达，如 `not mentioned in the knowledge base`、`not covered in the provided`、`cannot determine`、`not enough information`、`cannot answer`、`not in the knowledge base`、`unknown` 等，归一化后匹配）；`bait` 必须命中英文纠错要点，单纯拒答不算通过。
+- **来源**：`tests/fixtures/rag2/gold_set_v3_en.json` 由 `gold_set_v3.json` 派生，共 60 题、顺序与配额不变（fact 30 / multi 12 / bait 8 / refuse 10），`id`、`type`、`doc`、`evidence`、`src_chunk`、`neg_keys` 与 v3 完全一致；`q`、`keys`、`answer_keys` 用英文编写（技术标识符、命令、版本号、文件名、URL、代码片段原样保留），`evidence.quote` 保留原语料引文不翻译。`meta.lang="en"`、`meta.derivedFrom` 指向 v3。**英文金样登记例外**（`meta.enOverrides`，由 `scripts/gates/rag-answer-eval-en.test.mjs` 的 `EN_DOC_ADDITIONS` / `EN_EVIDENCE_ADDITIONS` 锁定，其余条目 `doc` / `evidence` 与 v3 完全一致）：①双语条目接受中英任一版本，`doc` 增补英文版——`F08 + 更新稿-英文/logs.md`、`F18 + 更新稿-英文/config.md`、`F20 + 更新稿-英文/port-binding.md`；②`F13` 增补 `review/reviewer/standard.md`（“overall code health” 同义目标表述）；③`F02` 英文问题补足 JGit 嵌入上下文（原文写 “如何获取 origin 远程的标签”，英文直译会被读成 `git fetch --tags`）；④`F22` 增补 `更新稿-英文/disposability.md` 原句引文与等价写法（`ceasing to listen`、`refusing new requests`、`allowing current ones to finish`）、`B01` 增补 `03-Git-分支.md` 引文与等价写法（`discard some existing commits`、`outside your repository` 等）、`B06` 增补 `handling-comments.md` 引文与 `personal attack`、`M13` 增补 `not copied automatically` / `not copied when you clone` 等；`B04` 判据**不放宽**（语料只写 `stdout` / 标准输出，模型漏答该要点）。
+- **命令**：`pnpm test:answer-eval:en` 做离线结构校验（`pnpm check` 与 `--ci` 均已注册该步骤）；live 用法为 `TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval:en --live --runs 3 --tag <tag>`（可选 `--locale <zh-Hans|zh-Hant|en>` 覆盖默认语言口径）。英文金样未显式传 `--out` 时报告默认写 `reports/rag-answer-eval-en.json`，live 历史追加到 `docs/baselines/rag-answer-en-history.jsonl`，不写入中文 `rag-answer-history.jsonl`；显式 `--out` 优先，中文金样默认路径与历史不变。
+- **内容校验（CL-389）**：`pnpm test:rag-gold` 同时校验中文金样与英文金样：英文金样结构（题量/配额/ID/字段）始终校验；提供 `--corpus` / `TOUCHSTONE_GOLD_CORPUS` 时对英文金样跑 `checkGold` 内容校验（`doc` 存在、`evidence.quote` 原文命中、`answer_keys` 有原文依据）。其中 5 题（`F10`/`F19`/`F23`/`F25`/`F26`）的英文判据是中文答案翻译、金样只期望中文语料文档，原文无英文锚点，登记在 `scripts/rag-gold-check.mjs` 的 `EN_KNOWN_CONTENT_EXCEPTIONS`：**只豁免「答案组在原文找不到依据」**，结构/引文/doc 存在性照常报错；例外不再触发时输出提示，须从例外表移除。该 5 题的整改方向是 `doc` 增补对应英文版（`06-语义化版本/语义化版本2.0.0-英文.md`、`05-Twelve-Factor/更新稿-英文/build-release-run.md`、`backing-services.md`）并补足写法（如英文版写 `leading zeroes`）。
+- **语言口径**：英文金样默认以 `locale=en` 发问（请求体带 `locale`，桥透传给内置引用源），对齐产品英文界面 `ChatView` 的 `ask.stream({locale})`——使用英文系统提示词与末尾 `Respond in English.` 输出语言指令；中文金样默认不传 `locale`（缺省 `zh-Hans`），提示词一字不变。gold 桥 `--locale` 默认 `zh-Hans`，`/ask` 的 `locale` 优先于 CLI 默认值，非法取值按 400 拒绝；报告、响应与历史行记录实际 `locale`。
+- **口径**：与中文同口径——`answer_keys` 语义分组满足率 ≥ 0.6 判对；`refuse` 按拒答标记判定（在原有中文关键词外补充英文拒答表达，含产品英文提示词与内置拒答文案原句 `not mentioned in the material`、`not mentioned in the reference material`，以及 `not mentioned in the knowledge base`、`not covered in the provided`、`cannot determine`、`not enough information`、`cannot answer`、`not in the knowledge base`、`unknown` 等，归一化后匹配）；`bait` 必须命中英文纠错要点，单纯拒答不算通过。**归一化**：`normalizeAnswer` 统一小写、去空白与 markdown 符号，并把排版连字符/破折号 `U+2010–U+2015`、`U+2212`、`U+FF0D` 归一为 ASCII `-`（gpt-oss-20b 会输出 `self‑contained`、`1.0.0‑alpha`、`built‑in` 等 `U+2011` 不换行连字符，语义等同 `-`，不因字符变体判错）。
 - **离线/在线边界**：离线只做 `validateGold` 结构校验并打印 `offline schema ok (60 items)`，不访问桥；live 指向隔离桥（8011/8014），生产 8010 只读。
-- **阈值与门禁状态**：`thresholds` 暂按中文现有口径记录在英文 fixture 的 `meta.thresholds`（overall 0.9 / fact 0.85 / multi 0.8 / bait 0.75 / refuse 0.9 / stabilityRuns 3），**不并入** `config/quality-gates.json`，不接入 `release:check`、不设发布门禁、不冒充通过。2026-12-30 已完成首次本机英文 live 3 轮尝试（tag `en-s0`），未达现有参考阈值，**尚未建立通过基线**（见下节「英文 live 稳定基线」）；英文历史文件仅由 live 脚本追加，当前含 1 条真实 `failed` 行。
+- **阈值与门禁状态**：`thresholds` 暂按中文现有口径记录在英文 fixture 的 `meta.thresholds`（overall 0.9 / fact 0.85 / multi 0.8 / bait 0.75 / refuse 0.9 / stabilityRuns 3），**不并入** `config/quality-gates.json`，不接入 `release:check`、不设发布门禁。2026-12-30～31 共完成 5 次本机英文 live 3 轮尝试：`en-s0`（默认 zh-Hans，accuracy 0.7167）、`en-s1`（首次 `locale=en`，0.6667，暴露英文拒答标记缺口）、`en-s2`（修正拒答标记后 `locale=en` + Qwen3.5-9B，0.8333 / citation 0.8333）、`en-s3`（金样口径修订后 + gpt-oss-20b，0.85 / citation 1.0）、`en-s4`（补排版连字符归一化与 M13/B06 等价判据后 + gpt-oss-20b，**0.9333 / citation 1.0 / unstable=0 三轮全过，首次 `passed`**，绑定有效代码提交 `227d252`）。英文历史文件仅由 live 脚本追加，当前含 5 条真实行（4 条 `failed` + 1 条 `passed`，绑定 `8ce84f8` / `7ccaa15` / `40e7799` / `3ede490` / `227d252`）。分题型阈值与总准确率、引用命中率一并计入历史 `status`（`evalStatus`：三者任一不达标即 `failed`）。通过记录仅为“现有参考阈值下的一次 3 轮实测”，是否纳入发布门禁仍属未决策项。
 
 ### 英文 live 稳定基线（2026-12-30，en-s0）
 
@@ -82,6 +84,83 @@ TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval --live
   3. **检索与双语文档口径**：引用 miss 5 题（`F02,F08,F13,F18,F20`，3 轮一致）均因期望文档未进 top8：F02 期望 `02-ProGit/B-在你的应用中嵌入-Git.md`、F13 期望 `04-Google代码评审/review/developer/handling-comments.md`、F08 期望 `05-Twelve-Factor/更新稿-英文/toc.md` 均不在前 8；F18/F20 期望中文经典版 `03-配置.md`/`07-端口绑定.md`，英文查询实际命中并引用 `更新稿-英文/config.md`/`port-binding.md`。F02 因期望文档未召回而拒答（中文）。
   4. **模型答错/不稳定**：F14 将同一文档误读为 `.cursorrules/.cursor/...`（实际 `Global/Cursor.gitignore` 为 `.cursorignore`/`.cursorindexingignore`）；F05 第 2/3 轮漏掉 `46.97.239.16` 与 `55920`（第 1 轮命中）。
 - **结论与下一步**：本批不修改英文金样、不调整阈值、不改变产品默认与桥配置。后续独立决策：①英文评测是否显式以 `locale=en`（英文系统提示词 + 输出语言指令）运行，或明确英文金样是否接受中英双语答案键（需先立口径，不得削弱判据）；②英文查询下双语文档的期望文档口径（中文经典版 vs 英文更新稿）；③英文检索召回 F02/F13/F08 与 F18/F20 的版本选择；④英文判据补充等价表述（F22、F19/M08）须逐条附语料引文后再改并重跑。另发现判分脚本分题型阈值已进入退出码，但 `answerHistoryEntry` 未把分题型结果写入历史 `status`（本次总准确率未达标，`status` 仍为 `failed`），后续修脚本需先让代码提交生效再重跑 live。
+
+### 英文 live 稳定基线（2026-12-30，en-s1，首次 locale=en）
+
+- **口径变更（CL-385）**：采纳「补 locale=en 口径后重跑」决策——`scripts/rag-gold-bridge.mjs` 新增 `--locale`（默认 `zh-Hans`）与 `/ask` 请求级 `locale`，透传给 `createBuiltinCitationSource().ask(query, { locale })`（对齐 `src/ui/chat/ChatView.tsx` 的 `ask.stream({ locale })`）；`scripts/rag-answer-eval.mjs` 对 `meta.lang === 'en'` 的金样默认发送 `locale=en`，中文金样默认不传；`answerHistoryEntry` 支持记录 `locale`；`status` 改由 `evalStatus` 计算（总准确率、引用命中率、分题型任一不达标即 `failed`）。相关提交 `7ccaa157c689e66780445e6ce55e1fc90841f942`；产品默认、阈值、金样、语料锁与中文历史未改。
+- **环境**：同 en-s0（本机 oMLX `http://127.0.0.1:8000`，隔离 gold 桥 8014，120 篇 / 2743 块 / 1024 维，`bge-m3-mlx-4bit` + `Qwen3.5-9B-OptiQ-4bit`，温度 0，`engine=builtin`、`rankMode=fast`、`rerank=false`、`minScore=0`、`topK=8`）；桥以默认 `--locale zh-Hans` 启动，`/health` 返回 `"locale":"zh-Hans"`，逐请求 `locale=en` 覆盖。报告 `reports/rag-answer-eval-en.json`（不入库），历史追加真实 `failed` 行（绑定 `7ccaa15`）。
+- **运行**：`TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval:en --live --runs 3 --tag en-s1`，退出码 1。
+
+| 指标               | 第 1 轮         | 第 2 轮         | 第 3 轮         | 最差   | 均值   | 门槛 | 判定   |
+| ------------------ | --------------- | --------------- | --------------- | ------ | ------ | ---- | ------ |
+| 总准确率           | 0.6833（41/60） | 0.6667（40/60） | 0.6667（40/60） | 0.6667 | 0.6722 | 0.90 | 未通过 |
+| fact               | 0.8000（24/30） | 0.8000（24/30） | 0.8000（24/30） | 0.8000 | 0.8000 | 0.85 | 未通过 |
+| multi              | 0.9167（11/12） | 0.9167（11/12） | 0.9167（11/12） | 0.9167 | 0.9167 | 0.80 | 通过   |
+| bait               | 0.6250（5/8）   | 0.6250（5/8）   | 0.6250（5/8）   | 0.6250 | 0.6250 | 0.75 | 未通过 |
+| refuse             | 0.0000（0/10）  | 0.0000（0/10）  | 0.0000（0/10）  | 0.0000 | 0.0000 | 0.90 | 未通过 |
+| 引用命中（文档级） | 0.8333（25/30） | 0.8333（25/30） | 0.8333（25/30） | 0.8333 | 0.8333 | 0.85 | 未通过 |
+
+- **稳定性与 miss**：`unstable=[F05]`；miss 并集 `F02,F05,F13,F20,F22,F30,M13,B01,B04,B06,R01–R10`（20 题，三轮一致，run 2/3 与 run 1 仅 F05 相关翻转）。
+- **判分缺陷（已修复）**：`refuse` 10 题全部 0 分并非模型未拒答——R01–R10 三轮答案均为 `not mentioned in the material. …`，是产品英文提示词（`system.rag.defaultPrompt` 规则 1）与内置拒答文案（`system.rag.abstain.*`）规定的原句，而 `REFUSE_MARKERS_EN` 未收录这两句（中文标记本就收录「未提及」）。提交 `0fe21f8` 补齐后回放 `en-s1` 报告，三轮 R01–R10 拒答识别均为 10/10；为此重跑 `en-s2`。
+- **其余错题**：`locale=en` 下仍有 15–18 题用中文作答（run1 18 题、run2/3 各 15 题），其中 F13/F30/B06/M13 的中文答案语义正确却被英文 `answer_keys` 判错；F22（`allowing current ones to finish`、`cease listening`）、B01（`does not say … permanently deletes`）、B04（只写 `output stream`，未出现 `stdout`）命中不了英文判据；F02 期望文档未进 top8 且答案未给 `git ls-remote`；F13/F20/F08/F18 为双语文档口径与召回问题。`en-s1` 只作为 locale 口径首次实测记录，判分数字以 `en-s2` 为准。
+
+### 英文 live 稳定基线（2026-12-30，en-s2，修正英文拒答标记后）
+
+- **环境与运行**：同 `en-s1`（gold 桥 8014 默认 `zh-Hans`，逐请求 `locale=en`；模型/语料/检索参数不变）；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8014 pnpm test:answer-eval:en --live --runs 3 --tag en-s2`，退出码 1；报告 `reports/rag-answer-eval-en.json`（不入库），历史追加真实 `failed` 行（绑定有效代码提交 `40e779914f09089c58d26a4f2cc9d309df2ef462`，包含 `7ccaa15`/`0fe21f8` 的评测改动与并行提交的英文界面布局改动，未含 `da3c234`）。
+
+| 指标               | 第 1 轮         | 第 2 轮         | 第 3 轮         | 最差   | 均值   | 门槛 | 判定   |
+| ------------------ | --------------- | --------------- | --------------- | ------ | ------ | ---- | ------ |
+| 总准确率           | 0.8333（50/60） | 0.8333（50/60） | 0.8333（50/60） | 0.8333 | 0.8333 | 0.90 | 未通过 |
+| fact               | 0.8000（24/30） | 0.8000（24/30） | 0.8000（24/30） | 0.8000 | 0.8000 | 0.85 | 未通过 |
+| multi              | 0.9167（11/12） | 0.9167（11/12） | 0.9167（11/12） | 0.9167 | 0.9167 | 0.80 | 通过   |
+| bait               | 0.6250（5/8）   | 0.6250（5/8）   | 0.6250（5/8）   | 0.6250 | 0.6250 | 0.75 | 未通过 |
+| refuse             | 1.0000（10/10） | 1.0000（10/10） | 1.0000（10/10） | 1.0000 | 1.0000 | 0.90 | 通过   |
+| 引用命中（文档级） | 0.8333（25/30） | 0.8333（25/30） | 0.8333（25/30） | 0.8333 | 0.8333 | 0.85 | 未通过 |
+
+- **稳定性与 miss**：三轮逐题判定完全一致，`unstable=[]`；miss 共 10 题 `F02,F05,F13,F20,F22,F30,M13,B01,B04,B06`；引用 miss 5 题 `F02,F08,F13,F18,F20`（三轮一致）。
+- **判定**：**未通过，尚未建立英文 live 稳定基线**。最差总准确率 0.8333 < 0.90、引用命中 0.8333 < 0.85、fact 0.8000 < 0.85、bait 0.6250 < 0.75；历史行 `status=failed`（分题型未达标 `fact 0.8 < 0.85；bait 0.625 < 0.75`），未改阈值、金样、语料锁与中文历史。
+- **相对 en-s0**：最差总准确率 0.7167 → 0.8333、fact 0.6667 → 0.8000、multi 0.8333 → 0.9167、bait 0.3750 → 0.6250、refuse 1.0（标记修正后）、`unstable` 5 → 0；引用命中持平 0.8333。
+- **错题归因**：
+  1. **语言漂移仍在**：`locale=en` 已下发英文系统提示词与末尾 `Respond in English.`，三轮仍各有 15/60 题用中文作答（`B06,F08,F09,F12,F13,F14,F28,F29,F30,M01,M05,M07,M10,M12,M13`）；其中 `F13/F30/B06/M13` 中文答案语义正确，仅因英文 `answer_keys` 判错。
+  2. **英文判据等价表述偏严**：`F22` 答 `allowing current ones to finish`、`cease listening on the service port`，未命中 `finish current`/`continue processing`/`stop listening`；`B01` 答 `ProGit does not say … permanently deletes …`，未命中 `not permanently`/`recoverable`/`rewrite history` 等；`B04` 只写 `output stream` 与 `treats logs as event streams`，未出现 `stdout`；`F05` 三轮均漏 `46.97.239.16`（与 en-s0 run2/3 同）。
+  3. **检索召回与双语文档口径**：`F02` 期望 `02-ProGit/B-在你的应用中嵌入-Git.md` 未进 top8（答案也未给 `git ls-remote`）；`F13` 期望 `04-Google代码评审/review/developer/handling-comments.md` 未进 top8，引用落在 `standard/comments/looking-for/speed`；`F20` 期望中文经典版 `07-端口绑定.md`，英文查询引用 `更新稿-英文/port-binding.md`；`F08` 期望英文 `更新稿-英文/toc.md`、`F18` 期望中文经典版 `03-配置.md`（实际引用英文 `config.md`）。
+- **结论与下一步**：`locale=en` 口径下仍未达标，不并入 `config/quality-gates.json`、不接入 `release:check` 与发布门禁。后续独立决策：①英文输出语言漂移（是否加强输出语言约束或换更强对话模型再测）；②英文判据等价表述（F22/B01/B04）须逐条附语料引文后再改并重跑；③双语文档期望口径（中文经典版 vs 英文更新稿：F08/F13/F18/F20）与 F02 召回；④F05 数值漏失。
+
+### 英文 live 稳定基线（2026-12-31，en-s3，金样口径修订 + gpt-oss-20b）
+
+- **口径变更（CL-387，提交 `3ede490`）**：先修英文金样（见「英文评测集 · 英文金样登记例外」与 `meta.enOverrides`）：F22/B01 补语料原句引文与英文等价判据（B04 不放宽）；F08/F18/F20 双语条目 `doc` 增补英文版本、F13 增补 `reviewer/standard.md`（英文检索命中口径与召回，`rag-gold-retrieval` 在改后英文金样上 fact hit@8 由 0.8333 → **1.0000（30/30，MRR 0.69）**，5 个 miss `F02,F08,F13,F18,F20` 全部消除，其中 F02 rank 2、F13 rank 1、F08/F18/F20 rank 1–2）；F02 英文问题补足 JGit 嵌入上下文。中文金样、语料锁、阈值、中文历史未动。
+- **换模型（回答「gpt-oss:20b 适不适合英文」）**：本机 oMLX 已有 `gpt-oss-20b-OptiQ-4bit`（别名「推理/数学/工具调用专用, 长文档定位」，`/v1/models` 暴露 `gpt-oss:20b-OptiQ-4bit`），是带 reasoning 的推理模型，`/v1/chat/completions` 返回 `message.content` + `reasoning_content`。用 gold 桥 `--chat-model gpt-oss-20b-OptiQ-4bit --max-tokens 4096` 在 8016 端口启动（产品默认 Qwen 配置未改）；**1024 默认 max_tokens 会被 reasoning 耗尽导致 content 为空（实测 2 次「响应缺少 choices[0].message.content」），故本轮起显式 `--max-tokens 4096`**（产品 omlx 适配器对 RAG 请求不设 max_tokens，不受该截断限制）。
+- **环境**：同前（语料 120 篇 / 2743 块 / 1024 维、`bge-m3-mlx-4bit` 嵌入、温度 0、`engine=builtin`、`rankMode=fast`、`rerank=false`、`topK=8`，`locale=en` 逐请求传入，桥默认 `locale=zh-Hans`）。
+- **运行**：`TOUCHSTONE_RAG_URL=http://127.0.0.1:8016 pnpm test:answer-eval:en --live --runs 3 --tag en-s3`，退出码 1；历史追加真实 `failed` 行（绑定 `3ede490`）。
+
+| 指标               | 第 1 轮         | 第 2 轮         | 第 3 轮         | 最差   | 均值   | 门槛 | 判定   |
+| ------------------ | --------------- | --------------- | --------------- | ------ | ------ | ---- | ------ |
+| 总准确率           | 0.8500（51/60） | 0.8500（51/60） | 0.8500（51/60） | 0.8500 | 0.8500 | 0.90 | 未通过 |
+| fact               | 0.8333（25/30） | 0.8333（25/30） | 0.8333（25/30） | 0.8333 | 0.8333 | 0.85 | 未通过 |
+| multi              | 0.8333（10/12） | 0.8333（10/12） | 0.8333（10/12） | 0.8333 | 0.8333 | 0.80 | 通过   |
+| bait               | 0.7500（6/8）   | 0.7500（6/8）   | 0.7500（6/8）   | 0.7500 | 0.7500 | 0.75 | 通过   |
+| refuse             | 1.0000（10/10） | 1.0000（10/10） | 1.0000（10/10） | 1.0000 | 1.0000 | 0.90 | 通过   |
+| 引用命中（文档级） | 1.0000（30/30） | 1.0000（30/30） | 1.0000（30/30） | 1.0000 | 1.0000 | 0.85 | 通过   |
+
+- **稳定性与 miss**：三轮逐题一致，`unstable=[]`；miss 9 题 `F04,F16,F17,F20,F27,M12,M13,B05,B06`；引用 miss 0。
+- **错题归因（本轮暴露的判分缺陷）**：F16（答 `1.0.0‑alpha < 1.0.0`）、F20（引 `self‑contained`/`web‑server`）、M12（`built‑in`）的失分均因 gpt-oss 输出 `U+2011` 不换行连字符未被归一化；M13（`not copied automatically when you clone`）与 B06（`not as a personal attack on the developer`）是被判据漏收的等价表述；`F04`（答 `return true`，原文写 `exit status 0 (success)` / `exits with 0 if they're true`）、`F17`（未写 `regex101.com/r/ly7o1x/3`，只写 regex101.com 与 FAQ 章节）、`F27`（漏「Easier to merge」要点）、`B05`（按语料边界拒答：“not mentioned in the material”: 语料并无 git archive 可导出子目录的原文，属金样本意超出语料覆盖）属模型答案或金样自身问题。→ 修复见 `en-s4`。
+
+### 英文 live 稳定基线（2026-12-31，en-s4，连字符归一化 + M13/B06 判据补录后 **通过**）
+
+- **口径变更（CL-388，提交 `227d252`）**：`normalizeAnswer` 将 `U+2010–U+2015`/`U+2212`/`U+FF0D` 归一为 ASCII `-`；M13 判据补 `not copied automatically` / `not copied when you clone` 等（语料 `08-自定义-Git.md`：「钩子本身不跟随克隆的项目副本分发」）；B06 判据补 `personal attack` 并增补 `developer/handling-comments.md` 原句引文（「rather than as a personal attack on you or your abilities」）。阈值、语料锁、中文金样与中文历史未动。
+- **环境与运行**：同 `en-s3`（gpt-oss-20b-OptiQ-4bit、`--max-tokens 4096`、8016 端口、`locale=en`、温度 0、fast）；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8016 pnpm test:answer-eval:en --live --runs 3 --tag en-s4`，**退出码 0**；历史追加真实 `passed` 行（绑定 `227d252`）。
+
+| 指标               | 第 1 轮         | 第 2 轮         | 第 3 轮         | 最差   | 均值   | 门槛 | 判定 |
+| ------------------ | --------------- | --------------- | --------------- | ------ | ------ | ---- | ---- |
+| 总准确率           | 0.9333（56/60） | 0.9333（56/60） | 0.9333（56/60） | 0.9333 | 0.9333 | 0.90 | 通过 |
+| fact               | 0.9000（27/30） | 0.9000（27/30） | 0.9000（27/30） | 0.9000 | 0.9000 | 0.85 | 通过 |
+| multi              | 1.0000（12/12） | 1.0000（12/12） | 1.0000（12/12） | 1.0000 | 1.0000 | 0.80 | 通过 |
+| bait               | 0.8750（7/8）   | 0.8750（7/8）   | 0.8750（7/8）   | 0.8750 | 0.8750 | 0.75 | 通过 |
+| refuse             | 1.0000（10/10） | 1.0000（10/10） | 1.0000（10/10） | 1.0000 | 1.0000 | 0.90 | 通过 |
+| 引用命中（文档级） | 1.0000（30/30） | 1.0000（30/30） | 1.0000（30/30） | 1.0000 | 1.0000 | 0.85 | 通过 |
+
+- **稳定性与 miss**：三轮逐题一致，`unstable=[]`；miss 4 题 `F04,F17,F27,B05`（同上归因：F04 答 `return true` 未用原文 `exit status 0 (success)` 措辞且判据无同义锚点；F17 漏具体 URL；F27 漏 merge 要点；B05 为语料无覆盖的 bait，模型按边界拒答）。
+- **判定**：**通过**（现有参考阈值下首次 3 轮全过，历史行 `status=passed`）。仍**不并入** `config/quality-gates.json`、不接入 `release:check` 与发布门禁——是否纳入、以及是否把 gpt-oss-20b 作为英文评测/产品备选模型写入配置，属待决策项。同口径 Qwen3.5-9B 复测（3 轮）未在本轮执行（上一轮 `en-s2` 为 0.8333 / citation 0.8333，且当时金样与归一化尚未修订，不能直接与 `en-s4` 比较）。
 
 ## 五、基线（2026-12-26，S0）
 
