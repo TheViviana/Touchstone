@@ -39,6 +39,7 @@
 | [11-FOLLOWUP-OPTIMIZATION.md](./11-FOLLOWUP-OPTIMIZATION.md)                                             | M7 后续优化落地记录（最终口径与剩余项）                         |
 | [proposals/2026-12-30-image-illustration-import.md](./proposals/2026-12-30-image-illustration-import.md) | 图片文件与插图类文档导入：立项与可执行改造方案                  |
 | [proposals/2026-12-30-trilingual-i18n.md](./proposals/2026-12-30-trilingual-i18n.md)                     | 三语界面（简体中文｜繁體中文｜English）：整体改造方案（已实施） |
+| [proposals/2027-01-01-en-crosslingual-retrieval.md](./proposals/2027-01-01-en-crosslingual-retrieval.md) | 英文问句跨语言检索增强（方案①中文子查询并跑）：评审稿（待定案） |
 | [brand/](./brand/)                                                                                       | 图标母版（SVG 与 1024 PNG）                                     |
 | [benchmarks/](./benchmarks/)                                                                             | PDF 引擎 A/B、内置 RAG 等基准                                   |
 | [benchmarks/perf-foundation.md](./benchmarks/perf-foundation.md)                                         | 性能实测底盘：四指标口径、合成语料与基线                        |

@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-399 · 2027-01-01 · RAG 评测 · 新增英文跨语言检索增强（方案①）评审稿，不改代码
+
+- 依据：CL-398 遗留项①——英文跨语言检索增强须「先定方案再改代码」；用户明确要求「按方案①（英文问句并跑中文子查询再合并排序）先出一份方案文档，含改动点、验收口径、回退方式，不直接改代码」。
+- 改动文件：新增 `docs/proposals/2027-01-01-en-crosslingual-retrieval.md`（一页纸摘要、现状证据、逐文件改动点、验收口径 7 项、三级回退、风险对策、P0–P3 分批、4 项待决策）；`docs/00-INDEX.md`（索引表新增该方案一行）；`docs/08-RAG-REGRESSION.md`（「英文跨语言检索缺口诊断」结论段补指向该评审稿）；`docs/ChangeLog.md` 本条目。`src/`、`scripts/`、`tests/`、`config/quality-gates.json`、语料锁、金样（中文与英文派生）、两套历史 jsonl、产品默认模型与 `locale` 缺省、版本号均未动，本轮无 live 跑测（无代码改动，无需证据绑定）。
+- 验证命令与结果：`pnpm exec prettier --write docs/proposals/2027-01-01-en-crosslingual-retrieval.md docs/00-INDEX.md docs/08-RAG-REGRESSION.md docs/ChangeLog.md`；`pnpm gate:docs` / `pnpm gate:changelog` / `pnpm gate:adr` / `pnpm gate:baseline` / `pnpm gate:paths` / `pnpm gate:test-count` 全 ok；`pnpm test:gates` 见同批次收尾记录。方案中的检索链路引用均按实际代码核对：`src/services/retrieval-service.ts:232`（`search(question)` 未传 `locale`）、`src/services/retrieval-search.ts:393`（`planQueryVariants` + primary/secondary 通道预算 1.5x / 0.75x + `quotaTop`）、`src/kernel/rag/context.ts:131`（变体规划为纯中文规则）、`src/ports/rag-engine.ts:18`（`EmbeddingPort.embed({texts})`）、`src/ports/translate.ts`（`TranslateChatPort`，已在 `src/compose-assist.ts:124` 装配）、`src/compose-rag.ts:132`（`retrievalSettings()`）。
+- 结论：通过（仅文档交付，评审稿状态「待定案」）。方案主线为召回侧最小改动：英文问句触发一次中文子查询（复用既有翻译端口，失败即降级无变体），作为 secondary 变体并入现有融合链路，primary 优先级、通道预算、融合公式与同文档配额一律不改；开关 `ragCrossLingual` 出厂默认关闭。验收口径以实测为准：英文 B05 探针前 8 含 `02-ProGit/08-自定义-Git.md`、en gold `hit@8` 保持 1.0 且 `MRR ≥ 0.75`、英文 live（en-s12 / en-s13）accuracy ≥ 0.9333 且 B05 3/3、citation ≥ 0.95、`unstable=0`、中文 live ≥ 0.9833 且 citation ≥ 0.9333、`perf:rag` 检索 p95 增幅 ≤ +25% 且 ≤ +80ms；任一项未达标即不合并开启、照实记 failed，不调阈值不改金样。回退三级别：开关置 false（默认值本身）、按 P0/P1 提交粒度分别 revert（无数据迁移、不碰语料锁与 manifest）、指标不达标即关闭并留档。
+- 遗留项：①4 项待拍板（是否进 P0；中文子查询用模型译还是离线规则；是否给英文界面可见开关；是否并行评估候选②摘要块）；②候选②③仍未定案（②改块数会使现有 12 行英文 / 27 行中文历史不可比；③需 `perf:rag` 基准支撑）；③`B05` 在方案落地前仍按「已知金样缺陷·随机项」处理（v3.1 改判后英文侧稳定失分）；④`F05`、`F14`、`F27`、`M13`、`B04` 模型侧漏答与 `F08` 目录页引用口径项未动。
+
 ### CL-398 · 2027-01-01 · RAG 评测 · v3.1 口径补齐 gpt-oss 参照模型（en-s11），定位英文跨语言检索缺口
 
 - 依据：CL-397 遗留项①（`B05` 英文侧仍错，需分清判据/检索/生成）、遗留项③（中文引用 1 篇偏差未定位）、遗留项④（gpt-oss-20b 未在 v3.1 口径重测）。
