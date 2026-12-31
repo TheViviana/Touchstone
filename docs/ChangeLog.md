@@ -33,6 +33,22 @@
 
 ## 四、记录（倒序）
 
+### CL-394 · 2026-12-31 · RAG 评测 · 英文决策落地、en-s6/en-s7 同口径复测记录与 B05 已知缺陷登记
+
+- 依据：用户拍板的两项决策（英文基线是否并入门禁、gpt-oss-20b 的定位）；`docs/08-RAG-REGRESSION.md`「英文评测集 · 阈值与门禁状态」与 en-s5 小节遗留的待决策项；CL-391 遗留的 B05 处置；CL-393 的 F20 判据补录需在同口径下复测两模型。
+- 改动文件：`docs/08-RAG-REGRESSION.md`（「阈值与门禁状态」改写为已决并附理由与条件、尝试次数 6→8 与历史行数 6→8；「英文评测集」新增「已知金样缺陷（B05）」条目并附语料引文；新增 en-s7 小节；en-s6 小节见 CL-393 条目）、`docs/06-TESTING.md`、`docs/adr/0094-trilingual-i18n.md` 第 27 行、`docs/proposals/2026-12-30-trilingual-i18n.md`（四处同步计数与已决口径）、`docs/baselines/rag-answer-en-history.jsonl`（由 live 脚本追加 2 条真实行：en-s6 `passed`、en-s7 `passed`，均绑定 `d672cba`）、`docs/ChangeLog.md` 本条目。报告 `reports/rag-answer-eval-en.json` 不入库。
+- 验证命令与结果：`TOUCHSTONE_RAG_URL=http://127.0.0.1:8018 pnpm test:answer-eval:en --live --runs 3 --tag en-s6`（gpt-oss-20b-OptiQ-4bit、`--max-tokens 4096`、120 篇 / 2743 块 / 1024 维、温度 0、`locale=en`）→ 三轮均 `accuracy=0.9333 (56/60) citation=1 (30/30)`，`unstable=0`、`perTypeProblems=[]`，miss `F04,F17,F27,B05`，退出码 0，历史记 `passed`；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8017 pnpm test:answer-eval:en --live --runs 3 --tag en-s7`（产品默认 Qwen3.5-9B-OptiQ-4bit，不设 `--max-tokens`，约 41 分钟）→ 三轮均 `accuracy=0.9 (54/60) citation=1 (30/30)`，fact 0.9000 / multi 0.9167 / bait 0.7500 / refuse 1.0000，`unstable=0`、`perTypeProblems=[]`，miss `F05,F13,F30,M13,B04,B06`，退出码 0，历史记 `passed`（压线）；`pnpm gate:docs` → `docs: ok`；`pnpm gate:changelog` / `gate:adr` / `gate:baseline` / `gate:paths` → 见 CL-393 同一批次结果。`config/quality-gates.json`、中文金样、语料锁、中文历史、产品默认模型与 `locale` 缺省均未改。
+- 结论：通过（决策落地 + 两次复测均记真实 `passed`）。英文基线仍不进入 `release:check`：条件为「英文界面正式上线 + 英文模式模型定案后再评估，可先告警不阻断」。gpt-oss-20b 定位「英文评测参照模型 / 英文模式备选」，不改产品默认 Qwen3.5-9B 与 `locale` 缺省 `zh-Hans`。en-s7 是产品默认模型首次英文过线，但为压线（0.9000 恰好等于门槛），且 6 题 miss 中 4 题是中文作答未遵循 `locale=en`，不构成「英文模式已可上线」的结论。
+- 遗留项：①`B05` 金样缺陷待拍板，候选：(a) 改写题干与判据使期望落在语料原文（`02-ProGit/08-自定义-Git.md` 第 761 行「那个目录不会被包括在归档中」即 `export-ignore` 用法），(b) 把 `B05` 改为不计分观察项，(c) 保持现状并在报告标注——三选一都需先定，且不能由英文派生单方面改；②Qwen3.5-9B 的英文输出语言遵循仍需补强（`F13`/`F30`/`B06`/`M13` 内容正确但用中文作答），补强后再测才谈英文模式默认模型；③`F05` 数值漏失、`B04` 漏 `stdout` 属模型侧漏答，未改判据。
+
+### CL-393 · 2026-12-31 · RAG 评测 · 英文金样 F20 判据补 `binding to a port` 与 en-s6 同口径复测
+
+- 依据：`en-s5` 归因（`docs/08-RAG-REGRESSION.md` en-s5 小节第 2 条）——Qwen3.5-9B 答 `by binding to a port` 命中第 2 组但第 1 组只收 `port binding`/`port-binding`，被判据漏收；语料 `05-Twelve-Factor/更新稿-英文/port-binding.md` 第 5 行原句 “A twelve-factor app is completely self-contained and exports HTTP as a service by binding to a port.”（第 30、35 行亦为 `binding to a port`）。
+- 改动文件：`tests/fixtures/rag2/gold_set_v3_en.json`（`F20.answer_keys` 第 1 组补 `binding to a port`，保留 `port binding` / `port-binding`；`meta.enOverrides` 追加第四轮说明与引文）、`scripts/gates/rag-answer-eval-en.test.mjs`（F20 判分样本，锁定新判据）。
+- 验证命令与结果：`TOUCHSTONE_GOLD_CORPUS="<语料根>" pnpm test:rag-gold` → `rag-gold-check: ok（60 题…内容校验 已执行）` + `英文金样 ok（…无登记遗留例外）`，退出码 0；`node --test scripts/gates/rag-answer-eval-en.test.mjs` → 11/11 通过；`pnpm test:gates` → 268/268 通过；`pnpm test:answer-eval:en` / `pnpm test:answer-eval` → 均 `offline schema ok (60 items)`；`npx prettier --write` 后 `git diff` 仅这两处改动；提交 `d672cba`（pre-commit：format:check / lint / typecheck / gate:versions / gate:file-size 全 ok）；`pnpm gate:changelog` / `gate:adr` / `gate:baseline` / `gate:paths` 与 `pnpm check` 见条目末结果。
+- 结论：通过。中文金样 `gold_set_v3.json`、语料锁、`config/quality-gates.json` 阈值、中文历史与产品默认均未改；判据补录后两模型复测：en-s6（gpt-oss-20b）0.9333 / citation 1.0 记 `passed`，en-s7（Qwen3.5-9B）0.9000 / citation 1.0 记 `passed`（压线），F20 在两轮中均由错转对/保持答对。
+- 遗留项：`F04`/`F17`/`F27`（gpt-oss 措辞、漏 URL、漏要点）与 `B05`（金样超出语料覆盖）仍是稳定 miss，见 CL-394 遗留项。
+
 ### CL-392 · 2026-12-31 · RAG 评测 · 产品默认 Qwen3.5-9B 同口径英文 3 轮复测（en-s5）：0.8833，总准确率未过线
 
 - 依据：用户决策「开始做 P1（Qwen3.5-9B 同口径 3 轮复测）」并问「gpt-oss:20b 适合英文，Qwen3.5-9B 不行吗」；CL-388 遗留项（`en-s4` 只测 gpt-oss-20b，产品默认 Qwen3.5-9B 未在同一金样/判分/`locale=en` 口径下对照）。
