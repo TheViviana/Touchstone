@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-398 · 2027-01-01 · RAG 评测 · v3.1 口径补齐 gpt-oss 参照模型（en-s11），定位英文跨语言检索缺口
+
+- 依据：CL-397 遗留项①（`B05` 英文侧仍错，需分清判据/检索/生成）、遗留项③（中文引用 1 篇偏差未定位）、遗留项④（gpt-oss-20b 未在 v3.1 口径重测）。
+- 改动文件：`docs/08-RAG-REGRESSION.md`（新增 en-s11 小节与「英文跨语言检索缺口诊断（B05 实证）」小节、中文引用偏差定位为 `F08`、尝试次数 11→12、历史 11→12 行）、`docs/06-TESTING.md`、`docs/adr/0094-trilingual-i18n.md` 第 27 行、`docs/proposals/2026-12-30-trilingual-i18n.md`（三处同步 12 次/12 行）、`docs/baselines/rag-answer-en-history.jsonl`（live 脚本追加 1 条真实 `passed` 行，绑定 `3a1889e`）、`docs/ChangeLog.md` 本条目。金样、语料锁、阈值、产品默认模型与 `locale` 缺省、检索代码与配置均未动。
+- 验证命令与结果：`TOUCHSTONE_RAG_URL=http://127.0.0.1:8018 pnpm test:answer-eval:en --live --runs 3 --tag en-s11`（`gpt-oss-20b-OptiQ-4bit`、`--max-tokens 4096`，语料 120 篇 / 2743 块 / 1024 维、`locale=en`）→ 三轮均 `accuracy=0.9333 (56/60) citation=1 (30/30)`、fact 0.9333 / multi 0.9167 / bait 0.8750 / refuse 1.0000、`unstable=0`、miss `F05,F27,M13,B05`、退出码 0、`passed`；`node scripts/rag-gold-retrieval.mjs --gold tests/fixtures/rag2/gold_set_v3_en.json --tag v31-en-retrieval` → `hit@8=1 mrr=0.75 (30/30)`；对照检索（`POST /search`，`topK=8`）中文问句 `08-自定义-Git.md` 第 1 位、英文问句前 8 位不含该文档，`--rank-mode rrf` 同样不含。
+- 结论：通过（口径补齐 + 归因完成）。v3.1 口径下 gpt-oss 与 Qwen3.5-9B 首次同分 0.9333 / citation 1.0000 / `unstable=0`，错题集只共享 `F05`/`B05`。`B05` 英文失分**不是判据也不是模型问题**，是跨语言检索缺口：英文问法下 `02-ProGit/08-自定义-Git.md`（全库唯一含 `export-ignore` 的中文文档）进不了前 8，`fast`/`rrf` 两种排序都如此；两模型因此都诚实拒答。中文 `citation` 的 1 篇偏差定位为 `F08`（目录页口径项）。不据此改检索代码、配置、门禁。
+- 遗留项：①英文跨语言检索增强待定方案（候选：英文问句并跑中文子查询并合并排序 / 给中文文档补英文摘要块入索引 / 英文界面默认开 `rerank`），三者都影响中文基线读数与性能预算，须先定方案再改代码并按流程先提交后跑 live；②`F05`（IP/端口数值）、`F14`（读错 `Global/Cursor.gitignore`，Qwen）、`F27`（漏 `Easier to merge`，gpt-oss）、`M13`（`not copied automatically` 等价表述，gpt-oss）、`B04`（漏 `stdout`，Qwen）仍稳定错，属模型侧，判据不改；③`F08` 目录页口径项未动。
+
 ### CL-397 · 2026-12-31 · RAG 评测 · 中文金样 v3.1 修订 B05 为 export-ignore 口径，中英两套基线重跑
 
 - 依据：CL-396 遗留项①——`B05` 原题干（`git archive` 不能只导出子目录）全库无原文，候选①改写为有语料锚点的 `export-ignore` 口径需先批准修订中文金样；用户 2026-12-31 批准「中文金样 v3.1」并重跑中英两套基线。
