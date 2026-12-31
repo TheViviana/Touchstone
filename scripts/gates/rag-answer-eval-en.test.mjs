@@ -238,7 +238,7 @@ test('英文 bait：单纯拒答判错，命中英文纠错要点判对', () => 
   assert.equal(
     scoreAnswerItem(b05, {
       answer:
-        'No, that is incorrect: git archive can export only a subdirectory by passing its path.',
+        'No, that is incorrect: mark the directory with export-ignore in .gitattributes and git archive will leave it out of the tarball.',
       citations: [],
     }).correct,
     true,

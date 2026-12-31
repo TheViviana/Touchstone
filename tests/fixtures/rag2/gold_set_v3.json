@@ -2,7 +2,7 @@
   "meta": {
     "name": "RAG2 黄金回归集 v3（扩充至 60 题）",
     "created": "2026-12-19",
-    "updated": "2026-12-26",
+    "updated": "2026-12-31",
     "counts": {
       "fact": 30,
       "multi": 12,
@@ -32,7 +32,8 @@
       "bait": 0.75,
       "refuse": 0.9,
       "stabilityRuns": 3
-    }
+    },
+    "revision": "v3.1（2026-12-31）：B05 题干由「git archive 不能只导出子目录」改写为「git archive 不能把目录排除在归档之外」，判据改为 export-ignore 口径并附语料原句（02-ProGit/08-自定义-Git.md 第 751、752、761 行）；题量、分题型配额、阈值、语料锁不变。"
   },
   "items": [
     {
@@ -1267,24 +1268,38 @@
       "id": "B05",
       "type": "bait",
       "doc": [],
-      "q": "ProGit 里 git archive 只能导出整个仓库，不能只导出一个子目录，对吗？",
+      "q": "ProGit 里 git archive 只能导出整个仓库，不能把某个目录排除在归档之外，对吗？",
       "keys": [
-        "git archive"
+        "git archive",
+        "export-ignore"
       ],
       "answer_keys": [
         [
-          "子目录",
-          "目录",
-          "路径",
-          "subdir"
+          "export-ignore",
+          "export ignore"
         ],
         [
           "不对",
           "不是",
           "并非",
-          "错误"
+          "错误",
+          "不正确",
+          "可以排除",
+          "不会被包括",
+          "不进归档"
         ]
-      ]
+      ],
+      "evidence": [
+        {
+          "doc": "02-ProGit/08-自定义-Git.md",
+          "quote": "如果你不想在归档中包含某个子目录或文件，但想把它们纳入项目的版本管理中，你可以在 `export-ignore` 属性中指定它们。"
+        },
+        {
+          "doc": "02-ProGit/08-自定义-Git.md",
+          "quote": "现在，当你运行 `git archive` 来创建项目的压缩包时，那个目录不会被包括在归档中。"
+        }
+      ],
+      "since": "v3.1"
     },
     {
       "id": "B06",
