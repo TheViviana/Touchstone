@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-395 · 2026-12-31 · RAG 评测 · 英文系统提示词加输出语言锁定并同口径复测（en-s8）
+
+- 依据：CL-394 遗留项②——`en-s5`/`en-s7` 的 6 题 miss 中 4 题（`F13`/`F30`/`B06`/`M13`）是内容正确但用中文作答，属英文界面的真实产品风险；`docs/08-RAG-REGRESSION.md` en-s7 小节判定段已把「补强英文输出语言约束后复测」列为下一步。
+- 改动文件：`src/kernel/i18n/messages/system-prompts-rag.ts`（仅英文版第 2 条追加输出语言锁定句，简/繁逐字未动）、`src/kernel/i18n/messages/system-prompts-rag.test.ts`（新增 2 个断言：锁定句只在英文版、中文版原措辞保留）、`Prompt.md`（单元测试规格行 334 文件/2227 用例 → 335 文件/2229 用例，运行时 2237 → 2239，因新增 1 个测试文件）、`docs/08-RAG-REGRESSION.md`（新增 en-s8 小节含证据绑定的口径说明；尝试次数 8→9、历史行 8→9）、`docs/06-TESTING.md`、`docs/adr/0094-trilingual-i18n.md`、`docs/proposals/2026-12-30-trilingual-i18n.md` 同步、`docs/baselines/rag-answer-en-history.jsonl`（live 脚本追加 1 条真实 `passed` 行）、`docs/ChangeLog.md` 本条目。`config/quality-gates.json`、中文金样、语料锁、中文历史、产品默认模型与 `locale` 缺省未动。
+- 验证命令与结果：`npx vitest run src/kernel/i18n src/services/retrieval-service.locale.test.ts src/services/model-chat.locale.test.ts` → 5 文件 / 23 用例通过；`TOUCHSTONE_RAG_URL=http://127.0.0.1:8017 pnpm test:answer-eval:en --live --runs 3 --tag en-s8` → run1 0.9000（54/60）、run2/run3 0.9333（56/60），最差 0.9000 / mean 0.9222 / citation 1.0000（30/30）/ `unstable=[F22,B06]` / `perTypeProblems=[]`，fact 0.8667–0.9000、multi 1.0000、bait 0.7500–0.8750、refuse 1.0000，退出码 0，历史记 `passed`；中文作答由 `en-s5` 的 15–18 题/60、`en-s7` 的 4 题/60 降到三轮仅 1 题（`B06` run1）；`pnpm gate:i18n` → `i18n: ok (ui files 134, messages 44)`；`pnpm gate:docs` → `docs: ok`；`pnpm gate:changelog` → `ok (CL-001..CL-395)`；`pnpm gate:adr` → `ok (95 docs)`；`pnpm gate:baseline` → `baseline: ok (…用例 2229 个)`；`pnpm gate:test-count` → `ok (runtime 2239, source 2229, files 335, each 5)`；`pnpm test:gates` → 268/268；`pnpm test:answer-eval:en` → `offline schema ok (60 items)`。
+- 结论：部分通过。输出语言锁定解决了「语言不对」（中文作答基本清零，`F13`/`M13`/`F30` 转正），但没有提升最差准确率（仍 0.9000），且 `unstable` 由 0 变 2（`F22` 措辞、`B06` 语言各抖 1 轮）；不据此判定英文模式可上线，也不改门禁、产品默认模型与 `locale` 缺省。证据绑定注意：本轮 src 改动**先跑后提交**，历史行仍绑定上一个代码提交 `d672cba`，故 `en-s8` 只作「提示词是否减少中文作答」的判读依据，不作正式基线；正式基线须在提交后重跑。
+- 遗留项：①`F19` 判据缺口——英文语料 `05-Twelve-Factor/更新稿-英文/backing-services.md` 原句写 `resource handle`，而 `answer_keys` 只收 `resource address`/`resource url`/`url`/`address of the resource`；补 `resource handle` 需附引文并重跑（与 CL-393 的 F20 同类）；②`F14` 三轮均把 `Global/Cursor.gitignore` 读成 `.cursorrules`/`.cursor/`/`.cursor-settings.yaml`，属模型读错文档，判据不改；③`F05` 数值漏失、`B04` 漏 `stdout` 仍稳定错；④`B05` 金样缺陷仍待拍板（见 CL-394 遗留项）；⑤`en-s8` 需在提交后的代码上重跑 3 轮才能成为可引用的正式基线。
+
 ### CL-394 · 2026-12-31 · RAG 评测 · 英文决策落地、en-s6/en-s7 同口径复测记录与 B05 已知缺陷登记
 
 - 依据：用户拍板的两项决策（英文基线是否并入门禁、gpt-oss-20b 的定位）；`docs/08-RAG-REGRESSION.md`「英文评测集 · 阈值与门禁状态」与 en-s5 小节遗留的待决策项；CL-391 遗留的 B05 处置；CL-393 的 F20 判据补录需在同口径下复测两模型。
