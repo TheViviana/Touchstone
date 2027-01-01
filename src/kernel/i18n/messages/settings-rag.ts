@@ -8,31 +8,19 @@ export const settingsRagMessages = {
     'Retrieval engine & connection',
   ],
   'settings.rag.engine.desc': [
-    '默认使用内置检索引擎（不依赖 RAG2 桥 / AnythingLLM）；external 仅过渡期兼容旧 8010 桥，off 关闭检索。引擎与参数写入 config.toml，保存后重启应用生效。',
-    '預設使用內建檢索引擎（不依賴 RAG2 橋 / AnythingLLM）；external 僅過渡期相容舊 8010 橋，off 關閉檢索。引擎與參數寫入 config.toml，儲存後重新啟動應用程式生效。',
-    'Uses the built-in retrieval engine by default (no RAG2 bridge / AnythingLLM dependency). external only keeps legacy 8010 bridge compatibility during transition; off disables retrieval. The engine and parameters are written to config.toml and take effect after restarting the app.',
+    '默认使用内置检索引擎，完全在本机运行，无需额外配置；可切换到旧外部桥或关闭检索。保存并重启应用后生效。',
+    '預設使用內建檢索引擎，完全在本機執行，無需額外設定；可切換到舊外部橋或關閉檢索。儲存並重新啟動應用程式後生效。',
+    'The built-in retrieval engine runs entirely on this machine with no extra setup; you can switch to the legacy bridge or turn retrieval off. Changes apply after saving and restarting the app.',
   ],
   'settings.rag.engine.label': ['检索引擎', '檢索引擎', 'Retrieval engine'],
-  'settings.rag.engine.option.builtin': [
-    '内置（builtin，推荐）',
-    '內建（builtin，推薦）',
-    'Built-in (builtin, recommended)',
-  ],
+  'settings.rag.engine.option.builtin': ['内置（推荐）', '內建（推薦）', 'Built-in (recommended)'],
   'settings.rag.engine.option.external': [
-    '外部 RAG2 桥（external，过渡）',
-    '外部 RAG2 橋（external，過渡）',
-    'External RAG2 bridge (external, transitional)',
+    '外部 RAG2 桥（兼容旧配置）',
+    '外部 RAG2 橋（相容舊設定）',
+    'External RAG2 bridge (legacy)',
   ],
-  'settings.rag.engine.option.off': [
-    '关闭检索（off）',
-    '關閉檢索（off）',
-    'Disable retrieval (off)',
-  ],
-  'settings.rag.bridgeUrlLabel': [
-    'RAG2 桥地址（仅 external 使用）',
-    'RAG2 橋位址（僅 external 使用）',
-    'RAG2 bridge URL (external only)',
-  ],
+  'settings.rag.engine.option.off': ['关闭检索', '關閉檢索', 'Disable retrieval'],
+  'settings.rag.bridgeUrlLabel': ['RAG2 桥地址', 'RAG2 橋位址', 'RAG2 bridge URL'],
   'settings.rag.bridgeUrlAria': ['RAG2 桥地址', 'RAG2 橋位址', 'RAG2 bridge URL'],
   'settings.rag.toolsDirLabel': [
     '索引重建脚本目录（index_build.py 所在目录）',
@@ -51,9 +39,9 @@ export const settingsRagMessages = {
   ],
   'settings.rag.pythonLabel': ['Python 解释器', 'Python 解譯器', 'Python interpreter'],
   'settings.rag.builtinHint': [
-    '内置引擎完全在本机运行，不读取 RAG2 桥地址、重建脚本或 Python 解释器； 旧桥相关字段已隐藏，仅在临时切到 external 时显示。',
-    '內建引擎完全在本機執行，不讀取 RAG2 橋位址、重建腳本或 Python 解譯器； 舊橋相關欄位已隱藏，僅在臨時切到 external 時顯示。',
-    'The built-in engine runs entirely on this device and does not read the RAG2 bridge URL, rebuild script, or Python interpreter; legacy bridge fields are hidden and only shown when temporarily switching to external.',
+    '内置引擎无需额外配置；旧桥相关字段已隐藏，仅在切换到外部 RAG2 桥时显示。',
+    '內建引擎無需額外設定；舊橋相關欄位已隱藏，僅在切換到外部 RAG2 橋時顯示。',
+    'The built-in engine needs no extra setup; legacy bridge fields are hidden and only shown when switching to the external RAG2 bridge.',
   ],
   'settings.rag.loadingConfig': ['正在读取配置…', '正在讀取設定…', 'Loading configuration…'],
   'settings.rag.configUnsupported': [
@@ -65,9 +53,9 @@ export const settingsRagMessages = {
   'settings.rag.saveConfig': ['保存 RAG 配置', '儲存 RAG 設定', 'Save RAG configuration'],
   'settings.rag.index.title': ['索引状态与维护', '索引狀態與維護', 'Index status & maintenance'],
   'settings.rag.index.desc': [
-    '检测当前检索引擎；内置引擎重建会扫描已发布文档、调用嵌入端点并原子提交本地索引（ADR 0045）。',
-    '檢測目前檢索引擎；內建引擎重建會掃描已發布文件、呼叫嵌入端點並原子提交本機索引（ADR 0045）。',
-    'Checks the current retrieval engine; a built-in engine rebuild scans published documents, calls the embedding endpoint, and atomically commits the local index (ADR 0045).',
+    '测试连接检查引擎是否可用；重载让已保存的索引生效；重建会重新扫描已发布文档并生成索引。',
+    '測試連線檢查引擎是否可用；重載讓已儲存的索引生效；重建會重新掃描已發布文件並產生索引。',
+    'Test connection checks whether the engine is reachable; reload applies the saved index; rebuild rescans published notes and regenerates the index.',
   ],
   'settings.rag.status.testing': ['处理中…', '處理中…', 'Working…'],
   'settings.rag.status.test': ['测试连接', '測試連線', 'Test connection'],
@@ -89,11 +77,15 @@ export const settingsRagMessages = {
     'Each retrieval reads the default recall count; notes without an explicit tag are grouped by directory automatically.',
   ],
   'settings.rag.prefs.defaultTopK': [
-    '默认召回条数（{min}–{max}）',
-    '預設召回條數（{min}–{max}）',
-    'Default recall count ({min}–{max})',
+    '知识库页默认召回条数（{min}–{max}）',
+    '知識庫頁預設召回條數（{min}–{max}）',
+    'Knowledge page default recall count ({min}–{max})',
   ],
-  'settings.rag.prefs.defaultTopKAria': ['默认召回条数', '預設召回條數', 'Default recall count'],
+  'settings.rag.prefs.defaultTopKAria': [
+    '知识库页默认召回条数',
+    '知識庫頁預設召回條數',
+    'Knowledge page default recall count',
+  ],
   'settings.rag.prefs.directoryTag': ['目录自动标签', '目錄自動標籤', 'Automatic directory tags'],
   'settings.rag.prefs.directoryTagLeaf': [
     '末级目录（推荐）',
@@ -120,14 +112,38 @@ export const settingsRagMessages = {
   ],
   'settings.rag.messages.rebuiltElapsed': ['，耗时 {ms} ms', '，耗時 {ms} ms', ', took {ms} ms'],
   'settings.rag.messages.rebuildDone': [
-    '索引重建完成{detail}（退出码 {code}）',
-    '索引重建完成{detail}（退出碼 {code}）',
-    'Index rebuild finished{detail} (exit code {code})',
+    '索引重建完成{detail}',
+    '索引重建完成{detail}',
+    'Index rebuild finished{detail}',
+  ],
+  'settings.rag.messages.rebuildExit': [
+    '索引重建未完成{detail}（退出码 {code}）',
+    '索引重建未完成{detail}（退出碼 {code}）',
+    'Index rebuild did not finish{detail} (exit code {code})',
   ],
   'settings.rag.messages.connectFailed': ['连接失败', '連線失敗', 'Connection failed'],
   'settings.rag.messages.reloadFailed': ['重载失败', '重載失敗', 'Reload failed'],
   'settings.rag.messages.rebuildFailed': ['重建失败', '重建失敗', 'Rebuild failed'],
 
+  'settings.rag.params.advancedTitle': [
+    '高级索引参数',
+    '進階索引參數',
+    'Advanced index parameters',
+  ],
+  'settings.rag.params.advancedDesc': [
+    '切块、嵌入、重排与安全开关；通常保持默认即可，修改后需保存、重建索引并重启应用。',
+    '切塊、嵌入、重排與安全開關；通常保持預設即可，修改後需儲存、重建索引並重新啟動應用程式。',
+    'Chunking, embedding, reranking, and safety switches; defaults usually work. After changes, save, rebuild the index, and restart the app.',
+  ],
+  'settings.rag.params.summary': [
+    '切块 {min}–{max} 字 · 召回上限 {topn}',
+    '切塊 {min}–{max} 字 · 召回上限 {topn}',
+    'Chunk {min}–{max} chars · recall cap {topn}',
+  ],
+  'settings.rag.params.group.chunking': ['切块', '切塊', 'Chunking'],
+  'settings.rag.params.group.embedding': ['嵌入与重排', '嵌入與重排', 'Embedding & rerank'],
+  'settings.rag.params.group.retrieval': ['检索与上下文', '檢索與上下文', 'Retrieval & context'],
+  'settings.rag.params.group.safety': ['安全与隐私', '安全與隱私', 'Safety & privacy'],
   'settings.rag.params.title': [
     '检索引擎与索引参数',
     '檢索引擎與索引參數',
@@ -191,17 +207,19 @@ export const settingsRagMessages = {
     'Relevance threshold (0–1, 0 disables)',
   ],
   'settings.rag.params.minScoreAria': ['相关度阈值', '相關度閾值', 'Relevance threshold'],
-  'settings.rag.params.rerank': [
-    '启用重排（失败自动回退 RRF）',
-    '啟用重排（失敗自動回退 RRF）',
-    'Enable reranking (falls back to RRF on failure)',
+  'settings.rag.params.rerank': ['启用重排', '啟用重排', 'Enable reranking'],
+  'settings.rag.params.rerankDesc': [
+    '重排失败时自动回退到 RRF 融合排序。',
+    '重排失敗時自動回退到 RRF 融合排序。',
+    'Falls back to RRF fusion ranking when reranking fails.',
   ],
   'settings.rag.params.rerankAria': ['启用重排', '啟用重排', 'Enable reranking'],
   'settings.rag.params.rerankModel': ['重排模型', '重排模型', 'Rerank model'],
-  'settings.rag.params.contextual': [
-    '上下文检索（索引前附加 ≤60 字上下文，改动会触发全量重建）',
-    '上下文檢索（索引前附加 ≤60 字上下文，改動會觸發全量重建）',
-    'Contextual retrieval (prepend ≤60 chars of context before indexing; changes trigger a full rebuild)',
+  'settings.rag.params.contextual': ['上下文检索', '上下文檢索', 'Contextual retrieval'],
+  'settings.rag.params.contextualDesc': [
+    '索引前附加不超过 60 字上下文；改动会触发全量重建。',
+    '索引前附加不超過 60 字上下文；改動會觸發全量重建。',
+    'Prepends up to 60 characters of context before indexing; changes trigger a full rebuild.',
   ],
   'settings.rag.params.contextualAria': ['上下文检索', '上下文檢索', 'Contextual retrieval'],
   'settings.rag.params.offDefault': ['关闭（默认）', '關閉（預設）', 'Off (default)'],
@@ -215,10 +233,11 @@ export const settingsRagMessages = {
     '模型產生（失敗自動降級）',
     'Model-generated (degrades on failure)',
   ],
-  'settings.rag.params.selfCheck': [
-    '引用核验（核验结果只作提示或禁止写入待验证）',
-    '引用核驗（核驗結果只作提示或禁止寫入待驗證）',
-    'Citation verification (results are advisory or block writes to pending verification)',
+  'settings.rag.params.selfCheck': ['引用核验', '引用核驗', 'Citation verification'],
+  'settings.rag.params.selfCheckDesc': [
+    '核验结果只作提示，或禁止写入待验证。',
+    '核驗結果只作提示，或禁止寫入待驗證。',
+    'Verification results are advisory or block writes to pending verification.',
   ],
   'settings.rag.params.selfCheckAria': ['引用核验', '引用核驗', 'Citation verification'],
   'settings.rag.params.selfCheckAdvisory': [
@@ -231,10 +250,11 @@ export const settingsRagMessages = {
     '核驗失敗禁止寫入待驗證',
     'Block writes to pending verification when verification fails',
   ],
-  'settings.rag.params.memory': [
-    '长期回忆召回方式（vector 失败自动回退关键词）',
-    '長期回憶召回方式（vector 失敗自動回退關鍵詞）',
-    'Long-term memory recall mode (falls back to keywords if vector fails)',
+  'settings.rag.params.memory': ['长期回忆召回方式', '長期回憶召回方式', 'Long-term memory recall'],
+  'settings.rag.params.memoryDesc': [
+    '向量召回失败时自动回退关键词。',
+    '向量召回失敗時自動回退關鍵詞。',
+    'Falls back to keywords when vector recall fails.',
   ],
   'settings.rag.params.memoryAria': [
     '长期回忆召回方式',
@@ -244,20 +264,22 @@ export const settingsRagMessages = {
   'settings.rag.params.memoryOff': ['关闭', '關閉', 'Off'],
   'settings.rag.params.memoryKeyword': ['关键词（默认）', '關鍵詞（預設）', 'Keywords (default)'],
   'settings.rag.params.memoryVector': ['向量召回', '向量召回', 'Vector recall'],
-  'settings.rag.params.privacy': [
-    '本地隐私网关（出网前遮蔽邮箱、手机号、IPv4 与密钥形态串）',
-    '本機隱私閘道（出網前遮蔽電子郵件、手機號碼、IPv4 與金鑰形態字串）',
-    'Local privacy gateway (redacts emails, phone numbers, IPv4 addresses, and secret-like strings before network egress)',
+  'settings.rag.params.privacy': ['本地隐私网关', '本機隱私閘道', 'Local privacy gateway'],
+  'settings.rag.params.privacyDesc': [
+    '出网前遮蔽邮箱、手机号、IPv4 与密钥形态串。',
+    '出網前遮蔽電子郵件、手機號碼、IPv4 與金鑰形態字串。',
+    'Redacts emails, phone numbers, IPv4 addresses, and secret-like strings before network egress.',
   ],
   'settings.rag.params.privacyAria': [
     '启用本地隐私网关',
     '啟用本機隱私閘道',
     'Enable local privacy gateway',
   ],
-  'settings.rag.params.tools': [
-    '受控工具调用（只开放内置只读工具，每次执行前需确认）',
-    '受控工具呼叫（只開放內建唯讀工具，每次執行前需確認）',
-    'Controlled tool calls (only built-in read-only tools; confirmation required before each run)',
+  'settings.rag.params.tools': ['受控工具调用', '受控工具呼叫', 'Controlled tool calls'],
+  'settings.rag.params.toolsDesc': [
+    '只开放内置只读工具，每次执行前需确认。',
+    '只開放內建唯讀工具，每次執行前需確認。',
+    'Only built-in read-only tools are available; confirmation is required before each run.',
   ],
   'settings.rag.params.toolsAria': [
     '启用受控工具调用',

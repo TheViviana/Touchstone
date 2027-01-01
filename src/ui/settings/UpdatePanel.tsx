@@ -142,6 +142,7 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
     <section
       className="settings-card"
       data-testid="update-panel"
+      data-search-anchor="card-update"
       aria-label={t('settings.diagnostics.update.title')}
     >
       <div className="settings-card__head">
@@ -254,15 +255,20 @@ export function UpdatePanel({ updater, storage, onOpenExternal }: UpdatePanelPro
         </>
       ) : null}
 
-      <label className="settings-field">
+      <label className="settings-switch">
+        <input
+          type="checkbox"
+          data-testid="update-startup-check"
+          checked={startupCheck}
+          onChange={(event) => toggleStartupCheck(event.target.checked)}
+        />
         <span>
-          <input
-            type="checkbox"
-            data-testid="update-startup-check"
-            checked={startupCheck}
-            onChange={(event) => toggleStartupCheck(event.target.checked)}
-          />{' '}
-          {t('settings.diagnostics.update.startupLabel')}
+          <span className="settings-switch__title">
+            {t('settings.diagnostics.update.startupTitle')}
+          </span>
+          <span className="settings-switch__desc">
+            {t('settings.diagnostics.update.startupDesc')}
+          </span>
         </span>
       </label>
       {prefMessage ? (

@@ -1,5 +1,7 @@
 import type { AppConfigValues } from '@services';
 import { useT } from '../i18n/locale-context';
+import { SettingsCard } from './SettingsCard';
+import { SettingsNumberInput } from './SettingsNumberInput';
 import type { ConfigFormState } from './useConfigForm';
 
 /** 与 Rust/适配器默认值一致：RAG2 推荐索引参数（用户可手动修改或一键恢复）。 */
@@ -15,228 +17,260 @@ export interface RagIndexParamsCardProps {
   config: ConfigFormState;
 }
 
-/** 检索引擎与索引参数卡片：切块/嵌入模型、召回与增强开关；从 RagPanel 拆出以控制单文件行数。 */
+/** 高级索引参数：直接展示，按切块/嵌入与重排/检索与上下文/安全与隐私分组；保存与重启由页面统一提示。 */
 export function RagIndexParamsCard({ config }: RagIndexParamsCardProps) {
   const t = useT();
   const values = config.values;
   return (
-    <section className="settings-card">
-      <div className="settings-card__head">
-        <h3 className="settings-card__title">{t('settings.rag.params.title')}</h3>
-        <p className="settings-card__desc">
-          {t('settings.rag.params.desc', {
-            url: values?.llmUrl || t('settings.rag.params.unconfigured'),
-          })}
-        </p>
-      </div>
+    <SettingsCard
+      anchor="card-rag-params"
+      testId="settings-card-rag-params"
+      title={t('settings.rag.params.advancedTitle')}
+      desc={t('settings.rag.params.advancedDesc')}
+      effect="restart"
+    >
       {values ? (
         <>
-          <div className="settings-form-grid">
-            <label className="settings-field settings-field--wide">
-              <span>{t('settings.rag.params.embedModel')}</span>
-              <input
-                className="input"
-                aria-label={t('settings.rag.params.embedModelAria')}
-                value={values.ragEmbedModel}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragEmbedModel: event.target.value })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.chunkMax')}</span>
-              <input
-                className="input"
-                type="number"
-                min={200}
-                max={4000}
-                aria-label={t('settings.rag.params.chunkMaxAria')}
-                value={values.ragChunkMaxChars}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({ ragChunkMaxChars: Number(event.target.value) })
-                }
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.chunkMin')}</span>
-              <input
-                className="input"
-                type="number"
-                min={20}
-                max={2000}
-                aria-label={t('settings.rag.params.chunkMinAria')}
-                value={values.ragChunkMinChars}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({ ragChunkMinChars: Number(event.target.value) })
-                }
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.chunkOverlap')}</span>
-              <input
-                className="input"
-                type="number"
-                min={0}
-                max={1000}
-                aria-label={t('settings.rag.params.chunkOverlapAria')}
-                value={values.ragChunkOverlap}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragChunkOverlap: Number(event.target.value) })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.sectionMax')}</span>
-              <input
-                className="input"
-                type="number"
-                min={400}
-                max={8000}
-                aria-label={t('settings.rag.params.sectionMaxAria')}
-                value={values.ragSectionMaxChars}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({ ragSectionMaxChars: Number(event.target.value) })
-                }
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.recallCap')}</span>
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={50}
-                aria-label={t('settings.rag.params.recallCapAria')}
-                value={values.ragTopn}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragTopn: Number(event.target.value) })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.pool')}</span>
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={200}
-                aria-label={t('settings.rag.params.poolAria')}
-                value={values.ragPool}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragPool: Number(event.target.value) })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.minScore')}</span>
-              <input
-                className="input"
-                type="number"
-                min={0}
-                max={1}
-                step={0.05}
-                aria-label={t('settings.rag.params.minScoreAria')}
-                value={values.ragMinScore}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragMinScore: Number(event.target.value) })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.rerank')}</span>
-              <input
-                type="checkbox"
-                aria-label={t('settings.rag.params.rerankAria')}
-                checked={values.ragRerank}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragRerank: event.target.checked })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.rerankModel')}</span>
-              <input
-                className="input"
-                aria-label={t('settings.rag.params.rerankModel')}
-                value={values.ragRerankModel}
-                disabled={config.saving}
-                onChange={(event) => config.update({ ragRerankModel: event.target.value })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.contextual')}</span>
-              <select
-                className="input input--select"
-                aria-label={t('settings.rag.params.contextualAria')}
-                value={values.ragContextual}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({
-                    ragContextual: event.target.value as AppConfigValues['ragContextual'],
-                  })
-                }
-              >
-                <option value="off">{t('settings.rag.params.offDefault')}</option>
-                <option value="deterministic">
-                  {t('settings.rag.params.contextualDeterministic')}
-                </option>
-                <option value="model">{t('settings.rag.params.contextualModel')}</option>
-              </select>
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.selfCheck')}</span>
-              <select
-                className="input input--select"
-                aria-label={t('settings.rag.params.selfCheckAria')}
-                value={values.ragSelfCheck}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({
-                    ragSelfCheck: event.target.value as AppConfigValues['ragSelfCheck'],
-                  })
-                }
-              >
-                <option value="off">{t('settings.rag.params.offDefault')}</option>
-                <option value="advisory">{t('settings.rag.params.selfCheckAdvisory')}</option>
-                <option value="blocking">{t('settings.rag.params.selfCheckBlocking')}</option>
-              </select>
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.memory')}</span>
-              <select
-                className="input input--select"
-                aria-label={t('settings.rag.params.memoryAria')}
-                value={values.assistantMemory}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({
-                    assistantMemory: event.target.value as AppConfigValues['assistantMemory'],
-                  })
-                }
-              >
-                <option value="off">{t('settings.rag.params.memoryOff')}</option>
-                <option value="keyword">{t('settings.rag.params.memoryKeyword')}</option>
-                <option value="vector">{t('settings.rag.params.memoryVector')}</option>
-              </select>
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.privacy')}</span>
-              <input
-                type="checkbox"
-                aria-label={t('settings.rag.params.privacyAria')}
-                checked={values.privacyRedact}
-                disabled={config.saving}
-                onChange={(event) => config.update({ privacyRedact: event.target.checked })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.rag.params.tools')}</span>
-              <input
-                type="checkbox"
-                aria-label={t('settings.rag.params.toolsAria')}
-                checked={values.agentTools}
-                disabled={config.saving}
-                onChange={(event) => config.update({ agentTools: event.target.checked })}
-              />
-            </label>
+          <div className="settings-params-grid">
+            <fieldset className="settings-fieldset">
+              <legend className="settings-fieldset__legend">
+                {t('settings.rag.params.group.chunking')}
+              </legend>
+              <div className="settings-form-grid">
+                <label className="settings-field settings-field--wide">
+                  <span>{t('settings.rag.params.embedModel')}</span>
+                  <input
+                    className="input"
+                    aria-label={t('settings.rag.params.embedModelAria')}
+                    value={values.ragEmbedModel}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ ragEmbedModel: event.target.value })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.chunkMax')}</span>
+                  <SettingsNumberInput
+                    min={200}
+                    max={4000}
+                    ariaLabel={t('settings.rag.params.chunkMaxAria')}
+                    value={values.ragChunkMaxChars}
+                    disabled={config.saving}
+                    onChange={(ragChunkMaxChars) => config.update({ ragChunkMaxChars })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.chunkMin')}</span>
+                  <SettingsNumberInput
+                    min={20}
+                    max={2000}
+                    ariaLabel={t('settings.rag.params.chunkMinAria')}
+                    value={values.ragChunkMinChars}
+                    disabled={config.saving}
+                    onChange={(ragChunkMinChars) => config.update({ ragChunkMinChars })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.chunkOverlap')}</span>
+                  <SettingsNumberInput
+                    min={0}
+                    max={1000}
+                    ariaLabel={t('settings.rag.params.chunkOverlapAria')}
+                    value={values.ragChunkOverlap}
+                    disabled={config.saving}
+                    onChange={(ragChunkOverlap) => config.update({ ragChunkOverlap })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.sectionMax')}</span>
+                  <SettingsNumberInput
+                    min={400}
+                    max={8000}
+                    ariaLabel={t('settings.rag.params.sectionMaxAria')}
+                    value={values.ragSectionMaxChars}
+                    disabled={config.saving}
+                    onChange={(ragSectionMaxChars) => config.update({ ragSectionMaxChars })}
+                  />
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset className="settings-fieldset">
+              <legend className="settings-fieldset__legend">
+                {t('settings.rag.params.group.embedding')}
+              </legend>
+              <div className="settings-form-grid">
+                <label className="settings-switch settings-field--wide">
+                  <input
+                    type="checkbox"
+                    aria-label={t('settings.rag.params.rerankAria')}
+                    checked={values.ragRerank}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ ragRerank: event.target.checked })}
+                  />
+                  <span>
+                    <span className="settings-switch__title">
+                      {t('settings.rag.params.rerank')}
+                    </span>
+                    <span className="settings-switch__desc">
+                      {t('settings.rag.params.rerankDesc')}
+                    </span>
+                  </span>
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.rerankModel')}</span>
+                  <input
+                    className="input"
+                    aria-label={t('settings.rag.params.rerankModel')}
+                    value={values.ragRerankModel}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ ragRerankModel: event.target.value })}
+                  />
+                </label>
+                <label className="settings-field settings-field--wide">
+                  <span>{t('settings.rag.params.contextual')}</span>
+                  <select
+                    className="input input--select"
+                    aria-label={t('settings.rag.params.contextualAria')}
+                    value={values.ragContextual}
+                    disabled={config.saving}
+                    onChange={(event) =>
+                      config.update({
+                        ragContextual: event.target.value as AppConfigValues['ragContextual'],
+                      })
+                    }
+                  >
+                    <option value="off">{t('settings.rag.params.offDefault')}</option>
+                    <option value="deterministic">
+                      {t('settings.rag.params.contextualDeterministic')}
+                    </option>
+                    <option value="model">{t('settings.rag.params.contextualModel')}</option>
+                  </select>
+                  <small className="settings-hint">{t('settings.rag.params.contextualDesc')}</small>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset className="settings-fieldset">
+              <legend className="settings-fieldset__legend">
+                {t('settings.rag.params.group.retrieval')}
+              </legend>
+              <div className="settings-form-grid">
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.recallCap')}</span>
+                  <SettingsNumberInput
+                    min={1}
+                    max={50}
+                    ariaLabel={t('settings.rag.params.recallCapAria')}
+                    value={values.ragTopn}
+                    disabled={config.saving}
+                    onChange={(ragTopn) => config.update({ ragTopn })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.pool')}</span>
+                  <SettingsNumberInput
+                    min={1}
+                    max={200}
+                    ariaLabel={t('settings.rag.params.poolAria')}
+                    value={values.ragPool}
+                    disabled={config.saving}
+                    onChange={(ragPool) => config.update({ ragPool })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.rag.params.minScore')}</span>
+                  <SettingsNumberInput
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    ariaLabel={t('settings.rag.params.minScoreAria')}
+                    value={values.ragMinScore}
+                    disabled={config.saving}
+                    onChange={(ragMinScore) => config.update({ ragMinScore })}
+                  />
+                </label>
+                <label className="settings-field settings-field--wide">
+                  <span>{t('settings.rag.params.memory')}</span>
+                  <select
+                    className="input input--select"
+                    aria-label={t('settings.rag.params.memoryAria')}
+                    value={values.assistantMemory}
+                    disabled={config.saving}
+                    onChange={(event) =>
+                      config.update({
+                        assistantMemory: event.target.value as AppConfigValues['assistantMemory'],
+                      })
+                    }
+                  >
+                    <option value="off">{t('settings.rag.params.memoryOff')}</option>
+                    <option value="keyword">{t('settings.rag.params.memoryKeyword')}</option>
+                    <option value="vector">{t('settings.rag.params.memoryVector')}</option>
+                  </select>
+                  <small className="settings-hint">{t('settings.rag.params.memoryDesc')}</small>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset className="settings-fieldset">
+              <legend className="settings-fieldset__legend">
+                {t('settings.rag.params.group.safety')}
+              </legend>
+              <div className="settings-form-grid">
+                <label className="settings-field settings-field--wide">
+                  <span>{t('settings.rag.params.selfCheck')}</span>
+                  <select
+                    className="input input--select"
+                    aria-label={t('settings.rag.params.selfCheckAria')}
+                    value={values.ragSelfCheck}
+                    disabled={config.saving}
+                    onChange={(event) =>
+                      config.update({
+                        ragSelfCheck: event.target.value as AppConfigValues['ragSelfCheck'],
+                      })
+                    }
+                  >
+                    <option value="off">{t('settings.rag.params.offDefault')}</option>
+                    <option value="advisory">{t('settings.rag.params.selfCheckAdvisory')}</option>
+                    <option value="blocking">{t('settings.rag.params.selfCheckBlocking')}</option>
+                  </select>
+                  <small className="settings-hint">{t('settings.rag.params.selfCheckDesc')}</small>
+                </label>
+                <label className="settings-switch settings-field--wide">
+                  <input
+                    type="checkbox"
+                    aria-label={t('settings.rag.params.privacyAria')}
+                    checked={values.privacyRedact}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ privacyRedact: event.target.checked })}
+                  />
+                  <span>
+                    <span className="settings-switch__title">
+                      {t('settings.rag.params.privacy')}
+                    </span>
+                    <span className="settings-switch__desc">
+                      {t('settings.rag.params.privacyDesc')}
+                    </span>
+                  </span>
+                </label>
+                <label className="settings-switch settings-field--wide">
+                  <input
+                    type="checkbox"
+                    aria-label={t('settings.rag.params.toolsAria')}
+                    checked={values.agentTools}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ agentTools: event.target.checked })}
+                  />
+                  <span>
+                    <span className="settings-switch__title">{t('settings.rag.params.tools')}</span>
+                    <span className="settings-switch__desc">
+                      {t('settings.rag.params.toolsDesc')}
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
           </div>
+
           <div className="settings-inline-actions">
             <button
               type="button"
@@ -247,17 +281,9 @@ export function RagIndexParamsCard({ config }: RagIndexParamsCardProps) {
             >
               {t('settings.rag.params.resetDefaults')}
             </button>
-            <button
-              type="button"
-              className="button button--accent"
-              disabled={config.saving}
-              onClick={() => void config.save()}
-            >
-              {config.saving ? t('settings.rag.saving') : t('settings.rag.params.save')}
-            </button>
           </div>
         </>
       ) : null}
-    </section>
+    </SettingsCard>
   );
 }

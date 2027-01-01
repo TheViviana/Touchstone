@@ -1,0 +1,100 @@
+/* ---------- 设置窗口顶部搜索框与结果浮层 ---------- */
+.settings-topbar__search {
+  position: relative;
+  flex: 0 1 260px;
+  min-width: 160px;
+}
+
+.settings-topbar__search .settings-nav__search {
+  height: 32px;
+}
+
+.settings-search-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, calc(100vw - 80px));
+  max-height: 360px;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--pop-bg);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--pop-blur);
+  -webkit-backdrop-filter: var(--pop-blur);
+}
+
+.settings-search-popover__meta {
+  margin: 0;
+  padding: 0 6px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  line-height: 1.4;
+}
+
+.settings-search-popover__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-search-popover__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-search-popover__group-title {
+  margin: 0 0 2px;
+  padding: 0 6px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  line-height: 1.4;
+}
+
+.settings-search-popover__item {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.35;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: var(--transition-ui);
+}
+
+.settings-search-popover__item:hover {
+  background: var(--surface-3);
+  color: var(--text-primary);
+}
+
+.settings-search-popover__item.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.settings-search-mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.settings-search-popover__item.is-active .settings-search-mark {
+  background: var(--surface-1);
+  color: var(--accent-ink);
+}

@@ -18,6 +18,7 @@ import {
   saveRagTopK,
 } from './rag-prefs';
 import type { ConfigFormState } from './useConfigForm';
+import { SettingsEffectBadge } from './SettingsEffectBadge';
 
 export interface RagPanelProps {
   knowledge?: KnowledgeService;
@@ -117,7 +118,11 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
               ? t('settings.rag.messages.rebuiltElapsed', { ms: result.elapsedMs })
               : '')
           : '';
-      setMessage(t('settings.rag.messages.rebuildDone', { detail, code: result.exitCode }));
+      setMessage(
+        result.exitCode === 0
+          ? t('settings.rag.messages.rebuildDone', { detail })
+          : t('settings.rag.messages.rebuildExit', { detail, code: result.exitCode }),
+      );
       if (knowledge) setStatus(await knowledge.status());
     } catch (error) {
       recordFailure(error, 'settings.rag.messages.rebuildFailed', 'rebuild');
@@ -143,9 +148,12 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
 
   return (
     <div className="settings-panel" data-testid="settings-panel-rag">
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-rag-engine">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.rag.engine.title')}</h3>
+          <div className="settings-card__title-row">
+            <h3 className="settings-card__title">{t('settings.rag.engine.title')}</h3>
+            <SettingsEffectBadge effect="restart" />
+          </div>
           <p className="settings-card__desc">{t('settings.rag.engine.desc')}</p>
         </div>
         {config.values ? (
@@ -153,12 +161,14 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
             <label className="settings-field">
               <span>{t('settings.rag.engine.label')}</span>
               <select
-                className="input"
+                className="input input--select"
                 aria-label={t('settings.rag.engine.label')}
                 value={values?.ragEngine ?? 'builtin'}
                 disabled={config.saving}
                 onChange={(event) =>
-                  config.update({ ragEngine: event.target.value as 'builtin' | 'external' | 'off' })
+                  config.update({
+                    ragEngine: event.target.value as 'builtin' | 'external' | 'off',
+                  })
                 }
               >
                 <option value="builtin">{t('settings.rag.engine.option.builtin')}</option>
@@ -211,36 +221,53 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
               : config.error || t('settings.rag.configUnsupported')}
           </p>
         )}
-        {values ? (
-          <div className="settings-inline-actions">
-            <button
-              type="button"
-              className="button button--accent"
-              disabled={config.saving}
-              onClick={() => void config.save()}
-            >
-              {config.saving ? t('settings.rag.saving') : t('settings.rag.saveConfig')}
-            </button>
-            {config.error ? (
-              <ErrorBanner
-                code={config.errorCode || undefined}
-                message={config.error}
-                detail={config.errorDetail || undefined}
-                onHelp={errorHelpHandler(config.errorCode, onOpenExternal)}
-              />
-            ) : null}
-            {config.message ? (
-              <span className="settings-hint" role="status">
-                {config.message}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
       </section>
 
+      <section className="settings-card" data-search-anchor="card-rag-prefs">
+        <div className="settings-card__head">
+          <div className="settings-card__title-row">
+            <h3 className="settings-card__title">{t('settings.rag.prefs.title')}</h3>
+            <SettingsEffectBadge effect="autoSave" />
+          </div>
+          <p className="settings-card__desc">{t('settings.rag.prefs.desc')}</p>
+        </div>
+        <div className="settings-form-grid">
+          <label className="settings-field settings-field--narrow">
+            <span>
+              {t('settings.rag.prefs.defaultTopK', { min: MIN_RAG_TOPK, max: MAX_RAG_TOPK })}
+            </span>
+            <input
+              className="input"
+              type="number"
+              min={MIN_RAG_TOPK}
+              max={MAX_RAG_TOPK}
+              aria-label={t('settings.rag.prefs.defaultTopKAria')}
+              value={topK}
+              onChange={(event) => changeTopK(event.target.value)}
+              onBlur={commitTopK}
+            />
+          </label>
+          <label className="settings-field settings-field--narrow">
+            <span>{t('settings.rag.prefs.directoryTag')}</span>
+            <select
+              className="input input--select"
+              aria-label={t('settings.rag.prefs.directoryTag')}
+              value={directoryTagMode}
+              onChange={(event) =>
+                setDirectoryTagMode(
+                  saveDirectoryTagMode(event.target.value === 'full' ? 'full' : 'leaf'),
+                )
+              }
+            >
+              <option value="leaf">{t('settings.rag.prefs.directoryTagLeaf')}</option>
+              <option value="full">{t('settings.rag.prefs.directoryTagFull')}</option>
+            </select>
+          </label>
+        </div>
+      </section>
       <RagIndexParamsCard config={config} />
 
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-rag-status">
         <div className="settings-card__head">
           <h3 className="settings-card__title">{t('settings.rag.index.title')}</h3>
           <p className="settings-card__desc">{t('settings.rag.index.desc')}</p>
@@ -302,46 +329,6 @@ export function RagPanel({ knowledge, ragAdmin, config, onOpenExternal }: RagPan
           />
         ) : null}
         {!knowledge ? <p className="settings-hint">{t('settings.rag.noKnowledge')}</p> : null}
-      </section>
-
-      <section className="settings-card">
-        <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.rag.prefs.title')}</h3>
-          <p className="settings-card__desc">{t('settings.rag.prefs.desc')}</p>
-        </div>
-        <div className="settings-form-grid">
-          <label className="settings-field settings-field--narrow">
-            <span>
-              {t('settings.rag.prefs.defaultTopK', { min: MIN_RAG_TOPK, max: MAX_RAG_TOPK })}
-            </span>
-            <input
-              className="input"
-              type="number"
-              min={MIN_RAG_TOPK}
-              max={MAX_RAG_TOPK}
-              aria-label={t('settings.rag.prefs.defaultTopKAria')}
-              value={topK}
-              onChange={(event) => changeTopK(event.target.value)}
-              onBlur={commitTopK}
-            />
-          </label>
-          <label className="settings-field settings-field--narrow">
-            <span>{t('settings.rag.prefs.directoryTag')}</span>
-            <select
-              className="input"
-              aria-label={t('settings.rag.prefs.directoryTag')}
-              value={directoryTagMode}
-              onChange={(event) =>
-                setDirectoryTagMode(
-                  saveDirectoryTagMode(event.target.value === 'full' ? 'full' : 'leaf'),
-                )
-              }
-            >
-              <option value="leaf">{t('settings.rag.prefs.directoryTagLeaf')}</option>
-              <option value="full">{t('settings.rag.prefs.directoryTagFull')}</option>
-            </select>
-          </label>
-        </div>
       </section>
     </div>
   );

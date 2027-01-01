@@ -1,6 +1,8 @@
 import type { MessageKey } from '@kernel';
 import { useEffect } from 'react';
 import { useT } from '../i18n/locale-context';
+import { SettingsColorSelect } from './SettingsColorSelect';
+import { SettingsSegmented } from './SettingsSegmented';
 import {
   ACCENT_PRESETS,
   SECONDARY_PRESETS,
@@ -18,7 +20,7 @@ const THEME_KEYS: Readonly<Record<ThemePreference, MessageKey>> = {
   system: 'settings.appearance.theme.system',
 };
 
-/** 外观与窗口：主题、主色/辅助色预设与液态玻璃材质，改动立即生效并写入本地偏好。 */
+/** 外观与窗口：主题、材质与配色直接展示，预览条常驻下方。 */
 export function AppearancePanel() {
   const t = useT();
   const prefs = useAppearancePreferences();
@@ -36,117 +38,77 @@ export function AppearancePanel() {
 
   return (
     <div className="settings-panel" data-testid="settings-panel-appearance">
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-theme">
         <div className="settings-card__head">
           <h3 className="settings-card__title">{t('settings.appearance.themeTitle')}</h3>
           <p className="settings-card__desc">{t('settings.appearance.themeDesc')}</p>
         </div>
-        <div
-          className="settings-choice-row"
-          role="radiogroup"
-          aria-label={t('settings.appearance.themeGroup')}
-        >
-          {THEMES.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={prefs.theme === id}
-              className="settings-choice"
-              onClick={() => setAppearancePreferences({ theme: id })}
-            >
-              {t(THEME_KEYS[id])}
-            </button>
-          ))}
+        <SettingsSegmented
+          ariaLabel={t('settings.appearance.themeGroup')}
+          value={prefs.theme}
+          onChange={(theme) => setAppearancePreferences({ theme })}
+          options={THEMES.map((id) => ({ id, label: t(THEME_KEYS[id]) }))}
+        />
+        <div className="settings-palette-group" data-search-anchor="card-material">
+          <label className="settings-switch">
+            <input
+              type="checkbox"
+              checked={prefs.material}
+              onChange={(event) => setAppearancePreferences({ material: event.target.checked })}
+            />
+            <span>
+              <span className="settings-switch__title">
+                {t('settings.appearance.materialTitle')}
+              </span>
+              <span className="settings-switch__desc">{t('settings.appearance.materialDesc')}</span>
+            </span>
+          </label>
         </div>
       </section>
 
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-accent">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.appearance.accentTitle')}</h3>
-          <p className="settings-card__desc">{t('settings.appearance.accentDesc')}</p>
+          <h3 className="settings-card__title">{t('settings.appearance.paletteTitle')}</h3>
+          <p className="settings-card__desc">{t('settings.appearance.paletteDesc')}</p>
         </div>
-        <div
-          className="settings-swatches"
-          role="radiogroup"
-          aria-label={t('settings.appearance.accentGroup')}
-        >
-          {ACCENT_PRESETS.map((preset) => {
-            const name = t(preset.labelKey);
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                role="radio"
-                aria-checked={prefs.accent === preset.id}
-                aria-label={t('settings.appearance.accentAria', { name })}
-                className="settings-swatch"
-                onClick={() => setAppearancePreferences({ accent: preset.id })}
-              >
-                <span
-                  className="settings-swatch__dot"
-                  style={{ background: preset.light.accent }}
-                  aria-hidden="true"
-                />
-                <span className="settings-swatch__label">{name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="settings-card">
-        <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.appearance.secondaryTitle')}</h3>
-          <p className="settings-card__desc">{t('settings.appearance.secondaryDesc')}</p>
-        </div>
-        <div
-          className="settings-swatches"
-          role="radiogroup"
-          aria-label={t('settings.appearance.secondaryGroup')}
-        >
-          {SECONDARY_PRESETS.map((preset) => {
-            const name = t(preset.labelKey);
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                role="radio"
-                aria-checked={prefs.secondary === preset.id}
-                aria-label={t('settings.appearance.secondaryAria', { name })}
-                className="settings-swatch"
-                onClick={() => setAppearancePreferences({ secondary: preset.id })}
-              >
-                <span
-                  className="settings-swatch__dot"
-                  style={{ background: preset.light }}
-                  aria-hidden="true"
-                />
-                <span className="settings-swatch__label">{name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="settings-card">
-        <label className="settings-switch">
-          <input
-            type="checkbox"
-            checked={prefs.material}
-            onChange={(event) => setAppearancePreferences({ material: event.target.checked })}
+        <div className="settings-palette-group">
+          <h4 className="settings-card__title">{t('settings.appearance.accentTitle')}</h4>
+          <SettingsColorSelect
+            testId="accent-select"
+            ariaLabel={t('settings.appearance.accentGroup')}
+            value={prefs.accent}
+            onChange={(accent) => setAppearancePreferences({ accent })}
+            options={ACCENT_PRESETS.map((preset) => ({
+              id: preset.id,
+              name: t(preset.labelKey),
+              color: preset.light.accent,
+            }))}
           />
-          <span>
-            <span className="settings-switch__title">{t('settings.appearance.materialTitle')}</span>
-            <span className="settings-switch__desc">{t('settings.appearance.materialDesc')}</span>
-          </span>
-        </label>
+        </div>
+        <div
+          className="settings-palette-group settings-palette-group--sub"
+          data-search-anchor="card-secondary"
+        >
+          <h4 className="settings-card__title">{t('settings.appearance.secondaryTitle')}</h4>
+          <SettingsColorSelect
+            testId="secondary-select"
+            ariaLabel={t('settings.appearance.secondaryGroup')}
+            value={prefs.secondary}
+            onChange={(secondary) => setAppearancePreferences({ secondary })}
+            options={SECONDARY_PRESETS.map((preset) => ({
+              id: preset.id,
+              name: t(preset.labelKey),
+              color: preset.light,
+            }))}
+          />
+        </div>
       </section>
-
       <section
-        className="settings-card settings-preview"
+        className="settings-card settings-preview-bar"
+        data-search-anchor="card-preview"
         aria-label={t('settings.appearance.previewAria')}
       >
+        <span className="settings-hint">{t('settings.appearance.previewAria')}</span>
         <button type="button" className="button button--accent" tabIndex={-1}>
           {t('settings.appearance.previewPrimary')}
         </button>

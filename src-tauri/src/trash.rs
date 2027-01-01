@@ -69,6 +69,29 @@ pub fn prune_older_than(root: &Path, retention: Duration) -> Result<usize, AppEr
     Ok(removed)
 }
 
+/// 一键清空 `.touchstone/trash/` 下全部备份目录，返回删除数量；保留回收站根目录、散落文件与符号链接。
+pub fn clear(root: &Path) -> Result<usize, AppError> {
+    ensure_layout(root)?;
+    let trash_root = resolve_inside(root, ".touchstone/trash")?.canonicalize()?;
+    let mut removed = 0;
+    for entry in fs::read_dir(&trash_root)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() || !file_type.is_dir() {
+            continue;
+        }
+        let candidate = entry.path();
+        let canonical = candidate.canonicalize()?;
+        if canonical == trash_root || !canonical.starts_with(&trash_root) {
+            continue;
+        }
+        fs::remove_dir_all(&canonical)?;
+        removed += 1;
+    }
+    log::info!("回收站一键清除完成：removed={removed}");
+    Ok(removed)
+}
+
 fn collect_regular_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), AppError> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -478,6 +501,42 @@ mod tests {
                 "FILE_ESCAPE"
             );
         }
+    }
+
+    #[test]
+    fn clear_removes_all_backup_dirs_and_keeps_root_strays_and_symlinks() {
+        let root = tempdir().unwrap();
+        ensure_layout(root.path()).unwrap();
+        let first = make_backup(root.path(), "20261223T000000-aaaaaaaa", "library/a.md");
+        let second = make_backup(root.path(), "20261224T000000-bbbbbbbb", "library/b.md");
+        let empty = trash_root(root.path()).join("empty-dir");
+        fs::create_dir_all(&empty).unwrap();
+        let stray = trash_root(root.path()).join("README.txt");
+        fs::write(&stray, "manual").unwrap();
+        #[cfg(unix)]
+        let outside = {
+            let outside = tempdir().unwrap();
+            fs::write(outside.path().join("keep.md"), "keep").unwrap();
+            std::os::unix::fs::symlink(outside.path(), trash_root(root.path()).join("escape"))
+                .unwrap();
+            outside
+        };
+
+        assert_eq!(clear(root.path()).unwrap(), 3);
+        assert!(!first.exists());
+        assert!(!second.exists());
+        assert!(!empty.exists());
+        assert!(stray.exists());
+        assert!(trash_root(root.path()).is_dir());
+        #[cfg(unix)]
+        {
+            assert!(outside.path().join("keep.md").exists(), "越界内容不得被删");
+            assert!(
+                trash_root(root.path()).join("escape").exists(),
+                "链接本身不动"
+            );
+        }
+        assert_eq!(clear(root.path()).unwrap(), 0);
     }
 
     #[test]

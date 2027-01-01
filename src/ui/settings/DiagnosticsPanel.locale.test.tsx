@@ -97,12 +97,14 @@ test('英文 locale：传 locale 给 snapshot，体检项与内置模块名称�
   expect(screen.getByTestId('health-item-consistency')).toHaveTextContent(
     'Notes and database are consistent',
   );
-  expect(screen.getByTestId('service-health-rag')).toHaveTextContent(
-    'Built-in retrieval engine: OK · Connected, index consistent (2 chunks)',
+  expect(screen.getByTestId('health-item-services')).toHaveTextContent(
+    'All services are available',
   );
-  expect(screen.getByTestId('diagnostics-index')).toHaveTextContent(
-    'Index drift: No drift · Index consistent (2 chunks)',
+  expect(screen.getByTestId('health-item-index')).toHaveTextContent(
+    'Index matches published knowledge',
   );
+  expect(screen.queryByTestId('service-health-rag')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('diagnostics-index')).not.toBeInTheDocument();
   const moduleList = screen.getByTestId('module-list');
   expect(moduleList).toHaveTextContent('PDF importer (Importer) · enabled');
   expect(moduleList).toHaveTextContent('Custom Tool (unknown-kind) · disabled: boom');

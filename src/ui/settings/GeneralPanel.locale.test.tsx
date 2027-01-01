@@ -45,15 +45,13 @@ test('默认简体：三档按钮以本族文字显示，仅简体中文选中',
   expect(document.documentElement.lang).toBe('zh-CN');
 });
 
-test('切换 English：语言卡与原有三张卡变英文并落盘，既有操作不变', async () => {
+test('切换 English：语言与个人资料卡变英文并落盘，既有操作不变', async () => {
   renderPanel();
   await userEvent.click(screen.getByTestId('general-locale-en'));
 
-  const panel = screen.getByTestId('settings-panel-general');
+  const panel = screen.getByTestId('settings-panel-language');
   expect(panel).toHaveTextContent('Interface language');
   expect(panel).toHaveTextContent('Your name and greeting');
-  expect(panel).toHaveTextContent('Chat history');
-  expect(panel).toHaveTextContent('Getting started guide');
   expect(window.localStorage.getItem('touchstone.locale')).toBe('en');
   expect(document.documentElement.lang).toBe('en');
   expect(screen.getByTestId('general-locale-en')).toHaveAttribute('aria-pressed', 'true');
@@ -62,28 +60,22 @@ test('切换 English：语言卡与原有三张卡变英文并落盘，既有操
   await userEvent.click(screen.getByTestId('general-profile-save'));
   expect(screen.getByTestId('general-profile-save')).toBeDisabled();
   expect(screen.getByRole('status')).toHaveTextContent('Saved.');
-
-  await userEvent.click(screen.getByTestId('general-clear-chats'));
-  expect(screen.getByTestId('general-clear-chats')).toHaveTextContent('Confirm clearing all chats');
 });
 
 test('切换繁體中文：显示繁体并更新 html lang', async () => {
   renderPanel();
   await userEvent.click(screen.getByTestId('general-locale-zh-Hant'));
-  expect(screen.getByTestId('settings-panel-general')).toHaveTextContent('介面語言');
+  expect(screen.getByTestId('settings-panel-language')).toHaveTextContent('介面語言');
   expect(window.localStorage.getItem('touchstone.locale')).toBe('zh-Hant');
   expect(document.documentElement.lang).toBe('zh-TW');
   expect(screen.getByTestId('general-locale-zh-Hant')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('English：问候语 placeholder 与预览为英文，预览随输入更新', async () => {
+test('English：问候语 placeholder 为简短示例，预览为本地化默认模板且随输入更新', async () => {
   renderPanel();
   await userEvent.click(screen.getByTestId('general-locale-en'));
   const greeting = screen.getByTestId('general-greeting');
-  expect(greeting).toHaveAttribute(
-    'placeholder',
-    'Hello, {{name}}, what would you like to organize today?',
-  );
+  expect(greeting).toHaveAttribute('placeholder', 'e.g. Hello, {{name}}!');
   expect(screen.getByTestId('general-greeting-preview')).toHaveTextContent(
     'Hello, what would you like to organize today?',
   );
@@ -94,13 +86,13 @@ test('English：问候语 placeholder 与预览为英文，预览随输入更新
   );
 
   await userEvent.click(screen.getByTestId('general-locale-zh-Hant'));
-  expect(greeting).toHaveAttribute('placeholder', '你好，{{name}}，今天想整理什麼？');
+  expect(greeting).toHaveAttribute('placeholder', '例如：{{name}}，歡迎回來');
   expect(screen.getByTestId('general-greeting-preview')).toHaveTextContent(
     '你好，Ada，今天想整理什麼？',
   );
 
   await userEvent.click(screen.getByTestId('general-locale-zh-Hans'));
-  expect(greeting).toHaveAttribute('placeholder', '你好，{{name}}，今天想整理什么？');
+  expect(greeting).toHaveAttribute('placeholder', '例如：{{name}}，欢迎回来');
   expect(screen.getByTestId('general-greeting-preview')).toHaveTextContent(
     '你好，Ada，今天想整理什么？',
   );

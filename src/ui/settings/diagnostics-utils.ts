@@ -81,3 +81,21 @@ export function moduleSummary(module: ModuleStatus, t: Translator = defaultTrans
 }
 
 export type DiagnosticsSnapshotLike = Awaited<ReturnType<DiagnosticsService['snapshot']>>;
+
+/** 把后端口径的时间戳格式化为本地 `YYYY-MM-DD HH:mm:ss`，非法值原样返回。 */
+export function formatLocalTime(raw: string): string {
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}:${part('second')}`;
+}

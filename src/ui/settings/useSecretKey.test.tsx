@@ -100,6 +100,63 @@ describe('useSecretKey', () => {
     expect(clear.result.current.detail).toBe('nope');
   });
 
+  test('未注入设置服务或正在保存时安全返回，不发起请求', async () => {
+    const missing = renderHook(() => useSecretKey(undefined, 'llm'));
+    await act(async () => {
+      await missing.result.current.save();
+      await missing.result.current.clear();
+    });
+    expect(missing.result.current.status).toBe('checking');
+
+    let finish: () => void = () => {};
+    const settings = makeSettings({
+      saveLlmKey: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    });
+    const { result } = renderHook(() => useSecretKey(settings, 'llm'));
+    await waitFor(() => expect(result.current.status).toBe('missing'));
+    act(() => result.current.setDraft('sk-busy'));
+    let pending: Promise<void> = Promise.resolve();
+    act(() => {
+      pending = result.current.save();
+    });
+    await act(async () => {
+      await result.current.save();
+      finish();
+      await pending;
+    });
+    expect(settings.saveLlmKey).toHaveBeenCalledTimes(1);
+  });
+
+  test('组件卸载后完成的保存不再广播给其他区块', async () => {
+    let finish: () => void = () => {};
+    const settings = makeSettings({
+      saveLlmKey: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    });
+    const { result, unmount } = renderHook(() => useSecretKey(settings, 'llm'));
+    await waitFor(() => expect(result.current.status).toBe('missing'));
+    act(() => result.current.setDraft('sk-late'));
+    let pending: Promise<void> = Promise.resolve();
+    act(() => {
+      pending = result.current.save();
+    });
+    unmount();
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(settings.saveLlmKey).toHaveBeenCalledTimes(1);
+  });
+
   test('英文 locale 下标签与提示为英文', async () => {
     const settings = makeSettings();
     const store = createLocaleStore(createMemoryKeyValueStore());

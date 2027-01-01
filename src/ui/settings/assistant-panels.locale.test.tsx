@@ -6,6 +6,7 @@ import {
   createModelRouting,
 } from '@services';
 import { act, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test } from 'vitest';
 import { renderWithServices } from '../../test/render';
 import type { AppServices } from '../shell/services-context';
@@ -81,36 +82,46 @@ test('PromptsPanel 切换语言后内置提示词显示对应语言，用户提�
   expect(list).toHaveTextContent('我的润色提示');
 });
 
-test('PromptsPanel 的英文问答范围与变量说明随语言切换', () => {
+test('PromptsPanel 的英文问答范围与变量说明随语言切换', async () => {
   const services = createLocalizedServices();
   renderWithServices(<PromptsPanel />, services);
+  expect(screen.getByTestId('prompts-scope-chat')).toHaveTextContent('知识库问答');
+  await userEvent.click(screen.getByTestId('prompts-tab-system'));
   const variables = screen.getByTestId('prompt-variable-list');
-  expect(variables).toHaveTextContent('设置「通用与个性化」里填写的您的名字');
+  expect(variables).toHaveTextContent('设置「语言与个人资料」里填写的您的名字');
 
   act(() => services.locale.set('en'));
-  expect(screen.getByTestId('prompts-scope-chat')).toHaveTextContent(
-    'Ask the knowledge base with citations',
+  expect(screen.getByTestId('prompt-variable-list')).toHaveTextContent(
+    'The name you entered in Language & Profile',
   );
-  expect(variables).toHaveTextContent('The name you entered in General & Personalization');
-  expect(variables).toHaveTextContent('Current workspace path or name');
+  expect(screen.getByTestId('prompt-variable-list')).toHaveTextContent(
+    'Current workspace path or name',
+  );
+  await userEvent.click(screen.getByTestId('prompts-tab-prompts'));
+  expect(screen.getByTestId('prompts-scope-chat')).toHaveTextContent('Knowledge Q&A');
 
   act(() => services.locale.set('zh-Hans'));
-  expect(variables).toHaveTextContent('设置「通用与个性化」里填写的您的名字');
-  expect(variables).not.toHaveTextContent('The name you entered in General & Personalization');
+  await userEvent.click(screen.getByTestId('prompts-tab-system'));
+  expect(screen.getByTestId('prompt-variable-list')).toHaveTextContent(
+    '设置「语言与个人资料」里填写的您的名字',
+  );
+  expect(screen.getByTestId('prompt-variable-list')).not.toHaveTextContent(
+    'The name you entered in Language & Profile',
+  );
 });
 
 test('PromptVariablesCard 变量说明随 locale 切换，英文与繁体对应', () => {
   const services = createLocalizedServices();
-  renderWithServices(<PromptVariablesCard />, services);
+  renderWithServices(<PromptVariablesCard systemPrompt="" queryModePrompt="" />, services);
   const list = screen.getByTestId('prompt-variable-list');
   expect(list).toHaveTextContent('{{user_name}}');
-  expect(list).toHaveTextContent('设置「通用与个性化」里填写的您的名字');
+  expect(list).toHaveTextContent('设置「语言与个人资料」里填写的您的名字');
   expect(list).toHaveTextContent('当前打开的笔记标题（无笔记时为空）');
 
   act(() => services.locale.set('en'));
-  expect(list).toHaveTextContent('The name you entered in General & Personalization');
+  expect(list).toHaveTextContent('The name you entered in Language & Profile');
   expect(list).toHaveTextContent('Title of the currently open note (empty when no note is open)');
 
   act(() => services.locale.set('zh-Hant'));
-  expect(list).toHaveTextContent('設定「通用與個人化」裡填寫的您的名字');
+  expect(list).toHaveTextContent('設定「語言與個人資料」裡填寫的您的名字');
 });

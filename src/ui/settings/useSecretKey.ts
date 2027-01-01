@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE, translate } from '@kernel';
 import type { MessageKey } from '@kernel';
 import type { SettingsService } from '@services';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorDisplay } from '../i18n/error-display';
 import { useLocale, useT } from '../i18n/locale-context';
 
@@ -30,6 +30,18 @@ function secretKeyLabel(kind: SecretKeyKind, t: (key: MessageKey) => string): st
   return t(`common.secretKey.${kind}` as MessageKey);
 }
 
+/** 同一分区同时挂载多个读取同一凭据的区块（如模型与翻译）时，保存/清除后同步状态。 */
+const keyListeners = new Map<SecretKeyKind, Map<number, () => void>>();
+let nextKeyHookId = 1;
+
+function notifyKeyChanged(kind: SecretKeyKind, sourceId: number): void {
+  const listeners = keyListeners.get(kind);
+  if (!listeners) return;
+  for (const [id, listener] of listeners) {
+    if (id !== sourceId) void listener();
+  }
+}
+
 export function useSecretKey(settings: SettingsService | undefined, kind: SecretKeyKind) {
   const t = useT();
   const locale = useLocale();
@@ -38,6 +50,9 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [detail, setDetail] = useState('');
+  const hookIdRef = useRef<number | null>(null);
+  if (hookIdRef.current === null) hookIdRef.current = nextKeyHookId++;
+  const hookId = hookIdRef.current;
   const label = secretKeyLabel(kind, t);
 
   const refresh = useCallback(async () => {
@@ -65,6 +80,19 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    let listeners = keyListeners.get(kind);
+    if (!listeners) {
+      listeners = new Map();
+      keyListeners.set(kind, listeners);
+    }
+    listeners.set(hookId, () => void refresh());
+    return () => {
+      listeners?.delete(hookId);
+      if (listeners?.size === 0) keyListeners.delete(kind);
+    };
+  }, [hookId, kind, refresh]);
+
   const save = useCallback(async () => {
     if (!settings || busy) return;
     setBusy(true);
@@ -79,6 +107,7 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
       setDraft('');
       setStatus('configured');
       setMessage(t('common.secretKey.saved'));
+      notifyKeyChanged(kind, hookId);
     } catch (error) {
       const display = errorDisplay(
         error,
@@ -91,7 +120,7 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
     } finally {
       setBusy(false);
     }
-  }, [settings, busy, kind, draft, label, t, locale]);
+  }, [settings, busy, kind, draft, label, t, locale, hookId]);
 
   const clear = useCallback(async () => {
     if (!settings || busy) return;
@@ -106,6 +135,7 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
       else await settings.clearSttKey();
       setStatus('missing');
       setMessage(t('common.secretKey.cleared'));
+      notifyKeyChanged(kind, hookId);
     } catch (error) {
       const display = errorDisplay(
         error,
@@ -118,7 +148,7 @@ export function useSecretKey(settings: SettingsService | undefined, kind: Secret
     } finally {
       setBusy(false);
     }
-  }, [settings, busy, kind, label, t, locale]);
+  }, [settings, busy, kind, label, t, locale, hookId]);
 
   return { status, draft, setDraft, busy, message, detail, label, save, clear, refresh };
 }

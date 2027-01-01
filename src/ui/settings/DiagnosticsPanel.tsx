@@ -16,10 +16,13 @@ import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
 import type { BannerError, DiagnosticsSnapshotLike } from './diagnostics-utils';
-import { healthLabel, moduleSummary, settle, toBannerError } from './diagnostics-utils';
+import { settle, toBannerError } from './diagnostics-utils';
+import { DataMaintenance } from './DataMaintenance';
 import { DiagnosticsBackups } from './DiagnosticsBackups';
 import { DiagnosticsTrash, IntegrityReportView } from './DiagnosticsResults';
+import { DiagnosticsSystemStatus } from './DiagnosticsSystemStatus';
 import { HealthOverview } from './HealthOverview';
+import { SettingsTabs } from './SettingsTabs';
 import { UpdatePanel } from './UpdatePanel';
 
 export interface DiagnosticsPanelProps {
@@ -30,7 +33,14 @@ export interface DiagnosticsPanelProps {
   onOpenExternal?: (url: string) => void;
   /** 检索引擎维护（体检总览的「重建索引」动作）；未注入时不渲染该动作按钮。 */
   ragAdmin?: RagAdminService;
+  /** 清空全部对话会话与分组（数据与备份页签）。 */
+  onClearChats?: () => void;
+  /** 搜索跳转：目标页签与触发序号。 */
+  jumpTab?: string;
+  jumpNonce?: number;
 }
+
+type DiagnosticsTab = 'health' | 'data';
 
 /**
  * 设置窗口里的「诊断与维护」页（ADR 0035；T4 · E1 顶部体检总览）：
@@ -41,9 +51,13 @@ export function DiagnosticsPanel({
   updater,
   onOpenExternal,
   ragAdmin,
+  onClearChats,
+  jumpTab,
+  jumpNonce,
 }: DiagnosticsPanelProps) {
   const t = useT();
   const locale = useLocale();
+  const [tab, setTab] = useState<DiagnosticsTab>('health');
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshotLike | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<BannerError | null>(null);
@@ -60,6 +74,7 @@ export function DiagnosticsPanel({
   const [trashEntries, setTrashEntries] = useState<TrashEntry[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
   const [restoringId, setRestoringId] = useState('');
+  const [clearingTrash, setClearingTrash] = useState(false);
   const [trashMessage, setTrashMessage] = useState('');
   const [trashError, setTrashError] = useState<BannerError | null>(null);
   const [healthReady, setHealthReady] = useState(false);
@@ -174,6 +189,10 @@ export function DiagnosticsPanel({
     void refreshTrash();
   }, [refresh, refreshTrash]);
 
+  useEffect(() => {
+    if (jumpNonce && (jumpTab === 'health' || jumpTab === 'data')) setTab(jumpTab);
+  }, [jumpNonce, jumpTab]);
+
   async function rebuild(): Promise<void> {
     if (rebuilding) return;
     setRebuilding(true);
@@ -253,9 +272,12 @@ export function DiagnosticsPanel({
     } else if (kind === 'rebuild-index') {
       await rebuildIndexFromHealth();
     } else if (kind === 'view-backups') {
-      document
-        .querySelector('[data-testid="db-backups-title"]')
-        ?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      setTab('data');
+      window.setTimeout(() => {
+        document
+          .querySelector('[data-testid="db-backups-title"]')
+          ?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      }, 0);
     } else {
       document
         .querySelector('[data-testid="update-panel"]')
@@ -264,7 +286,7 @@ export function DiagnosticsPanel({
   }
 
   async function restoreTrash(id: string): Promise<void> {
-    if (restoringId !== '' || !diagnostics.restoreTrash) return;
+    if (restoringId !== '' || clearingTrash || !diagnostics.restoreTrash) return;
     setRestoringId(id);
     setTrashError(null);
     setTrashMessage('');
@@ -279,6 +301,22 @@ export function DiagnosticsPanel({
     }
   }
 
+  async function clearTrash(): Promise<void> {
+    if (clearingTrash || restoringId !== '' || !diagnostics.clearTrash) return;
+    setClearingTrash(true);
+    setTrashError(null);
+    setTrashMessage('');
+    try {
+      const cleared = await diagnostics.clearTrash();
+      setTrashMessage(t('settings.diagnostics.trash.cleared', { count: cleared }));
+      await refreshTrash();
+    } catch (error) {
+      setTrashError(toBannerError(error, t, 'settings.diagnostics.trash.actionFailed', locale));
+    } finally {
+      setClearingTrash(false);
+    }
+  }
+
   const helpFor = (code: string) => errorHelpHandler(code, onOpenExternal);
   const disabledHealthActions: HealthActionKind[] = [
     ...(ragAdmin ? [] : (['rebuild-index'] as HealthActionKind[])),
@@ -287,249 +325,232 @@ export function DiagnosticsPanel({
 
   return (
     <section
-      className="settings-diagnostics"
+      className="settings-panel settings-diagnostics"
       data-testid="diagnostics"
       aria-label={t('settings.diagnostics.panel.aria')}
     >
-      {healthReady ? (
-        <HealthOverview
-          report={buildHealthReport(
-            {
-              snapshot,
-              integrity: {
-                checked: integrityChecked,
-                failed: integrityError !== null,
-                report: integrity,
-              },
-              recovery: healthRecovery,
-              backups: healthBackups,
-              updater: healthUpdater,
-              now: snapshot?.checkedAt ?? new Date().toISOString(),
-            },
-            locale,
-          )}
-          onAction={(kind) => void handleHealthAction(kind)}
-          disabledActions={disabledHealthActions}
-        />
-      ) : null}
-      {indexError ? (
-        <ErrorBanner
-          testId="rag-index-error"
-          code={indexError.code}
-          message={indexError.message ?? ''}
-          detail={indexError.detail}
-          onHelp={helpFor(indexError.code)}
-        />
-      ) : null}
-      {indexMessage ? (
-        <p className="settings-diagnostics__line" data-testid="rag-index-message" role="status">
-          {indexMessage}
-        </p>
-      ) : null}
-      <div className="settings-diagnostics__head">
-        <p className="settings-card__title">{t('settings.diagnostics.panel.systemStatus')}</p>
-        <button
-          type="button"
-          className="button button--ghost settings-diagnostics__refresh"
-          data-testid="diagnostics-refresh"
-          disabled={loading}
-          onClick={() => void refresh()}
-        >
-          {loading ? t('settings.diagnostics.panel.detecting') : t('common.refresh')}
-        </button>
-      </div>
-      {loadError ? (
-        <ErrorBanner
-          testId="diagnostics-error"
-          code={loadError.code}
-          message={loadError.message ?? ''}
-          detail={loadError.detail}
-          onHelp={helpFor(loadError.code)}
-        />
-      ) : null}
-      {snapshot ? (
-        <>
-          <ul className="settings-diagnostics__list" data-testid="service-health-list">
-            {snapshot.services.map((service) => (
-              <li
-                key={service.id}
-                className="settings-diagnostics__item"
-                data-testid={`service-health-${service.id}`}
-              >
-                <span
-                  className={`settings-diagnostics__dot settings-diagnostics__dot--${service.status}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {t('settings.diagnostics.panel.serviceLine', {
-                    name: service.name,
-                    label: healthLabel(service.status, t),
-                    detail: service.detail,
-                  })}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="settings-diagnostics__line" data-testid="diagnostics-index">
-            {t('settings.diagnostics.panel.indexLine', {
-              value:
-                snapshot.index.drift === null
-                  ? t('settings.diagnostics.panel.driftUnknown')
-                  : snapshot.index.drift
-                    ? t('settings.diagnostics.panel.driftYes')
-                    : t('settings.diagnostics.panel.driftNo'),
-              detail: snapshot.index.detail,
-            })}
-          </p>
-          <p className="settings-diagnostics__line" data-testid="workspace-path">
-            {t('settings.diagnostics.panel.workspace')}
-            <code>{snapshot.workspacePath}</code>
-          </p>
-          <p className="settings-diagnostics__line" data-testid="logs-path">
-            {t('settings.diagnostics.panel.logs')}
-            <code>{snapshot.logsPath}</code>
-          </p>
-          {snapshot.privacy ? (
-            <p className="settings-diagnostics__line" data-testid="privacy-stats">
-              {t('settings.diagnostics.panel.privacy', {
-                total: snapshot.privacy.total,
-                email: snapshot.privacy.counts.email,
-                phone: snapshot.privacy.counts.phone,
-                ipv4: snapshot.privacy.counts.ipv4,
-                secret: snapshot.privacy.counts.secret,
-              })}
-            </p>
-          ) : null}
-          <p className="settings-diagnostics__line" data-testid="diagnostics-checked-at">
-            {t('settings.diagnostics.panel.checkedAt')}
-            {snapshot.checkedAt}
-          </p>
-          <details className="settings-diagnostics__modules">
-            <summary data-testid="module-summary">
-              {t('settings.diagnostics.panel.modulesSummary', {
-                count: snapshot.modules.length,
-              })}
-            </summary>
-            <ul className="settings-diagnostics__list" data-testid="module-list">
-              {snapshot.modules.map((module, index) => (
-                <li
-                  key={`${module.id}-${index}`}
-                  className="settings-diagnostics__item"
-                  data-testid="module-item"
-                >
-                  {moduleSummary(module, t)}
-                </li>
-              ))}
-            </ul>
-          </details>
-        </>
-      ) : null}
-
-      <p className="settings-card__title">{t('settings.diagnostics.panel.diagnosticsTitle')}</p>
-      <button
-        type="button"
-        className="button button--ghost settings-diagnostics__rebuild"
-        data-testid="rebuild-db"
-        disabled={rebuilding}
-        onClick={() => void rebuild()}
-      >
-        {rebuilding
-          ? t('settings.diagnostics.panel.rebuilding')
-          : t('settings.diagnostics.panel.rebuildDb')}
-      </button>
-      {rebuildError ? (
-        <ErrorBanner
-          testId="rebuild-error"
-          code={rebuildError.code}
-          message={rebuildError.message ?? ''}
-          detail={rebuildError.detail}
-          onHelp={helpFor(rebuildError.code)}
-        />
-      ) : null}
-      {rebuildResult ? (
-        <div className="settings-diagnostics__result" data-testid="rebuild-result" role="status">
-          <p>
-            {t('settings.diagnostics.panel.rebuildResult', {
-              notes: rebuildResult.notes,
-              versions: rebuildResult.versions,
-              skipped: rebuildResult.skipped.length,
-            })}
-          </p>
-          {rebuildResult.skipped.length > 0 ? (
-            <ul className="settings-diagnostics__list">
-              {rebuildResult.skipped.map((item) => (
-                <li key={item.path} data-testid="rebuild-skipped">
-                  {t('settings.diagnostics.panel.skippedItem', {
-                    path: item.path,
-                    reason: item.reason,
-                  })}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-      <button
-        type="button"
-        className="button button--ghost settings-diagnostics__rebuild"
-        data-testid="check-integrity"
-        disabled={checkingIntegrity}
-        onClick={() => void checkIntegrity()}
-      >
-        {checkingIntegrity
-          ? t('settings.diagnostics.panel.checkingIntegrity')
-          : t('settings.diagnostics.panel.checkIntegrity')}
-      </button>
-      {integrityError ? (
-        <ErrorBanner
-          testId="integrity-error"
-          code={integrityError.code}
-          message={integrityError.message ?? ''}
-          detail={integrityError.detail}
-          onHelp={helpFor(integrityError.code)}
-        />
-      ) : null}
-      {integrity ? <IntegrityReportView report={integrity} /> : null}
-      <button
-        type="button"
-        className="button button--ghost settings-diagnostics__export"
-        data-testid="export-diagnostics"
-        disabled={exporting}
-        onClick={() => void exportBundle()}
-      >
-        {exporting
-          ? t('settings.diagnostics.panel.exporting')
-          : t('settings.diagnostics.panel.exportBundle')}
-      </button>
-      {exportError ? (
-        <ErrorBanner
-          testId="export-error"
-          code={exportError.code}
-          message={exportError.message ?? ''}
-          detail={exportError.detail}
-          onHelp={helpFor(exportError.code)}
-        />
-      ) : null}
-      {exportPath ? (
-        <p className="settings-diagnostics__line" data-testid="export-path" role="status">
-          {t('settings.diagnostics.panel.exportPath')}
-          <code>{exportPath}</code>
-        </p>
-      ) : null}
-
-      <DiagnosticsBackups diagnostics={diagnostics} onOpenExternal={onOpenExternal} />
-      {updater ? <UpdatePanel updater={updater} onOpenExternal={onOpenExternal} /> : null}
-
-      <DiagnosticsTrash
-        entries={trashEntries}
-        loading={trashLoading}
-        restoringId={restoringId}
-        message={trashMessage}
-        error={trashError}
-        helpFor={helpFor}
-        onRefresh={() => void refreshTrash()}
-        onRestore={(id) => void restoreTrash(id)}
+      <SettingsTabs<DiagnosticsTab>
+        tabs={[
+          { id: 'health', label: t('settings.diagnostics.tab.health') },
+          { id: 'data', label: t('settings.diagnostics.tab.data') },
+        ]}
+        active={tab}
+        onChange={setTab}
+        ariaLabel={t('settings.diagnostics.tabsAria')}
+        testIdPrefix="diagnostics-tab"
       />
+      {tab === 'health' ? (
+        <>
+          <div className="settings-diagnostics__split">
+            <div className="settings-diagnostics__column">
+              {healthReady ? (
+                <HealthOverview
+                  report={buildHealthReport(
+                    {
+                      snapshot,
+                      integrity: {
+                        checked: integrityChecked,
+                        failed: integrityError !== null,
+                        report: integrity,
+                      },
+                      recovery: healthRecovery,
+                      backups: healthBackups,
+                      updater: healthUpdater,
+                      now: snapshot?.checkedAt ?? new Date().toISOString(),
+                    },
+                    locale,
+                  )}
+                  onAction={(kind) => void handleHealthAction(kind)}
+                  disabledActions={disabledHealthActions}
+                />
+              ) : null}
+              {indexError ? (
+                <ErrorBanner
+                  testId="rag-index-error"
+                  code={indexError.code}
+                  message={indexError.message ?? ''}
+                  detail={indexError.detail}
+                  onHelp={helpFor(indexError.code)}
+                />
+              ) : null}
+              {indexMessage ? (
+                <p
+                  className="settings-diagnostics__line"
+                  data-testid="rag-index-message"
+                  role="status"
+                >
+                  {indexMessage}
+                </p>
+              ) : null}
+              <section className="settings-card" data-search-anchor="card-health-actions">
+                <div className="settings-card__head">
+                  <h3 className="settings-card__title">
+                    {t('settings.diagnostics.panel.diagnosticsTitle')}
+                  </h3>
+                  <p className="settings-card__desc">
+                    {t('settings.diagnostics.panel.actionsDesc')}
+                  </p>
+                </div>
+                <ul className="settings-diagnostics__actions">
+                  <li className="settings-diagnostics__action">
+                    <div className="settings-diagnostics__action-text">
+                      <span className="settings-diagnostics__action-title">
+                        {t('settings.diagnostics.panel.rebuildDb')}
+                      </span>
+                      <span className="settings-hint">
+                        {t('settings.diagnostics.panel.rebuildDbDesc')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="button button--ghost settings-diagnostics__rebuild"
+                      data-testid="rebuild-db"
+                      disabled={rebuilding}
+                      onClick={() => void rebuild()}
+                    >
+                      {rebuilding
+                        ? t('settings.diagnostics.panel.rebuilding')
+                        : t('settings.diagnostics.panel.startRebuild')}
+                    </button>
+                  </li>
+                  <li className="settings-diagnostics__action">
+                    <div className="settings-diagnostics__action-text">
+                      <span className="settings-diagnostics__action-title">
+                        {t('settings.diagnostics.panel.checkIntegrity')}
+                      </span>
+                      <span className="settings-hint">
+                        {t('settings.diagnostics.panel.checkIntegrityDesc')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="button button--ghost settings-diagnostics__rebuild"
+                      data-testid="check-integrity"
+                      disabled={checkingIntegrity}
+                      onClick={() => void checkIntegrity()}
+                    >
+                      {checkingIntegrity
+                        ? t('settings.diagnostics.panel.checkingIntegrity')
+                        : t('settings.diagnostics.panel.startCheck')}
+                    </button>
+                  </li>
+                  <li className="settings-diagnostics__action">
+                    <div className="settings-diagnostics__action-text">
+                      <span className="settings-diagnostics__action-title">
+                        {t('settings.diagnostics.panel.exportBundle')}
+                      </span>
+                      <span className="settings-hint">
+                        {t('settings.diagnostics.panel.exportBundleDesc')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="button button--ghost settings-diagnostics__export"
+                      data-testid="export-diagnostics"
+                      disabled={exporting}
+                      onClick={() => void exportBundle()}
+                    >
+                      {exporting
+                        ? t('settings.diagnostics.panel.exporting')
+                        : t('settings.diagnostics.panel.exportAction')}
+                    </button>
+                  </li>
+                </ul>
+                {rebuildError ? (
+                  <ErrorBanner
+                    testId="rebuild-error"
+                    code={rebuildError.code}
+                    message={rebuildError.message ?? ''}
+                    detail={rebuildError.detail}
+                    onHelp={helpFor(rebuildError.code)}
+                  />
+                ) : null}
+                {rebuildResult ? (
+                  <div
+                    className="settings-diagnostics__result"
+                    data-testid="rebuild-result"
+                    role="status"
+                  >
+                    <p>
+                      {t('settings.diagnostics.panel.rebuildResult', {
+                        notes: rebuildResult.notes,
+                        versions: rebuildResult.versions,
+                        skipped: rebuildResult.skipped.length,
+                      })}
+                    </p>
+                    {rebuildResult.skipped.length > 0 ? (
+                      <ul className="settings-diagnostics__list">
+                        {rebuildResult.skipped.map((item) => (
+                          <li key={item.path} data-testid="rebuild-skipped">
+                            {t('settings.diagnostics.panel.skippedItem', {
+                              path: item.path,
+                              reason: item.reason,
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+                {integrityError ? (
+                  <ErrorBanner
+                    testId="integrity-error"
+                    code={integrityError.code}
+                    message={integrityError.message ?? ''}
+                    detail={integrityError.detail}
+                    onHelp={helpFor(integrityError.code)}
+                  />
+                ) : null}
+                {integrity ? <IntegrityReportView report={integrity} /> : null}
+                {exportError ? (
+                  <ErrorBanner
+                    testId="export-error"
+                    code={exportError.code}
+                    message={exportError.message ?? ''}
+                    detail={exportError.detail}
+                    onHelp={helpFor(exportError.code)}
+                  />
+                ) : null}
+                {exportPath ? (
+                  <p className="settings-diagnostics__line" data-testid="export-path" role="status">
+                    {t('settings.diagnostics.panel.exportPath')}
+                    <code>{exportPath}</code>
+                  </p>
+                ) : null}
+              </section>
+            </div>
+            <div className="settings-diagnostics__column">
+              <DiagnosticsSystemStatus
+                snapshot={snapshot}
+                loadError={loadError}
+                loading={loading}
+                onRefresh={() => void refresh()}
+                helpFor={helpFor}
+              />
+            </div>
+          </div>
+
+          {updater ? <UpdatePanel updater={updater} onOpenExternal={onOpenExternal} /> : null}
+        </>
+      ) : (
+        <>
+          <DiagnosticsBackups diagnostics={diagnostics} onOpenExternal={onOpenExternal} />
+          <DiagnosticsTrash
+            entries={trashEntries}
+            loading={trashLoading}
+            restoringId={restoringId}
+            clearing={clearingTrash}
+            canClear={Boolean(diagnostics.clearTrash)}
+            message={trashMessage}
+            error={trashError}
+            helpFor={helpFor}
+            onRefresh={() => void refreshTrash()}
+            onRestore={(id) => void restoreTrash(id)}
+            onClear={() => void clearTrash()}
+          />
+          <DataMaintenance onClearChats={onClearChats} />
+        </>
+      )}
     </section>
   );
 }

@@ -9,6 +9,21 @@ import {
   type ViewPreference,
 } from './preferences';
 import { removePref } from './prefs';
+import { SettingsSegmented } from './SettingsSegmented';
+
+const FONT_SIZE_KEYS: Readonly<Record<number, MessageKey>> = {
+  12: 'settings.editor.fontSize.12',
+  13: 'settings.editor.fontSize.13',
+  14: 'settings.editor.fontSize.14',
+  15: 'settings.editor.fontSize.15',
+  16: 'settings.editor.fontSize.16',
+};
+
+const LINE_HEIGHT_KEYS: Readonly<Record<number, MessageKey>> = {
+  1.5: 'settings.editor.lineHeight.15',
+  1.65: 'settings.editor.lineHeight.165',
+  1.8: 'settings.editor.lineHeight.18',
+};
 
 const VIEWS: readonly { id: ViewPreference; labelKey: MessageKey; hintKey: MessageKey }[] = [
   { id: 'edit', labelKey: 'settings.editor.view.edit', hintKey: 'settings.editor.view.editHint' },
@@ -32,41 +47,34 @@ function changeDefaultView(view: ViewPreference): void {
   removePref('touchstone.view');
 }
 
-/** 笔记与编辑设置：默认视图、字号、行高、行号与阅读栏宽；即时预览并落本地偏好。 */
+/** 笔记与编辑设置：视图与排版表单直接展示，预览卡片常驻下方。 */
 export function EditorPanel() {
   const t = useT();
   const prefs = useEditorPreferences();
 
   return (
     <div className="settings-panel" data-testid="settings-panel-editor">
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-editor-view">
         <div className="settings-card__head">
           <h3 className="settings-card__title">{t('settings.editor.defaultViewTitle')}</h3>
           <p className="settings-card__desc">{t('settings.editor.defaultViewDesc')}</p>
         </div>
-        <div
-          className="settings-choice-row"
-          role="radiogroup"
-          aria-label={t('settings.editor.defaultViewGroup')}
-        >
-          {VIEWS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="radio"
-              aria-checked={prefs.defaultView === item.id}
-              aria-label={t(item.labelKey)}
-              title={t(item.hintKey)}
-              className="settings-choice"
-              onClick={() => changeDefaultView(item.id)}
-            >
-              {t(item.labelKey)}
-            </button>
-          ))}
-        </div>
+        <SettingsSegmented
+          ariaLabel={t('settings.editor.defaultViewGroup')}
+          value={prefs.defaultView}
+          onChange={changeDefaultView}
+          options={VIEWS.map((item) => ({
+            id: item.id,
+            label: t(item.labelKey),
+            title: t(item.hintKey),
+          }))}
+        />
+        <p className="settings-hint" data-testid="editor-view-hint">
+          {t(VIEWS.find((item) => item.id === prefs.defaultView)?.hintKey ?? VIEWS[0]!.hintKey)}
+        </p>
       </section>
 
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-editor-typography">
         <div className="settings-card__head">
           <h3 className="settings-card__title">{t('settings.editor.typographyTitle')}</h3>
           <p className="settings-card__desc">{t('settings.editor.typographyDesc')}</p>
@@ -82,7 +90,7 @@ export function EditorPanel() {
             >
               {EDITOR_FONT_SIZES.map((size) => (
                 <option key={size} value={size}>
-                  {size}px
+                  {t(FONT_SIZE_KEYS[size] as MessageKey)}
                 </option>
               ))}
             </select>
@@ -97,7 +105,7 @@ export function EditorPanel() {
             >
               {EDITOR_LINE_HEIGHTS.map((height) => (
                 <option key={height} value={height}>
-                  {height}
+                  {t(LINE_HEIGHT_KEYS[height] as MessageKey)}
                 </option>
               ))}
             </select>
@@ -119,21 +127,35 @@ export function EditorPanel() {
               ))}
             </select>
           </label>
-          <label className="settings-field settings-field--check">
+          <label className="settings-switch settings-field--wide">
             <input
               type="checkbox"
+              aria-label={t('settings.editor.showLineNumbers')}
               checked={prefs.showLineNumbers}
               onChange={(event) => setEditorPreferences({ showLineNumbers: event.target.checked })}
             />
-            <span>{t('settings.editor.showLineNumbers')}</span>
+            <span>
+              <span className="settings-switch__title">{t('settings.editor.showLineNumbers')}</span>
+              <span className="settings-switch__desc">
+                {t('settings.editor.showLineNumbersDesc')}
+              </span>
+            </span>
           </label>
         </div>
       </section>
-
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-editor-preview">
         <div className="settings-card__head">
           <h3 className="settings-card__title">{t('settings.editor.previewTitle')}</h3>
-          <p className="settings-card__desc">{t('settings.editor.previewDesc')}</p>
+          <p className="settings-card__desc" data-testid="editor-preview-summary">
+            {t('settings.editor.previewDesc', {
+              size: prefs.fontSize,
+              height: prefs.lineHeight,
+              width: prefs.readingWidth,
+              lines: prefs.showLineNumbers
+                ? t('settings.editor.lineNumbersOn')
+                : t('settings.editor.lineNumbersOff'),
+            })}
+          </p>
         </div>
         <div
           className="settings-editor-preview"

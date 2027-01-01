@@ -92,6 +92,20 @@ test('回收站恢复校验返回结构并传递 id', async () => {
   });
 });
 
+test('回收站清空校验返回计数并调用 trash_clear', async () => {
+  const invoke = vi.fn(async () => 2);
+  const port = createTauriTrash(invoke);
+  await expect(port.clear()).resolves.toBe(2);
+  expect(invoke).toHaveBeenCalledWith('trash_clear');
+  await expect(createTauriTrash(vi.fn(async () => -1)).clear()).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+    message: 'Invalid trash clear result format',
+  });
+  await expect(createTauriTrash(vi.fn(async () => '2')).clear()).rejects.toMatchObject({
+    code: 'STATE_INVALID',
+  });
+});
+
 test('完整性报告为空值或缺字段时拒绝', async () => {
   await expect(createTauriIntegrityCheck(vi.fn(async () => null)).check()).rejects.toMatchObject({
     code: 'STATE_INVALID',

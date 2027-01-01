@@ -31,10 +31,11 @@ function deps(overrides: Partial<DiagnosticsServiceDeps> = {}): DiagnosticsServi
   };
 }
 
-test('回收站未注入时 list/restore 明确报 STATE_INVALID，注入后委托端口', async () => {
+test('回收站未注入时 list/restore/clear 明确报 STATE_INVALID，注入后委托端口', async () => {
   const preview = createDiagnosticsService(deps());
   await expect(preview.listTrash?.()).rejects.toMatchObject({ code: 'STATE_INVALID' });
   await expect(preview.restoreTrash?.('id-1')).rejects.toMatchObject({ code: 'STATE_INVALID' });
+  await expect(preview.clearTrash?.()).rejects.toMatchObject({ code: 'STATE_INVALID' });
 
   const trash = {
     list: vi.fn(async () => [
@@ -45,11 +46,14 @@ test('回收站未注入时 list/restore 明确报 STATE_INVALID，注入后委�
       },
     ]),
     restore: vi.fn(async (id: string) => ({ path: `library/${id}.md` })),
+    clear: vi.fn(async () => 1),
   };
   const service = createDiagnosticsService(deps({ trash }));
   await expect(service.listTrash?.()).resolves.toHaveLength(1);
   await expect(service.restoreTrash?.('a')).resolves.toEqual({ path: 'library/a.md' });
   await expect(service.restoreTrash?.('../x')).rejects.toMatchObject({ code: 'FILE_ESCAPE' });
+  await expect(service.clearTrash?.()).resolves.toBe(1);
+  expect(trash.clear).toHaveBeenCalledTimes(1);
 });
 
 test('快照聚合三个服务健康、索引漂移、路径、日志与模块清单', async () => {

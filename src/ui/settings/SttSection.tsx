@@ -7,6 +7,8 @@ import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
 import type { ConfigFormState } from './useConfigForm';
+import { SettingsCard } from './SettingsCard';
+import { SettingsEffectBadge } from './SettingsEffectBadge';
 
 export interface SttSectionProps {
   settings?: SettingsService;
@@ -79,9 +81,12 @@ export function SttSection({ settings, stt, config }: SttSectionProps) {
 
   return (
     <>
-      <section className="settings-card" data-testid="stt-section">
+      <section className="settings-card" data-testid="stt-section" data-search-anchor="card-stt">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.speech.sttTitle')}</h3>
+          <div className="settings-card__title-row">
+            <h3 className="settings-card__title">{t('settings.speech.sttTitle')}</h3>
+            <SettingsEffectBadge effect="save" />
+          </div>
           <p className="settings-card__desc">{t('settings.speech.sttDesc')}</p>
         </div>
         <div className="settings-form-grid">
@@ -133,18 +138,6 @@ export function SttSection({ settings, stt, config }: SttSectionProps) {
           >
             {t('settings.speech.sttProbe')}
           </button>
-          <button
-            type="button"
-            className="button button--accent"
-            data-testid="stt-save"
-            disabled={config.saving}
-            onClick={() => {
-              setError(null);
-              void config.save();
-            }}
-          >
-            {config.saving ? t('settings.speech.sttSaving') : t('settings.speech.sttSaveConfig')}
-          </button>
         </div>
         {message ? (
           <p className="settings-hint settings-message" role="status">
@@ -160,65 +153,68 @@ export function SttSection({ settings, stt, config }: SttSectionProps) {
             {notice}
           </p>
         ) : null}
-        {config.message ? <p className="settings-hint settings-message">{config.message}</p> : null}
-        {error || config.error ? (
-          <ErrorBanner
-            message={error ? error.message : config.error}
-            code={error ? error.code : config.errorCode}
-            detail={error ? error.detail : config.errorDetail}
-          />
+        {error ? (
+          <ErrorBanner message={error.message} code={error.code} detail={error.detail} />
         ) : null}
         <p className="settings-hint">{t('settings.speech.sttHint')}</p>
       </section>
       {settings ? (
-        <div className="settings-key-block">
-          <p className="settings-key-status" data-testid="stt-key-status">
-            {t('settings.speech.sttKeyStatus', { status: keyStatusLabel(key.status, t) })}
-          </p>
-          <form
-            className="settings-key-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void key.save();
-            }}
-          >
-            <input
-              className="input"
-              type="password"
-              aria-label={t('settings.speech.sttKeyAria')}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={t('settings.speech.sttKeyPlaceholder')}
-              value={key.draft}
-              disabled={key.busy}
-              onChange={(event) => key.setDraft(event.target.value)}
-            />
-            <div className="settings-key-actions">
-              <button
-                type="submit"
-                className="button button--ghost"
-                disabled={key.busy || key.draft.trim() === ''}
-              >
-                {t('common.save')}
-              </button>
-              <button
-                type="button"
-                className="button button--ghost"
-                disabled={key.busy || key.status !== 'configured'}
-                onClick={() => void key.clear()}
-              >
-                {t('settings.speech.clear')}
-              </button>
-            </div>
-          </form>
-          {key.detail ? (
-            <ErrorBanner message={key.message} detail={key.detail} />
-          ) : (
-            <p className="settings-hint settings-message" role="status">
-              {key.message || t('settings.speech.keyHint')}
+        <SettingsCard
+          anchor="card-stt-key"
+          testId="settings-card-stt-key"
+          title={t('settings.speech.sttKeyCardTitle')}
+          desc={t('settings.speech.sttKeyCardDesc')}
+          effect="save"
+        >
+          <div className="settings-key-block">
+            <p className="settings-key-status" data-testid="stt-key-status">
+              {t('settings.speech.sttKeyStatus', { status: keyStatusLabel(key.status, t) })}
             </p>
-          )}
-        </div>
+            <form
+              className="settings-key-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void key.save();
+              }}
+            >
+              <input
+                className="input"
+                type="password"
+                aria-label={t('settings.speech.sttKeyAria')}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={t('settings.speech.sttKeyPlaceholder')}
+                value={key.draft}
+                disabled={key.busy}
+                onChange={(event) => key.setDraft(event.target.value)}
+              />
+              <div className="settings-key-actions">
+                <button
+                  type="submit"
+                  className="button button--ghost"
+                  disabled={key.busy || key.draft.trim() === ''}
+                >
+                  {t('settings.key.save')}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  disabled={key.busy || key.status !== 'configured'}
+                  onClick={() => void key.clear()}
+                >
+                  {t('settings.key.clear')}
+                </button>
+              </div>
+            </form>
+            {key.detail ? (
+              <ErrorBanner message={key.message} detail={key.detail} />
+            ) : (
+              <p className="settings-hint settings-message" role="status">
+                {key.message || t('settings.speech.sttKeyHint')}
+              </p>
+            )}
+          </div>
+        </SettingsCard>
       ) : null}
     </>
   );

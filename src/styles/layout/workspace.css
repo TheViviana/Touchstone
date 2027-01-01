@@ -8,8 +8,7 @@
     height: calc(100vh - 20px);
   }
 
-  .settings-form-grid,
-  .settings-swatches {
+  .settings-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

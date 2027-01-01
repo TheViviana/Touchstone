@@ -61,6 +61,8 @@ export interface DiagnosticsService {
   listTrash?(): Promise<TrashEntry[]>;
   /** 把指定备份恢复到原路径。 */
   restoreTrash?(id: string): Promise<TrashRestoreResult>;
+  /** 一键清空回收站全部备份，返回删除数量。 */
+  clearTrash?(): Promise<number>;
   /** 列出数据库备份（state-* 与 corrupt-*，按时间倒序）。 */
   listDbBackups?(): Promise<DbBackupEntry[]>;
   /** 恢复指定 state-*.db 备份，成功后需重启应用生效。 */
@@ -263,6 +265,15 @@ export function createDiagnosticsService(deps: DiagnosticsServiceDeps): Diagnost
         return Promise.reject(new TouchstoneError('FILE_ESCAPE', 'Invalid trash entry id'));
       }
       return deps.trash.restore(id);
+    },
+
+    clearTrash() {
+      if (!deps.trash) {
+        return Promise.reject(
+          new TouchstoneError('STATE_INVALID', 'Trash is not supported in this environment'),
+        );
+      }
+      return deps.trash.clear();
     },
 
     listDbBackups() {

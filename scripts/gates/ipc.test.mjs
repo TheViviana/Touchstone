@@ -134,6 +134,7 @@ const BINDING_DIGEST = bindingsSourceDigest(BINDING_SOURCES);
 const BINDING_BODY = `export const commands = {
   trashList: () => __TAURI_INVOKE("trash_list"),
   trashRestore: (id: string) => __TAURI_INVOKE("trash_restore", { id }),
+  trashClear: () => __TAURI_INVOKE("trash_clear"),
 };
 `;
 const BINDINGS_TS = `/**
@@ -148,7 +149,7 @@ test('IPC 绑定生成物 digest 与源码一致且包含试点命令时通过',
     checkBindingsSync({ generatedTs: BINDINGS_TS, sourceTexts: BINDING_SOURCES }),
     [],
   );
-  assert.equal(countBindingsCommands(BINDINGS_TS), 2);
+  assert.equal(countBindingsCommands(BINDINGS_TS), 3);
   assert.equal(BINDINGS_FILE, 'src/adapters/tauri/ipc-bindings.generated.ts');
 });
 
@@ -186,5 +187,5 @@ test('IPC 绑定缺少试点命令时报 IPC_BINDINGS_COMMAND_MISSING', () => {
         item.rule === 'IPC_BINDINGS_COMMAND_MISSING' && item.detail.includes('trash_restore'),
     ),
   );
-  assert.equal(countBindingsCommands(missingCommand), 1);
+  assert.equal(countBindingsCommands(missingCommand), 2);
 });

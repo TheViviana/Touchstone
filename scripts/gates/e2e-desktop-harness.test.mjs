@@ -115,10 +115,24 @@ test('流程使用的关键 data-testid 均在 src/ui 中存在', () => {
       `LeftNav 缺少路由 ${route}`,
     );
   }
-  const dialog = readFileSync(join(ROOT, 'src/ui/settings/SettingsDialog.tsx'), 'utf8');
-  assert.ok(dialog.includes('data-testid={`settings-nav-${item.id}`}'));
+  const pageHeader = readFileSync(join(ROOT, 'src/ui/settings/SettingsPageHeader.tsx'), 'utf8');
+  assert.ok(pageHeader.includes('data-testid="settings-page-effect"'));
+  const card = readFileSync(join(ROOT, 'src/ui/settings/SettingsCard.tsx'), 'utf8');
+  assert.ok(card.includes('data-testid={testId}'));
+  const modelsPanel = readFileSync(join(ROOT, 'src/ui/settings/ModelsPanel.tsx'), 'utf8');
+  assert.ok(modelsPanel.includes('testId="settings-card-models-key"'));
+  const tabs = readFileSync(join(ROOT, 'src/ui/settings/SettingsPrimaryTabs.tsx'), 'utf8');
+  assert.ok(tabs.includes('data-testid={`settings-tab-${tab.id}`}'));
+  assert.ok(tabs.includes('data-testid="settings-tabs"'));
+  const pageBody = readFileSync(join(ROOT, 'src/ui/settings/SettingsPageBody.tsx'), 'utf8');
+  assert.ok(pageBody.includes('data-testid={`settings-section-${page.id}`}'));
+  assert.ok(!pageBody.includes('settings-state-toggle'));
+  const flowsSource = readFileSync(join(ROOT, 'scripts/e2e-desktop/flows.mjs'), 'utf8');
+  assert.ok(flowsSource.includes('settings-tab-${tab}'));
+  assert.ok(!flowsSource.includes('settings-state-toggle'));
+  const pages = readFileSync(join(ROOT, 'src/ui/settings/settings-pages.ts'), 'utf8');
   for (const page of ["id: 'models'", "id: 'rag'", "id: 'diagnostics'"]) {
-    assert.ok(dialog.includes(page), `SettingsDialog 缺少页面 ${page}`);
+    assert.ok(pages.includes(page), `settings-pages 缺少页面 ${page}`);
   }
 });
 

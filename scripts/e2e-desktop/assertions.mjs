@@ -117,7 +117,7 @@ export const ASSERTIONS = SESSIONS.flatMap((session) =>
 );
 export const ASSERTION_IDS = ASSERTIONS.map((item) => item.id);
 
-/** 流程使用的静态 data-testid（动态 nav-* / settings-nav-* 由门禁单独校验模板）。 */
+/** 流程使用的静态 data-testid（动态 nav-* / settings-tab-* 由门禁单独校验模板）。 */
 export const REQUIRED_TESTIDS = [
   'workspace-view',
   'import-dropzone',
@@ -143,6 +143,7 @@ export const REQUIRED_TESTIDS = [
   'withdraw-action',
   'open-settings',
   'settings-dialog',
+  'settings-page-effect',
   'settings-panel-models',
   'model-options-status',
   'llm-key-status',
@@ -151,7 +152,7 @@ export const REQUIRED_TESTIDS = [
   'rag-message',
   'diagnostics',
   'workspace-path',
-  'diagnostics-index',
+  'diagnostics-checked-at',
   'check-integrity',
   'integrity-report',
   'integrity-clean',

@@ -27,7 +27,9 @@ import { settingsLibraryMessages } from './settings-library';
 import { settingsModelsMessages } from './settings-models';
 import { settingsRagMessages } from './settings-rag';
 import { settingsRoutingMessages } from './settings-routing';
+import { settingsSearchMessages } from './settings-search';
 import { settingsSpeechMessages } from './settings-speech';
+import { settingsUpdateMessages } from './settings-update';
 import { shellMessages } from './shell';
 import { stagingMessages } from './staging';
 import { systemPromptsChatMessages } from './system-prompts-chat';
@@ -44,6 +46,7 @@ export const MESSAGES = {
   ...serviceDisplayMessages,
   ...settingsGeneralMessages,
   ...settingsDialogMessages,
+  ...settingsSearchMessages,
   ...settingsAppearanceMessages,
   ...settingsModelsMessages,
   ...settingsRoutingMessages,
@@ -53,6 +56,7 @@ export const MESSAGES = {
   ...settingsImportMessages,
   ...settingsLibraryMessages,
   ...settingsDiagnosticsMessages,
+  ...settingsUpdateMessages,
   ...workspaceMessages,
   ...contentMessages,
   ...knowledgeMessages,

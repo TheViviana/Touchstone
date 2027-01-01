@@ -118,7 +118,7 @@ test('RAG 面板：内置维护动作把结果摘要显示给用户', async () =
 
   await userEvent.click(screen.getByTestId('rag-rebuild'));
   expect(
-    await screen.findByText('索引重建完成：2 篇 / 9 块 / 1024 维，耗时 35 ms（退出码 0）'),
+    await screen.findByText('索引重建完成：2 篇 / 9 块 / 1024 维，耗时 35 ms'),
   ).toBeInTheDocument();
 });
 

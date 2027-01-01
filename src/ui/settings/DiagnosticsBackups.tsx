@@ -5,7 +5,7 @@ import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import { errorHelpHandler } from '../shell/error-help';
 import type { BannerError } from './diagnostics-utils';
-import { toBannerError } from './diagnostics-utils';
+import { formatLocalTime, toBannerError } from './diagnostics-utils';
 
 const KIND_KEY: Record<string, MessageKey> = {
   state: 'settings.diagnostics.backups.kind.state',
@@ -28,6 +28,7 @@ export function DiagnosticsBackups({
   const [backups, setBackups] = useState<DbBackupEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState('');
+  const [confirming, setConfirming] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState<BannerError | null>(null);
   const [recovery, setRecovery] = useState<DbRecoveryInfo | null>(null);
@@ -73,6 +74,13 @@ export function DiagnosticsBackups({
 
   async function restore(name: string): Promise<void> {
     if (restoring !== '' || !diagnostics.restoreDbBackup) return;
+    if (confirming !== name) {
+      setConfirming(name);
+      setError(null);
+      setMessage('');
+      return;
+    }
+    setConfirming('');
     setRestoring(name);
     setError(null);
     setMessage('');
@@ -88,31 +96,40 @@ export function DiagnosticsBackups({
   }
 
   return (
-    <>
-      <p className="settings-card__title" data-testid="db-backups-title">
-        {t('settings.diagnostics.backups.title')}
-      </p>
+    <section
+      className="settings-card"
+      data-testid="db-backups-card"
+      data-search-anchor="card-backups"
+    >
+      <div className="settings-card__head settings-diagnostics__head">
+        <div>
+          <h3 className="settings-card__title" data-testid="db-backups-title">
+            {t('settings.diagnostics.backups.title')}
+          </h3>
+          <p className="settings-card__desc">{t('settings.diagnostics.backups.desc')}</p>
+        </div>
+        <button
+          type="button"
+          className="button button--ghost settings-diagnostics__rebuild"
+          data-testid="db-backup-refresh"
+          disabled={loading}
+          onClick={() => void refresh()}
+        >
+          {loading
+            ? t('settings.diagnostics.panel.loading')
+            : t('settings.diagnostics.backups.refresh')}
+        </button>
+      </div>
       {recovery ? (
         <p className="settings-diagnostics__line" data-testid="db-recovery-notice" role="status">
           {t('settings.diagnostics.backups.recoveryPrefix')}
           <code>{recovery.quarantinedFile}</code>
           {t('settings.diagnostics.backups.recoverySuffix', {
             count: recovery.rebuiltNotes,
-            time: recovery.recoveredAt,
+            time: formatLocalTime(recovery.recoveredAt),
           })}
         </p>
       ) : null}
-      <button
-        type="button"
-        className="button button--ghost settings-diagnostics__rebuild"
-        data-testid="db-backup-refresh"
-        disabled={loading}
-        onClick={() => void refresh()}
-      >
-        {loading
-          ? t('settings.diagnostics.panel.loading')
-          : t('settings.diagnostics.backups.refresh')}
-      </button>
       {error ? (
         <ErrorBanner
           testId="db-backup-error"
@@ -146,28 +163,43 @@ export function DiagnosticsBackups({
                   {t('settings.diagnostics.backups.entry', {
                     name: entry.name,
                     kind: kindKey ? t(kindKey) : entry.kind,
-                    time: entry.modifiedAt,
+                    time: formatLocalTime(entry.modifiedAt),
                     size: entry.size,
                   })}
                 </span>
                 {entry.kind === 'state' ? (
-                  <button
-                    type="button"
-                    className="button button--ghost"
-                    data-testid={`db-backup-restore-${entry.name}`}
-                    disabled={restoring === entry.name}
-                    onClick={() => void restore(entry.name)}
-                  >
-                    {restoring === entry.name
-                      ? t('settings.diagnostics.panel.restoring')
-                      : t('settings.diagnostics.panel.restore')}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={`button ${confirming === entry.name ? 'button--danger' : 'button--ghost'}`}
+                      data-testid={`db-backup-restore-${entry.name}`}
+                      disabled={restoring === entry.name}
+                      onClick={() => void restore(entry.name)}
+                    >
+                      {restoring === entry.name
+                        ? t('settings.diagnostics.panel.restoring')
+                        : confirming === entry.name
+                          ? t('settings.diagnostics.backups.confirmRestore')
+                          : t('settings.diagnostics.panel.restore')}
+                    </button>
+                    {confirming === entry.name ? (
+                      <button
+                        type="button"
+                        className="button button--ghost"
+                        data-testid={`db-backup-restore-cancel-${entry.name}`}
+                        disabled={restoring === entry.name}
+                        onClick={() => setConfirming('')}
+                      >
+                        {t('common.cancel')}
+                      </button>
+                    ) : null}
+                  </>
                 ) : null}
               </li>
             );
           })}
         </ul>
       ) : null}
-    </>
+    </section>
   );
 }

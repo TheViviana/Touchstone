@@ -3,6 +3,7 @@ import type { Note } from '@kernel';
 import { createWorkspaceStore, noPublishedRecords } from '@services';
 import type { StagingService } from '@services';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { openSettingsDetail } from '../test/settings-ui';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { createTestServices } from '../test/services';
@@ -147,7 +148,7 @@ test('页面隐藏或关闭前补一次落盘：对话历史与未保存正文�
 
   // 设置里清空对话历史会提交一次会话改动，只排了去抖写盘，此刻还没落盘。
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-general'));
+  await openSettingsDetail('diagnostics');
   await userEvent.click(screen.getByTestId('general-clear-chats'));
   await userEvent.click(screen.getByTestId('general-clear-chats'));
   expect(savedHistory).toBeNull();

@@ -20,6 +20,13 @@ async fn restore_for_root(root: PathBuf, id: String) -> Result<TrashRestoreResul
         .map_err(join_error)?
 }
 
+async fn clear_for_root(root: PathBuf) -> Result<u32, AppError> {
+    let removed = tauri::async_runtime::spawn_blocking(move || trash::clear(&root))
+        .await
+        .map_err(join_error)??;
+    Ok(u32::try_from(removed).unwrap_or(u32::MAX))
+}
+
 /// 列出回收站备份（最新在前，最多 100 条）。
 #[tauri::command(async)]
 pub async fn trash_list(state: State<'_, AppState>) -> Result<Vec<TrashEntry>, AppError> {
@@ -33,6 +40,12 @@ pub async fn trash_restore(
     id: String,
 ) -> Result<TrashRestoreResult, AppError> {
     restore_for_root(state.workspace().root().to_path_buf(), id).await
+}
+
+/// 一键清空回收站全部备份，返回删除的备份目录数。
+#[tauri::command(async)]
+pub async fn trash_clear(state: State<'_, AppState>) -> Result<u32, AppError> {
+    clear_for_root(state.workspace().root().to_path_buf()).await
 }
 
 #[cfg(test)]
@@ -67,5 +80,11 @@ mod tests {
         ))
         .unwrap_err();
         assert_eq!(error.code, "FILE_ESCAPE");
+        let cleared =
+            tauri::async_runtime::block_on(clear_for_root(root.path().to_path_buf())).unwrap();
+        assert_eq!(cleared, 1);
+        let after =
+            tauri::async_runtime::block_on(list_for_root(root.path().to_path_buf())).unwrap();
+        assert!(after.is_empty());
     }
 }

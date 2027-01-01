@@ -6,6 +6,9 @@ import { errorDisplay } from '../i18n/error-display';
 import type { ErrorDisplay } from '../i18n/error-display';
 import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
+import { SettingsCard } from './SettingsCard';
+import { SettingsEffectBadge } from './SettingsEffectBadge';
+import { SettingsNumberInput } from './SettingsNumberInput';
 import { keyStatusLabel, useSecretKey } from './useSecretKey';
 import type { ConfigFormState } from './useConfigForm';
 
@@ -15,7 +18,7 @@ export interface ImagePanelProps {
   config: ConfigFormState;
 }
 
-/** 图像生成设置：OpenAI 兼容服务地址、凭据、自动发现的图像模型与默认参数。 */
+/** 图像生成设置：服务与模型参数直接展示，Key 与保存栏常驻下方。 */
 export function ImagePanel({ settings, image, config }: ImagePanelProps) {
   const t = useT();
   const locale = useLocale();
@@ -88,9 +91,12 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
 
   return (
     <div className="settings-panel" data-testid="settings-panel-image">
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-image-service">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.image.title')}</h3>
+          <div className="settings-card__title-row">
+            <h3 className="settings-card__title">{t('settings.image.title')}</h3>
+            <SettingsEffectBadge effect="save" />
+          </div>
           <p className="settings-card__desc">{t('settings.image.desc')}</p>
         </div>
         <div className="settings-form-grid">
@@ -140,30 +146,30 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
           </label>
           <label className="settings-field">
             <span>{t('settings.image.countLabel')}</span>
-            <input
-              className="input"
-              type="number"
-              min={1}
-              max={4}
+            <select
+              className="input input--select"
               aria-label={t('settings.image.countAria')}
               data-testid="image-count"
               value={values.imageCount}
               onChange={(event) => config.update({ imageCount: Number(event.target.value) || 1 })}
-            />
+            >
+              {[1, 2, 3, 4].map((count) => (
+                <option key={count} value={count}>
+                  {count}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="settings-field">
             <span>{t('settings.image.timeoutLabel')}</span>
-            <input
-              className="input"
-              type="number"
+            <SettingsNumberInput
               min={10}
               max={300}
-              aria-label={t('settings.image.timeoutAria')}
-              data-testid="image-timeout"
+              ariaLabel={t('settings.image.timeoutAria')}
+              testId="image-timeout"
+              disabled={config.saving}
               value={Math.round(values.imageTimeoutMs / 1000)}
-              onChange={(event) =>
-                config.update({ imageTimeoutMs: (Number(event.target.value) || 120) * 1000 })
-              }
+              onChange={(seconds) => config.update({ imageTimeoutMs: seconds * 1000 })}
             />
           </label>
         </div>
@@ -186,18 +192,6 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
           >
             {t('settings.image.probe')}
           </button>
-          <button
-            type="button"
-            className="button button--accent"
-            data-testid="image-save"
-            disabled={config.saving}
-            onClick={() => {
-              setError(null);
-              void config.save();
-            }}
-          >
-            {config.saving ? t('settings.image.saving') : t('settings.image.saveConfig')}
-          </button>
         </div>
         {message ? (
           <p className="settings-hint settings-message" role="status">
@@ -213,65 +207,68 @@ export function ImagePanel({ settings, image, config }: ImagePanelProps) {
             {notice}
           </p>
         ) : null}
-        {config.message ? <p className="settings-hint settings-message">{config.message}</p> : null}
-        {error || config.error ? (
-          <ErrorBanner
-            message={error ? error.message : config.error}
-            code={error ? error.code : config.errorCode}
-            detail={error ? error.detail : config.errorDetail}
-          />
+        {error ? (
+          <ErrorBanner message={error.message} code={error.code} detail={error.detail} />
         ) : null}
         <p className="settings-hint">{t('settings.image.hint')}</p>
       </section>
       {settings ? (
-        <div className="settings-key-block">
-          <p className="settings-key-status" data-testid="image-key-status">
-            {t('settings.image.keyStatus', { status: keyStatusLabel(key.status, t) })}
-          </p>
-          <form
-            className="settings-key-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void key.save();
-            }}
-          >
-            <input
-              className="input"
-              type="password"
-              aria-label={t('settings.image.keyAria')}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={t('settings.image.keyPlaceholder')}
-              value={key.draft}
-              disabled={key.busy}
-              onChange={(event) => key.setDraft(event.target.value)}
-            />
-            <div className="settings-key-actions">
-              <button
-                type="submit"
-                className="button button--ghost"
-                disabled={key.busy || key.draft.trim() === ''}
-              >
-                {t('common.save')}
-              </button>
-              <button
-                type="button"
-                className="button button--ghost"
-                disabled={key.busy || key.status !== 'configured'}
-                onClick={() => void key.clear()}
-              >
-                {t('settings.image.clear')}
-              </button>
-            </div>
-          </form>
-          {key.detail ? (
-            <ErrorBanner message={key.message} detail={key.detail} />
-          ) : (
-            <p className="settings-hint settings-message" role="status">
-              {key.message || t('settings.image.keyHint')}
+        <SettingsCard
+          anchor="card-image-key"
+          testId="settings-card-image-key"
+          title={t('settings.image.keyCardTitle')}
+          desc={t('settings.image.keyCardDesc')}
+          effect="save"
+        >
+          <div className="settings-key-block">
+            <p className="settings-key-status" data-testid="image-key-status">
+              {t('settings.image.keyStatus', { status: keyStatusLabel(key.status, t) })}
             </p>
-          )}
-        </div>
+            <form
+              className="settings-key-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void key.save();
+              }}
+            >
+              <input
+                className="input"
+                type="password"
+                aria-label={t('settings.image.keyAria')}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={t('settings.image.keyPlaceholder')}
+                value={key.draft}
+                disabled={key.busy}
+                onChange={(event) => key.setDraft(event.target.value)}
+              />
+              <div className="settings-key-actions">
+                <button
+                  type="submit"
+                  className="button button--ghost"
+                  disabled={key.busy || key.draft.trim() === ''}
+                >
+                  {t('settings.key.save')}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  disabled={key.busy || key.status !== 'configured'}
+                  onClick={() => void key.clear()}
+                >
+                  {t('settings.key.clear')}
+                </button>
+              </div>
+            </form>
+            {key.detail ? (
+              <ErrorBanner message={key.message} detail={key.detail} />
+            ) : (
+              <p className="settings-hint settings-message" role="status">
+                {key.message || t('settings.image.keyHint')}
+              </p>
+            )}
+          </div>
+        </SettingsCard>
       ) : null}
     </div>
   );

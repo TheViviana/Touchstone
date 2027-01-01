@@ -15,7 +15,7 @@ export const BINDINGS_SOURCES = [
   'src-tauri/src/trash.rs',
   'src-tauri/src/error.rs',
 ];
-export const BINDINGS_COMMANDS = ['trash_list', 'trash_restore'];
+export const BINDINGS_COMMANDS = ['trash_list', 'trash_restore', 'trash_clear'];
 
 /** 生成物 source-digest：与 `scripts/gen-ipc-bindings.mjs` 同一算法（固定顺序、换行分隔）。 */
 export function bindingsSourceDigest(sourceTexts) {

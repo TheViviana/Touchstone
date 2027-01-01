@@ -1,7 +1,9 @@
 import type { IntegrityReport, TrashEntry } from '@services';
+import { useState } from 'react';
 import { useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
 import type { BannerError } from './diagnostics-utils';
+import { formatLocalTime } from './diagnostics-utils';
 
 export interface IntegrityReportViewProps {
   report: IntegrityReport;
@@ -73,39 +75,63 @@ export interface DiagnosticsTrashProps {
   entries: readonly TrashEntry[];
   loading: boolean;
   restoringId: string;
+  clearing: boolean;
+  canClear: boolean;
   message: string;
   error: BannerError | null;
   helpFor(code: string): (() => void) | undefined;
   onRefresh(): void;
   onRestore(id: string): void;
+  onClear(): void;
 }
 
-/** 回收站与上一版本区块：刷新、错误/结果提示与最多 10 条可恢复条目。 */
+/** 回收站与上一版本区块：刷新、一键清空、错误/结果提示与最多 10 条可恢复条目。 */
 export function DiagnosticsTrash({
   entries,
   loading,
   restoringId,
+  clearing,
+  canClear,
   message,
   error,
   helpFor,
   onRefresh,
   onRestore,
+  onClear,
 }: DiagnosticsTrashProps) {
   const t = useT();
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const clearDisabled =
+    loading || clearing || restoringId !== '' || entries.length === 0 || !canClear;
+
+  function handleClear(): void {
+    if (!confirmingClear) {
+      setConfirmingClear(true);
+      return;
+    }
+    setConfirmingClear(false);
+    onClear();
+  }
+
   return (
-    <>
-      <p className="settings-card__title">{t('settings.diagnostics.trash.title')}</p>
-      <button
-        type="button"
-        className="button button--ghost settings-diagnostics__rebuild"
-        data-testid="trash-refresh"
-        disabled={loading}
-        onClick={onRefresh}
-      >
-        {loading
-          ? t('settings.diagnostics.panel.loading')
-          : t('settings.diagnostics.trash.refresh')}
-      </button>
+    <section className="settings-card" data-testid="trash-card" data-search-anchor="card-trash">
+      <div className="settings-card__head settings-diagnostics__head">
+        <div>
+          <h3 className="settings-card__title">{t('settings.diagnostics.trash.title')}</h3>
+          <p className="settings-card__desc">{t('settings.diagnostics.trash.desc')}</p>
+        </div>
+        <button
+          type="button"
+          className="button button--ghost settings-diagnostics__rebuild"
+          data-testid="trash-refresh"
+          disabled={loading || clearing}
+          onClick={onRefresh}
+        >
+          {loading
+            ? t('settings.diagnostics.panel.loading')
+            : t('settings.diagnostics.trash.refresh')}
+        </button>
+      </div>
       {error ? (
         <ErrorBanner
           testId="trash-error"
@@ -130,13 +156,13 @@ export function DiagnosticsTrash({
           {entries.slice(0, 10).map((entry) => (
             <li key={entry.id} className="settings-diagnostics__item" data-testid="trash-item">
               <span>
-                {entry.originalPath} · {entry.savedAt}
+                {entry.originalPath} · {formatLocalTime(entry.savedAt)}
               </span>
               <button
                 type="button"
                 className="button button--ghost"
                 data-testid={`trash-restore-${entry.id}`}
-                disabled={restoringId === entry.id}
+                disabled={restoringId === entry.id || clearing}
                 onClick={() => onRestore(entry.id)}
               >
                 {restoringId === entry.id
@@ -147,6 +173,34 @@ export function DiagnosticsTrash({
           ))}
         </ul>
       ) : null}
-    </>
+      <div className="settings-diagnostics__danger">
+        <p className="settings-hint">{t('settings.diagnostics.trash.clearHint')}</p>
+        <div className="settings-inline-actions">
+          <button
+            type="button"
+            className={`button ${confirmingClear ? 'button--danger' : 'button--ghost'}`}
+            data-testid="trash-clear"
+            disabled={clearDisabled}
+            onClick={handleClear}
+          >
+            {clearing
+              ? t('settings.diagnostics.trash.clearing')
+              : confirmingClear
+                ? t('settings.diagnostics.trash.confirmClear')
+                : t('settings.diagnostics.trash.clear')}
+          </button>
+          {confirmingClear && !clearDisabled ? (
+            <button
+              type="button"
+              className="button button--ghost"
+              data-testid="trash-clear-cancel"
+              onClick={() => setConfirmingClear(false)}
+            >
+              {t('settings.diagnostics.trash.cancel')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
   );
 }

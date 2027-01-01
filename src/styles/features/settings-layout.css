@@ -1,0 +1,496 @@
+/* ---------- 设置分区：扁平无框卡片 + 紧凑留白 ---------- */
+.settings-main__body .settings-card {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  gap: 8px;
+}
+
+html[data-material='on'] .settings-main__body .settings-card {
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-material='on'] .settings-main__body .settings-card::after {
+  display: none;
+}
+
+/* 通用：三个小节各占一列独立堆叠，列内按内容高度排布，不再按行拉伸留白。 */
+.settings-main__body--general {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 24px;
+  align-items: start;
+}
+
+.settings-main__body--general .settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-main__body--general .settings-section + .settings-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-main__body--general .settings-section__head {
+  display: none;
+}
+
+.settings-main__body--general .settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-main__body--general .settings-card {
+  gap: 7px;
+}
+
+.settings-main__body--general .settings-form-grid {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.settings-main__body--general .settings-field--narrow {
+  max-width: none;
+}
+
+.settings-main__body--general .settings-card > .seg,
+.settings-main__body--general .settings-card .settings-inline-actions > .seg {
+  display: flex;
+  width: 100%;
+}
+
+.settings-main__body--general .settings-card .seg__btn {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
+.settings-main__body--general .settings-palette-group {
+  gap: 6px;
+}
+
+.settings-main__body--general .settings-palette-group--sub {
+  margin-top: 2px;
+  padding-top: 8px;
+}
+
+.settings-main__body--general .settings-preview-bar {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* 模型与问答：模型服务 / 任务模型与翻译 / 回答与生成三列并排，共用分区保存栏。 */
+.settings-main__body--ai .settings-config-group__sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 24px;
+  align-items: start;
+}
+
+.settings-main__body--ai .settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+}
+
+.settings-main__body--ai .settings-section + .settings-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-main__body--ai .settings-section > .settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-main__body--ai .settings-form-grid {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.settings-main__body--ai [data-testid='chat-prefs-card'] .settings-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.settings-main__body--ai
+  [data-testid='chat-prefs-card']
+  .settings-form-grid
+  > .settings-field:first-child {
+  grid-column: 1 / -1;
+}
+
+.settings-main__body--ai .settings-card .seg {
+  display: flex;
+  width: 100%;
+}
+
+.settings-main__body--ai .settings-card .seg__btn {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  padding-inline: 4px;
+}
+
+/* 图像与语音：配置小节两列成组，组内共享一条保存栏，后续非配置小节通栏。 */
+.settings-main__body--media {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 24px;
+  align-items: start;
+}
+
+.settings-config-group {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.settings-main__body--media .settings-config-group__sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 24px;
+  align-items: start;
+}
+
+.settings-main__body--media .settings-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+}
+
+.settings-main__body--media .settings-section + .settings-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-main__body--media .settings-section > .settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-main__body--media [data-testid='settings-panel-speech'] > .settings-tabs {
+  align-self: stretch;
+  width: 100%;
+}
+
+.settings-main__body--media [data-testid='settings-panel-speech'] > .settings-tabs .seg__btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+/* 知识与导入：引擎 / 偏好 / 索引维护三列一行，高级参数通栏并三列流动；导入解析跨两列 + 官方模式一列。 */
+.settings-main__body--knowledge .settings-section > .settings-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 24px;
+  align-items: start;
+}
+
+.settings-main__body--knowledge [data-search-anchor='card-rag-engine'] {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.settings-main__body--knowledge [data-search-anchor='card-rag-prefs'] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.settings-main__body--knowledge [data-search-anchor='card-rag-status'] {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.settings-main__body--knowledge [data-search-anchor='card-rag-params'] {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.settings-main__body--knowledge
+  [data-testid='settings-panel-import']
+  [data-search-anchor='card-import-parsing'] {
+  grid-column: span 2;
+}
+
+.settings-main__body--knowledge
+  [data-testid='settings-panel-import']
+  [data-search-anchor='card-import-parsing']
+  .settings-form-grid
+  .settings-field--wide {
+  grid-column: auto;
+}
+
+/* 配置类分区共用一条粘性保存栏：只跟随配置小节容器，滚动到后续小节时不会覆盖其保存栏。 */
+.settings-config-group > .settings-savebar {
+  margin-top: 12px;
+}
+
+.settings-main__body--knowledge .settings-config-group > .settings-savebar {
+  margin-top: 2px;
+}
+
+/* 助手与技能：提示词库为主列、技能库为从列的双栏布局。 */
+.settings-main__body--assistant {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 0 24px;
+  align-items: start;
+}
+
+.settings-main__body--assistant .settings-section {
+  min-width: 0;
+  padding: 0;
+}
+
+.settings-main__body--assistant .settings-section + .settings-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-main__body--assistant [data-page-section='skills'] .settings-form-grid {
+  grid-template-columns: 1fr;
+}
+
+.settings-main__body--assistant [data-page-section='skills'] .settings-list__item {
+  flex-wrap: wrap;
+}
+
+/* 系统与维护：体检总览与维护操作在左列、系统状态在右列，两列并排铺满。 */
+.settings-diagnostics__split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+  align-items: start;
+}
+
+.settings-diagnostics__column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* 高级索引参数：四组字段按列流动，避免单列超长。 */
+.settings-params-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+}
+
+.settings-params-grid > .settings-fieldset {
+  margin: 0;
+}
+
+.settings-params-grid .settings-form-grid {
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .settings-main__body--general,
+  .settings-main__body--ai .settings-config-group__sections,
+  .settings-main__body--media,
+  .settings-main__body--assistant {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .settings-main__body--knowledge .settings-section > .settings-panel,
+  .settings-diagnostics__split {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-main__body--knowledge [data-search-anchor='card-rag-engine'],
+  .settings-main__body--knowledge [data-search-anchor='card-rag-prefs'],
+  .settings-main__body--knowledge [data-search-anchor='card-rag-status'],
+  .settings-main__body--knowledge [data-search-anchor='card-rag-params'],
+  .settings-main__body--knowledge
+    [data-testid='settings-panel-import']
+    [data-search-anchor='card-import-parsing'] {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .settings-main__body--knowledge .settings-params-grid,
+  .settings-params-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- 配色下拉（色点 + 颜色名称） ---------- */
+.settings-color-select {
+  position: relative;
+}
+
+.settings-color-select__trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-color-select__dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--glass-rim);
+}
+
+.settings-color-select__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-color-select__trigger > svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.settings-color-select__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--pop-bg);
+  box-shadow: var(--shadow-pop);
+}
+
+.settings-color-select__menu li {
+  margin: 0;
+  padding: 0;
+}
+
+.settings-color-select__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-color-select__option:hover,
+.settings-color-select__option[data-active='true'] {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.settings-color-select__option[aria-selected='true'] {
+  background: var(--accent-softer);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.settings-color-select__option > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* 窄窗口紧凑模式：1024×680 英文通用页首屏完整展示，小节标题标签不折行。 */
+@media (max-width: 1100px) {
+  .settings-main__body--general {
+    gap: 0 18px;
+  }
+
+  .settings-main__body--general .settings-section,
+  .settings-main__body--general .settings-panel {
+    gap: 8px;
+  }
+
+  .settings-main__body--general .settings-card {
+    gap: 2px;
+  }
+
+  .settings-main__body--general .settings-form-grid {
+    gap: 3px;
+  }
+
+  .settings-main__body--general .settings-field {
+    gap: 2px;
+  }
+
+  .settings-main__body--general .settings-card__desc {
+    line-height: 1.25;
+  }
+
+  .settings-main__body--general .settings-profile-preview {
+    gap: 2px;
+    padding: 4px 8px;
+  }
+
+  .settings-main__body--general .settings-editor-preview {
+    padding: 2px 10px;
+  }
+
+  .settings-main__body--general .settings-card.settings-preview-bar {
+    gap: 4px;
+    padding: 2px 8px;
+  }
+
+  .settings-section__title-row {
+    gap: 5px;
+  }
+
+  .settings-section__title {
+    font-size: var(--fs-13);
+  }
+}
+
+@media (max-height: 700px) {
+  .settings-overlay {
+    padding: 10px;
+  }
+
+  .settings-modal {
+    min-height: min(520px, calc(100vh - 20px));
+    max-height: min(720px, calc(100vh - 20px));
+  }
+}

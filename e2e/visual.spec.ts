@@ -182,8 +182,10 @@ test('设置外观面板快照', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'light'));
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByTestId('settings-nav-appearance').click();
-  await expect(page.getByTestId('settings-dialog')).toBeVisible();
+  await expect(page.getByTestId('settings-panel-appearance')).toBeVisible();
+  await page.locator('.settings-main__body').evaluate((el) => {
+    el.scrollTop = 0;
+  });
   await expect(page).toHaveScreenshot('settings-appearance.png', SNAPSHOT);
 });
 
@@ -194,10 +196,16 @@ test('设置诊断面板深色快照', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('touchstone.theme', 'dark'));
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByTestId('settings-nav-diagnostics').click();
+  await page.getByTestId('settings-tab-system').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
-  await expect(page.getByTestId('diagnostics-checked-at')).toContainText(FIXED_TIME);
+  await expect(page.getByTestId('diagnostics-checked-at')).toContainText(
+    /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/,
+  );
+  await expect(page.getByTestId('diagnostics-checked-at')).not.toContainText(FIXED_TIME);
+  await page.getByTestId('diagnostics-tab-data').click();
   await expect(page.getByTestId('trash-empty')).toBeVisible();
+  await page.getByTestId('diagnostics-tab-health').click();
+  await expect(page.getByTestId('diagnostics-checked-at')).toBeVisible();
   await expect(page).toHaveScreenshot('settings-diagnostics-dark.png', SNAPSHOT);
 });
 
@@ -295,10 +303,13 @@ test('设置通用面板英文快照', async ({ page }) => {
   });
   await page.goto('/');
   await page.getByTestId('open-settings').click();
-  await page.getByTestId('settings-nav-general').click();
+  await page.getByTestId('settings-tab-general').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
   await expect(page.getByTestId('general-locale-group')).toBeVisible();
   await expect(page.getByTestId('settings-dialog')).toContainText('Interface language');
+  await page.locator('.settings-main__body').evaluate((el) => {
+    el.scrollTop = 0;
+  });
   await expectNoHorizontalOverflow(page);
   await expect(page).toHaveScreenshot('settings-general-en.png', SNAPSHOT);
 });
@@ -311,9 +322,12 @@ test('设置外观面板繁体快照', async ({ page }) => {
   });
   await page.goto('/');
   await page.getByTestId('open-settings').click();
-  await page.getByTestId('settings-nav-appearance').click();
+  await page.getByTestId('settings-tab-general').click();
   await expect(page.getByTestId('settings-panel-appearance')).toBeVisible();
-  await expect(page.getByTestId('settings-dialog')).toContainText('外觀與視窗');
+  await expect(page.getByTestId('settings-dialog')).toContainText('主題與材質');
+  await page.locator('.settings-main__body').evaluate((el) => {
+    el.scrollTop = 0;
+  });
   await expectNoHorizontalOverflow(page);
   await expect(page).toHaveScreenshot('settings-appearance-zh-Hant.png', SNAPSHOT);
 });
@@ -335,16 +349,22 @@ test('工作台英文快照', async ({ page }) => {
 test('设置模型面板英文快照', async ({ page }) => {
   if (skipOnCi()) return;
   await page.clock.setFixedTime(FIXED_TIME);
-  await stubBuiltinHost(page);
+  await stubBuiltinHost(page, { memorySettings: true });
   await page.addInitScript(() => {
     window.localStorage.setItem('touchstone.theme', 'light');
     window.localStorage.setItem('touchstone.locale', 'en');
   });
   await page.goto('/');
   await page.getByTestId('open-settings').click();
-  await page.getByTestId('settings-nav-models').click();
+  await page.getByTestId('settings-tab-ai').click();
   await expect(page.getByTestId('settings-panel-models')).toBeVisible();
-  await expect(page.getByTestId('settings-dialog')).toContainText('Models & translation');
+  await expect(page.getByTestId('settings-dialog')).toContainText('Model service');
+  await expect(page.getByTestId('settings-page-dirty').first()).toBeVisible();
+  await page.getByTestId('settings-config-save').click();
+  await expect(page.getByTestId('settings-page-dirty')).toHaveCount(0);
+  await page
+    .getByTestId('settings-section-models')
+    .evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await expectNoHorizontalOverflow(page);
   await expect(page).toHaveScreenshot('settings-models-en.png', SNAPSHOT);
 });
@@ -411,9 +431,12 @@ test('设置通用面板英文 1024 快照', async ({ page }) => {
   });
   await page.goto('/');
   await page.getByTestId('open-settings').click();
-  await page.getByTestId('settings-nav-general').click();
+  await page.getByTestId('settings-tab-general').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
   await expect(page.getByTestId('general-locale-group')).toBeVisible();
+  await page.locator('.settings-main__body').evaluate((el) => {
+    el.scrollTop = 0;
+  });
   await expectNoHorizontalOverflow(page);
   await expect(page).toHaveScreenshot('settings-general-en-1024.png', SNAPSHOT);
 });

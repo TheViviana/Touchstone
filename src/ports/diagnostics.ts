@@ -51,10 +51,12 @@ export interface TrashRestoreResult {
   path: string;
 }
 
-/** 回收站「看见 + 恢复」闭环（C2）。 */
+/** 回收站「看见 + 恢复 + 清空」闭环（C2）。 */
 export interface TrashPort {
   list(): Promise<TrashEntry[]>;
   restore(id: string): Promise<TrashRestoreResult>;
+  /** 一键清空回收站全部备份，返回删除的备份目录数。 */
+  clear(): Promise<number>;
 }
 
 /** 数据库备份条目（ADR 0074）：`state-*` 可恢复，`corrupt-*` 仅保留供排查。 */

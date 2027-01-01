@@ -83,8 +83,8 @@ test('首次加载并行取数并在顶部展示体检总览，全部正常时�
   expect(screen.getByTestId('health-item-update')).toHaveAttribute('data-status', 'ok');
   expect(screen.queryByTestId('health-action-consistency')).not.toBeInTheDocument();
   expect(diagnostics.checkIntegrity).toHaveBeenCalledTimes(1);
-  expect(diagnostics.listDbBackups).toHaveBeenCalledTimes(2);
-  expect(diagnostics.recoveryNotice).toHaveBeenCalledTimes(2);
+  expect(diagnostics.listDbBackups).toHaveBeenCalledTimes(1);
+  expect(diagnostics.recoveryNotice).toHaveBeenCalledTimes(1);
 });
 
 test('体检总览各动作：重新检测、运行完整性检查、导出诊断包、滚动到备份与更新', async () => {
@@ -133,9 +133,11 @@ test('体检总览各动作：重新检测、运行完整性检查、导出诊�
   await userEvent.click(screen.getByTestId('health-action-recovery'));
   expect(await screen.findByTestId('export-path')).toHaveTextContent('/tmp/logs/diagnostics.md');
 
-  await userEvent.click(screen.getByTestId('health-action-backups'));
   await userEvent.click(screen.getByTestId('health-action-update'));
-  expect(scroll).toHaveBeenCalledTimes(2);
+  expect(scroll).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByTestId('health-action-backups'));
+  expect(await screen.findByTestId('db-backups-card')).toBeInTheDocument();
+  await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
   expect(diagnostics.snapshot).toHaveBeenCalledTimes(1);
 });
 

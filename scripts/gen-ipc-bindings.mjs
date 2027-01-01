@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * 从 Rust 命令签名导出前端 IPC 绑定（ADR 0068，试点 trash_list / trash_restore）。
+ * 从 Rust 命令签名导出前端 IPC 绑定（ADR 0068，试点 trash_list / trash_restore / trash_clear）。
  * 数据源是 Rust 命令签名与类型；`pnpm gate:ipc` 静态校验 source-digest，Rust 快照测试校验正文。
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,7 +16,7 @@ const SOURCES = [
   'src-tauri/src/trash.rs',
   'src-tauri/src/error.rs',
 ];
-const COMMANDS = ['trash_list', 'trash_restore'];
+const COMMANDS = ['trash_list', 'trash_restore', 'trash_clear'];
 
 function sourceDigest() {
   const hash = createHash('sha256');
@@ -58,7 +58,7 @@ for (const command of COMMANDS) {
 
 const digest = sourceDigest();
 const header = `/**
- * 由 \`pnpm gen:ipc-bindings\` 从 Rust 命令签名生成（试点：trash_list / trash_restore）。
+ * 由 \`pnpm gen:ipc-bindings\` 从 Rust 命令签名生成（试点：trash_list / trash_restore / trash_clear）。
  * 请勿手工编辑；修改 Rust 命令或类型后重新运行生成命令（ADR 0068）。
  */
 // source-digest: sha256:${digest}

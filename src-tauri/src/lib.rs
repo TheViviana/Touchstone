@@ -173,6 +173,7 @@ pub fn run() {
             commands::diagnostics::diagnostics_export,
             commands::trash::trash_list,
             commands::trash::trash_restore,
+            commands::trash::trash_clear,
             commands::maintenance::integrity_check,
             commands::mineru::mineru_probe,
             commands::mineru::mineru_run,

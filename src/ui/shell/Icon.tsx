@@ -23,6 +23,8 @@ export type IconName =
   | 'columns'
   | 'file-plus'
   | 'check'
+  | 'arrow-right'
+  | 'chevron-down'
   | 'alert'
   | 'send'
   | 'mic'
@@ -225,6 +227,13 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  'arrow-right': (
+    <>
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </>
+  ),
+  'chevron-down': <path d="M6 9l6 6 6-6" />,
   alert: (
     <>
       <path d="M12 3.5 2.5 20h19L12 3.5Z" />

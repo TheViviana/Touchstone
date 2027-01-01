@@ -1,16 +1,18 @@
 import type { MessageKey } from '@kernel';
-import type { AppConfigValues, SettingsService } from '@services';
+import type { SettingsService } from '@services';
 import { useCallback, useEffect, useState } from 'react';
 import { errorDisplay } from '../i18n/error-display';
 import type { ErrorDisplay } from '../i18n/error-display';
 import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
-import { useServices } from '../shell/services-context';
+import { SettingsCard } from './SettingsCard';
 import type { ConfigFormState } from './useConfigForm';
 
 export interface RoutingPanelProps {
   settings?: SettingsService;
   config: ConfigFormState;
+  /** 同一分区已有配置小节展示不可用提示时隐藏重复提示。 */
+  hideUnavailable?: boolean;
 }
 
 type RouteField = 'routeChatModel' | 'routeWritingModel' | 'routeTranslateModel';
@@ -25,11 +27,10 @@ const ROUTES: ReadonlyArray<{
   { field: 'routeTranslateModel', task: 'translate', labelKey: 'settings.routing.route.translate' },
 ];
 
-/** 模型路由：对话 / 写作 / 翻译分别选模型，留空跟随默认模型；并显示当前生效模型。 */
-export function RoutingPanel({ settings, config }: RoutingPanelProps) {
+/** 模型路由：对话 / 写作 / 翻译分别选模型，留空跟随默认模型；仅显式覆盖时补充生效模型。 */
+export function RoutingPanel({ settings, config, hideUnavailable = false }: RoutingPanelProps) {
   const t = useT();
   const locale = useLocale();
-  const { modelRouting } = useServices();
   const values = config.values;
   const [models, setModels] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,6 +55,7 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
   }, [loadModels]);
 
   if (!values) {
+    if (hideUnavailable) return null;
     return (
       <div className="settings-panel" data-testid="settings-panel-routing">
         {config.loading ? (
@@ -68,28 +70,16 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
   }
 
   const fallbackLabel = values.llmModel.trim() || t('settings.routing.autoSelect');
-  const effective = (route: string): string => route.trim() || fallbackLabel;
-
-  async function saveRoutes(): Promise<void> {
-    const saved: AppConfigValues | null = await config.save();
-    if (saved) {
-      modelRouting.save({
-        chat: saved.routeChatModel,
-        writing: saved.routeWritingModel,
-        translate: saved.routeTranslateModel,
-      });
-    }
-  }
 
   return (
     <div className="settings-panel" data-testid="settings-panel-routing">
-      <section className="settings-card">
-        <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.routing.title')}</h3>
-          <p className="settings-card__desc">
-            {t('settings.routing.desc', { fallback: fallbackLabel })}
-          </p>
-        </div>
+      <SettingsCard
+        anchor="card-tasks-routing"
+        testId="settings-card-routing"
+        title={t('settings.routing.title')}
+        desc={t('settings.routing.desc', { fallback: fallbackLabel })}
+        effect="save"
+      >
         <div className="settings-form-grid">
           {ROUTES.map((route) => {
             const current = values[route.field];
@@ -114,9 +104,11 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
                     </option>
                   ))}
                 </select>
-                <span className="settings-hint" data-testid={`routing-effective-${route.task}`}>
-                  {t('settings.routing.effective', { model: effective(current) })}
-                </span>
+                {current.trim() !== '' ? (
+                  <span className="settings-hint" data-testid={`routing-effective-${route.task}`}>
+                    {t('settings.routing.effective', { model: current.trim() })}
+                  </span>
+                ) : null}
               </label>
             );
           })}
@@ -131,32 +123,14 @@ export function RoutingPanel({ settings, config }: RoutingPanelProps) {
           >
             {loading ? t('settings.routing.redetecting') : t('settings.routing.redetect')}
           </button>
-          <button
-            type="button"
-            className="button button--accent"
-            data-testid="routing-save"
-            disabled={config.saving}
-            onClick={() => void saveRoutes()}
-          >
-            {config.saving ? t('settings.routing.saving') : t('settings.routing.save')}
-          </button>
         </div>
-        {config.message ? <p className="settings-hint settings-message">{config.message}</p> : null}
-        {error || config.error ? (
-          error ? (
-            <ErrorBanner message={error.message} code={error.code} detail={error.detail} />
-          ) : (
-            <ErrorBanner
-              message={config.error}
-              code={config.errorCode}
-              detail={config.errorDetail}
-            />
-          )
+        {error ? (
+          <ErrorBanner message={error.message} code={error.code} detail={error.detail} />
         ) : null}
         {!loading && models.length === 0 && !error ? (
           <p className="settings-hint">{t('settings.routing.noModels')}</p>
         ) : null}
-      </section>
+      </SettingsCard>
     </div>
   );
 }

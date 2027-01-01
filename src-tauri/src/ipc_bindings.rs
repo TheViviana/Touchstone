@@ -12,7 +12,8 @@ const GENERATED_RELATIVE: &str = "../src/adapters/tauri/ipc-bindings.generated.t
 fn export_to(path: &Path) -> Result<(), Box<dyn Error>> {
     let builder = Builder::<tauri::Wry>::new().commands(collect_commands![
         crate::commands::trash::trash_list,
-        crate::commands::trash::trash_restore
+        crate::commands::trash::trash_restore,
+        crate::commands::trash::trash_clear
     ]);
     builder.export(Typescript::default(), path)?;
     Ok(())
@@ -46,6 +47,10 @@ fn ipc_bindings_snapshot() -> Result<(), Box<dyn Error>> {
     assert!(
         content.contains("\"trash_restore\""),
         "导出内容缺少 trash_restore"
+    );
+    assert!(
+        content.contains("\"trash_clear\""),
+        "导出内容缺少 trash_clear"
     );
     let committed = generated_path();
     let stored = fs::read_to_string(&committed).map_err(|error| {

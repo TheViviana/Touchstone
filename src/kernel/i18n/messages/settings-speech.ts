@@ -8,9 +8,9 @@ export const settingsSpeechMessages = {
     'Speech synthesis (read aloud)',
   ],
   'settings.speech.ttsDesc': [
-    '兼容 OpenAI 语音接口（/v1/models、/v1/audio/speech）的本地或自定义服务；试听只在点击按钮时发送请求，不依赖系统原生语音。',
-    '相容 OpenAI 語音介面（/v1/models、/v1/audio/speech）的本機或自訂服務；試聽只在點擊按鈕時傳送請求，不依賴系統原生語音。',
-    'Local or custom service compatible with the OpenAI speech API (/v1/models, /v1/audio/speech). The preview only sends a request when you click the button and does not rely on system voices.',
+    'OpenAI 兼容的本地或自定义语音服务；点击试听才发送请求，不依赖系统语音。',
+    '相容 OpenAI 的本機或自訂語音服務；點擊試聽才傳送請求，不依賴系統語音。',
+    'OpenAI-compatible local or custom speech service; a preview sends a request only when clicked and does not rely on system voices.',
   ],
   'settings.speech.urlLabel': [
     '服务地址（留空跟随模型服务地址）',
@@ -24,9 +24,9 @@ export const settingsSpeechMessages = {
     'e.g. http://127.0.0.1:8000',
   ],
   'settings.speech.modelLabel': [
-    '模型（从 /v1/models 自动发现）',
-    '模型（從 /v1/models 自動發現）',
-    'Model (auto-discovered from /v1/models)',
+    '语音合成模型（自动发现）',
+    '語音合成模型（自動發現）',
+    'Speech synthesis model (auto-discovered)',
   ],
   'settings.speech.modelAria': ['语音合成模型', '語音合成模型', 'Speech synthesis model'],
   'settings.speech.modelAuto': [
@@ -54,9 +54,24 @@ export const settingsSpeechMessages = {
   'settings.speech.saving': ['保存中…', '儲存中…', 'Saving…'],
   'settings.speech.saveConfig': ['保存配置', '儲存設定', 'Save configuration'],
   'settings.speech.hint': [
-    '检测与试听使用已保存的配置；修改地址或模型后请先点「保存配置」。阅读与对话中的「朗读」只朗读清理协议标记后的正文，长文本会自动按句分段合成。',
-    '檢測與試聽使用已儲存的設定；修改位址或模型後請先點「儲存設定」。閱讀與對話中的「朗讀」只朗讀清理協定標記後的正文，長文本會自動按句分段合成。',
-    'Connection checks and previews use the saved configuration. After changing the URL or model, click "Save configuration" first. "Read aloud" in reading and chat only reads the body after protocol markers are removed, and long text is split into sentences automatically.',
+    '连接检测与试听使用已保存配置；修改后请先保存。',
+    '連線檢測與試聽使用已儲存設定；修改後請先儲存。',
+    'Connection checks and previews use the saved configuration; save changes first.',
+  ],
+  'settings.speech.readAloudHint': [
+    '阅读与对话中的「朗读」只朗读清理协议标记后的正文，长文本会自动按句分段合成。',
+    '閱讀與對話中的「朗讀」只朗讀清理協定標記後的正文，長文本會自動按句分段合成。',
+    '"Read aloud" in reading and chat only reads the body after protocol markers are removed, and long text is split into sentences automatically.',
+  ],
+  'settings.speech.keyCardTitle': [
+    '语音合成 API Key 与凭据',
+    '語音合成 API Key 與憑證',
+    'Speech synthesis API key & credentials',
+  ],
+  'settings.speech.keyCardDesc': [
+    '未配置时沿用模型服务的 API Key；专用 Key 只保存在本机凭据文件，不写入 config.toml 或日志。',
+    '未設定時沿用模型服務的 API Key；專用 Key 只儲存在本機憑證檔案，不寫入 config.toml 或日誌。',
+    'Falls back to the model service API key when unset; a dedicated key is stored only in the local credentials file, not in config.toml or logs.',
   ],
   'settings.speech.keyStatus': [
     '语音合成 API Key：{status}（未配置时沿用模型服务 Key）',
@@ -70,11 +85,10 @@ export const settingsSpeechMessages = {
     'Leave empty to use the model service API key, or paste a dedicated key',
   ],
   'settings.speech.keyHint': [
-    'Key 只保存在本机凭据文件中，不写入 config.toml、不进入日志、不回显。',
-    'Key 只儲存在本機憑證檔案中，不寫入 config.toml、不進入日誌、不回顯。',
-    'The key is stored only in the local credentials file; it is not written to config.toml, logged, or echoed.',
+    '保存后立即用于语音合成；清除后恢复沿用模型服务 Key。',
+    '儲存後立即用於語音合成；清除後恢復沿用模型服務 Key。',
+    'Used for speech synthesis immediately after saving; clearing falls back to the model service key again.',
   ],
-  'settings.speech.clear': ['清除', '清除', 'Clear'],
   'settings.speech.discoverFound': [
     '已发现 {count} 个语音模型（共 {total} 个模型）',
     '已發現 {count} 個語音模型（共 {total} 個模型）',
@@ -115,9 +129,9 @@ export const settingsSpeechMessages = {
     'Speech input (speech to text)',
   ],
   'settings.speech.sttDesc': [
-    '兼容 OpenAI 语音转写接口（/v1/models、/v1/audio/transcriptions）的本地或自定义服务；点击麦克风才开始录音，停止后上传转写，单次最长 120 秒 / 25 MB，不依赖系统听写。',
-    '相容 OpenAI 語音轉寫介面（/v1/models、/v1/audio/transcriptions）的本機或自訂服務；點擊麥克風才開始錄音，停止後上傳轉寫，單次最長 120 秒 / 25 MB，不依賴系統聽寫。',
-    'Local or custom service compatible with the OpenAI transcription API (/v1/models, /v1/audio/transcriptions). Recording starts only after you click the microphone, then uploads for transcription when stopped; up to 120 seconds / 25 MB per request, without relying on system dictation.',
+    'OpenAI 兼容的本地或自定义语音转写服务；点击麦克风才开始录音，停止后上传转写，单次最长 120 秒 / 25 MB。',
+    '相容 OpenAI 的本機或自訂語音轉寫服務；點擊麥克風才開始錄音，停止後上傳轉寫，單次最長 120 秒 / 25 MB。',
+    'OpenAI-compatible local or custom transcription service; recording starts only after clicking the microphone and uploads when stopped, up to 120 seconds / 25 MB per request.',
   ],
   'settings.speech.sttUrlLabel': [
     '转写服务地址（留空依次跟随语音合成、模型服务地址）',
@@ -135,9 +149,9 @@ export const settingsSpeechMessages = {
     'e.g. http://127.0.0.1:8000',
   ],
   'settings.speech.sttModelLabel': [
-    '转写模型（从 /v1/models 自动发现）',
-    '轉寫模型（從 /v1/models 自動發現）',
-    'Transcription model (auto-discovered from /v1/models)',
+    '语音转写模型（自动发现）',
+    '語音轉寫模型（自動發現）',
+    'Transcription model (auto-discovered)',
   ],
   'settings.speech.sttModelAria': ['语音转写模型', '語音轉寫模型', 'Speech transcription model'],
   'settings.speech.sttModelAuto': [
@@ -150,9 +164,24 @@ export const settingsSpeechMessages = {
   'settings.speech.sttSaving': ['保存中…', '儲存中…', 'Saving…'],
   'settings.speech.sttSaveConfig': ['保存配置', '儲存設定', 'Save configuration'],
   'settings.speech.sttHint': [
-    '检测只读取 /v1/models，不发送音频、不消耗转写额度；修改地址或模型后请先点「保存配置」。录音入口在对话输入框左下角与笔记工具栏；首次点击会请求麦克风权限。',
-    '檢測只讀取 /v1/models，不傳送音訊、不消耗轉寫額度；修改位址或模型後請先點「儲存設定」。錄音入口在對話輸入框左下角與筆記工具列；首次點擊會請求麥克風權限。',
-    'The check only reads /v1/models; it sends no audio and uses no transcription quota. After changing the URL or model, click "Save configuration" first. Recording is available at the bottom-left of the chat composer and in the note toolbar; the first click asks for microphone permission.',
+    '连接检测只读取模型列表，不发送音频、不消耗转写额度；修改后请先保存。录音入口在对话输入框左下角与笔记工具栏，首次点击会请求麦克风权限。',
+    '連線檢測只讀取模型清單，不傳送音訊、不消耗轉寫額度；修改後請先儲存。錄音入口在對話輸入框左下角與筆記工具列，首次點擊會請求麥克風權限。',
+    'The connection check only lists models; it sends no audio and uses no transcription quota. Save changes first. Recording is available at the bottom-left of the chat composer and in the note toolbar; the first click asks for microphone permission.',
+  ],
+  'settings.speech.sttKeyCardTitle': [
+    '语音转写 API Key 与凭据',
+    '語音轉寫 API Key 與憑證',
+    'Transcription API key & credentials',
+  ],
+  'settings.speech.sttKeyCardDesc': [
+    '未配置时沿用语音合成或模型服务的 API Key；专用 Key 只保存在本机凭据文件，不写入 config.toml 或日志。',
+    '未設定時沿用語音合成或模型服務的 API Key；專用 Key 只儲存在本機憑證檔案，不寫入 config.toml 或日誌。',
+    'Falls back to the speech or model service API key when unset; a dedicated key is stored only in the local credentials file, not in config.toml or logs.',
+  ],
+  'settings.speech.sttKeyHint': [
+    '保存后立即用于语音转写；清除后恢复沿用语音合成或模型服务 Key。',
+    '儲存後立即用於語音轉寫；清除後恢復沿用語音合成或模型服務 Key。',
+    'Used for transcription immediately after saving; clearing falls back to the speech or model service key again.',
   ],
   'settings.speech.sttKeyStatus': [
     '语音转写 API Key：{status}（未配置时沿用语音合成/模型服务 Key）',
@@ -194,4 +223,7 @@ export const settingsSpeechMessages = {
     '轉寫連線檢測失敗',
     'Transcription connection check failed',
   ],
+  'settings.speech.tabsAria': ['语音设置分类', '語音設定分類', 'Speech settings sections'],
+  'settings.speech.tab.tts': ['朗读合成', '朗讀合成', 'Read aloud'],
+  'settings.speech.tab.stt': ['语音输入', '語音輸入', 'Voice input'],
 } as const satisfies MessageCatalog;

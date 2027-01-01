@@ -1,5 +1,5 @@
 import type { DiagnosticsService } from '@services';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -49,6 +49,14 @@ test('列出 state 与 corrupt 备份，仅 state 可恢复，恢复成功后刷
   expect(list).toHaveTextContent('4096 字节');
   expect(screen.queryByTestId(`db-backup-restore-${corruptEntry.name}`)).not.toBeInTheDocument();
   await userEvent.click(screen.getByTestId(`db-backup-restore-${stateEntry.name}`));
+  expect(screen.getByTestId(`db-backup-restore-${stateEntry.name}`)).toHaveTextContent(
+    '确认恢复备份',
+  );
+  expect(restoreDbBackup).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByTestId(`db-backup-restore-cancel-${stateEntry.name}`));
+  expect(screen.getByTestId(`db-backup-restore-${stateEntry.name}`)).toHaveTextContent('恢复');
+  await userEvent.click(screen.getByTestId(`db-backup-restore-${stateEntry.name}`));
+  await userEvent.click(screen.getByTestId(`db-backup-restore-${stateEntry.name}`));
   expect(await screen.findByTestId('db-backup-message')).toHaveTextContent(
     '已恢复备份 state-20261227-100000.db，请重启应用生效',
   );
@@ -63,12 +71,15 @@ test('恢复失败展示 DB_RESTORE_FAILED 错误横幅并恢复按钮可用', a
   });
   render(<DiagnosticsBackups diagnostics={diagnosticsWith({ listDbBackups, restoreDbBackup })} />);
   await userEvent.click(await screen.findByTestId(`db-backup-restore-${stateEntry.name}`));
+  await userEvent.click(screen.getByTestId(`db-backup-restore-${stateEntry.name}`));
   const alert = await screen.findByTestId('db-backup-error');
   expect(alert).toHaveTextContent('DB_RESTORE_FAILED');
   expect(alert).toHaveTextContent('数据库备份恢复失败');
   expect(alert).toHaveTextContent('备份完整性校验失败');
   expect(screen.getByTestId(`db-backup-restore-${stateEntry.name}`)).toBeEnabled();
   expect(screen.queryByTestId('db-backup-message')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('db-backup-refresh'));
+  await waitFor(() => expect(listDbBackups).toHaveBeenCalledTimes(2));
 });
 
 test('列表失败展示错误横幅；STATE_INVALID 视为当前环境不支持并显示空态', async () => {

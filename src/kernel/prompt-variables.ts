@@ -9,7 +9,7 @@ export const PROMPT_VARIABLE_DEFS = [
   {
     name: 'user_name',
     token: '{{user_name}}',
-    description: '设置「通用与个性化」里填写的您的名字',
+    description: '设置「语言与个人资料」里填写的您的名字',
   },
   { name: 'date', token: '{{date}}', description: '今天日期（YYYY-MM-DD）' },
   { name: 'workspace', token: '{{workspace}}', description: '当前工作区路径或名称' },

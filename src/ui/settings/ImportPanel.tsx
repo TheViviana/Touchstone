@@ -1,24 +1,29 @@
-import type { DiagnosticsService, SettingsService } from '@services';
-import type { HealthState } from '@services';
+import type { DiagnosticsService, HealthState, SettingsService } from '@services';
 import { useState } from 'react';
 import { errorDisplay } from '../i18n/error-display';
 import type { ErrorDisplay } from '../i18n/error-display';
 import { useLocale, useT } from '../i18n/locale-context';
 import { ErrorBanner } from '../shell/ErrorBanner';
-import { errorHelpHandler } from '../shell/error-help';
-import { keyStatusLabel, useSecretKey } from './useSecretKey';
+import { SettingsEffectBadge } from './SettingsEffectBadge';
+import { SettingsSegmented } from './SettingsSegmented';
 import type { ConfigFormState } from './useConfigForm';
+import { keyStatusLabel, useSecretKey } from './useSecretKey';
 
 export interface ImportPanelProps {
   settings?: SettingsService;
   diagnostics?: DiagnosticsService;
   config: ConfigFormState;
-  /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
-  onOpenExternal?: (url: string) => void;
+  /** 同一分区已有配置小节展示不可用提示时隐藏重复内容。 */
+  hideUnavailable?: boolean;
 }
 
 /** 导入与解析：默认 PDF 引擎、MinerU 本地档位/OCR，以及官方 API 模式与上传授权。 */
-export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: ImportPanelProps) {
+export function ImportPanel({
+  settings,
+  diagnostics,
+  config,
+  hideUnavailable = false,
+}: ImportPanelProps) {
   const t = useT();
   const locale = useLocale();
   const key = useSecretKey(settings, 'mineru');
@@ -27,6 +32,10 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
   const [probeError, setProbeError] = useState<ErrorDisplay | null>(null);
   const values = config.values;
   const official = values?.mineruMode === 'official';
+
+  if (!values && hideUnavailable) {
+    return <div className="settings-panel" data-testid="settings-panel-import" />;
+  }
 
   function statusLabel(status: HealthState): string {
     if (status === 'ok') return t('settings.import.probeOk');
@@ -60,9 +69,12 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
 
   return (
     <div className="settings-panel" data-testid="settings-panel-import">
-      <section className="settings-card">
+      <section className="settings-card" data-search-anchor="card-import-parsing">
         <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.import.title')}</h3>
+          <div className="settings-card__title-row">
+            <h3 className="settings-card__title">{t('settings.import.title')}</h3>
+            <SettingsEffectBadge effect="restart" />
+          </div>
           <p className="settings-card__desc">{t('settings.import.desc')}</p>
         </div>
         {values ? (
@@ -83,52 +95,63 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
                 <option value="mineru">{t('settings.import.engineMineru')}</option>
               </select>
             </label>
-            <label className="settings-field settings-field--wide">
-              <span>{t('settings.import.binLabel')}</span>
-              <input
-                className="input"
-                aria-label={t('settings.import.binAria')}
-                placeholder="/opt/homebrew/bin/mineru-kit"
-                value={values.mineruBin}
-                disabled={config.saving}
-                onChange={(event) => config.update({ mineruBin: event.target.value })}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.import.tierLabel')}</span>
-              <select
-                className="input input--select"
-                aria-label={t('settings.import.tierAria')}
-                value={values.mineruTier}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({ mineruTier: event.target.value as typeof values.mineruTier })
-                }
-              >
-                <option value="flash">{t('settings.import.tierFlash')}</option>
-                <option value="basic">basic</option>
-                <option value="standard">{t('settings.import.tierStandard')}</option>
-                <option value="advanced">{t('settings.import.tierAdvanced')}</option>
-              </select>
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.import.ocrLabel')}</span>
-              <select
-                className="input input--select"
-                aria-label={t('settings.import.ocrAria')}
-                value={values.mineruOcrMode}
-                disabled={config.saving}
-                onChange={(event) =>
-                  config.update({
-                    mineruOcrMode: event.target.value as typeof values.mineruOcrMode,
-                  })
-                }
-              >
-                <option value="auto">{t('settings.import.ocrAuto')}</option>
-                <option value="txt">{t('settings.import.ocrTxt')}</option>
-                <option value="ocr">{t('settings.import.ocrOcr')}</option>
-              </select>
-            </label>
+            {values.pdfEngine !== 'builtin' ? (
+              <>
+                <label className="settings-field settings-field--wide">
+                  <span>{t('settings.import.binLabel')}</span>
+                  <input
+                    className="input"
+                    aria-label={t('settings.import.binAria')}
+                    placeholder="/opt/homebrew/bin/mineru-kit"
+                    value={values.mineruBin}
+                    disabled={config.saving}
+                    onChange={(event) => config.update({ mineruBin: event.target.value })}
+                  />
+                  <small className="settings-hint">{t('settings.import.binHint')}</small>
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.import.tierLabel')}</span>
+                  <select
+                    className="input input--select"
+                    aria-label={t('settings.import.tierAria')}
+                    value={values.mineruTier}
+                    disabled={config.saving}
+                    onChange={(event) =>
+                      config.update({
+                        mineruTier: event.target.value as typeof values.mineruTier,
+                      })
+                    }
+                  >
+                    <option value="flash">{t('settings.import.tierFlash')}</option>
+                    <option value="basic">{t('settings.import.tierBasic')}</option>
+                    <option value="standard">{t('settings.import.tierStandard')}</option>
+                    <option value="advanced">{t('settings.import.tierAdvanced')}</option>
+                  </select>
+                </label>
+                <label className="settings-field">
+                  <span>{t('settings.import.ocrLabel')}</span>
+                  <select
+                    className="input input--select"
+                    aria-label={t('settings.import.ocrAria')}
+                    value={values.mineruOcrMode}
+                    disabled={config.saving}
+                    onChange={(event) =>
+                      config.update({
+                        mineruOcrMode: event.target.value as typeof values.mineruOcrMode,
+                      })
+                    }
+                  >
+                    <option value="auto">{t('settings.import.ocrAuto')}</option>
+                    <option value="txt">{t('settings.import.ocrTxt')}</option>
+                    <option value="ocr">{t('settings.import.ocrOcr')}</option>
+                  </select>
+                </label>
+              </>
+            ) : (
+              <p className="settings-hint settings-field--wide">
+                {t('settings.import.builtinHint')}
+              </p>
+            )}
           </div>
         ) : (
           <p className="settings-hint">
@@ -137,111 +160,13 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
               : config.error || t('settings.import.noConfig')}
           </p>
         )}
-        <p className="settings-hint">{t('settings.import.ocrHint')}</p>
-        <p className="settings-hint" data-testid="mineru-version-hint">
-          {t('settings.import.versionHint')}
-        </p>
-      </section>
-
-      <section className="settings-card">
-        <div className="settings-card__head">
-          <h3 className="settings-card__title">{t('settings.import.officialTitle')}</h3>
-          <p className="settings-card__desc">{t('settings.import.officialDesc')}</p>
-        </div>
-        {values ? (
+        {values && values.pdfEngine !== 'builtin' ? (
           <>
-            <div
-              className="settings-choice-row"
-              role="radiogroup"
-              aria-label={t('settings.import.modeGroupAria')}
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={values.mineruMode === 'local'}
-                className="settings-choice"
-                onClick={() => config.update({ mineruMode: 'local' })}
-              >
-                {t('settings.import.modeLocal')}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={official}
-                className="settings-choice"
-                onClick={() => config.update({ mineruMode: 'official' })}
-              >
-                {t('settings.import.modeOfficial')}
-              </button>
-            </div>
-            {official ? (
-              <label className="settings-switch settings-switch--warning">
-                <input
-                  type="checkbox"
-                  aria-label={t('settings.import.consentAria')}
-                  checked={values.mineruUploadConsent}
-                  onChange={(event) => config.update({ mineruUploadConsent: event.target.checked })}
-                />
-                <span>
-                  <span className="settings-switch__title">
-                    {t('settings.import.consentTitle')}
-                  </span>
-                  <span className="settings-switch__desc">{t('settings.import.consentDesc')}</span>
-                </span>
-              </label>
-            ) : null}
-          </>
-        ) : null}
-        {settings ? (
-          <div className="settings-key-block">
-            <p className="settings-key-status" data-testid="mineru-key-status">
-              {t('settings.import.keyStatus', { status: keyStatusLabel(key.status, t) })}
+            <p className="settings-hint">{t('settings.import.ocrHint')}</p>
+            <p className="settings-hint" data-testid="mineru-version-hint">
+              {t('settings.import.versionHint')}
             </p>
-            <form
-              className="settings-key-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void key.save();
-              }}
-            >
-              <input
-                id="mineru-api-key"
-                className="input"
-                type="password"
-                aria-label={t('settings.import.keyAria')}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={t('settings.import.keyPlaceholder')}
-                value={key.draft}
-                disabled={key.busy}
-                onChange={(event) => key.setDraft(event.target.value)}
-              />
-              <div className="settings-key-actions">
-                <button
-                  type="submit"
-                  className="button button--ghost"
-                  disabled={key.busy || key.draft.trim() === ''}
-                >
-                  {t('settings.import.saveKey')}
-                </button>
-                <button
-                  type="button"
-                  className="button button--ghost"
-                  disabled={key.busy || key.status !== 'configured'}
-                  onClick={() => void key.clear()}
-                >
-                  {t('settings.import.clearKey')}
-                </button>
-              </div>
-            </form>
-            {key.detail ? (
-              <ErrorBanner message={key.message} detail={key.detail} />
-            ) : (
-              <p className="settings-hint settings-message" role="status">
-                {key.message || t('settings.import.keyHint')}
-              </p>
-            )}
-          </div>
+          </>
         ) : null}
         {diagnostics ? (
           <>
@@ -269,32 +194,94 @@ export function ImportPanel({ settings, diagnostics, config, onOpenExternal }: I
             ) : null}
           </>
         ) : null}
-        {values ? (
-          <div className="settings-inline-actions">
-            <button
-              type="button"
-              className="button button--accent"
-              disabled={config.saving}
-              onClick={() => void config.save()}
-            >
-              {config.saving ? t('settings.import.saving') : t('settings.import.saveConfig')}
-            </button>
-            {config.error ? (
-              <ErrorBanner
-                message={config.error}
-                code={config.errorCode}
-                detail={config.errorDetail}
-                onHelp={errorHelpHandler(config.errorCode, onOpenExternal)}
-              />
-            ) : null}
-            {config.message ? (
-              <span className="settings-hint" role="status">
-                {config.message}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
       </section>
+
+      {values ? (
+        <section className="settings-card" data-search-anchor="card-import-official">
+          <div className="settings-card__head">
+            <h3 className="settings-card__title">{t('settings.import.officialTitle')}</h3>
+            <p className="settings-card__desc">{t('settings.import.officialDesc')}</p>
+          </div>
+          <SettingsSegmented
+            ariaLabel={t('settings.import.modeGroupAria')}
+            value={official ? 'official' : 'local'}
+            onChange={(mineruMode) => config.update({ mineruMode })}
+            options={[
+              { id: 'local', label: t('settings.import.modeLocal') },
+              { id: 'official', label: t('settings.import.modeOfficial') },
+            ]}
+          />
+          {official ? (
+            <>
+              <label className="settings-switch">
+                <input
+                  type="checkbox"
+                  aria-label={t('settings.import.consentAria')}
+                  checked={values.mineruUploadConsent}
+                  disabled={config.saving}
+                  onChange={(event) => config.update({ mineruUploadConsent: event.target.checked })}
+                />
+                <span>
+                  <span className="settings-switch__title">
+                    {t('settings.import.consentTitle')}
+                  </span>
+                  <span className="settings-switch__desc">{t('settings.import.consentDesc')}</span>
+                </span>
+              </label>
+              {settings ? (
+                <div className="settings-key-block">
+                  <p className="settings-key-status" data-testid="mineru-key-status">
+                    {t('settings.import.keyStatus', { status: keyStatusLabel(key.status, t) })}
+                  </p>
+                  <form
+                    className="settings-key-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void key.save();
+                    }}
+                  >
+                    <input
+                      className="input"
+                      type="password"
+                      aria-label={t('settings.import.keyAria')}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={t('settings.import.keyPlaceholder')}
+                      value={key.draft}
+                      disabled={key.busy}
+                      onChange={(event) => key.setDraft(event.target.value)}
+                    />
+                    <div className="settings-key-actions">
+                      <button
+                        type="submit"
+                        className="button button--ghost"
+                        disabled={key.busy || key.draft.trim() === ''}
+                      >
+                        {t('settings.import.saveKey')}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--ghost"
+                        disabled={key.busy || key.status !== 'configured'}
+                        onClick={() => void key.clear()}
+                      >
+                        {t('settings.import.clearKey')}
+                      </button>
+                    </div>
+                  </form>
+                  {key.detail ? (
+                    <ErrorBanner message={key.message} detail={key.detail} />
+                  ) : (
+                    <p className="settings-hint settings-message" role="status">
+                      {key.message || t('settings.import.keyHint')}
+                    </p>
+                  )}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

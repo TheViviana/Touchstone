@@ -95,8 +95,10 @@ test('知识库视图：内置索引健康、文档列表、原文检索与答�
   await expect(page.getByTestId('knowledge-doc')).toHaveCount(1);
 
   await page.getByTestId('settings-shortcut-rag').click();
+  await expect(page.getByTestId('settings-panel-rag')).toBeVisible();
   await page.getByLabel('目录自动标签').selectOption('full');
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
   await expect(page.getByTestId('knowledge-doc-group-name')).toHaveText(['砚/未分类']);
 
   await page.getByTestId('knowledge-search-input').fill('备份');

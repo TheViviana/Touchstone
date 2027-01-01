@@ -13,32 +13,18 @@ import { createPortal } from 'react-dom';
 import { useT } from '../i18n/locale-context';
 import { readPref, writePref } from '../settings/prefs';
 import { SettingsDialog } from '../settings/SettingsDialog';
-import { subscribeOpenSettings, type SettingsPage } from '../settings/settings-events';
+import {
+  normalizeSettingsPage,
+  subscribeOpenSettings,
+  type SettingsPage,
+} from '../settings/settings-events';
 import { Icon } from './Icon';
 
 const PAGE_KEY = 'touchstone.settings.page';
-const VALID_PAGES: readonly SettingsPage[] = [
-  'general',
-  'appearance',
-  'editor',
-  'models',
-  'image',
-  'speech',
-  'routing',
-  'rag',
-  'import',
-  'prompts',
-  'skills',
-  'diagnostics',
-];
 
 function readLastPage(): SettingsPage {
-  // 隐私模式下读不到上次分组时从外观开始。
-  const stored = readPref(PAGE_KEY);
-  if (stored && (VALID_PAGES as readonly string[]).includes(stored)) {
-    return stored as SettingsPage;
-  }
-  return 'appearance';
+  // 隐私模式下读不到上次分组时从外观开始；旧页面标识自动映射到新页面。
+  return normalizeSettingsPage(readPref(PAGE_KEY)) ?? 'appearance';
 }
 
 export interface SettingsButtonProps {

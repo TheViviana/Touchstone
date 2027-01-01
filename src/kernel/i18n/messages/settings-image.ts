@@ -4,9 +4,9 @@ import type { MessageCatalog } from '../types';
 export const settingsImageMessages = {
   'settings.image.title': ['图像生成服务', '圖像生成服務', 'Image generation service'],
   'settings.image.desc': [
-    '兼容 OpenAI 图像接口（/v1/models、/v1/images/generations）的本地或自定义服务；连接检测只查模型列表，不会自动生成图片。',
-    '相容 OpenAI 圖像介面（/v1/models、/v1/images/generations）的本機或自訂服務；連線檢測只查模型清單，不會自動產生圖片。',
-    'Local or custom service compatible with the OpenAI image API (/v1/models, /v1/images/generations). The connection check only lists models and never generates images.',
+    'OpenAI 兼容的本地或自定义图像服务；连接检测只查模型列表，不会自动生成图片。',
+    '相容 OpenAI 的本機或自訂圖像服務；連線檢測只查模型清單，不會自動產生圖片。',
+    'OpenAI-compatible local or custom image service; the connection check only lists models and never generates images.',
   ],
   'settings.image.urlLabel': [
     '服务地址（留空跟随模型服务地址）',
@@ -24,9 +24,9 @@ export const settingsImageMessages = {
     'e.g. http://127.0.0.1:8000',
   ],
   'settings.image.modelLabel': [
-    '模型（从 /v1/models 自动发现）',
-    '模型（從 /v1/models 自動發現）',
-    'Model (auto-discovered from /v1/models)',
+    '图像模型（自动发现）',
+    '圖像模型（自動發現）',
+    'Image model (auto-discovered)',
   ],
   'settings.image.modelAria': ['图像生成模型', '圖像生成模型', 'Image generation model'],
   'settings.image.modelAuto': [
@@ -53,9 +53,19 @@ export const settingsImageMessages = {
   'settings.image.saving': ['保存中…', '儲存中…', 'Saving…'],
   'settings.image.saveConfig': ['保存配置', '儲存設定', 'Save configuration'],
   'settings.image.hint': [
-    '检测与生成使用已保存的配置；修改地址或模型后请先点「保存配置」。',
-    '檢測與產生使用已儲存的設定；修改位址或模型後請先點「儲存設定」。',
-    'Connection checks and generation use the saved configuration. After changing the URL or model, click "Save configuration" first.',
+    '连接检测与生成使用已保存配置；修改后请先保存。',
+    '連線檢測與產生使用已儲存設定；修改後請先儲存。',
+    'Connection checks and generation use the saved configuration; save changes first.',
+  ],
+  'settings.image.keyCardTitle': [
+    '图像生成 API Key 与凭据',
+    '圖像生成 API Key 與憑證',
+    'Image generation API key & credentials',
+  ],
+  'settings.image.keyCardDesc': [
+    '未配置时沿用模型服务的 API Key；专用 Key 只保存在本机凭据文件，不写入 config.toml 或日志。',
+    '未設定時沿用模型服務的 API Key；專用 Key 只儲存在本機憑證檔案，不寫入 config.toml 或日誌。',
+    'Falls back to the model service API key when unset; a dedicated key is stored only in the local credentials file, not in config.toml or logs.',
   ],
   'settings.image.keyStatus': [
     '图像生成 API Key：{status}（未配置时沿用模型服务 Key）',
@@ -69,11 +79,10 @@ export const settingsImageMessages = {
     'Leave empty to use the model service API key, or paste a dedicated key',
   ],
   'settings.image.keyHint': [
-    'Key 只保存在本机凭据文件中，不写入 config.toml、不进入日志、不回显。',
-    'Key 只儲存在本機憑證檔案中，不寫入 config.toml、不進入日誌、不回顯。',
-    'The key is stored only in the local credentials file; it is not written to config.toml, logged, or echoed.',
+    '保存后立即用于图像生成；清除后恢复沿用模型服务 Key。',
+    '儲存後立即用於圖像產生；清除後恢復沿用模型服務 Key。',
+    'Used for image generation immediately after saving; clearing falls back to the model service key again.',
   ],
-  'settings.image.clear': ['清除', '清除', 'Clear'],
   'settings.image.discoverFound': [
     '已发现 {count} 个图像模型（共 {total} 个模型）',
     '已發現 {count} 個圖像模型（共 {total} 個模型）',

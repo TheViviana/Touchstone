@@ -1,5 +1,5 @@
 import type { DiagnosticsService } from '@services';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -48,6 +48,7 @@ test('回收站小节列出备份并在恢复成功后刷新列表并提示路�
     .mockResolvedValueOnce([]);
   const restoreTrash = vi.fn(async () => ({ path: 'library/old.md' }));
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash })} />);
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
   expect(await screen.findByTestId('trash-list')).toHaveTextContent('library/old.md');
   expect(screen.getByTestId('trash-list')).toHaveTextContent('2026-12-26 01:02:03');
   await userEvent.click(screen.getByTestId('trash-restore-20261226T010203004-aaaaaaaa'));
@@ -64,6 +65,7 @@ test('回收站恢复失败展示统一错误横幅与错误码', async () => {
     throw Object.assign(new Error('只读'), { code: 'FILE_READ_ONLY', retryable: false });
   });
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash })} />);
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
   await userEvent.click(await screen.findByTestId('trash-restore-bad-id'));
   const alert = await screen.findByTestId('trash-error');
   expect(alert).toHaveTextContent('FILE_READ_ONLY');
@@ -76,6 +78,7 @@ test('回收站列表失败展示错误横幅，缺少恢复端口时点击恢�
     throw Object.assign(new Error('读取失败'), { code: 'INTERNAL', retryable: true });
   });
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash })} />);
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
   const alert = await screen.findByTestId('trash-error');
   expect(alert).toHaveTextContent('INTERNAL');
   expect(alert).toHaveTextContent('内部错误，请稍后重试');
@@ -85,6 +88,7 @@ test('回收站列表失败展示错误横幅，缺少恢复端口时点击恢�
     { id: 'id-1', originalPath: 'library/a.md', savedAt: '2026-12-26 00:00:00' },
   ]);
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash: listOk })} />);
+  await userEvent.click(screen.getAllByTestId('diagnostics-tab-data')[1]!);
   const restoreButtons = await screen.findAllByText('恢复');
   expect(restoreButtons.length).toBeGreaterThan(0);
   await userEvent.click(restoreButtons[0]!);
@@ -119,8 +123,10 @@ test('诊断页数据库备份区块可列出备份并恢复 state 备份', asyn
       })}
     />,
   );
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
   expect(await screen.findByTestId('db-backup-list')).toHaveTextContent('state-20261227-100000.db');
   expect(screen.getByTestId('db-backup-list')).toHaveTextContent('corrupt-20261227T090000000Z.db');
+  await userEvent.click(screen.getByTestId('db-backup-restore-state-20261227-100000.db'));
   await userEvent.click(screen.getByTestId('db-backup-restore-state-20261227-100000.db'));
   expect(await screen.findByTestId('db-backup-message')).toHaveTextContent('请重启应用生效');
   expect(restoreDbBackup).toHaveBeenCalledWith('state-20261227-100000.db');
@@ -155,6 +161,9 @@ test('检查完整性失败时展示错误信息', async () => {
   expect(alert).toHaveTextContent('检查失败');
   expect(alert).toHaveTextContent('数据库被占用');
   expect(screen.queryByTestId('integrity-report')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('check-integrity'));
+  await waitFor(() => expect(diagnostics.checkIntegrity).toHaveBeenCalledTimes(2));
+  expect(await screen.findByTestId('integrity-error')).toHaveTextContent('数据库被占用');
 });
 
 test('检查完整性截断时只列前十项并提示截断', async () => {
@@ -234,10 +243,65 @@ test('回收站 STATE_INVALID 静默为空，刷新按钮可重新读取列表',
   render(
     <DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash: vi.fn() })} />,
   );
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
   expect(await screen.findByTestId('trash-empty')).toBeInTheDocument();
   expect(screen.queryByTestId('trash-error')).not.toBeInTheDocument();
   await userEvent.click(screen.getByTestId('trash-refresh'));
   expect(await screen.findByTestId('trash-list')).toHaveTextContent('library/b.md');
+});
+
+test('回收站一键清除需二次确认，可取消，确认后清空列表并提示清除数量', async () => {
+  const listTrash = vi
+    .fn()
+    .mockResolvedValueOnce([
+      { id: 'id-clear', originalPath: 'library/old.md', savedAt: '2026-12-26 01:02:03' },
+    ])
+    .mockResolvedValueOnce([]);
+  let finish: (count: number) => void = () => {};
+  const clearTrash = vi.fn(
+    () =>
+      new Promise<number>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, clearTrash })} />);
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
+  const clear = await screen.findByTestId('trash-clear');
+  expect(clear).toBeEnabled();
+  await userEvent.click(clear);
+  expect(clearTrash).not.toHaveBeenCalled();
+  expect(clear).toHaveTextContent('确认清除全部');
+  await userEvent.click(screen.getByTestId('trash-clear-cancel'));
+  expect(screen.getByTestId('trash-clear')).toHaveTextContent('清空回收站');
+
+  await userEvent.click(screen.getByTestId('trash-clear'));
+  await userEvent.click(screen.getByTestId('trash-clear'));
+  expect(clearTrash).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('trash-clear')).toBeDisabled();
+  expect(screen.getByTestId('trash-clear')).toHaveTextContent('清除中…');
+  expect(screen.getByTestId('trash-restore-id-clear')).toBeDisabled();
+  finish(1);
+  expect(await screen.findByTestId('trash-message')).toHaveTextContent('已清除 1 项回收站备份');
+  expect(await screen.findByTestId('trash-empty')).toBeInTheDocument();
+  expect(listTrash).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('trash-clear')).toBeDisabled();
+});
+
+test('回收站一键清除失败展示错误横幅', async () => {
+  const listTrash = vi.fn(async () => [
+    { id: 'id-fail', originalPath: 'library/old.md', savedAt: '2026-12-26 01:02:03' },
+  ]);
+  const clearTrash = vi.fn(async () => {
+    throw Object.assign(new Error('只读'), { code: 'FILE_READ_ONLY', retryable: false });
+  });
+  render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, clearTrash })} />);
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
+  await userEvent.click(await screen.findByTestId('trash-clear'));
+  await userEvent.click(screen.getByTestId('trash-clear'));
+  const alert = await screen.findByTestId('trash-error');
+  expect(alert).toHaveTextContent('FILE_READ_ONLY');
+  expect(alert).toHaveTextContent('只读');
+  expect(screen.getByTestId('trash-list')).toBeInTheDocument();
 });
 
 test('恢复进行中按钮禁用并显示恢复中', async () => {
@@ -252,6 +316,7 @@ test('恢复进行中按钮禁用并显示恢复中', async () => {
     { id: 'id-3', originalPath: 'library/c.md', savedAt: '2026-12-26 03:04:05' },
   ]);
   render(<DiagnosticsPanel diagnostics={integrityDiagnostics({ listTrash, restoreTrash })} />);
+  await userEvent.click(screen.getByTestId('diagnostics-tab-data'));
   const button = await screen.findByTestId('trash-restore-id-3');
   await userEvent.click(button);
   expect(screen.getByTestId('trash-restore-id-3')).toBeDisabled();

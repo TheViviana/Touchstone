@@ -112,7 +112,11 @@ function isTrashRestoreResult(value: unknown): value is TrashRestoreResultBindin
   return typeof result.path === 'string' && result.path.trim() !== '';
 }
 
-/** 桌面端：调用 Rust `trash_list` / `trash_restore`，校验返回结构后再交给界面。 */
+function isClearedCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** 桌面端：调用 Rust `trash_list` / `trash_restore` / `trash_clear`，校验返回结构后再交给界面。 */
 export function createTauriTrash(invoke: InvokeFn): TrashPort {
   return {
     async list() {
@@ -134,6 +138,17 @@ export function createTauriTrash(invoke: InvokeFn): TrashPort {
         }
         const checked: TrashRestoreResultBinding = result;
         return checked;
+      } catch (error) {
+        throw toTouchstoneError(error, 'STATE_INVALID');
+      }
+    },
+    async clear() {
+      try {
+        const cleared = await invoke('trash_clear');
+        if (!isClearedCount(cleared)) {
+          throw new TouchstoneError('STATE_INVALID', 'Invalid trash clear result format');
+        }
+        return cleared;
       } catch (error) {
         throw toTouchstoneError(error, 'STATE_INVALID');
       }

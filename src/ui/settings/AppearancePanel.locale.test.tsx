@@ -42,10 +42,8 @@ test('默认简体：主题、预设色名称与 aria-label 逐字不变', () =>
   expect(screen.getByRole('radio', { name: '浅色' })).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: '深色' })).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: '跟随系统' })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: '主色：默认橙' })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: '主色：雾蓝' })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: '辅助色：钢蓝' })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: '辅助色：松石' })).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: '主色' })).toHaveTextContent('默认橙');
+  expect(screen.getByRole('combobox', { name: '辅助色' })).toHaveTextContent('钢蓝');
   expect(screen.getByRole('checkbox', { name: /液态玻璃材质/ })).toBeInTheDocument();
   expect(screen.getByLabelText('配色预览')).toBeInTheDocument();
 });
@@ -54,16 +52,20 @@ test('切换 English：预设色名称与 aria-label 为英文，点击仍按 id
   const { services } = renderPanel();
   act(() => services.locale.set('en'));
 
-  expect(await screen.findByRole('radio', { name: 'Accent: Mist blue' })).toBeInTheDocument();
+  expect(await screen.findByRole('combobox', { name: 'Accent color' })).toHaveTextContent(
+    'Default orange',
+  );
+  expect(screen.getByRole('combobox', { name: 'Secondary color' })).toHaveTextContent('Steel blue');
   expect(screen.getByRole('radio', { name: 'Dark' })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: 'Secondary: Teal' })).toBeInTheDocument();
-  expect(screen.getByTestId('settings-panel-appearance')).toHaveTextContent('Accent color');
   expect(screen.getByRole('checkbox', { name: /Liquid glass material/ })).toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole('radio', { name: 'Accent: Mist blue' }));
+  await userEvent.click(screen.getByRole('combobox', { name: 'Accent color' }));
+  expect(screen.getByRole('option', { name: 'Mist blue' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('option', { name: 'Mist blue' }));
   expect(getAppearancePreferences().accent).toBe('mist');
   expect(window.localStorage.getItem('touchstone.accent')).toBe('mist');
-  await userEvent.click(screen.getByRole('radio', { name: 'Secondary: Teal' }));
+  await userEvent.click(screen.getByRole('combobox', { name: 'Secondary color' }));
+  await userEvent.click(screen.getByRole('option', { name: 'Teal' }));
   expect(getAppearancePreferences().secondary).toBe('teal');
   expect(window.localStorage.getItem('touchstone.secondary')).toBe('teal');
   await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
@@ -71,5 +73,5 @@ test('切换 English：预设色名称与 aria-label 为英文，点击仍按 id
   expect(window.localStorage.getItem('touchstone.theme')).toBe('dark');
 
   act(() => services.locale.set('zh-Hans'));
-  expect(screen.getByRole('radio', { name: '主色：雾蓝' })).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: '主色' })).toHaveTextContent('雾蓝');
 });

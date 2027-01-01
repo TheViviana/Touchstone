@@ -2,16 +2,8 @@ import type { MessageCatalog } from '../types';
 
 /** 提示词与技能库面板的界面外壳文案。 */
 export const settingsLibraryMessages = {
-  'settings.library.scope.editor': [
-    '笔记、编辑与导入',
-    '筆記、編輯與匯入',
-    'Notes, editing, and import',
-  ],
-  'settings.library.scope.chat': [
-    '向知识库提问并查看引用',
-    '向知識庫提問並查看引用',
-    'Ask the knowledge base with citations',
-  ],
+  'settings.library.scope.editor': ['笔记与写作', '筆記與寫作', 'Notes & writing'],
+  'settings.library.scope.chat': ['知识库问答', '知識庫問答', 'Knowledge Q&A'],
   'settings.library.edit': ['编辑', '編輯', 'Edit'],
   'settings.library.cancelEdit': ['取消编辑', '取消編輯', 'Cancel editing'],
   'settings.library.saveUpdate': ['保存修改', '儲存修改', 'Save changes'],
@@ -21,6 +13,13 @@ export const settingsLibraryMessages = {
     'Save failed. Check the name and content.',
   ],
   'settings.library.importFailed': ['导入失败', '匯入失敗', 'Import failed'],
+  'settings.library.deleteConfirm': ['确认删除', '確認刪除', 'Confirm delete'],
+  'settings.library.unsavedReplace': [
+    '当前表单有未保存的修改，继续将丢弃这些修改。',
+    '目前表單有未儲存的修改，繼續將捨棄這些修改。',
+    'This form has unsaved changes. Continuing will discard them.',
+  ],
+  'settings.library.discardAndContinue': ['放弃并继续', '放棄並繼續', 'Discard & continue'],
   'settings.library.importedTag': [' · 导入', ' · 匯入', ' · Imported'],
   'settings.library.builtinTag': [' · 内置', ' · 內建', ' · Built-in'],
   'settings.library.prompts.title': [
@@ -29,15 +28,15 @@ export const settingsLibraryMessages = {
     'Long-term prompts and memories',
   ],
   'settings.library.prompts.desc': [
-    '两套界面各自维护独立资料库：提示词可添加多条、导入 .md，每次在写作或对话界面单独选用一条；回忆由界面使用后自动生成，也可手动收集。',
-    '兩套介面各自維護獨立資料庫：提示詞可新增多條、匯入 .md，每次在寫作或對話介面單獨選用一條；回憶由介面使用後自動產生，也可手動收集。',
-    'Each interface keeps its own library: you can add multiple prompts and import .md files, then pick one per writing or chat session. Memories are generated automatically after use and can also be collected manually.',
+    '笔记与写作、知识库问答各自维护独立资料库；提示词可添加多条或导入 .md，使用时选择其中一条。',
+    '筆記與寫作、知識庫問答各自維護獨立資料庫；提示詞可新增多條或匯入 .md，使用時選擇其中一條。',
+    'Notes & writing and Knowledge Q&A each keep their own library; add multiple prompts or import .md files, then pick one when using it.',
   ],
   'settings.library.prompts.scopeGroupAria': ['资料库作用范围', '資料庫作用範圍', 'Library scope'],
   'settings.library.prompts.builtinTitle': [
-    '内置提示词（{count} 条）',
-    '內建提示詞（{count} 條）',
-    'Built-in prompts ({count})',
+    '提示词库（{count} 条）',
+    '提示詞庫（{count} 條）',
+    'Prompt library ({count})',
   ],
   'settings.library.prompts.scopeDesc': [
     '当前作用范围：{scope}。编辑已有提示词或新建后保存。',
@@ -82,9 +81,19 @@ export const settingsLibraryMessages = {
     'Memories ({count})',
   ],
   'settings.library.memories.desc': [
-    '自动回忆随当前笔记或最近一次对话更新；收集的回忆会累积并在下一次生成/提问时附带（最多 12 条，保存在工作区 assistant/memories.json；开启向量召回后按问题取回，嵌入不可用时回退关键词）。',
-    '自動回憶隨目前筆記或最近一次對話更新；收集的回憶會累積並在下一次產生/提問時附帶（最多 12 條，儲存在工作區 assistant/memories.json；開啟向量召回後按問題取回，嵌入不可用時回退關鍵字）。',
-    'Automatic memories follow the current note or most recent chat; collected memories accumulate and are attached to the next generation or question (up to 12, stored in assistant/memories.json in the workspace; with vector recall enabled they are retrieved by question, falling back to keywords when embeddings are unavailable).',
+    '自动回忆随当前笔记或最近一次对话更新；收集的回忆会在下一次生成或提问时附带。',
+    '自動回憶隨目前筆記或最近一次對話更新；收集的回憶會在下一次產生或提問時附帶。',
+    'Automatic memories follow the current note or most recent chat; collected memories are attached to the next generation or question.',
+  ],
+  'settings.library.memories.detailLabel': [
+    '存储与召回说明',
+    '儲存與召回說明',
+    'Storage & recall details',
+  ],
+  'settings.library.memories.detail': [
+    '最多 12 条，保存在工作区 assistant/memories.json；开启向量召回后按问题取回，嵌入不可用时回退关键词。',
+    '最多 12 條，儲存在工作區 assistant/memories.json；開啟向量召回後按問題取回，嵌入不可用時回退關鍵字。',
+    'Up to 12 entries are stored in assistant/memories.json in the workspace; with vector recall enabled they are retrieved by question, falling back to keywords when embeddings are unavailable.',
   ],
   'settings.library.memories.auto': ['自动回忆', '自動回憶', 'Automatic memory'],
   'settings.library.memories.collected': ['收集回忆', '收集回憶', 'Collected memory'],
@@ -149,6 +158,26 @@ export const settingsLibraryMessages = {
   ],
   'settings.library.variables.defaultWorkspace': ['我的工作区', '我的工作區', 'My workspace'],
   'settings.library.variables.defaultNoteTitle': ['示例笔记', '範例筆記', 'Sample note'],
+  'settings.library.variables.previewSource': [
+    '预览模板：{source}',
+    '預覽範本：{source}',
+    'Preview template: {source}',
+  ],
+  'settings.library.variables.sourceSystem': [
+    '默认系统提示词',
+    '預設系統提示詞',
+    'Default system prompt',
+  ],
+  'settings.library.variables.sourceQuery': [
+    'Query 模式提示词',
+    'Query 模式提示詞',
+    'Query mode prompt',
+  ],
+  'settings.library.variables.sourceDefault': [
+    '内置默认模板',
+    '內建預設範本',
+    'Built-in default template',
+  ],
   'settings.library.variables.previewToday': [
     '预览（今天 {date}）：',
     '預覽（今天 {date}）：',
@@ -166,16 +195,36 @@ export const settingsLibraryMessages = {
   ],
   'settings.library.variables.listSeparator': ['、', '、', ', '],
   'settings.library.skills.title': [
-    '技能库（{count} 个）',
-    '技能庫（{count} 個）',
-    'Skill library ({count})',
+    '全部技能（{count} 个）',
+    '全部技能（{count} 個）',
+    'All skills ({count})',
   ],
   'settings.library.skills.desc': [
-    '技能是跨界面通用的长期操作说明：在「笔记、编辑与导入」的 AI 写作或「向知识库提问」的选择条/斜杠菜单里挑一个技能，仅对本次生成/提问生效。内置技能随应用提供、只读；也可手工添加与导入 .md（frontmatter 可写 name/description）。选中「头脑风暴」时问答允许不依赖知识库资料直接作答。',
-    '技能是跨介面通用的長期操作說明：在「筆記、編輯與匯入」的 AI 寫作或「向知識庫提問」的選擇列/斜線選單裡挑一個技能，僅對本次產生/提問生效。內建技能隨應用程式提供、唯讀；也可手動新增與匯入 .md（frontmatter 可寫 name/description）。選取「腦力激盪」時問答允許不依賴知識庫資料直接作答。',
-    'Skills are cross-interface long-term operating instructions: pick one from the selector or slash menu in AI writing under "Notes, editing, and import" or in "Ask the knowledge base", and it applies only to that generation or question. Built-in skills ship with the app and are read-only; you can also add them manually or import .md files (frontmatter may contain name/description). When "Brainstorm" is selected, QA may answer without relying on knowledge base material.',
+    '技能是跨界面通用的长期操作说明；在写作或问答的选择条/斜杠菜单里选一个，仅对本次生成或提问生效。可手动新建或导入 .md。',
+    '技能是跨介面通用的長期操作說明；在寫作或問答的選擇列/斜線選單裡選一個，僅對本次產生或提問生效。可手動新增或匯入 .md。',
+    'Skills are cross-interface long-term operating instructions; pick one from the selector or slash menu in writing or Q&A and it applies only to that generation or question. Add one manually or import .md files.',
+  ],
+  'settings.library.skills.detailLabel': [
+    '内置技能与导入格式',
+    '內建技能與匯入格式',
+    'Built-in skills & import format',
+  ],
+  'settings.library.skills.detail': [
+    '内置技能随应用提供且只读；选中「头脑风暴」时问答允许不依赖知识库资料直接作答。导入 .md 时 frontmatter 可写 name/description。',
+    '內建技能隨應用程式提供且唯讀；選取「腦力激盪」時問答允許不依賴知識庫資料直接作答。匯入 .md 時 frontmatter 可寫 name/description。',
+    'Built-in skills ship with the app and are read-only; when "Brainstorm" is selected, Q&A may answer without knowledge base material. Imported .md frontmatter may contain name/description.',
   ],
   'settings.library.skills.readonly': ['只读', '唯讀', 'Read-only'],
+  'settings.library.skills.showAll': [
+    '展开全部内置技能（{count} 个）',
+    '展開全部內建技能（{count} 個）',
+    'Show all built-in skills ({count})',
+  ],
+  'settings.library.skills.showLess': [
+    '收起内置技能',
+    '收起內建技能',
+    'Show fewer built-in skills',
+  ],
   'settings.library.skills.new': ['新建技能', '新增技能', 'New skill'],
   'settings.library.skills.importLabel': ['导入 .md 技能', '匯入 .md 技能', 'Import .md skill'],
   'settings.library.skills.nameLabel': ['技能名称', '技能名稱', 'Skill name'],
@@ -193,7 +242,7 @@ export const settingsLibraryMessages = {
     '例如：引用規範、輸出結構、術語表或固定檢查清單…',
     'e.g. citation rules, output structure, glossary, or a fixed checklist…',
   ],
-  'settings.library.skills.saveNew': ['保存技能', '儲存技能', 'Save skill'],
+  'settings.library.skills.saveNew': ['保存新技能', '儲存新技能', 'Save new skill'],
   'settings.library.skills.saved': [
     '已保存技能「{name}」，可在任意界面的选择条启用。',
     '已儲存技能「{name}」，可在任意介面的選擇列啟用。',
@@ -203,5 +252,24 @@ export const settingsLibraryMessages = {
     '已从 {filename} 导入技能「{name}」。',
     '已從 {filename} 匯入技能「{name}」。',
     'Imported skill "{name}" from {filename}.',
+  ],
+  'settings.library.tabsAria': ['助手资料分类', '助手資料分類', 'Assistant profile sections'],
+  'settings.library.tab.prompts': ['提示词', '提示詞', 'Prompts'],
+  'settings.library.tab.memories': ['回忆', '回憶', 'Memories'],
+  'settings.library.tab.system': [
+    '系统提示词与变量',
+    '系統提示詞與變數',
+    'System prompts & variables',
+  ],
+  'settings.library.system.save': ['保存系统提示词', '儲存系統提示詞', 'Save system prompts'],
+  'settings.library.system.title': [
+    '系统提示词与变量',
+    '系統提示詞與變數',
+    'System prompts & variables',
+  ],
+  'settings.library.system.desc': [
+    '默认系统提示词、Query 模式提示词与拒答文案；保存后用于新的回答，下方预览当前变量替换效果。',
+    '預設系統提示詞、Query 模式提示詞與拒答文案；儲存後用於新的回答，下方預覽目前變數替換效果。',
+    'Default system prompt, Query mode prompt, and refusal copy; used for new answers after saving. Preview current variables below.',
   ],
 } as const satisfies MessageCatalog;

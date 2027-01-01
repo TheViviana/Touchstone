@@ -147,10 +147,12 @@ test('外观面板切换主题、主色、辅助色与材质立即写入并同�
   await userEvent.click(screen.getByRole('radio', { name: '深色' }));
   expect(getAppearancePreferences().theme).toBe('dark');
   expect(document.documentElement.dataset.theme).toBe('dark');
-  await userEvent.click(screen.getByRole('radio', { name: '主色：雾蓝' }));
+  await userEvent.click(screen.getByRole('combobox', { name: '主色' }));
+  await userEvent.click(screen.getByRole('option', { name: '雾蓝' }));
   expect(getAppearancePreferences().accent).toBe('mist');
   expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#9db7ff');
-  await userEvent.click(screen.getByRole('radio', { name: '辅助色：松石' }));
+  await userEvent.click(screen.getByRole('combobox', { name: '辅助色' }));
+  await userEvent.click(screen.getByRole('option', { name: '松石' }));
   expect(getAppearancePreferences().secondary).toBe('teal');
   await userEvent.click(screen.getByRole('checkbox', { name: /液态玻璃材质/ }));
   expect(getAppearancePreferences().material).toBe(true);

@@ -28,8 +28,8 @@ async function expectNoCjk(
 async function openSettings(page: Page): Promise<void> {
   await page.getByTestId('open-settings').click();
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
-  await page.getByTestId('settings-nav-general').click();
-  await expect(page.getByTestId('settings-panel-general')).toBeVisible();
+  await page.getByTestId('settings-tab-general').click();
+  await expect(page.getByTestId('settings-panel-language')).toBeVisible();
 }
 
 async function expectLocale(page: Page, lang: string, locale: string): Promise<void> {
@@ -48,8 +48,8 @@ test('默认简体：html lang/data-locale、设置导航与语言三档选中�
   await expect(page.getByTestId('general-locale-zh-Hant')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('general-locale-en')).toHaveAttribute('aria-pressed', 'false');
   await expect(dialog).toContainText('设置');
-  await expect(dialog).toContainText('通用');
   await expect(dialog).toContainText('界面语言');
+  await expect(dialog).toContainText('主题与材质');
 });
 
 test('切换 English 即时生效：属性、localStorage、设置、壳层与内置技能', async ({ page }) => {
@@ -63,12 +63,13 @@ test('切换 English 即时生效：属性、localStorage、设置、壳层与�
   const dialog = page.getByTestId('settings-dialog');
   await expect(page.getByTestId('general-locale-en')).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog).toContainText('Settings');
-  await expect(dialog).toContainText('General');
   await expect(dialog).toContainText('Interface language');
-  await expect(page.getByTestId('settings-nav-general')).toContainText('General');
+  await expect(dialog).toContainText('Theme & material');
   await expectNoCjk(dialog, '英文设置窗口（通用页）', NATIVE_NAMES);
 
-  await page.getByTestId('settings-nav-skills').click();
+  await expect(page.getByTestId('settings-tab-general')).toContainText('General');
+  await expectNoCjk(dialog, '英文设置页（通用页）', NATIVE_NAMES);
+  await page.getByTestId('settings-tab-assistant').click();
   await expect(page.getByTestId('settings-panel-skills')).toBeVisible();
   const skills = page.getByTestId('skill-list');
   await expect(skills).toContainText('Brainstorming');
@@ -97,6 +98,7 @@ test('刷新持久化：English 保持，且新会话默认标题为英文', asy
 
   await openSettings(page);
   await expect(page.getByTestId('settings-dialog')).toContainText('Interface language');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.getByTestId('nav-chat').click();
   await expect(page.getByTestId('chat-new')).toContainText('New chat');
@@ -156,21 +158,56 @@ test('English 界面走查：设置各页、主工作区与对话页无残留中
   await expectLocale(page, 'en', 'en');
   await openSettings(page);
   const dialog = page.getByTestId('settings-dialog');
-  const pages: ReadonlyArray<readonly [string, string]> = [
-    ['general', 'settings-panel-general'],
-    ['appearance', 'settings-panel-appearance'],
-    ['models', 'settings-panel-models'],
-    ['rag', 'settings-panel-rag'],
-    ['diagnostics', 'diagnostics'],
-    ['skills', 'settings-panel-skills'],
-    ['prompts', 'settings-panel-prompts'],
+  const tabs: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]> = [
+    [
+      'general',
+      [
+        ['language', 'settings-panel-language'],
+        ['appearance', 'settings-panel-appearance'],
+        ['editor', 'settings-panel-editor'],
+      ],
+    ],
+    [
+      'ai',
+      [
+        ['models', 'settings-panel-models'],
+        ['tasks', 'settings-panel-tasks'],
+        ['chat', 'settings-panel-chat'],
+      ],
+    ],
+    [
+      'knowledge',
+      [
+        ['rag', 'settings-panel-rag'],
+        ['import', 'settings-panel-import'],
+      ],
+    ],
+    [
+      'media',
+      [
+        ['image', 'settings-panel-image'],
+        ['speech', 'settings-panel-speech'],
+      ],
+    ],
+    [
+      'assistant',
+      [
+        ['skills', 'settings-panel-skills'],
+        ['prompts', 'settings-panel-prompts'],
+      ],
+    ],
+    ['system', [['diagnostics', 'diagnostics']]],
   ];
-  for (const [id, panel] of pages) {
-    await page.getByTestId(`settings-nav-${id}`).click();
-    await expect(page.getByTestId(panel)).toBeVisible();
-    await expectNoCjk(dialog, `英文设置页 ${id}`, NATIVE_NAMES);
+  for (const [tab, pages] of tabs) {
+    await page.getByTestId(`settings-tab-${tab}`).click();
+    await expect(page.getByTestId(`settings-tab-${tab}`)).toHaveAttribute('aria-current', 'page');
+    for (const [id, panel] of pages) {
+      await expect(page.getByTestId(panel)).toBeVisible();
+      await expectNoCjk(dialog, `英文设置页 ${id}`, NATIVE_NAMES);
+    }
   }
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
 
   await expectNoCjk(page.locator('.left-nav'), '英文主工作区左侧导航');
   await expectNoCjk(page.getByTestId('workspace-view'), '英文主工作区');

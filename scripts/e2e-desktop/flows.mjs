@@ -13,7 +13,19 @@ export async function waitVisible(driver, testId, timeoutMs = 15_000) {
     `const el = document.querySelector('[data-testid="' + arguments[0] + '"]');
      if (!el) return false;
      const style = window.getComputedStyle(el);
-     return !el.hidden && style.display !== 'none' && style.visibility !== 'hidden' && el.getClientRects().length > 0;`,
+     if (el.hidden || style.display === 'none' || style.visibility === 'hidden') return false;
+     if (el.getClientRects().length > 0) return true;
+     if (style.display === 'contents') {
+       return Array.from(el.querySelectorAll('*')).some((child) => {
+         const childStyle = window.getComputedStyle(child);
+         return (
+           childStyle.display !== 'none' &&
+           childStyle.visibility !== 'hidden' &&
+           child.getClientRects().length > 0
+         );
+       });
+     }
+     return false;`,
     [testId],
     timeoutMs,
     `可见 ${testId}`,
@@ -64,7 +76,32 @@ async function importAndSave(driver, envPaths) {
   await driver.waitForText('note-row', NOTE_TITLE, 20_000);
 }
 
+const SETTINGS_PAGE_TABS = {
+  language: 'general',
+  appearance: 'general',
+  editor: 'general',
+  models: 'ai',
+  tasks: 'ai',
+  chat: 'ai',
+  rag: 'knowledge',
+  import: 'knowledge',
+  image: 'media',
+  speech: 'media',
+  prompts: 'assistant',
+  skills: 'assistant',
+  diagnostics: 'system',
+};
+
+async function chooseSettingsDetail(driver, page) {
+  const tab = SETTINGS_PAGE_TABS[page];
+  if (!tab) throw new Error(`未知设置页：${page}`);
+  await waitVisible(driver, `settings-tab-${tab}`, 10_000);
+  await driver.click(`settings-tab-${tab}`);
+  await waitVisible(driver, `settings-panel-${page}`, 10_000);
+}
+
 async function closeSettings(driver) {
+  await waitVisible(driver, 'settings-page-effect', 10_000);
   await driver.execute(
     `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`,
   );
@@ -76,11 +113,17 @@ async function closeSettings(driver) {
   );
 }
 
-async function openSettingsPage(driver, navId) {
+async function openSettingsPage(driver, page) {
   await waitVisible(driver, 'open-settings', 45_000);
   await driver.click('open-settings');
   await waitVisible(driver, 'settings-dialog', 15_000);
-  await driver.click(navId);
+  await waitVisible(driver, 'settings-panel-appearance', 15_000);
+  await chooseSettingsDetail(driver, page);
+}
+
+async function switchSettingsPage(driver, page) {
+  await waitVisible(driver, 'settings-page-effect', 10_000);
+  await chooseSettingsDetail(driver, page);
 }
 
 export async function runSession1(driver, envPaths, ctx) {
@@ -176,7 +219,7 @@ export async function runSession3(driver, _envPaths, ctx) {
 
 export async function runSession4(driver, envPaths, ctx) {
   await ctx.check('RB-13', async () => {
-    await openSettingsPage(driver, 'settings-nav-models');
+    await openSettingsPage(driver, 'models');
     await waitVisible(driver, 'settings-panel-models', 15_000);
     const options = await driver.waitForText('model-options-status', 'mock-chat', 30_000);
     assert(options.includes('mock-chat'), `模型发现文案未列出 mock-chat：${options}`);
@@ -184,19 +227,19 @@ export async function runSession4(driver, envPaths, ctx) {
     await driver.waitForText('llm-key-status', '已配置', 15_000);
   });
   await ctx.check('RB-14', async () => {
-    await driver.click('settings-nav-rag');
+    await switchSettingsPage(driver, 'rag');
     await waitVisible(driver, 'settings-panel-rag', 15_000);
     await driver.waitForEnabled('rag-test-connection', 15_000);
     await driver.click('rag-test-connection');
     await driver.waitForText('rag-message', '连接成功', 30_000);
   });
   await ctx.check('RB-15', async () => {
-    await driver.click('settings-nav-diagnostics');
+    await switchSettingsPage(driver, 'diagnostics');
     await waitVisible(driver, 'diagnostics', 15_000);
     await waitVisible(driver, 'workspace-path', 10_000);
     const pathText = await driver.textOf('workspace-path');
     assert(pathText.includes(envPaths.workspace), `诊断工作区路径不含注入路径：${pathText}`);
-    await waitVisible(driver, 'diagnostics-index', 10_000);
+    await waitVisible(driver, 'diagnostics-checked-at', 10_000);
   });
   await ctx.check('RB-16', async () => {
     // 前序会话经前端保存 Markdown 未写入 SQLite 派生库（ADR 0061 只读对账、不自动修复），
@@ -249,7 +292,7 @@ export async function runSession5(driver, envPaths, ctx) {
     await checkSqliteState(envPaths.workspace);
   });
   await ctx.check('RB-19', async () => {
-    await openSettingsPage(driver, 'settings-nav-diagnostics');
+    await openSettingsPage(driver, 'diagnostics');
     await waitVisible(driver, 'diagnostics', 15_000);
     await driver.waitForEnabled('rebuild-db', 15_000);
     await driver.click('rebuild-db');

@@ -1,19 +1,21 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { renderWithServices } from '../../test/render';
 import { createTestServices } from '../../test/services';
 import { SettingsDialog } from './SettingsDialog';
+import type { SettingsPage } from './settings-events';
 
 function renderDialog() {
   window.localStorage.clear();
-  const onPageChange = vi.fn();
   const onClose = vi.fn();
-  renderWithServices(
-    <SettingsDialog page="general" onPageChange={onPageChange} onClose={onClose} />,
-    createTestServices(),
-  );
-  return { onPageChange, onClose };
+  function Harness() {
+    const [page, setPage] = useState<SettingsPage>('language');
+    return <SettingsDialog page={page} onPageChange={setPage} onClose={onClose} />;
+  }
+  renderWithServices(<Harness />, createTestServices());
+  return { onClose };
 }
 
 afterEach(() => {
@@ -22,69 +24,79 @@ afterEach(() => {
   delete document.documentElement.dataset.locale;
 });
 
-test('默认简体：标题、分组导航、页面标签、搜索与底部说明为原有文案', () => {
+test('默认简体：标题、六个分区页签与搜索占位为简体文案，不再有侧栏/状态折叠/页脚', async () => {
   renderDialog();
   expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
-  expect(screen.getByRole('complementary', { name: '设置分组' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: '设置分区' })).toBeInTheDocument();
+  expect(screen.queryByTestId('settings-sidebar')).not.toBeInTheDocument();
+  expect(document.querySelector('[data-testid^="settings-state-"]')).toBeNull();
   expect(screen.getByLabelText('搜索设置')).toHaveAttribute('placeholder', '搜索设置');
-  expect(screen.getByTestId('settings-nav-general')).toHaveTextContent('通用与个性化');
-  expect(screen.getByTestId('settings-nav-general')).toHaveTextContent('名字、问候语与对话历史');
-  expect(screen.getByTestId('settings-nav-appearance')).toHaveTextContent('外观与窗口');
-  expect(screen.getByTestId('settings-nav-diagnostics')).toHaveTextContent('诊断与维护');
-  expect(screen.getByText('工作台')).toBeInTheDocument();
-  expect(screen.getByText(/界面偏好即时生效/)).toBeInTheDocument();
+  expect(screen.getByTestId('settings-tab-general')).toHaveTextContent('通用');
+  expect(screen.getByTestId('settings-tab-ai')).toHaveTextContent('模型与问答');
+  expect(screen.getByTestId('settings-tab-knowledge')).toHaveTextContent('知识与导入');
+  expect(screen.getByTestId('settings-tab-media')).toHaveTextContent('图像与语音');
+  expect(screen.getByTestId('settings-tab-assistant')).toHaveTextContent('助手与技能');
+  expect(screen.getByTestId('settings-tab-system')).toHaveTextContent('系统与维护');
+  expect(screen.queryByText(/各卡片已标注生效方式/)).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByTestId('settings-tab-system'));
+  expect(screen.getByTestId('settings-tab-system')).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByTestId('settings-section-diagnostics')).toBeInTheDocument();
 });
 
-test('切 English：导航标题、页面标签、搜索占位与底部说明变英文，英文关键词可命中', async () => {
+test('切 English：分区页签、搜索占位与分区标题变英文，英文关键词可命中', async () => {
   renderDialog();
   await userEvent.click(screen.getByTestId('general-locale-en'));
 
   expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
-  expect(screen.getByRole('complementary', { name: 'Settings groups' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'Settings sections' })).toBeInTheDocument();
   const search = screen.getByLabelText('Search settings');
   expect(search).toHaveAttribute('placeholder', 'Search settings');
-  expect(screen.getByTestId('settings-nav-general')).toHaveTextContent('General & personalization');
-  expect(screen.getByTestId('settings-nav-appearance')).toHaveTextContent('Appearance & window');
-  expect(screen.getByTestId('settings-nav-diagnostics')).toHaveTextContent(
+  expect(screen.getByTestId('settings-tab-general')).toHaveTextContent('General');
+  expect(screen.getByTestId('settings-tab-ai')).toHaveTextContent('Models & answers');
+  expect(screen.getByTestId('settings-tab-knowledge')).toHaveTextContent('Knowledge & import');
+  expect(screen.getByTestId('settings-tab-media')).toHaveTextContent('Image & speech');
+  expect(screen.getByTestId('settings-tab-assistant')).toHaveTextContent('Assistant & skills');
+  expect(screen.getByTestId('settings-tab-system')).toHaveTextContent('System & maintenance');
+  expect(
+    screen.queryByText(/Each card notes when its changes take effect/),
+  ).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByTestId('settings-tab-system'));
+  expect(screen.getByTestId('settings-tab-system')).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByTestId('settings-section-diagnostics')).toHaveTextContent(
     'Diagnostics & maintenance',
   );
-  expect(screen.getByText('Workspace')).toBeInTheDocument();
-  expect(screen.getByText(/Interface preferences take effect immediately/)).toBeInTheDocument();
 
   const cases: ReadonlyArray<readonly [string, string]> = [
-    ['language', 'general'],
-    ['theme', 'appearance'],
-    ['editor', 'editor'],
-    ['model', 'models'],
-    ['image', 'image'],
-    ['speech', 'speech'],
-    ['rag', 'rag'],
-    ['import', 'import'],
-    ['prompt', 'prompts'],
+    ['language', 'language-locale'],
+    ['theme', 'appearance-theme'],
+    ['editor', 'editor-view'],
+    ['model', 'models-provider'],
+    ['image', 'image-service'],
+    ['speech', 'speech-tts'],
+    ['rag', 'rag-engine'],
+    ['import', 'import-parsing'],
+    ['prompt', 'prompts-library'],
     ['skill', 'skills'],
-    ['error', 'diagnostics'],
+    ['error', 'diagnostics-health'],
   ];
   for (const [keyword, id] of cases) {
     await userEvent.clear(search);
     await userEvent.type(search, keyword);
-    expect(screen.getByTestId(`settings-nav-${id}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`settings-search-result-${id}`)).toBeInTheDocument();
   }
 
   await userEvent.clear(search);
-  await userEvent.type(search, 'language');
-  expect(screen.queryByTestId('settings-nav-appearance')).not.toBeInTheDocument();
-
-  await userEvent.clear(search);
   await userEvent.type(search, 'theme');
-  expect(screen.getByTestId('settings-nav-appearance')).toBeInTheDocument();
-  expect(screen.queryByTestId('settings-nav-general')).not.toBeInTheDocument();
+  expect(screen.getByTestId('settings-search-popover')).toBeInTheDocument();
 
   await userEvent.clear(search);
   await userEvent.type(search, 'zzz-no-match');
   expect(screen.getByText('No matching settings')).toBeInTheDocument();
 });
 
-test('切回简体：标题、页面标签、搜索占位与底部说明恢复中文', async () => {
+test('切回简体：标题、分区页签与搜索占位恢复中文', async () => {
   renderDialog();
   await userEvent.click(screen.getByTestId('general-locale-en'));
   expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
@@ -92,9 +104,9 @@ test('切回简体：标题、页面标签、搜索占位与底部说明恢复�
   await userEvent.click(screen.getByTestId('general-locale-zh-Hans'));
   expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument();
   expect(screen.getByLabelText('搜索设置')).toHaveAttribute('placeholder', '搜索设置');
-  expect(screen.getByTestId('settings-nav-general')).toHaveTextContent('通用与个性化');
-  expect(screen.getByTestId('settings-nav-appearance')).toHaveTextContent('外观与窗口');
-  expect(screen.getByText(/界面偏好即时生效/)).toBeInTheDocument();
+  expect(screen.getByTestId('settings-tab-general')).toHaveTextContent('通用');
+  expect(screen.getByTestId('settings-tab-ai')).toHaveTextContent('模型与问答');
+  expect(screen.queryByText(/各卡片已标注生效方式/)).not.toBeInTheDocument();
 });
 
 test('未注入诊断服务时诊断页给出说明：简体逐字一致，英文 locale 下为英文', () => {

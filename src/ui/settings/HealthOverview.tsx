@@ -22,7 +22,7 @@ export function HealthOverview({ report, onAction, disabledActions = [] }: Healt
   const t = useT();
   return (
     <section
-      className="health-overview"
+      className="settings-card health-overview"
       data-testid="health-overview"
       aria-label={t('settings.diagnostics.overview.title')}
     >

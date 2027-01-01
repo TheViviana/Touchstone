@@ -67,19 +67,19 @@ test('变量定义三语描述：简体与既有常量逐字一致，繁英非�
   expect(promptVariableDefs()).toEqual(PROMPT_VARIABLE_DEFS);
   expect(promptVariableDefs('zh-Hans')).toEqual(PROMPT_VARIABLE_DEFS);
   expect(promptVariableDefs('zh-Hans').map((item) => item.description)).toEqual([
-    '设置「通用与个性化」里填写的您的名字',
+    '设置「语言与个人资料」里填写的您的名字',
     '今天日期（YYYY-MM-DD）',
     '当前工作区路径或名称',
     '当前打开的笔记标题（无笔记时为空）',
   ]);
   expect(promptVariableDefs('zh-Hant').map((item) => item.description)).toEqual([
-    '設定「通用與個人化」裡填寫的您的名字',
+    '設定「語言與個人資料」裡填寫的您的名字',
     '今天日期（YYYY-MM-DD）',
     '目前工作區路徑或名稱',
     '目前開啟的筆記標題（無筆記時為空）',
   ]);
   expect(promptVariableDefs('en').map((item) => item.description)).toEqual([
-    'The name you entered in General & Personalization',
+    'The name you entered in Language & Profile',
     "Today's date (YYYY-MM-DD)",
     'Current workspace path or name',
     'Title of the currently open note (empty when no note is open)',

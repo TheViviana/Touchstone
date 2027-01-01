@@ -3,13 +3,18 @@ import { useState } from 'react';
 import { useLocale, useT } from '../i18n/locale-context';
 import { useServices } from '../shell/services-context';
 
-/** 系统提示词变量说明与预览：全部在本地替换，不发送任何请求。 */
-export function PromptVariablesCard() {
+/** 系统提示词变量说明与预览：全部在本地替换，不发送任何请求，草稿输入即时反映。 */
+export function PromptVariablesCard({
+  systemPrompt,
+  queryModePrompt,
+}: {
+  systemPrompt: string;
+  queryModePrompt: string;
+}) {
   const t = useT();
   const locale = useLocale();
   const variableDefs = promptVariableDefs(locale);
-  const { assistant, chatPreferences } = useServices();
-  const prefs = chatPreferences.load();
+  const { assistant } = useServices();
   const [userName, setUserName] = useState(() => assistant.profileStore.get().name);
   const [workspace, setWorkspace] = useState(() =>
     t('settings.library.variables.defaultWorkspace'),
@@ -17,10 +22,14 @@ export function PromptVariablesCard() {
   const [noteTitle, setNoteTitle] = useState(() =>
     t('settings.library.variables.defaultNoteTitle'),
   );
-  const template =
-    prefs.systemPrompt.trim() ||
-    prefs.queryModePrompt.trim() ||
-    t('settings.library.variables.defaultTemplate');
+  const system = systemPrompt.trim();
+  const query = queryModePrompt.trim();
+  const template = system || query || t('settings.library.variables.defaultTemplate');
+  const source = system
+    ? t('settings.library.variables.sourceSystem')
+    : query
+      ? t('settings.library.variables.sourceQuery')
+      : t('settings.library.variables.sourceDefault');
   const values = buildPromptVariableValues({
     userName,
     workspace,
@@ -81,7 +90,13 @@ export function PromptVariablesCard() {
       <p className="settings-hint">
         {t('settings.library.variables.previewToday', { date: values.date ?? '' })}
       </p>
-      <pre className="settings-hint" data-testid="prompt-variable-preview">
+      <p className="settings-hint" data-testid="prompt-variable-source">
+        {t('settings.library.variables.previewSource', { source })}
+      </p>
+      <pre
+        className="settings-hint settings-variable-preview"
+        data-testid="prompt-variable-preview"
+      >
         {rendered.text}
       </pre>
       {rendered.unknown.length > 0 ? (

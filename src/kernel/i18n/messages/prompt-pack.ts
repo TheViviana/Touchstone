@@ -95,9 +95,9 @@ export const promptPackMessages = {
     'Invalid prompt pack id: {id}',
   ],
   'promptVariable.user_name.description': [
-    '设置「通用与个性化」里填写的您的名字',
-    '設定「通用與個人化」裡填寫的您的名字',
-    'The name you entered in General & Personalization',
+    '设置「语言与个人资料」里填写的您的名字',
+    '設定「語言與個人資料」裡填寫的您的名字',
+    'The name you entered in Language & Profile',
   ],
   'promptVariable.date.description': [
     '今天日期（YYYY-MM-DD）',

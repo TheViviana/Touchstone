@@ -4,9 +4,9 @@ import type { MessageCatalog } from '../types';
 export const settingsGeneralMessages = {
   'settings.general.languageTitle': ['界面语言', '介面語言', 'Interface language'],
   'settings.general.languageDesc': [
-    '界面与 AI 输出使用的语言；切换后立即生效，并保留到下次启动。不会改写已有笔记、提示词与历史内容。',
-    '介面與 AI 輸出使用的語言；切換後立即生效，並保留到下次啟動。不會改寫既有筆記、提示詞與歷史內容。',
-    'Language used by the interface and AI output. Changes take effect immediately and persist across restarts. Existing notes, prompts, and history are not rewritten.',
+    '界面与 AI 输出使用的语言；不改写已有笔记与提示词。',
+    '介面與 AI 輸出使用的語言；不改寫既有筆記與提示詞。',
+    'Language for the interface and AI output; existing notes and prompts are not rewritten.',
   ],
   'settings.general.languageGroup': ['界面语言', '介面語言', 'Interface language'],
   'settings.general.profileTitle': [
@@ -15,29 +15,36 @@ export const settingsGeneralMessages = {
     'Your name and greeting',
   ],
   'settings.general.profileDesc': [
-    '对应 AnythingLLM 的「您的名字」：名字用于工作台与对话空态的个性化问候；名字留空则自动省略称呼，不显示占位符。',
-    '對應 AnythingLLM 的「您的名字」：名字用於工作台與對話空態的個人化問候；名字留空則自動省略稱呼，不顯示佔位符。',
-    'Corresponds to "Your Name" in AnythingLLM: the name is used for personalized greetings in the workspace and empty chat state. Leave it empty to omit the name and show no placeholder.',
+    '用于工作台与对话空态的个性化问候；留空则不显示称呼。',
+    '用於工作台與對話空態的個人化問候；留空則不顯示稱呼。',
+    'Personalized greeting for the workspace and empty chat; leave empty to omit the name.',
   ],
   'settings.general.nameLabel': ['您的名字', '您的名字', 'Your name'],
-  'settings.general.namePlaceholder': [
-    '例如：TheViviana（留空关闭个性化称呼）',
-    '例如：TheViviana（留空關閉個人化稱呼）',
-    'e.g. TheViviana (leave empty to disable personalized greeting)',
-  ],
+  'settings.general.namePlaceholder': ['例如：TheViviana', '例如：TheViviana', 'e.g. TheViviana'],
   'settings.general.greetingLabel': [
     '问候语（支持 {{name}} 占位符）',
     '問候語（支援 {{name}} 佔位符）',
     'Greeting (supports {{name}} placeholder)',
   ],
+  'settings.general.greetingPlaceholder': [
+    '例如：{{name}}，欢迎回来',
+    '例如：{{name}}，歡迎回來',
+    'e.g. Hello, {{name}}!',
+  ],
   'settings.general.greetingAriaLabel': ['问候语', '問候語', 'Greeting'],
   'settings.general.greetingPreview': ['问候预览', '問候預覽', 'Greeting preview'],
   'settings.general.saveProfile': ['保存个人资料', '儲存個人資料', 'Save profile'],
-  'settings.general.reset': ['还原', '還原', 'Reset'],
+  'settings.general.reset': ['放弃修改', '放棄修改', 'Discard changes'],
   'settings.general.savedMessage': [
     '已保存，名字与问候语会立即显示在工作台与对话空态。',
     '已儲存，名字與問候語會立即顯示在工作台與對話空態。',
     'Saved. Your name and greeting will appear immediately in the workspace and empty chat state.',
+  ],
+  'settings.general.maintenanceTitle': ['数据维护', '資料維護', 'Data maintenance'],
+  'settings.general.maintenanceDesc': [
+    '清空对话历史与重新打开首次引导；操作立即生效，不会影响笔记与知识库。',
+    '清空對話歷史與重新開啟首次引導；操作立即生效，不會影響筆記與知識庫。',
+    'Clear chat history or restart onboarding; actions take effect immediately and do not affect notes or the knowledge base.',
   ],
   'settings.general.chatsTitle': ['对话历史记录', '對話歷史記錄', 'Chat history'],
   'settings.general.chatsDesc': [

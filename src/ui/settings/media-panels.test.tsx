@@ -10,7 +10,9 @@ import { configureSpeech } from '../speech/speech-runtime';
 import { ImagePanel } from './ImagePanel';
 import { PromptVariablesCard } from './PromptVariablesCard';
 import { RoutingPanel } from './RoutingPanel';
+import { SettingsPageBody } from './SettingsPageBody';
 import { SpeechPanel } from './SpeechPanel';
+import { TasksPanel } from './TasksPanel';
 import type { ConfigFormState } from './useConfigForm';
 
 const services = createTestServices();
@@ -72,6 +74,112 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test('SettingsPageBody：配置分区只渲染一条共享保存栏，保存后同步任务模型路由', async () => {
+  const settings = fakeSettings({ llm: 'configured' });
+  const savedValues = {
+    ...VALUES,
+    routeChatModel: 'chat-1',
+    routeWritingModel: 'write-1',
+    routeTranslateModel: 'trans-1',
+  };
+  const save = vi.fn(async () => savedValues);
+  const saveRouting = vi.spyOn(services.modelRouting, 'save');
+  render(
+    <SettingsPageBody
+      tabId="ai"
+      pages={[
+        {
+          id: 'tasks',
+          icon: 'sliders',
+          label: '任务模型',
+          hint: '',
+          effect: 'save',
+          effectLabel: '需保存',
+        },
+      ]}
+      activeId="tasks"
+      dirtyPages={new Set(['tasks'])}
+      settings={settings}
+      config={form({ values: savedValues, save, dirty: true, message: '已保存' })}
+    />,
+  );
+  expect(screen.getByTestId('settings-panel-tasks')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('radio', { name: /AI 翻译/ })).toBeEnabled());
+  expect(screen.getAllByTestId('settings-config-save')).toHaveLength(1);
+  expect(screen.getByTestId('settings-savebar-status')).toHaveTextContent('未保存更改');
+  await userEvent.click(screen.getByTestId('settings-config-save'));
+  await waitFor(() =>
+    expect(saveRouting).toHaveBeenCalledWith({
+      chat: 'chat-1',
+      writing: 'write-1',
+      translate: 'trans-1',
+    }),
+  );
+});
+
+test('TasksPanel：翻译卡可切换 AI 翻译，英文界面目标语言选项本地化', async () => {
+  const settings = fakeSettings({ llm: 'configured' });
+  render(<TasksPanel settings={settings} config={form({ values: VALUES })} />);
+  const ai = screen.getByRole('radio', { name: /AI 翻译/ });
+  await waitFor(() => expect(ai).toBeEnabled());
+  await userEvent.click(ai);
+  expect(
+    JSON.parse(window.localStorage.getItem('touchstone.translate.settings.v1') ?? '{}'),
+  ).toMatchObject({ mode: 'ai' });
+  expect(
+    within(screen.getByLabelText('目标语言'))
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toContain('日文');
+
+  const local = createTestServices();
+  local.locale.set('en');
+  renderWithServices(<TasksPanel settings={settings} config={form({ values: VALUES })} />, local);
+  const target = await screen.findByLabelText('Target language');
+  expect(
+    within(target)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toContain('Japanese');
+});
+
+test('TasksPanel：未注入设置服务时翻译卡仍可切换联网方式', async () => {
+  render(<TasksPanel config={form({ values: VALUES })} />);
+  expect(screen.getByRole('radio', { name: /AI 翻译/ })).toBeEnabled();
+  await userEvent.click(screen.getByRole('radio', { name: /联网翻译/ }));
+  expect(
+    JSON.parse(window.localStorage.getItem('touchstone.translate.settings.v1') ?? '{}'),
+  ).toMatchObject({ mode: 'online' });
+});
+
+test('SettingsPageBody：共享保存栏展示错误，保存失败（返回 null）时不同步任务路由', async () => {
+  const save = vi.fn(async () => null);
+  const saveRouting = vi.spyOn(services.modelRouting, 'save');
+  render(
+    <SettingsPageBody
+      tabId="ai"
+      pages={[
+        {
+          id: 'tasks',
+          icon: 'sliders',
+          label: '任务模型',
+          hint: '',
+          effect: 'save',
+          effectLabel: '需保存',
+        },
+      ]}
+      activeId="tasks"
+      dirtyPages={new Set()}
+      settings={fakeSettings()}
+      config={form({ values: VALUES, save, error: '保存失败' })}
+    />,
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('保存失败');
+  await userEvent.click(screen.getByTestId('settings-config-save'));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(saveRouting).not.toHaveBeenCalled();
+});
+
 test('ImagePanel：自动发现图像模型、连接检测、重新检测与保存', async () => {
   const image = fakeImage();
   const settings = fakeSettings();
@@ -121,7 +229,7 @@ test('ImagePanel：已保存模型不在列表时仍显示；发现/检测失败
   expect(await screen.findByText('连接被拒绝')).toBeInTheDocument();
   const keyInput = screen.getByLabelText('图像生成 API Key');
   await userEvent.type(keyInput, 'img-secret');
-  await userEvent.click(screen.getByText('保存'));
+  await userEvent.click(screen.getByText('保存 Key'));
   await waitFor(() => expect(settings.saveImageKey).toHaveBeenCalledWith('img-secret'));
   expect(screen.getByTestId('image-key-status')).toHaveTextContent('图像生成 API Key');
   view.unmount();
@@ -153,16 +261,13 @@ test('ImagePanel：已保存模型不在列表时仍显示；发现/检测失败
   expect(screen.getByText('正在读取配置…')).toBeInTheDocument();
 });
 
-test('ImagePanel：服务返回无图像模型、无配置读取错误与保存失败展示', async () => {
+test('ImagePanel：服务返回模型但无匹配图像模型时给出提示', async () => {
   const image = fakeImage({
     listModels: vi.fn(async () => ['llm-a', 'llm-b']),
   });
-  const config = form({ error: '保存配置失败' });
-  render(<ImagePanel settings={fakeSettings()} image={image} config={config} />);
+  render(<ImagePanel settings={fakeSettings()} image={image} config={form()} />);
   expect(await screen.findByText('服务返回了 2 个模型，但没有匹配到图像模型')).toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('保存配置失败');
-  await userEvent.click(screen.getByTestId('image-save'));
-  expect(config.save).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('SpeechPanel：自动发现语音模型、音色/语速/格式、连接检测与试听', async () => {
@@ -233,7 +338,7 @@ test('SpeechPanel：发现/探活/试听失败、无服务和空配置状态', a
   expect(await screen.findByText('合成失败：507')).toBeInTheDocument();
   const keyInput = screen.getByLabelText('语音合成 API Key');
   await userEvent.type(keyInput, 'tts-secret');
-  await userEvent.click(within(keyInput.closest('form')!).getByText('保存'));
+  await userEvent.click(within(keyInput.closest('form')!).getByText('保存 Key'));
   await waitFor(() => expect(settings.saveTtsKey).toHaveBeenCalledWith('tts-secret'));
   view.unmount();
 
@@ -245,78 +350,52 @@ test('SpeechPanel：发现/探活/试听失败、无服务和空配置状态', a
   );
   expect(screen.getByTestId('tts-redetect')).toBeDisabled();
   expect(screen.getByTestId('tts-preview')).toBeDisabled();
-  await userEvent.click(screen.getByTestId('tts-save'));
-  expect(screen.getByTestId('tts-save')).toBeEnabled();
   noSpeech.rerender(
     <SpeechPanel settings={settings} speech={speech} config={form({ values: null })} />,
   );
   expect(screen.getByText('当前环境不支持读写 config.toml')).toBeInTheDocument();
 });
 
-test('SpeechPanel：无语音模型与保存中状态', async () => {
+test('SpeechPanel：无语音模型时给出提示', async () => {
   const speech = fakeSpeech({ listModels: vi.fn(async () => ['llm-a']) });
-  const config = form({ saving: true });
-  render(<SpeechPanel settings={fakeSettings()} speech={speech} config={config} />);
+  render(<SpeechPanel settings={fakeSettings()} speech={speech} config={form()} />);
   expect(await screen.findByText('服务返回了 1 个模型，但没有匹配到语音模型')).toBeInTheDocument();
-  expect(screen.getByTestId('tts-save')).toHaveTextContent('保存中…');
-  expect(screen.getByTestId('tts-save')).toBeDisabled();
 });
 
-test('RoutingPanel：展示可发现模型、跟随默认与当前生效模型，保存后同步路由存储', async () => {
+test('RoutingPanel：展示可发现模型、跟随默认与当前生效模型，并支持重新发现', async () => {
   const settings = fakeSettings({
     models: ['qwen', 'deepseek'],
     config: { routeChatModel: 'deepseek', llmModel: 'qwen' },
   });
   const update = vi.fn();
-  const save = vi.fn(async () => ({
-    ...VALUES,
-    llmModel: 'qwen',
-    routeChatModel: 'saved-route',
-    routeWritingModel: '',
-    routeTranslateModel: '',
-  }));
   render(
     <RoutingPanel
       settings={settings}
       config={form({
         update,
-        save,
         values: { ...VALUES, llmModel: 'qwen', routeChatModel: 'deepseek' },
       })}
     />,
   );
   expect(await screen.findByTestId('routing-chat')).toHaveValue('deepseek');
   expect(screen.getByTestId('routing-effective-chat')).toHaveTextContent('当前生效：deepseek');
-  expect(screen.getByTestId('routing-effective-writing')).toHaveTextContent('当前生效：qwen');
+  expect(screen.queryByTestId('routing-effective-writing')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('routing-effective-translate')).not.toBeInTheDocument();
   expect((await screen.findAllByRole('option', { name: 'deepseek' })).length).toBeGreaterThan(0);
   fireEvent.change(screen.getByTestId('routing-translate'), { target: { value: 'deepseek' } });
   expect(update).toHaveBeenCalledWith({ routeTranslateModel: 'deepseek' });
-  await userEvent.click(screen.getByTestId('routing-save'));
-  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(window.localStorage.getItem('touchstone.model.routing') ?? '{}')).toEqual({
-    chat: 'saved-route',
-    writing: '',
-    translate: '',
-  });
   await userEvent.click(screen.getByTestId('routing-redetect'));
   await waitFor(() => expect(settings.listLlmModels).toHaveBeenCalledTimes(2));
 });
 
-test('RoutingPanel：发现失败、无模型提示、默认模型空白与保存未成功', async () => {
+test('RoutingPanel：发现失败、无模型提示与默认模型空白', async () => {
   const failing = fakeSettings({
     modelsError: 'models 500',
     config: { llmModel: '' },
   });
-  const save = vi.fn(async () => null);
-  const view = render(<RoutingPanel settings={failing} config={form({ save })} />);
+  const view = render(<RoutingPanel settings={failing} config={form()} />);
   expect(await screen.findByText('models 500')).toBeInTheDocument();
   expect(screen.getAllByRole('option', { name: '跟随默认（自动选择）' }).length).toBe(3);
-  services.modelRouting.save({ chat: 'old' });
-  await userEvent.click(screen.getByTestId('routing-save'));
-  await waitFor(() => expect(save).toHaveBeenCalled());
-  expect(JSON.parse(window.localStorage.getItem('touchstone.model.routing') ?? '{}').chat).toBe(
-    'old',
-  );
   view.unmount();
 
   const empty = fakeSettings({ models: [] });
@@ -329,12 +408,17 @@ test('RoutingPanel：发现失败、无模型提示、默认模型空白与保�
 });
 
 test('PromptVariablesCard：展示变量说明、实时预览、未知与缺失变量提示', async () => {
-  services.chatPreferences.save({
+  const saved = services.chatPreferences.save({
     ...services.chatPreferences.load(),
     systemPrompt:
       '你好 {{user_name}}，今天是 {{date}}，在 {{workspace}} 处理 {{note_title}}，{{unknown_var}} 与 {{workspace}}',
   });
-  render(<PromptVariablesCard />);
+  render(
+    <PromptVariablesCard
+      systemPrompt={saved.systemPrompt}
+      queryModePrompt={saved.queryModePrompt}
+    />,
+  );
   expect(screen.getByTestId('prompt-variable-list')).toHaveTextContent('{{user_name}}');
   expect(screen.getByTestId('prompt-variable-list')).toHaveTextContent('{{note_title}}');
   expect(screen.getByTestId('prompt-variable-preview')).toHaveTextContent('{{unknown_var}}');
@@ -353,7 +437,7 @@ test('PromptVariablesCard：没有自定义提示词时显示兜底模板', () =
     systemPrompt: '',
     queryModePrompt: '',
   });
-  render(<PromptVariablesCard />);
+  render(<PromptVariablesCard systemPrompt="" queryModePrompt="" />);
   expect(screen.getByTestId('prompt-variable-preview')).toHaveTextContent('未填写自定义提示词');
 });
 
@@ -368,15 +452,15 @@ test('SpeechPanel：已配置语音 Key 可保存/清除，保存失败给出原
   const input = screen.getByLabelText('语音合成 API Key');
   const formEl = input.closest('form')!;
   await userEvent.type(input, 'tts-secret');
-  await userEvent.click(within(formEl).getByText('保存'));
+  await userEvent.click(within(formEl).getByText('保存 Key'));
   await waitFor(() => expect(saveTtsKey).toHaveBeenCalledWith('tts-secret'));
   expect(await screen.findByText('API Key 已保存到本地凭据文件')).toBeInTheDocument();
-  await userEvent.click(within(formEl).getByRole('button', { name: '清除' }));
+  await userEvent.click(within(formEl).getByRole('button', { name: '清除 Key' }));
   await waitFor(() => expect(clearTtsKey).toHaveBeenCalledTimes(1));
   expect(await screen.findByText('已清除本地保存的 API Key')).toBeInTheDocument();
   saveTtsKey.mockRejectedValueOnce(new Error('钥匙串不可写'));
   await userEvent.type(screen.getByLabelText('语音合成 API Key'), 'again');
-  await userEvent.click(within(formEl).getByText('保存'));
+  await userEvent.click(within(formEl).getByText('保存 Key'));
   expect(await screen.findByText('钥匙串不可写')).toBeInTheDocument();
 });
 
@@ -387,16 +471,16 @@ test('ImagePanel：已配置图像 Key 可清除', async () => {
   vi.spyOn(settings, 'clearImageKey').mockImplementation(clearImageKey);
   render(<ImagePanel settings={settings} image={fakeImage()} config={form()} />);
   await waitFor(() => expect(screen.getByTestId('image-key-status')).toHaveTextContent('已配置'));
-  await userEvent.click(screen.getByText('清除'));
+  await userEvent.click(screen.getByText('清除 Key'));
   await waitFor(() => expect(clearImageKey).toHaveBeenCalledTimes(1));
   expect(await screen.findByText('已清除本地保存的 API Key')).toBeInTheDocument();
 });
 
-test('SpeechPanel 语音输入区：自动发现转写模型、连接检测、参数更新与保存', async () => {
+test('SpeechPanel 语音输入区：自动发现转写模型、连接检测与参数更新', async () => {
   const stt = fakeStt();
   const update = vi.fn();
-  const save = vi.fn(async () => VALUES);
-  render(<SpeechPanel settings={fakeSettings()} stt={stt} config={form({ update, save })} />);
+  render(<SpeechPanel settings={fakeSettings()} stt={stt} config={form({ update })} />);
+  await userEvent.click(screen.getByTestId('speech-tab-stt'));
   expect(await screen.findByText(/已发现 1 个转写模型（共 3 个模型）/)).toBeInTheDocument();
   const select = screen.getByTestId('stt-model');
   expect(within(select).getByRole('option', { name: 'whisper-1' })).toBeInTheDocument();
@@ -414,13 +498,12 @@ test('SpeechPanel 语音输入区：自动发现转写模型、连接检测、�
   expect(update).toHaveBeenCalledWith({ sttUrl: 'http://127.0.0.1:9300' });
   fireEvent.change(screen.getByTestId('stt-model'), { target: { value: 'whisper-1' } });
   expect(update).toHaveBeenCalledWith({ sttModel: 'whisper-1' });
-  await userEvent.click(screen.getByTestId('stt-save'));
-  expect(save).toHaveBeenCalledTimes(1);
 });
 
 test('SpeechPanel 语音输入区：无转写模型、发现/探活失败与无服务状态', async () => {
   const noModels = fakeStt({ listModels: vi.fn(async () => ['llm-a', 'tts-1']) });
   const view = render(<SpeechPanel stt={noModels} config={form()} />);
+  await userEvent.click(screen.getByTestId('speech-tab-stt'));
   expect(await screen.findByText(/没有匹配到转写模型/)).toBeInTheDocument();
   view.unmount();
 
@@ -435,6 +518,7 @@ test('SpeechPanel 语音输入区：无转写模型、发现/探活失败与无�
   const second = render(
     <SpeechPanel stt={failing} config={form({ values: { ...VALUES, sttModel: 'saved-stt' } })} />,
   );
+  await userEvent.click(screen.getByTestId('speech-tab-stt'));
   expect(await screen.findByText('models 500')).toBeInTheDocument();
   expect(screen.getByTestId('stt-model')).toHaveValue('saved-stt');
   await userEvent.click(screen.getByTestId('stt-probe'));
@@ -442,6 +526,7 @@ test('SpeechPanel 语音输入区：无转写模型、发现/探活失败与无�
   second.unmount();
 
   render(<SpeechPanel config={form()} />);
+  await userEvent.click(screen.getByTestId('speech-tab-stt'));
   expect(screen.getByTestId('stt-redetect')).toBeDisabled();
   expect(screen.getByTestId('stt-probe')).toBeDisabled();
 });
@@ -477,15 +562,16 @@ test('SpeechPanel 语音输入区：专用转写 Key 可保存与清除，且不
   vi.spyOn(settings, 'saveSttKey').mockImplementation(saveSttKey);
   vi.spyOn(settings, 'clearSttKey').mockImplementation(clearSttKey);
   render(<SpeechPanel settings={settings} stt={fakeStt()} config={form()} />);
+  await userEvent.click(screen.getByTestId('speech-tab-stt'));
   expect(await screen.findByTestId('stt-key-status')).toHaveTextContent('语音转写 API Key：未配置');
   const input = screen.getByLabelText('语音转写 API Key');
   const formEl = input.closest('form')!;
   await userEvent.type(input, 'stt-secret');
-  await userEvent.click(within(formEl).getByRole('button', { name: '保存' }));
+  await userEvent.click(within(formEl).getByRole('button', { name: '保存 Key' }));
   await waitFor(() => expect(saveSttKey).toHaveBeenCalledWith('stt-secret'));
   expect(await screen.findByTestId('stt-key-status')).toHaveTextContent('已配置');
   expect(settings.saveTtsKey).not.toHaveBeenCalled();
-  await userEvent.click(within(formEl).getByRole('button', { name: '清除' }));
+  await userEvent.click(within(formEl).getByRole('button', { name: '清除 Key' }));
   await waitFor(() => expect(clearSttKey).toHaveBeenCalledTimes(1));
   expect(await screen.findByTestId('stt-key-status')).toHaveTextContent('未配置');
 });

@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { expect, test, vi } from 'vitest';
 import { renderWithServices } from '../../test/render';
+import { openSettingsDetail } from '../../test/settings-ui';
 import { createTestServices } from '../../test/services';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 
@@ -70,6 +71,10 @@ test('诊断面板展示未知漂移、禁用模块与重建跳过清单', async
   expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('桥不可达，漂移未知');
   expect(screen.getByTestId('module-list')).toHaveTextContent('内置 PDF（导入器）· 启用');
   expect(screen.getByTestId('module-list')).toHaveTextContent('清洗器（清洗器）· 禁用：未知原因');
+  const checkedAt = screen.getByTestId('diagnostics-checked-at');
+  expect(checkedAt).toHaveTextContent('检测时间：');
+  expect(checkedAt).toHaveTextContent(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  expect(checkedAt).not.toHaveTextContent('2026-12-24T12:00:00+08:00');
 
   await userEvent.click(screen.getByTestId('rebuild-db'));
   expect(await screen.findByTestId('rebuild-result')).toHaveTextContent('已重建 2 篇笔记');
@@ -115,7 +120,8 @@ test('诊断面板检测与重建失败给出错误，刷新可重试', async ()
   expect(diagnosticsAlert).toHaveTextContent('桥未启动');
   await userEvent.click(screen.getByTestId('diagnostics-refresh'));
   await waitFor(() => expect(screen.queryByTestId('diagnostics-error')).not.toBeInTheDocument());
-  expect(screen.getByTestId('diagnostics-index')).toHaveTextContent('无漂移');
+  expect(screen.queryByTestId('diagnostics-index')).not.toBeInTheDocument();
+  expect(screen.getByTestId('health-item-index')).toHaveAttribute('data-status', 'ok');
 
   await userEvent.click(screen.getByTestId('rebuild-db'));
   const rebuildAlert = await screen.findByTestId('rebuild-error');
@@ -211,17 +217,18 @@ test('模型提供商与模型：自动发现问题并按推荐默认选中，�
   const settings = extraFakeSettings({ models: ['中文主力MoE-日常对话/Agent', 'embed-model'] });
   render(<SettingsButton settings={settings} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  await openSettingsDetail('models');
 
   expect(await screen.findByLabelText('模型提供商')).toHaveValue('omlx');
   const modelSelect = screen.getByLabelText('模型');
   await userEvent.click(screen.getByTestId('omlx-fetch-models'));
-  expect(await screen.findByTestId('omlx-models-message')).toHaveTextContent(
-    '可用模型：中文主力MoE-日常对话/Agent；默认已选 中文主力MoE-日常对话/Agent',
+  await waitFor(() =>
+    expect(screen.getByTestId('model-options-status')).toHaveTextContent('已发现 2 个模型'),
   );
+  expect(screen.queryByTestId('omlx-models-message')).not.toBeInTheDocument();
   await waitFor(() => expect(modelSelect).toHaveValue('中文主力MoE-日常对话/Agent'));
   await userEvent.selectOptions(modelSelect, 'embed-model');
-  await userEvent.click(screen.getByRole('button', { name: '保存模型配置' }));
+  await userEvent.click(screen.getByTestId('settings-config-save'));
   await waitFor(() =>
     expect(settings.saveConfig).toHaveBeenCalledWith(
       expect.objectContaining({ llmModel: 'embed-model' }),
@@ -232,7 +239,7 @@ test('模型提供商与模型：自动发现问题并按推荐默认选中，�
   cleanup();
   render(<SettingsButton settings={failing} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  await openSettingsDetail('models');
   await userEvent.click(await screen.findByTestId('omlx-fetch-models'));
   const modelsError = await screen.findByTestId('omlx-models-message');
   expect(modelsError).toHaveTextContent('获取模型失败');
@@ -243,13 +250,13 @@ test('模型设置只允许下拉选择，不再提供手工输入框', async ()
   const settings = extraFakeSettings({ models: ['model-a', 'model-b'] });
   render(<SettingsButton settings={settings} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  await openSettingsDetail('models');
 
   expect(screen.queryByTestId('model-manual-input')).not.toBeInTheDocument();
   const select = await screen.findByLabelText('模型');
   await waitFor(() => expect(select).toHaveValue('model-a'));
   await userEvent.selectOptions(select, 'model-b');
-  await userEvent.click(screen.getByRole('button', { name: '保存模型配置' }));
+  await userEvent.click(screen.getByTestId('settings-config-save'));
   await waitFor(() =>
     expect(settings.saveConfig).toHaveBeenCalledWith(
       expect.objectContaining({ llmModel: 'model-b' }),
@@ -263,7 +270,8 @@ test('AnythingLLM 兼容索引参数：默认推荐值、恢复默认并保存',
   });
   render(<SettingsButton settings={settings} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-rag'));
+  await openSettingsDetail('rag');
+  expect(await screen.findByTestId('settings-card-rag-params')).toBeVisible();
 
   expect(await screen.findByLabelText('RAG 嵌入模型')).toHaveValue('custom-model');
   expect(screen.getByLabelText('切块最大字符数')).toHaveValue(900);
@@ -297,7 +305,7 @@ test('AnythingLLM 兼容索引参数：默认推荐值、恢复默认并保存',
   const section = screen.getByLabelText('分段最大字符数');
   await userEvent.clear(section);
   await userEvent.type(section, '2000');
-  await userEvent.click(screen.getByRole('button', { name: '保存索引配置' }));
+  await userEvent.click(screen.getByTestId('settings-config-save'));
   expect(await screen.findByText(/配置已保存到 config\.toml/)).toBeInTheDocument();
   expect(settings.saveConfig).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -315,13 +323,15 @@ test('模型提供商可切换为 API 并自动填充地址；对话生成参数
   const settings = extraFakeSettings();
   render(<SettingsButton settings={settings} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  await openSettingsDetail('models');
 
   const provider = await screen.findByLabelText('模型提供商');
   await userEvent.selectOptions(provider, 'deepseek');
   expect(screen.getByLabelText('模型服务地址')).toHaveValue('https://api.deepseek.com');
-  expect(screen.getByTestId('llm-key-status')).toHaveTextContent('DeepSeek API API Key');
+  expect(screen.getByTestId('llm-key-status')).toHaveTextContent('DeepSeek API Key');
 
+  await openSettingsDetail('chat');
+  expect(await screen.findByTestId('settings-panel-chat')).toBeVisible();
   await userEvent.selectOptions(screen.getByLabelText('对话模式'), 'chat');
   const contextChars = screen.getByLabelText('资料上下文最大字符数');
   await userEvent.clear(contextChars);
@@ -329,67 +339,80 @@ test('模型提供商可切换为 API 并自动填充地址；对话生成参数
   const historyChars = screen.getByLabelText('历史消息字符上限');
   await userEvent.clear(historyChars);
   await userEvent.type(historyChars, '500');
-  await userEvent.type(screen.getByLabelText('Query 模式提示词'), '只依据资料');
   const temp = screen.getByLabelText('对话温度');
   await userEvent.clear(temp);
   await userEvent.type(temp, '0.8');
   const maxTokens = screen.getByLabelText('最大输出 tokens');
   await userEvent.clear(maxTokens);
   await userEvent.type(maxTokens, '2048');
-  const topK = screen.getByLabelText('检索召回条数');
+  const topK = screen.getByLabelText('AI 回答召回条数（topK）');
   await userEvent.clear(topK);
   await userEvent.type(topK, '12');
-  const threshold = screen.getByLabelText('检索相似度阈值');
+  const threshold = screen.getByLabelText('AI 回答相似度阈值');
   await userEvent.clear(threshold);
   await userEvent.type(threshold, '0.4');
   const history = screen.getByLabelText('对话历史轮数');
   await userEvent.clear(history);
   await userEvent.type(history, '10');
-  const prompt = screen.getByLabelText('系统提示词');
-  await userEvent.type(prompt, '先给结论');
-  const refusal = screen.getByLabelText('拒答文案');
-  await userEvent.clear(refusal);
-  await userEvent.type(refusal, '资料不足');
-  await userEvent.click(screen.getByTestId('chat-prefs-save'));
+  await userEvent.click(screen.getByTestId('settings-config-save'));
   expect(
     JSON.parse(window.localStorage.getItem('touchstone.chat.preferences') ?? '{}'),
   ).toMatchObject({
     chatMode: 'chat',
     maxContextChars: 8000,
     historyCharLimit: 500,
-    queryModePrompt: '只依据资料',
     temperature: 0.8,
     maxTokens: 2048,
     topK: 12,
     similarityThreshold: 0.4,
     historyTurns: 10,
-    systemPrompt: '先给结论',
-    refusalResponse: '资料不足',
   });
 
+  await openSettingsDetail('tasks');
   await userEvent.click(screen.getByRole('radio', { name: /联网翻译/ }));
   await userEvent.selectOptions(screen.getByLabelText('目标语言'), '日文');
   expect(
     JSON.parse(window.localStorage.getItem('touchstone.translate.settings.v1') ?? '{}'),
   ).toMatchObject({ mode: 'online', targetLang: '日文' });
 
+  await openSettingsDetail('prompts');
+  await userEvent.click(screen.getByTestId('prompts-tab-system'));
+  await userEvent.type(screen.getByLabelText('Query 模式提示词'), '只依据资料');
+  await userEvent.type(screen.getByLabelText('系统提示词'), '先给结论');
+  const refusal = screen.getByLabelText('拒答文案');
+  await userEvent.clear(refusal);
+  await userEvent.type(refusal, '资料不足');
+  await userEvent.click(screen.getByTestId('prompt-system-save'));
+  expect(
+    JSON.parse(window.localStorage.getItem('touchstone.chat.preferences') ?? '{}'),
+  ).toMatchObject({
+    chatMode: 'chat',
+    queryModePrompt: '只依据资料',
+    systemPrompt: '先给结论',
+    refusalResponse: '资料不足',
+  });
+
+  await openSettingsDetail('chat');
   await userEvent.click(screen.getByTestId('chat-prefs-reset'));
   expect(screen.getByLabelText('对话温度')).toHaveValue(0.3);
-  expect(screen.getByLabelText('系统提示词')).toHaveValue('');
-  expect(screen.getByLabelText('检索相似度阈值')).toHaveValue(0.25);
+  expect(screen.getByLabelText('AI 回答相似度阈值')).toHaveValue(0.25);
   expect(screen.getByLabelText('对话历史轮数')).toHaveValue(20);
-  expect(screen.getByLabelText('拒答文案')).toHaveValue('资料中未提及该问题的确切依据。');
   expect(screen.getByLabelText('对话模式')).toHaveValue('query');
   expect(screen.getByLabelText('资料上下文最大字符数')).toHaveValue(6000);
   expect(screen.getByLabelText('历史消息字符上限')).toHaveValue(300);
-  expect(screen.getByLabelText('Query 模式提示词')).toHaveValue('');
+  await userEvent.click(screen.getByTestId('settings-config-save'));
+  await openSettingsDetail('prompts');
+  await userEvent.click(screen.getByTestId('prompts-tab-system'));
+  expect(screen.getByLabelText('系统提示词')).toHaveValue('先给结论');
+  expect(screen.getByLabelText('Query 模式提示词')).toHaveValue('只依据资料');
+  expect(screen.getByLabelText('拒答文案')).toHaveValue('资料不足');
 });
 
 test('模型列表为空或未提供发现接口时给出明确空态与重试提示', async () => {
   const empty = extraFakeSettings({ models: [] });
   render(<SettingsButton settings={empty} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  await openSettingsDetail('models');
   const select = await screen.findByLabelText('模型');
   await waitFor(() =>
     expect(screen.getByTestId('omlx-models-message')).toHaveTextContent(
@@ -404,7 +427,7 @@ test('模型列表为空或未提供发现接口时给出明确空态与重试�
   delete withoutDiscovery.listLlmModels;
   render(<SettingsButton settings={withoutDiscovery} />);
   await userEvent.click(screen.getByRole('button', { name: '设置' }));
-  await userEvent.click(screen.getByTestId('settings-nav-models'));
+  await openSettingsDetail('models');
   expect(await screen.findByTestId('model-options-status')).toHaveTextContent(
     '当前环境未提供模型发现接口，请检查应用装配',
   );
