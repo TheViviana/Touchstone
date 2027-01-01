@@ -1,6 +1,6 @@
 # 砚 Touchstone・英文问句的跨语言检索增强（方案①：中文子查询并跑）
 
-> 评审稿・文档状态：已定案（2027-01-01 四项决策拍板）・P0 已实施（提交 `05cc6e3`，行为零变化）・日期：2027-01-01
+> 评审稿・文档状态：已定案（2027-01-01 四项决策拍板）・P0 已实施（提交 `05cc6e3`，行为零变化）・P1 已实施（提交 `5336f13`，默认关闭，第 4 节第 1 项 B05 探针达标）・P2 待跑・日期：2027-01-01
 > 关联：`docs/08-RAG-REGRESSION.md`（「英文跨语言检索缺口诊断（2026-12-31，B05 实证）」与 en-s10 / en-s11 小节）、`docs/06-TESTING.md`、`docs/adr/0094-trilingual-i18n.md`、`docs/proposals/2026-12-30-trilingual-i18n.md`、`docs/02-MODULES.md`（六边形分层与禁令）、CL-398
 
 ## 0. 一页纸摘要
@@ -143,6 +143,11 @@ question + locale
 | 2   | 中文子查询怎么来 | **模型为主 + 超时降级**：复用 `TranslateChatPort` 译问句，超时 / 异常 / 空译文一律降级为「无变体」继续旧路径                   | P1 接线；实测一次问句翻译 1.57 / 1.71 s（`Qwen3.5-9B-OptiQ-4bit`、温度 0）                                  |
 | 3   | 开关形态         | **英文界面给可见开关，先只留设置字段**：P1 仅落 `ragCrossLingual` 设置项（出厂 `false`），设置页可见开关等英文界面正式上线再做 | P1 / P3；文案进入设置页时须三语齐全、过 `gate:i18n`                                                         |
 | 4   | 候选②            | **并行评估完成，结论不做**（第 10 节实测：文档级摘要把目标文档匹配度从 0.6086 拉到 0.4849，块级转写只 +0.0149）                | 第 10 节；本条只作记录，不改语料、不改索引结构                                                              |
+
+## 9.1 P1 实施记录（2027-01-01，提交 `5336f13`）
+
+- 落地内容：`RetrievalSettings.crossLingual?` / `QueryVariantSource` / `RetrievalOutcome.variants·translateMs·trace.variant` / `RetrievalPort.search({ locale? })`；`retrieval-search` 查询计划（`retrieval-crosslingual.ts`：`planSearchVariants`、`createQueryTranslator`、变体来源追踪）与 `retrieval-service` 透传 `locale`；`compose-rag` 在 rag 栈自建 `createTranslateChat` 并包 8 s 超时（失败 / 超时 / 空译文返回 `null`，服务层记三语 warning 后按原查询继续）；设置字段 `rag_cross_lingual`（Rust + TS，默认 `false`）；gold 桥 `--cross-lingual` / `--translate-model`、`/health.crossLingual`、`/search` 附 `variants` / `translateMs` / `warnings`。变体优先级、通道预算（primary `pool*1.5`、secondary `pool*0.75`）、配额与融合公式未改；`crossLingual=false` 时 `translateQuery` 零调用（单测钉住）。
+- 验收证据：单测与门禁见 CL-402；第 4 节第 1 项 B05 英文问句探针（`--locale en`、`topK=8`）——开：第 4 位命中 `02-ProGit/08-自定义-Git.md`，`variants` 含 `cross-lingual` 中文译文，`translateMs` 冷启 6309.8 ms（与 `check:rust` 并发编译）、热 1593 / 1608 ms；关：前 8 不含目标文档，`variants` 仅 `primary`、`translateMs=null`；中文问句在开关开时不触发翻译。第 4 节第 2–5 项（en gold 检索指标、en-s12/en-s13、zh-xl-p1、`perf:rag`）属 P2，尚未跑，本稿不写数字。
 
 ## 10. 候选②（中文文档补英文摘要块）实测评估（2027-01-01）
 
