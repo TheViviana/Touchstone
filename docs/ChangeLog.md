@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-401 · 2027-01-01 · 依赖安全 · zbus 5.19.2→5.19.3 修复 RUSTSEC-2026-0752（CI cargo audit 阻断）
+
+- 依据：CL-400 推送后 CI run `53064148548` 的 `rust` 作业在 `cargo audit` 步骤失败——`RUSTSEC-2026-0752`（2026-12-31 新发布，`zbus` 5.19.2 的 D-Bus 服务死锁，严重度 5.5 medium，修复版本 5.19.3 / ≥6.12.0）。该公告发布晚于上一次全绿 CI，属依赖侧漂移，与本轮文档与 kernel 改动无关。
+- 改动文件：`src-tauri/Cargo.lock`（`cargo update -p zbus --precise 5.19.3`，连带 `zbus` / `zbus_macros` 5.19.2→5.19.3；无 `Cargo.toml` 约束变更、无源码改动）、`docs/ChangeLog.md` 本条目。版本号、`config/quality-gates.json`、语料与金样均未动。
+- 验证命令与结果：`cargo audit`（本地，`cargo-audit 0.23.0`）→ `Scanned 511 crate dependencies`、**无 vulnerability**、仅 `5 allowed warnings`（与 CI 历史基线一致）；`git diff --stat src-tauri/Cargo.lock` 仅 zbus 两条版本行与校验和变更；推送后 CI run 见同批次收尾记录。
+- 结论：通过。按补丁版本升级到已修复版本，而不是用 `cargo audit` 忽略规则屏蔽公告——保持了「安全公告不静默」的既有纪律。
+- 遗留项：①其余 5 条 allowed warnings（`zvariant_derive` unmaintained、`field-offset` yanked 等）无可用修复，维持现状；②`pnpm check` 的 `check:rust` 全量本地未跑，本轮以 CI `rust` 作业为准。
+
 ### CL-400 · 2027-01-01 · RAG 检索 · 跨语言检索四项决策落定，P0 纯函数落地，候选② 实测排除
 
 - 依据：CL-399 遗留项①（4 项待拍板）与用户 2027-01-01 的拍板——①进 P0；②中文子查询「模型为主 + 超时降级」；③英文界面给可见开关、先只留设置字段；④并行评估候选②（中文文档补英文摘要块）。
