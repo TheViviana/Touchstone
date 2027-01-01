@@ -1,6 +1,6 @@
 # 砚 Touchstone・英文问句的跨语言检索增强（方案①：中文子查询并跑）
 
-> 评审稿・文档状态：已定案（2027-01-01 四项决策拍板）・P0 已实施（提交 `05cc6e3`，行为零变化）・P1 已实施（提交 `5336f13`，默认关闭，第 4 节第 1 项 B05 探针达标）・P2 待跑・日期：2027-01-01
+> 评审稿・文档状态：已定案（2027-01-01 四项决策拍板）・P0 已实施（提交 `05cc6e3`，行为零变化）・P1 已实施（提交 `5336f13`，默认关闭，第 4 节第 1 项 B05 探针达标）・P2 已实测（2027-01-01，判定**不合并开启**：第 2 项检索 `hit@8` 0.9667 / `MRR` 0.6256 未达标、第 3 项 en-s12 0.85 / en-s13 最差 0.8833 未达标；第 5 项 `perf:rag` 通过；第 4 项 zh-xl-p1 通过，60/60、citation 0.9667、`unstable=0`）・日期：2027-01-01
 > 关联：`docs/08-RAG-REGRESSION.md`（「英文跨语言检索缺口诊断（2026-12-31，B05 实证）」与 en-s10 / en-s11 小节）、`docs/06-TESTING.md`、`docs/adr/0094-trilingual-i18n.md`、`docs/proposals/2026-12-30-trilingual-i18n.md`、`docs/02-MODULES.md`（六边形分层与禁令）、CL-398
 
 ## 0. 一页纸摘要
@@ -148,6 +148,21 @@ question + locale
 
 - 落地内容：`RetrievalSettings.crossLingual?` / `QueryVariantSource` / `RetrievalOutcome.variants·translateMs·trace.variant` / `RetrievalPort.search({ locale? })`；`retrieval-search` 查询计划（`retrieval-crosslingual.ts`：`planSearchVariants`、`createQueryTranslator`、变体来源追踪）与 `retrieval-service` 透传 `locale`；`compose-rag` 在 rag 栈自建 `createTranslateChat` 并包 8 s 超时（失败 / 超时 / 空译文返回 `null`，服务层记三语 warning 后按原查询继续）；设置字段 `rag_cross_lingual`（Rust + TS，默认 `false`）；gold 桥 `--cross-lingual` / `--translate-model`、`/health.crossLingual`、`/search` 附 `variants` / `translateMs` / `warnings`。变体优先级、通道预算（primary `pool*1.5`、secondary `pool*0.75`）、配额与融合公式未改；`crossLingual=false` 时 `translateQuery` 零调用（单测钉住）。
 - 验收证据：单测与门禁见 CL-402；第 4 节第 1 项 B05 英文问句探针（`--locale en`、`topK=8`）——开：第 4 位命中 `02-ProGit/08-自定义-Git.md`，`variants` 含 `cross-lingual` 中文译文，`translateMs` 冷启 6309.8 ms（与 `check:rust` 并发编译）、热 1593 / 1608 ms；关：前 8 不含目标文档，`variants` 仅 `primary`、`translateMs=null`；中文问句在开关开时不触发翻译。第 4 节第 2–5 项（en gold 检索指标、en-s12/en-s13、zh-xl-p1、`perf:rag`）属 P2，尚未跑，本稿不写数字。
+
+## 9.2 P2 实测记录（2027-01-01，判定不合并开启）
+
+- **口径与绑定**：代码为提交 `5336f13`（P1 接线，`rag_cross_lingual` 出厂 `false`），实验桥只在参数上开 `--cross-lingual`；未改中英金样、判据、阈值与 `config/quality-gates.json`。en-s12 跑完时绑定 `5336f13`；en-s13 与 zh-xl-p1 运行期间并发会话提交了 `88de147`（只改样式/背景/e2e/快照/文档，RAG 路径零差异），`evidenceCommit()` 记为 `88de147`，两行只作判读依据、不作正式基线。
+
+| 验收项                   | 实测                                                                                                                                                                                                                                                      | 通过线                                                      | 判定   |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------ |
+| 2 检索整体指标           | 关开关：`hit@8 = 1.0000（30/30）`、`MRR = 0.7500`；开跨语言连跑两次：均 `hit@8 = 0.9667（29/30，miss F04）`、`MRR = 0.6256`（14 题排名变动，F04 由第 6 位掉出前 8）                                                                                       | `hit@8` 保持 1.0000、`MRR ≥ 0.75`                           | 未达标 |
+| 3 en-s12（gpt-oss-20b）  | 三轮均 `accuracy = 0.8500（51/60）`、`citation = 0.9333（28/30）`、`unstable = 0`；fact 0.8667 / multi 0.8333 / bait 1.0000 / refuse 0.7000；miss `F04,F20,F27,F30,M04,M08,R02,R05,R10`；B05 3/3；历史 `failed`（`5336f13`）                              | accuracy ≥ 0.9333、B05 3/3、citation ≥ 0.95、`unstable = 0` | 未达标 |
+| 3 en-s13（Qwen3.5-9B）   | 三轮 `0.8833 / 0.9167 / 0.9333`（worst 0.8833、mean 0.9111）；citation `0.9667 / 0.9333 / 0.9667`（最差 0.9333）；`unstable = [F01,F05,F27,R07,R08,R10]`；refuse 最差 0.6000；历史 `failed`（`88de147`）                                                  | 同上                                                        | 未达标 |
+| 4 zh-xl-p1（Qwen3.5-9B） | 三轮均 `accuracy = 1.0000（60/60）`、`citation = 0.9667（29/30）`、`unstable = 0`、`perTypeProblems = []`，fact/multi/bait/refuse 均 1.0000；历史 `passed`（`88de147`，中文历史 27→28 行）；与 `zh-b05v31` 逐项相同（citation 偏差仍为 F08 目录页口径项） | accuracy ≥ 0.9833（≥ 59/60）、citation ≥ 0.9333             | 通过   |
+| 5 `perf:rag`             | 默认查询「备份策略」20 轮：改动前（`e681ca0`）p95 27.7 ms / min 20.2 / avg 24.9 / max 46；改动后（开跨语言桥）p95 32.3 ms / min 22.9 / avg 26.4 / max 49.6；p95 +4.6 ms（+16.6%），退出码 0                                                               | p95 增幅 ≤ +25% 且 ≤ +80 ms                                 | 通过   |
+
+- **归因摘要**：① 检索：中文子查询作为 secondary 变体并入融合后，英文主查询的 1 位命中被稀释（F05/F08/F09/F13/F17 由 1 降到 2–3 位，F16 2→5，F04 直接出局），B05 单点被修复但整体 MRR 0.75→0.6256；② 英文回答：跨语言证据使 `no_evidence` 拒答失效，`R02/R04/R05/R07/R08/R10` 模型口头拒答但 `abstained = false` 并带 20+ 条误引用，且拒答措辞未命中英文标记表；en-s13 另有 4 次请求超时（`F01` run2、`R07`/`R08`/`R10` run1）；③ en-s12 的 `F20`/`M04`/`M08` 为 gpt-oss `/ask` 500（响应缺 `choices[0].message.content`）；`F14`/`F27`/`F30` 为既有判据/措辞项，未改判据。
+- **判定与处置**：按第 4 节规则第 2、3 项未达标 → **不合并开启**，`rag_cross_lingual` 保持出厂 `false`（开关回退即现状，无残留、无数据迁移），不调阈值、不改金样、保留两条 failed 历史行。候选②（不做）结论不变。
 
 ## 10. 候选②（中文文档补英文摘要块）实测评估（2027-01-01）
 
