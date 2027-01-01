@@ -143,12 +143,18 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
         bg: style.backgroundColor,
         image: style.backgroundImage,
         backdrop: style.backdropFilter,
+        shadow: style.boxShadow,
+        border: style.borderTopColor,
         radius: style.borderRadius,
-        // v2：底色与磨砂搬进内缩 band 的 ::before，边缘带由 mask 挖环的 ::after 承担。
+        // v3：底色与磨砂搬进内缩 band 的 ::before，边缘带由 mask 挖环的 ::after 承担。
         beforeBg: before.backgroundColor,
         beforeBackdrop: before.backdropFilter,
         beforeInset: before.top,
+        beforeBorder: before.borderTopColor,
+        beforeShadow: before.boxShadow,
+        beforeContent: before.content,
         afterContent: after.content,
+        afterDisplay: after.display,
         afterImage: after.backgroundImage,
         afterBackdrop: after.backdropFilter,
       };
@@ -158,16 +164,28 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
       sidebar: read('.sidebar'),
       editor: read('.editor'),
       card: read('.stat'),
+      verdictFilter: read('.verdict-filter'),
+      verdictChip: read('.verdict-filter .chip'),
+      searchInput: read('.sidebar input'),
+      softButton: read('.sidebar .button'),
       backdrop: getComputedStyle(document.querySelector('.fluid-backdrop') as Element).filter,
       radius: root.getPropertyValue('--r-card').trim(),
       gap: root.getPropertyValue('--gap').trim(),
     };
   });
+  const alphaOf = (color: string | undefined) => {
+    const match = /\/(?:\s*)([\d.]+)\)/.exec(color ?? '') ?? /,\s*([\d.]+)\)/.exec(color ?? '');
+    return match ? Number(match[1]) : NaN;
+  };
   // 面保持平整：窗口与卡片不再铺渐变，底色与磨砂只在容器内部的覆盖层里。
   expect(styles.sidebar?.image).toBe('none');
   expect(styles.editor?.image).toBe('none');
   expect(styles.card?.image).toBe('none');
   expect(styles.backdrop).toContain('blur(1px)');
+  // ADR 0098/0099：冷雾背景保留对比；浅色玻璃磨砂不叠饱和度/亮度增益，透光下调后更通透。
+  expect(styles.backdrop).toContain('saturate(1.02)');
+  expect(styles.backdrop).toContain('contrast(1.12)');
+  expect(styles.sidebar?.beforeBackdrop).not.toContain('saturate');
   // 几何冻结（ADR 0095）：材质开关不改缝隙与圆角，窗口面板不再左移或变大。
   expect(styles.radius).toBe('12px');
   expect(styles.gap).toBe('3px');
@@ -177,16 +195,40 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
   expect(styles.editor?.backdrop).toBe('none');
   expect(styles.sidebar?.bg).toBe('rgba(0, 0, 0, 0)');
   expect(styles.sidebar?.beforeInset).toBe('3px');
-  expect(styles.sidebar?.beforeBackdrop).toContain('blur(5px)');
-  expect(styles.sidebar?.beforeBackdrop).not.toContain('blur(6px)');
-  expect(styles.editor?.beforeBackdrop).toContain('blur(5px)');
-  // 内部磨砂从 24px 降到 5px，底色透明度抬到可读性下限（不透明度 ≥ 70%）。
-  expect(styles.sidebar?.beforeBg).toMatch(/\/\s*(0\.7[0-9]?|0\.[89][0-9]?)\)/);
-  expect(styles.card?.backdrop).toContain('blur(5px)');
-  // 收口归零后边缘带才是唯一的光学边：band 环只做 1px 采样。
+  // v3（ADR 0096）：内部磨砂抬到 12px，透出背景的同时保留可读性下限。
+  expect(styles.sidebar?.beforeBackdrop).toContain('blur(10px)');
+  expect(styles.sidebar?.beforeBackdrop).not.toContain('blur(12px)');
+  expect(styles.editor?.beforeBackdrop).toContain('blur(10px)');
+  expect(alphaOf(styles.sidebar?.beforeBg)).toBeGreaterThanOrEqual(0.56);
+  expect(alphaOf(styles.sidebar?.beforeBg)).toBeLessThanOrEqual(0.61);
+  expect(alphaOf(styles.editor?.beforeBg)).toBeGreaterThanOrEqual(0.66);
+  expect(styles.card?.backdrop).toContain('blur(10px)');
+  // 方向光与色散用 1px inset 阴影表达：上缘高光、下缘内影、左右冷暖边。
+  expect(styles.sidebar?.shadow).toContain('inset');
+  expect(styles.editor?.shadow).toContain('rgb');
+  expect(styles.card?.shadow).toContain('inset');
+  // 面无框（ADR 0097）：面板、卡片、浮层保留 1px 占位但颜色透明；内嵌卡不再做边缘采样。
+  expect(styles.sidebar?.border).toBe('rgba(0, 0, 0, 0)');
+  expect(styles.editor?.border).toBe('rgba(0, 0, 0, 0)');
+  expect(styles.card?.border).toBe('rgba(0, 0, 0, 0)');
+  expect(styles.card?.afterDisplay).toBe('none');
+  // ADR 0102：玻璃小格提亮底色并带上下两条内影；控件有凸起/凹槽的 1px 玻璃明暗。
+  expect(alphaOf(styles.card?.bg)).toBeGreaterThanOrEqual(0.64);
+  expect(alphaOf(styles.card?.bg)).toBeLessThanOrEqual(0.72);
+  expect((styles.card?.shadow ?? '').match(/inset/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  expect(styles.searchInput?.shadow).toContain('inset');
+  expect(styles.softButton?.shadow).toContain('inset');
+  // 控件仍描边：搜索输入框保留可见边；分组切换共用一条外框，chip 自身不描边。
+  expect(styles.searchInput?.border).not.toBe('rgba(0, 0, 0, 0)');
+  expect(styles.verdictFilter?.border).toBe('rgba(0, 0, 0, 0)');
+  expect(styles.verdictFilter?.beforeContent).toBe('""');
+  expect(styles.verdictFilter?.beforeBorder).not.toBe('rgba(0, 0, 0, 0)');
+  expect(styles.verdictFilter?.beforeShadow).toContain('inset');
+  expect(styles.verdictChip?.border).toBe('rgba(0, 0, 0, 0)');
+  // 边缘带由 2px 采样承担，环内不铺渐变。
   expect(styles.sidebar?.afterContent).toBe('""');
   expect(styles.sidebar?.afterImage).toBe('none');
-  expect(styles.sidebar?.afterBackdrop).toContain('blur(1px)');
+  expect(styles.sidebar?.afterBackdrop).toContain('blur(2px)');
 
   // 浮层（任务浮层 / 命令面板）同样只消费液态玻璃令牌：正面平整、半透明、带模糊。
   const popoverStyle = (selector: string) =>
@@ -198,6 +240,8 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
       return {
         image: style.backgroundImage,
         backdrop: style.backdropFilter,
+        shadow: style.boxShadow,
+        border: style.borderTopColor,
         bg: style.backgroundColor,
         beforeBackdrop: before.backdropFilter,
         beforeBg: before.backgroundColor,
@@ -212,8 +256,10 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
   const taskStyles = await popoverStyle('.task-menu__popover');
   expect(taskStyles?.image).toBe('none');
   expect(taskStyles?.backdrop).toBe('none');
-  expect(taskStyles?.beforeBackdrop).toContain('blur(5px)');
-  expect(taskStyles?.beforeBg).toMatch(/\/\s*0?\.9\d+\)/);
+  expect(taskStyles?.border).toBe('rgba(0, 0, 0, 0)');
+  expect(taskStyles?.beforeBackdrop).toContain('blur(10px)');
+  expect(alphaOf(taskStyles?.beforeBg)).toBeGreaterThanOrEqual(0.92);
+  expect(taskStyles?.shadow).toBe('none');
   expect(taskStyles?.position).toBe('absolute');
   await page.keyboard.press('Escape');
   await expect(taskMenu).toBeHidden();
@@ -224,8 +270,10 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
   const paletteStyles = await popoverStyle('.palette');
   expect(paletteStyles?.image).toBe('none');
   expect(paletteStyles?.backdrop).toBe('none');
-  expect(paletteStyles?.beforeBackdrop).toContain('blur(5px)');
-  expect(paletteStyles?.beforeBg).toMatch(/\/\s*0?\.9\d+\)/);
+  expect(paletteStyles?.border).toBe('rgba(0, 0, 0, 0)');
+  expect(paletteStyles?.beforeBackdrop).toContain('blur(10px)');
+  expect(alphaOf(paletteStyles?.beforeBg)).toBeGreaterThanOrEqual(0.92);
+  expect(paletteStyles?.shadow).toBe('none');
   expect(paletteStyles?.position).toBe('relative');
   await page.keyboard.press('Escape');
   await expect(palette).toBeHidden();
@@ -259,13 +307,42 @@ test('液态玻璃开启后窗口与卡片透色，设置弹窗不被窗口裁�
     return {
       image: style.backgroundImage,
       backdrop: style.backdropFilter,
+      shadow: style.boxShadow,
+      border: style.borderTopColor,
       bg: style.backgroundColor,
       beforeBackdrop: before.backdropFilter,
       beforeBg: before.backgroundColor,
     };
   });
   expect(modalStyle?.image).toBe('none');
-  expect(modalStyle?.beforeBackdrop).toContain('blur(5px)');
+  expect(modalStyle?.border).toBe('rgba(0, 0, 0, 0)');
+  expect(modalStyle?.beforeBackdrop).toContain('blur(10px)');
   expect(modalStyle?.bg).toBe('rgba(0, 0, 0, 0)');
-  expect(modalStyle?.beforeBg).toMatch(/\/\s*0\.9\d+\)/);
+  expect(alphaOf(modalStyle?.beforeBg)).toBeGreaterThanOrEqual(0.92);
+  expect(modalStyle?.shadow).toBe('none');
+
+  // 回归（CL-410）：设置左上角「搜索设置」的玻璃槽只画在外层 .settings-nav__search 上，
+  // 内层 input 必须保持透明无框无内影，避免出现白色叠框。
+  const settingsSearch = await page.evaluate(() => {
+    const wrap = document.querySelector('.settings-nav__search');
+    const input = wrap?.querySelector('input.input');
+    if (!wrap || !input) return null;
+    const wrapStyle = getComputedStyle(wrap);
+    const inputStyle = getComputedStyle(input);
+    return {
+      wrapBg: wrapStyle.backgroundColor,
+      wrapBorder: wrapStyle.borderTopColor,
+      wrapShadow: wrapStyle.boxShadow,
+      inputBg: inputStyle.backgroundColor,
+      inputBorder: inputStyle.borderTopColor,
+      inputShadow: inputStyle.boxShadow,
+    };
+  });
+  expect(settingsSearch).not.toBeNull();
+  expect(alphaOf(settingsSearch?.wrapBg)).toBeGreaterThanOrEqual(0.7);
+  expect(settingsSearch?.wrapBorder).not.toBe('rgba(0, 0, 0, 0)');
+  expect(settingsSearch?.wrapShadow).toContain('inset');
+  expect(settingsSearch?.inputBorder).toBe('rgba(0, 0, 0, 0)');
+  expect(settingsSearch?.inputBg).toBe('rgba(0, 0, 0, 0)');
+  expect(settingsSearch?.inputShadow).toBe('none');
 });

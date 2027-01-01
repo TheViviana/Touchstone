@@ -20,13 +20,13 @@
   overflow: hidden;
   pointer-events: none;
 }
-/* 动态背景组件/配色/运动不变；玻璃开启时只把画布 CSS 模糊降到 1px，
-   让“窗口内部磨砂、窗口缝隙清晰”的景深对比由窗口 backdrop-filter 承担。 */
+/* 动态背景组件与运动不变；中性冷雾配色（ADR 0098/0099/0101）下，画布只做 1px 模糊，
+   并轻提对比让冷雾冷光的明暗层次更清楚，不放大暖色块。 */
 .liquid-backdrop .fluid-backdrop {
   display: block;
   width: 100%;
   height: 100%;
-  filter: blur(1px) saturate(1.18);
+  filter: blur(1px) saturate(1.02) contrast(1.12);
   transform: scale(1.03);
 }
 html[data-material='on'] body {
@@ -36,15 +36,16 @@ html[data-material='on'] .app-shell {
   background: transparent;
 }
 
-/* ================= 液态玻璃 v2（ADR 0095）：只改材质，几何冻结 =================
-   四参数：--band 3px 清晰边带 / --lens-blur 5px 内部磨砂 / --ring-blur 1px 边缘采样 /
-   --chroma 0（顶光、内影、彩边一律归零，发丝边改由容器自身的 1px border 承担）。
+/* ================= 液态玻璃 v3（ADR 0096 修订 ADR 0095；ADR 0097 面无框）：几何冻结 =================
+   四参数：--band 3px 清晰边带 / --lens-blur 10px 内部磨砂 / --ring-blur 2px 边缘采样 /
+   --chroma 0.35（冷色色散内边，橙色只留给界面强调色）；方向光由 1px inset 阴影表达，浮层单独恢复投影。
 
-   每块玻璃只有三层，全部是容器内部的绝对定位覆盖层，不参与任何布局计算：
+   每块玻璃仍是三层，全部是容器内部的绝对定位覆盖层，不参与任何布局计算：
      ::before  内缩一个 band，铺底色 + 内部磨砂（最外 3px 因此保持清晰）
-     ::after   用 mask 挖出 band 环，只做 1px 采样位移（边缘见光）
-     容器自身   1px 发丝边（--line），不加 transform / margin / padding / 负 inset
-   材质开关只改颜色、透明度与模糊；位置、尺寸、圆角、状态判定区一律不动。 */
+     ::after   用 mask 挖出 band 环，做 2px 采样位移（边缘见光）
+     容器自身   边框保留 1px 占位、色透明（面无框，--glass-border: transparent）+ 方向光/色散内阴影，
+               不加 transform / margin / padding / 负 inset；只有按钮/输入/分段组保留可见描边
+   材质开关只改颜色、透明度、模糊、内阴影与浮层投影；位置、尺寸、圆角、状态判定区一律不动。 */
 
 /* 厚玻璃：窗口面板与浮层。底色搬进内缩覆盖层，自身只留发丝边。 */
 html[data-material='on']
@@ -77,7 +78,7 @@ html[data-material='on']
   --glass-tint: var(--surface-1);
   border-color: var(--glass-border);
   background-color: transparent;
-  box-shadow: none;
+  box-shadow: var(--glass-panel-shadow);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -116,7 +117,7 @@ html[data-material='on'] .left-nav {
 html[data-material='on'] .app-statusbar {
   --glass-tint: var(--chrome-surface);
 }
-/* 浮层最厚：底色取 --pop-bg，几乎不透明，只留一线背景。 */
+/* 浮层最厚：底色取 --pop-bg，几乎不透明，只留一线背景；静态面板保持平。 */
 html[data-material='on']
   :is(
     .settings-modal,
@@ -132,6 +133,76 @@ html[data-material='on']
     .editor-modal__panel
   ) {
   --glass-tint: var(--pop-bg);
+  box-shadow: var(--glass-pop-shadow);
+}
+
+/* 浮窗去投影（ADR 0100）：液态玻璃开启后所有浮层一律不投外阴影，层级由 94% 玻璃底色、
+   顶缘高光与覆盖关系表达；下面三类浮层不走上一条列表，单独清掉自身 --shadow-pop。 */
+html[data-material='on'] :is(.chat-slash-menu, .assistant-context__memory-pop, .workspace-toast) {
+  box-shadow: none;
+}
+
+/* 面无框（ADR 0097）：面与控件分开——面板/卡片/浮层已由 --glass-border: transparent 去描边；
+   这里清掉面板内部的结构分隔线与只读徽章描边，并把分组切换按钮收成一条共用外框；
+   按钮、输入框、分段控件等真正的控件继续走 --glass-edge。 */
+html[data-material='on']
+  :is(
+    .note-header__row--sub,
+    .tag-filter,
+    .verdict-filter,
+    .rail-sec,
+    .chat-head,
+    .settings-nav,
+    .chat-header-menu__section + .chat-header-menu__section
+  ) {
+  border-color: transparent;
+}
+
+html[data-material='on']
+  :is(.publish-pill, .status-pill:not(.status-pill--editable), .note-tools__status) {
+  border-color: transparent;
+}
+
+/* 侧栏结论筛选：四个 chip 共用一条分段外框，用绝对定位 ::before 画框，不改任何元素 rect。 */
+html[data-material='on'] .verdict-filter {
+  position: relative;
+}
+
+html[data-material='on'] .verdict-filter::before {
+  content: '';
+  position: absolute;
+  inset: 3px 8px;
+  z-index: 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-ctl);
+  background-color: var(--glass-control);
+  box-shadow: var(--glass-control-shadow);
+  pointer-events: none;
+}
+
+html[data-material='on'] .verdict-filter .chip {
+  position: relative;
+  z-index: 1;
+  border-color: transparent;
+  background-color: transparent;
+}
+
+html[data-material='on'] .tag-filter__chips .chip {
+  border-color: transparent;
+  background-color: var(--glass-control);
+  box-shadow: var(--glass-control-shadow);
+}
+
+html[data-material='on'] .verdict-filter .chip[aria-pressed='true'],
+html[data-material='on'] .tag-filter__chips .chip[aria-pressed='true'] {
+  border-color: transparent;
+  background-color: var(--accent-soft);
+  box-shadow: var(--glass-state-shadow);
+}
+
+html[data-material='on'] .verdict-filter .chip:hover:not([aria-pressed='true']),
+html[data-material='on'] .tag-filter__chips .chip:hover:not([aria-pressed='true']) {
+  background-color: var(--glass-state);
 }
 
 /* 内部磨砂层与边缘带：两块玻璃共用同一套几何，只有内缩量与模糊量不同。 */
@@ -249,7 +320,7 @@ html[data-material='on']
   ) {
   position: relative;
   border-color: var(--glass-border);
-  box-shadow: none;
+  box-shadow: var(--glass-inner-shadow);
   backdrop-filter: var(--glass-inner-blur);
   -webkit-backdrop-filter: var(--glass-inner-blur);
 }
@@ -299,7 +370,60 @@ html[data-material='on']
   pointer-events: none;
 }
 
-/* 单一状态：悬停、选中、展开共用同一块薄玻璃——只换底色与描边，不再各自造高光或投影；
+/* 面无框（ADR 0097）：内嵌卡与列表行不再做 3px 边缘采样——在均匀面板底上，那圈提亮带看起来
+   仍像一道描边。卡片只靠玻璃底色厚度与顶部内高光分层，边缘不再有光学亮带。 */
+html[data-material='on']
+  :is(
+    .stat,
+    .settings-card,
+    .settings-editor-preview,
+    .rail-link,
+    .concept,
+    .import-dropzone,
+    .staging-item,
+    .staging-diff,
+    .coverage-card,
+    .coverage-block,
+    .job-log__item,
+    .chat-composer,
+    .citation-inspector__item,
+    .citation-card,
+    .knowledge-stat,
+    .knowledge-hit,
+    .knowledge-doc-group,
+    .knowledge-verify-result,
+    .writing-panel,
+    .panorama-node,
+    .panorama-inference,
+    .panorama-edge,
+    .panorama-doc__body
+  )::after {
+  display: none;
+}
+
+/* 控件与玻璃小格（ADR 0102）：按钮、分段组、输入槽、状态胶囊和统计/关联小格用上下两条 1px
+   内高光/内影做出玻璃凸起或凹槽，不添外投影；小格子提亮底色，从无框面板上分出边界。 */
+html[data-material='on'] :is(.stat, .knowledge-stat, .rail-link, .concept) {
+  background-color: var(--glass-tile-bg);
+  box-shadow: var(--glass-tile-shadow);
+}
+
+html[data-material='on'] .seg {
+  border-color: var(--glass-edge);
+  background-color: var(--glass-control);
+  box-shadow: var(--glass-control-shadow);
+}
+
+html[data-material='on'] .seg__btn:hover:not([aria-pressed='true']) {
+  background-color: var(--glass-state);
+}
+
+html[data-material='on'] .seg__btn[aria-pressed='true'] {
+  background-color: var(--glass-control-active-bg);
+  box-shadow: var(--glass-control-active-shadow);
+}
+
+/* 单一状态：悬停、选中、展开共用同一块薄玻璃——只换底色与顶部内高光，不再给面加描边或各自造投影；
    主色仍只表达「当前选中」。 */
 html[data-material='on']
   :is(
@@ -312,16 +436,15 @@ html[data-material='on']
     .palette__item:hover,
     .model-picker__option:hover
   ) {
-  border-color: var(--glass-state-edge);
+  border-color: transparent;
   background-color: var(--glass-state);
-  box-shadow: none;
+  box-shadow: var(--glass-state-shadow);
 }
 
 html[data-material='on']
   :is(
     .left-nav__item--active,
     .note-item--active,
-    .seg__btn[aria-pressed='true'],
     .button--icon[aria-pressed='true'],
     .concept[data-open='true'],
     .settings-nav__item[aria-current='page'],
@@ -336,12 +459,22 @@ html[data-material='on'] :is(.input, .chat-composer):not(:focus-within),
 html[data-material='on'] .settings-nav__search:not(:focus-within) {
   border-color: var(--glass-edge);
   background-color: var(--glass-control);
-  box-shadow: none;
+  box-shadow: var(--glass-recessed-shadow);
 }
 
 html[data-material='on'] :is(.input, .chat-composer):not(:focus-within):hover,
 html[data-material='on'] .settings-nav__search:not(:focus-within):hover {
   border-color: var(--glass-state-edge);
+}
+
+/* 带玻璃槽外壳的搜索框（设置左栏）：凹槽玻璃只画在外层 .settings-nav__search，
+   内层 input 始终透明无框无内影，避免通用 .input 规则在里面再叠一层白框（CL-410）。 */
+html[data-material='on'] .settings-nav__search .input,
+html[data-material='on'] .settings-nav__search .input:hover,
+html[data-material='on'] .settings-nav__search .input:focus {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
 }
 
 /* 默认按钮是浅玻璃控件：不抢主操作的主色，只保留底色与描边。 */
@@ -351,7 +484,7 @@ html[data-material='on']
   ) {
   border-color: var(--glass-edge);
   background-color: var(--glass-control);
-  box-shadow: none;
+  box-shadow: var(--glass-control-shadow);
 }
 
 html[data-material='on']
@@ -367,5 +500,20 @@ html[data-material='on']
     [aria-pressed='true']
   ):active:not(:disabled) {
   background-color: var(--glass-state);
-  box-shadow: none;
+  box-shadow: var(--glass-pressed-shadow);
+}
+
+/* 主按钮、软按钮、可编辑状态胶囊与小标签：共用同一套玻璃明暗令牌（ADR 0102）。 */
+html[data-material='on'] :is(.button--accent, .button--danger) {
+  box-shadow: var(--glass-accent-shadow);
+}
+
+html[data-material='on'] .button--soft {
+  box-shadow: var(--glass-control-shadow);
+}
+
+html[data-material='on']
+  :is(.status-pill--editable, .rail-article__back, .rail-tag, .rail-tag-add) {
+  background-color: var(--glass-control);
+  box-shadow: var(--glass-control-shadow);
 }
