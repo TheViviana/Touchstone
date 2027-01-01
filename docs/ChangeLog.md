@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-434 · 2027-01-02 · 设置界面 · 桌面 E2E 打开设置不再假设默认停在通用页
+
+- 依据：CL-433 推送后 CI 运行 53176658135：e2e job 已通过，e2e-desktop job 前 18/20 断言通过（RB-13 模型发现短状态已通过），RB-19 在旧配置迁移会话中 `openSettingsPage` 等待 `settings-panel-appearance` 超时；失败截图显示设置弹窗停在系统分区（保留上次打开的分区），并非通用页。
+- 改动文件：`scripts/e2e-desktop/flows.mjs`（`openSettingsPage` 去掉默认停在 `settings-panel-appearance` 的等待，改为打开弹窗后由 `chooseSettingsDetail` 直接点击目标分区页签并等待对应面板）、`src/ui/settings/SettingsOptimization2.test.tsx`（回忆新增后改用 `findByTestId` 等待列表项渲染，消除并发负载下同步读取 `getAllByTestId` 偶发失败）、本条目。
+- 验证命令与结果：`pnpm format:check` 通过；`pnpm lint` 通过；`pnpm typecheck` 通过；`pnpm test:gates` → 268/268 通过；`pnpm check` → `[check] all steps passed`（Rust 362 passed）。
+- 结论：通过。桌面 E2E 打开设置后不再依赖默认分区，按目标页签切换即可；等待重新推送后的 GitHub Actions 复验。
+- 遗留项：Linux 真实桌面 E2E 由重新推送后的 GitHub Actions 复验。
+
 ### CL-433 · 2027-01-02 · 设置界面 · 修复 Linux 英文一级页签横向溢出与桌面 E2E 模型发现断言
 
 - 依据：推送 7ac0edd 后 CI 运行 53175334780：e2e job 在 `e2e/layout-en.spec.ts` 英文 1280×720 / 1024×680 断言 `.settings-primary-tabs 931/898` 横向溢出（Linux 字体比 macOS 宽）；e2e-desktop job 在 RB-13 等待 `model-options-status` 包含旧文案 `mock-chat` 超时（实际已是 CL-432 的短状态「已发现 2 个模型」）。

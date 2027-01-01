@@ -117,7 +117,6 @@ async function openSettingsPage(driver, page) {
   await waitVisible(driver, 'open-settings', 45_000);
   await driver.click('open-settings');
   await waitVisible(driver, 'settings-dialog', 15_000);
-  await waitVisible(driver, 'settings-panel-appearance', 15_000);
   await chooseSettingsDetail(driver, page);
 }
 
