@@ -56,3 +56,15 @@ test('gold 桥 --help 注明 --rerank-url 是 base URL（…/v1 或根，勿传�
   assert.match(line, /…\/v1/);
   assert.match(line, /勿传完整/);
 });
+
+test('gold 桥 --cross-lingual 默认关闭，显式传入才开启；--translate-model 缺省复用 --chat-model', () => {
+  assert.equal(parseOptions(baseArgs).crossLingual, false);
+  assert.equal(parseOptions(baseArgs).translateModel, 'chat-m');
+  const enabled = parseOptions([...baseArgs, '--cross-lingual']);
+  assert.equal(enabled.crossLingual, true);
+  assert.equal(enabled.translateModel, 'chat-m');
+  assert.equal(
+    parseOptions([...baseArgs, '--cross-lingual', '--translate-model', 'tr-m']).translateModel,
+    'tr-m',
+  );
+});

@@ -47,10 +47,13 @@ const options = {
   minScore: Number(arg('--min-score', 0)),
   rankMode: arg('--rank-mode', 'fast'),
   tier: arg('--tier', 'baseline'),
+  // 跨语言检索（默认关闭）：`--cross-lingual` 开启，翻译模型缺省复用 `--chat-model`。
+  crossLingual: process.argv.includes('--cross-lingual'),
   embedBatchSize: Number(arg('--embed-batch-size', 16)),
 };
 if (!options.corpus) throw new Error('缺少 --corpus（或 TOUCHSTONE_GOLD_CORPUS）');
 if (!options.chatModel) throw new Error('缺少 --chat-model（或 TOUCHSTONE_CHAT_MODEL）');
+options.translateModel = arg('--translate-model', options.chatModel);
 
 const gold = JSON.parse(readFileSync(goldPath, 'utf8'));
 mkdirSync(dirname(outPath), { recursive: true });

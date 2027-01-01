@@ -29,6 +29,7 @@ const VALUES: AppConfigValues = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragCrossLingual: true,
   ragContextual: 'deterministic',
   privacyRedact: true,
   assistantMemory: 'vector',
@@ -71,6 +72,7 @@ test('配置负载双向映射：snake_case ↔ camelCase，缺失字段回退�
     privacy_redact: true,
     assistant_memory: 'vector',
     rag_self_check: 'advisory',
+    rag_cross_lingual: true,
     agent_tools: true,
   });
   expect(configFromPayload(payload)).toEqual({

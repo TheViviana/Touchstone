@@ -26,6 +26,8 @@ export type AppConfigValues = {
   ragMinScore: number;
   ragRerank: boolean;
   ragRerankModel: string;
+  /** 跨语言检索：非中文问句并跑一条中文子查询（英文实验期开关，默认关闭）。 */
+  ragCrossLingual: boolean;
   /** 上下文检索：off（默认）/ deterministic（确定性上下文行）/ model（模型生成，失败降级）。 */
   ragContextual: 'off' | 'deterministic' | 'model';
   /** 本地隐私网关：对外发送前遮蔽邮箱/手机号/IPv4/密钥形态串等（默认关闭）。 */

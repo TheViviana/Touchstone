@@ -75,6 +75,9 @@ pub struct AppConfig {
     /// 重排模型名。
     #[serde(default = "default_rag_rerank_model")]
     pub rag_rerank_model: String,
+    /// 跨语言检索：非中文问句并跑一条中文子查询（英文实验期设置项，默认关闭）。
+    #[serde(default)]
+    pub rag_cross_lingual: bool,
     /// 上下文检索：off / deterministic / model（ADR 0051）。
     #[serde(default = "default_rag_contextual")]
     pub rag_contextual: String,
@@ -280,6 +283,7 @@ impl Default for AppConfig {
             rag_min_score: 0.0,
             rag_rerank: false,
             rag_rerank_model: default_rag_rerank_model(),
+            rag_cross_lingual: false,
             rag_contextual: default_rag_contextual(),
             privacy_redact: false,
             assistant_memory: default_assistant_memory(),

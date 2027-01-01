@@ -90,6 +90,7 @@ export {
   createRetrievalService,
 } from './retrieval-service';
 export type { RetrievalService, RetrievalServiceDeps } from './retrieval-service';
+export { createQueryTranslator } from './retrieval-crosslingual';
 export { createRagAdminService } from './rag-admin-service';
 export type { RagAdminService } from './rag-admin-service';
 export { createDiagnosticsService } from './diagnostics-service';

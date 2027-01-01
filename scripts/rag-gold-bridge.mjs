@@ -13,10 +13,11 @@
  * 只读：不写工作区、不写索引；索引只在内存里，进程退出即消失。
  *
  * 接口：
- *   GET  /health → {ok,engine,tier,docs,chunks,dim,embedModel,chatModel,temperature,rankMode,locale}
- *   POST /search {"query":"…","topn":8} → {hits:[{doc,chunk_id,text,score}]}
+ *   GET  /health → {ok,engine,tier,docs,chunks,dim,embedModel,chatModel,temperature,rankMode,locale,crossLingual}
+ *   POST /search {"query":"…","topn":8} → {hits:[{doc,chunk_id,text,score}],variants:[{query,source}],translateMs,warnings}
  *   POST /ask    {"query":"…","locale":"en"} → {answer,citations,trace_id,hits,abstained,elapsedMs,locale}
  *                （`locale` 可选，缺省用 `--locale`，默认 zh-Hans；对齐产品界面语言传给引用源）
+ * 跨语言检索见 docs/proposals/2027-01-01-en-crosslingual-retrieval.md（`--cross-lingual` 开启，默认关闭）。
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -95,6 +96,8 @@ function usage() {
     '  --tier <name>        档位标签：baseline（默认）/ fast / deep，仅写入结果便于对比',
     `  --locale <name>      问答输出语言：${SUPPORTED_LOCALES.join(' / ')}，默认 ${DEFAULT_LOCALE}（与产品缺省一致）；` +
       '英文/繁体评测用 en / zh-Hant 对齐界面语言',
+    '  --cross-lingual      开启跨语言检索：非中文问句并跑一条中文子查询（默认关闭，与产品出厂 rag_cross_lingual=false 一致）',
+    '  --translate-model <n> 跨语言子查询翻译模型；缺省复用 --chat-model（产品侧为默认对话模型）',
     '  --embed-batch-size <n> 嵌入批量，默认 16',
     '  -h, --help           打印帮助',
   ].join('\n');
@@ -116,6 +119,8 @@ export function parseOptions(argv) {
       'min-score': { type: 'string' },
       tier: { type: 'string' },
       locale: { type: 'string' },
+      'cross-lingual': { type: 'boolean' },
+      'translate-model': { type: 'string' },
       'rank-mode': { type: 'string' },
       'rerank-url': { type: 'string' },
       'rerank-model': { type: 'string' },
@@ -175,6 +180,8 @@ export function parseOptions(argv) {
     ),
     tier: firstNonEmpty(values.tier, 'baseline'),
     locale: resolveLocale(firstNonEmpty(values.locale), '--locale'),
+    crossLingual: values['cross-lingual'] === true,
+    translateModel: firstNonEmpty(values['translate-model']) ?? chatModel,
     embedBatchSize: Number(values['embed-batch-size'] ?? 16),
   };
 }
@@ -220,19 +227,31 @@ export async function loadModules() {
     server: { middlewareMode: true, ws: false },
   });
   const load = (specifier) => vite.ssrLoadModule(specifier);
-  const [chunk, manifest, types, hash, text, memoryIndex, keyword, embedding, rerank, service] =
-    await Promise.all([
-      load('/src/kernel/rag/chunk.ts'),
-      load('/src/kernel/rag/manifest.ts'),
-      load('/src/kernel/rag/types.ts'),
-      load('/src/kernel/rag/hash.ts'),
-      load('/src/kernel/rag/text.ts'),
-      load('/src/adapters/memory/rag-index.ts'),
-      load('/src/adapters/rag/builtin/keyword.ts'),
-      load('/src/adapters/rag/builtin/embedding.ts'),
-      load('/src/adapters/rag/builtin/rerank.ts'),
-      load('/src/services/retrieval-service.ts'),
-    ]);
+  const [
+    chunk,
+    manifest,
+    types,
+    hash,
+    text,
+    memoryIndex,
+    keyword,
+    embedding,
+    rerank,
+    service,
+    translate,
+  ] = await Promise.all([
+    load('/src/kernel/rag/chunk.ts'),
+    load('/src/kernel/rag/manifest.ts'),
+    load('/src/kernel/rag/types.ts'),
+    load('/src/kernel/rag/hash.ts'),
+    load('/src/kernel/rag/text.ts'),
+    load('/src/adapters/memory/rag-index.ts'),
+    load('/src/adapters/rag/builtin/keyword.ts'),
+    load('/src/adapters/rag/builtin/embedding.ts'),
+    load('/src/adapters/rag/builtin/rerank.ts'),
+    load('/src/services/retrieval-service.ts'),
+    load('/src/kernel/translate.ts'),
+  ]);
   return {
     vite,
     chunk,
@@ -245,6 +264,7 @@ export async function loadModules() {
     embedding,
     rerank,
     service,
+    translate,
   };
 }
 
@@ -260,15 +280,50 @@ function authFetch(apiKey) {
     });
 }
 
+function chatEndpoint(options) {
+  return `${options.llmUrl.replace(/\/$/, '').replace(/\/v1$/i, '')}/v1/chat/completions`;
+}
+function chatHeaders(options) {
+  return {
+    'content-type': 'application/json',
+    ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
+  };
+}
+
+/** 跨语言中文子查询翻译（同产品提示词 / 温度 0 / 8 s 超时；失败、超时、空译文返回 null 交检索服务降级）。 */
+function createQueryTranslator(options, modules) {
+  const endpoint = chatEndpoint(options);
+  const model = options.translateModel ?? options.chatModel;
+  return async (text, target) => {
+    const prompt = modules.translate.buildTranslatePrompt(text, target, 'zh-Hans');
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: chatHeaders(options),
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }],
+          temperature: 0,
+          max_tokens: 256,
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      const content = data?.choices?.[0]?.message?.content;
+      return typeof content === 'string' && content.trim() !== '' ? content.trim() : null;
+    } catch {
+      return null;
+    }
+  };
+}
 function createChatPort(options) {
-  const endpoint = `${options.llmUrl.replace(/\/$/, '').replace(/\/v1$/i, '')}/v1/chat/completions`;
+  const endpoint = chatEndpoint(options);
   async function complete(messages) {
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
-      },
+      headers: chatHeaders(options),
       body: JSON.stringify({
         model: options.chatModel,
         messages,
@@ -364,16 +419,19 @@ export async function buildState(options, modules) {
         : base;
   }
 
+  const translateQuery = createQueryTranslator(options, modules);
   const retrieval = modules.service.createRetrievalService({
     embedding,
     vectorIndex,
     keyword,
     ...(rerankPort ? { rerank: rerankPort } : {}),
+    translateQuery,
     settings: () => ({
       ...RETRIEVAL_DEFAULTS,
       topK: options.topn,
       minScore: options.minScore,
       rankMode: options.rankMode,
+      crossLingual: options.crossLingual === true,
       ...(options.rerankUrl ? { rerank: true } : {}),
     }),
     engine: () => 'builtin',
@@ -442,6 +500,7 @@ async function handle(req, res, state) {
       temperature: state.options.temperature,
       rankMode: state.options.rankMode,
       locale: state.options.locale,
+      crossLingual: state.options.crossLingual === true,
       corpus: state.options.corpus,
     });
     return;
@@ -459,6 +518,9 @@ async function handle(req, res, state) {
       hits: publicHits(outcome.hits),
       no_evidence: outcome.no_evidence,
       abstain_reason: outcome.abstain_reason,
+      variants: outcome.variants ?? [],
+      translateMs: outcome.translateMs ?? null,
+      warnings: outcome.warnings,
       elapsedMs: Date.now() - started,
     });
     return;

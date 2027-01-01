@@ -54,6 +54,8 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
          rag_min_score = {}\n\
          rag_rerank = {}\n\
          rag_rerank_model = {}\n\
+         # 跨语言检索：非中文问句并跑一条中文子查询（英文实验期设置项）；默认关闭。\n\
+         rag_cross_lingual = {}\n\
          # 上下文检索：off（默认）/ deterministic / model（失败自动降级）；改变会触发全量重建。\n\
          rag_contextual = {}\n\
          # 本地隐私网关：对外发送前遮蔽邮箱/手机号/IPv4/密钥形态串；默认关闭。\n\
@@ -108,6 +110,7 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
         config.rag_min_score,
         config.rag_rerank,
         text(&config.rag_rerank_model),
+        config.rag_cross_lingual,
         text(&config.rag_contextual),
         config.privacy_redact,
         text(&config.assistant_memory),

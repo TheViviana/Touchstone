@@ -105,6 +105,7 @@ pub fn redact_config(config: &AppConfig) -> serde_json::Value {
         "rag_contextual": config.rag_contextual,
         "rag_rerank": config.rag_rerank,
         "rag_rerank_model": config.rag_rerank_model,
+        "rag_cross_lingual": config.rag_cross_lingual,
         "llm_model": config.llm_model,
         "pdf_engine": config.pdf_engine,
         "mineru_mode": config.mineru_mode,

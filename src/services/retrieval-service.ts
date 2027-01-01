@@ -35,7 +35,7 @@ import type { RetrievalServiceDeps } from './retrieval-search';
 export type { RetrievalServiceDeps };
 
 export interface RetrievalService extends RetrievalPort {
-  search(query: string, options?: { topK?: number }): Promise<RetrievalOutcome>;
+  search(query: string, options?: { topK?: number; locale?: Locale }): Promise<RetrievalOutcome>;
 }
 
 /** 内置检索：查询计划/召回/重排/章节补充/扩展拼装见 retrieval-search.ts。 */
@@ -231,7 +231,7 @@ export function createBuiltinCitationSource(deps: BuiltinCitationSourceDeps): Ci
     },
   ): Promise<CitationAnswer> {
     const locale = options.locale ?? DEFAULT_LOCALE;
-    const outcome = await deps.retrieval.search(question);
+    const outcome = await deps.retrieval.search(question, { locale });
     if (outcome.no_evidence && !options.allowGeneral) {
       const refusal = abstainMessage(outcome.abstain_reason, locale);
       options.onDelta?.(refusal);

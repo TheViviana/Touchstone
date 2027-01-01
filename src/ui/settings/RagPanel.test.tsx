@@ -31,6 +31,7 @@ const VALUES: AppConfigValues = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragCrossLingual: false,
   ragContextual: 'off',
   privacyRedact: false,
   assistantMemory: 'keyword',

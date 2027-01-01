@@ -16,6 +16,7 @@ import {
   createTauriPublishLock,
   createTauriPublishStorage,
   createTauriVectorIndex,
+  createTranslateChat,
 } from '@adapters';
 import type { FetchLike, FsPort, InvokeFn, ServiceEndpoints } from '@adapters';
 import { DEFAULT_LOCALE } from '@kernel';
@@ -32,6 +33,7 @@ import {
   createModelAwareCitationSource,
   createNoteCitationLocator,
   createPublishPipeline,
+  createQueryTranslator,
   createRagAdminService,
   createToolLoop,
   createRetrievalService,
@@ -132,7 +134,19 @@ export async function buildRagStack(input: RagStackInput) {
     rankMode: 'fast' as const,
     budgetChars: 6000,
     maxSubQueries: 3,
+    // 跨语言检索：英文实验期设置项，出厂关闭（缺省即今日行为）。
+    crossLingual: endpoints.ragCrossLingual ?? false,
   });
+  // 跨语言子查询翻译：assist 栈在 rag 栈之后构造，无法复用其 translateChat，这里自建一份；
+  // 仅 `crossLingual` 开启且问句非中文时才会被检索服务调用。
+  const translateQuery = createQueryTranslator(
+    createTranslateChat({
+      baseUrl: endpoints.llmUrl,
+      getBaseUrl: () => runtimeConfig.llmUrl,
+      getModel: () => runtimeConfig.llmModel,
+      ...fetchOptions,
+    }),
+  );
   const embedding = createOpenAiEmbedding({
     baseUrl: endpoints.llmUrl,
     model: endpoints.ragEmbedModel,
@@ -166,6 +180,7 @@ export async function buildRagStack(input: RagStackInput) {
     settings: retrievalSettings,
     engine: () => ragEngine,
     model: endpoints.ragEmbedModel,
+    translateQuery,
   });
   const chatPort = {
     chat: (chatInput: Parameters<typeof omlx.chat>[0]) => omlx.chat(chatInput),

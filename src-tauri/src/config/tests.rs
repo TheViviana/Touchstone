@@ -184,6 +184,7 @@ fn minimal_legacy_config_only_five_keys_uses_existing_defaults() {
     assert_eq!(parsed.rag_engine, "builtin");
     assert_eq!(parsed.pdf_engine, "builtin");
     assert!(!parsed.rag_rerank);
+    assert!(!parsed.rag_cross_lingual);
     assert_eq!(parsed.rag_contextual, "off");
     assert_eq!(parsed.rag_self_check, "off");
     assert_eq!(parsed.rag_min_score, 0.0);

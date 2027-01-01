@@ -101,6 +101,7 @@ export type {
   KeywordIndexPort,
   LoadedIndexData,
   ContextGeneratorPort,
+  QueryVariantSource,
   RagChatMessage,
   RagChatPort,
   RerankPort,

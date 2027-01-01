@@ -39,13 +39,19 @@ if (!Number.isFinite(rerankTimeoutMs) || rerankTimeoutMs <= 0) {
 }
 const tag = arg('--tag', `retrieval-${rankMode}`);
 const outPath = arg('--out', `reports/rag-gold/${tag}-retrieval.json`);
+// 跨语言检索（默认关闭）：`--cross-lingual` 开启，翻译模型缺省复用 `--chat-model`。
+const crossLingual = process.argv.includes('--cross-lingual');
+const chatModel = arg('--chat-model', process.env.TOUCHSTONE_CHAT_MODEL ?? 'unused');
+const translateModel = arg('--translate-model', chatModel);
 
 const options = {
   corpus,
   port: 0,
   llmUrl: arg('--llm-url', process.env.TOUCHSTONE_LLM_URL ?? 'http://127.0.0.1:8000'),
   embedModel: arg('--embed-model', process.env.TOUCHSTONE_EMBED_MODEL ?? 'bge-m3-mlx-4bit'),
-  chatModel: arg('--chat-model', 'unused'),
+  chatModel,
+  translateModel,
+  crossLingual,
   apiKey: arg('--api-key', process.env.TOUCHSTONE_LLM_API_KEY),
   temperature: 0,
   maxTokens: 64,
@@ -63,7 +69,7 @@ try {
   const state = await buildState(options, modules);
   process.stdout.write(
     `rag-gold-retrieval: ${state.docs.length} 篇 / ${state.chunks.length} 块 / ${state.dim} 维；` +
-      `rankMode=${rankMode} topK=${topn}\n`,
+      `rankMode=${rankMode} topK=${topn} crossLingual=${crossLingual}\n`,
   );
   const rows = [];
   for (const item of gold.items) {

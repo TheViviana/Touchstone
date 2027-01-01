@@ -87,4 +87,14 @@ export const serviceChatMessages = {
     '章節補充重排失敗，已忽略：{reason}',
     'Section supplement rerank failed and was ignored: {reason}',
   ],
+  'service.chat.retrieval.crossLingualFailed': [
+    '跨语言中文子查询生成失败，已按原查询继续：{reason}',
+    '跨語言中文子查詢生成失敗，已按原查詢繼續：{reason}',
+    'Cross-lingual Chinese sub-query failed; continued with the original query: {reason}',
+  ],
+  'service.chat.retrieval.crossLingualEmpty': [
+    '跨语言中文子查询未得到译文，已按原查询继续',
+    '跨語言中文子查詢未取得譯文，已按原查詢繼續',
+    'Cross-lingual Chinese sub-query returned no translation; continued with the original query',
+  ],
 } as const satisfies MessageCatalog;

@@ -1,4 +1,11 @@
-import type { AbstainReason, RagChunk, RagIndexStatus, RagManifest, VectorHit } from '@kernel';
+import type {
+  AbstainReason,
+  Locale,
+  RagChunk,
+  RagIndexStatus,
+  RagManifest,
+  VectorHit,
+} from '@kernel';
 import type { ChatStreamEvent, ResponseFormat } from './assistant-model';
 import type { CitationSearchHit, CitationVerifyRequest, CitationVerifyResult } from './citations';
 import type {
@@ -69,7 +76,15 @@ export interface RetrievalSettings {
   rankMode?: 'rrf' | 'fast';
   budgetChars: number;
   maxSubQueries: number;
+  /**
+   * 跨语言检索（英文实验期，默认关闭）：非中文问句额外并跑一条中文子查询，
+   * 作为非主查询变体并入既有融合链路（见 docs/proposals/2027-01-01-en-crosslingual-retrieval.md）。
+   */
+  crossLingual?: boolean;
 }
+
+/** 查询变体来源：原问句主查询 / 既有标点与多面拆分的子查询 / 跨语言中文子查询。 */
+export type QueryVariantSource = 'primary' | 'sub' | 'cross-lingual';
 
 export interface RetrievalOutcome {
   query: string;
@@ -90,13 +105,19 @@ export interface RetrievalOutcome {
     doc: string;
     score: number;
     sources: Array<'bm25' | 'vector' | 'rerank'>;
+    /** 该命中首次被哪类查询变体召回（可观测，不参与排序）。 */
+    variant?: QueryVariantSource;
     elapsedMs: number;
   }>;
+  /** 可观测：本次检索实际使用的查询计划及其来源。 */
+  variants?: Array<{ query: string; source: QueryVariantSource }>;
+  /** 可观测：跨语言中文子查询取译文耗时（毫秒）；未触发时不出现。 */
+  translateMs?: number;
 }
 
 /** 检索端口：只读查询与出处校验。 */
 export interface RetrievalPort {
-  search(query: string, options?: { topK?: number }): Promise<RetrievalOutcome>;
+  search(query: string, options?: { topK?: number; locale?: Locale }): Promise<RetrievalOutcome>;
   verifyAnswer(request: CitationVerifyRequest): Promise<CitationVerifyResult>;
 }
 

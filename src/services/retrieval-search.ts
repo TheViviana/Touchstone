@@ -11,7 +11,6 @@ import {
   fastFuse,
   isCrossScript,
   normalizeByMax,
-  planQueryVariants,
   rankSectionChildren,
   rrfFuse,
   searchSectionIndex,
@@ -23,6 +22,8 @@ import {
 import type { FusedHit, Locale, QueryVariant, RagChunk, RagHit, SectionIndex } from '@kernel';
 import { buildAuxiliaryHits } from './retrieval-aux';
 import type { AuxiliaryRankState } from './retrieval-aux';
+import { buildHitTrace, createVariantTracker, planSearchVariants } from './retrieval-crosslingual';
+import { maxScoreOf, messageOf, normalize, outcomeOf, withRerankScore } from './retrieval-outcome';
 import type {
   EmbeddingPort,
   KeywordIndexPort,
@@ -43,6 +44,12 @@ export interface RetrievalServiceDeps {
   now?: () => number;
   /** 检索降级 warning 等可见提示语言，缺省简体。 */
   locale?: Locale;
+  /**
+   * 跨语言子查询（英文实验期，默认关闭）：把非中文问句译成 `target` 指定的语言
+   * （如「中文」）。超时 / 异常 / 空译文由装配层降级为 `null` 或直接抛出，
+   * 服务层记录 warning 后按原查询继续，不阻断既有检索路径。
+   */
+  translateQuery?: (text: string, target: string) => Promise<string | null>;
 }
 
 const SUPPLEMENT_WINDOW = {
@@ -85,56 +92,9 @@ interface QueryRun {
   candidateIds: string[];
 }
 
-function normalize(vector: number[]): number[] {
-  let norm = 0;
-  for (const value of vector) norm += value * value;
-  const length = Math.sqrt(norm);
-  if (length === 0) return vector.slice();
-  return vector.map((value) => value / length);
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function outcomeOf(
-  query: string,
-  started: number,
-  reason: RetrievalOutcome['abstain_reason'],
-  warnings: string[] = [],
-): RetrievalOutcome {
-  return {
-    query,
-    hits: [],
-    no_evidence: true,
-    abstain_reason: reason,
-    warnings,
-    elapsedMs: (globalThis.performance?.now() ?? Date.now()) - started,
-    trace: [],
-  };
-}
-
-function withRerankScore(id: string, base: FusedHit | undefined, score: number): FusedHit {
-  const sources = base?.sources ?? [];
-  return {
-    id,
-    score,
-    sources: sources.includes('rerank') ? [...sources] : [...sources, 'rerank'],
-    sourceScores: { ...(base?.sourceScores ?? {}), rerank: score },
-  };
-}
-
-function maxScoreOf(scores: ReadonlyMap<string, number>): number {
-  let best = 0;
-  for (const score of scores.values()) {
-    if (score > best) best = score;
-  }
-  return best;
-}
-
 export type RetrievalSearch = (
   query: string,
-  options?: { topK?: number },
+  options?: { topK?: number; locale?: Locale },
 ) => Promise<RetrievalOutcome>;
 
 /**
@@ -390,10 +350,14 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     }
   }
 
-  async function search(query: string, options?: { topK?: number }): Promise<RetrievalOutcome> {
+  async function search(
+    query: string,
+    options?: { topK?: number; locale?: Locale },
+  ): Promise<RetrievalOutcome> {
     const started = now();
     const trimmed = query.trim();
     const settings = deps.settings();
+    const messageLocale = options?.locale ?? locale;
     if (deps.engine?.() === 'off') return outcomeOf(trimmed, started, 'engine-off');
     if (trimmed === '') return outcomeOf(trimmed, started, 'no-hit');
 
@@ -402,7 +366,15 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
     const current = await ensureCache(status.loadedFp || status.strategy);
     if (!current || current.chunks.length === 0) return outcomeOf(trimmed, started, 'empty-index');
 
-    const variants = planQueryVariants(trimmed, Math.max(1, settings.maxSubQueries));
+    const plan = await planSearchVariants({
+      query: trimmed,
+      settings,
+      locale: messageLocale,
+      ...(deps.translateQuery ? { translateQuery: deps.translateQuery } : {}),
+      now,
+    });
+    const warnings = plan.warnings;
+    const variants = plan.variants;
     const embedded = await deps.embedding.embed({
       texts: variants.map((variant) => variant.query),
       ...(deps.model ? { model: deps.model } : {}),
@@ -417,8 +389,10 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
 
     const lists: RecallList[] = [];
     const runs: QueryRun[] = [];
+    const tracker = createVariantTracker();
     for (let index = 0; index < variants.length; index += 1) {
       const variant = variants[index]!;
+      const source = plan.sources[index]!;
       const channelLimit = variant.primary
         ? Math.max(1, Math.ceil(settings.pool * 1.5))
         : Math.max(1, Math.ceil(settings.pool * 0.75));
@@ -434,11 +408,13 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
         source: 'vector',
         items: vectorHits.map((hit) => ({ id: hit.chunkId, score: hit.score })),
       });
+      for (const hit of vectorHits) tracker.note(source, hit.chunkId, hit.score);
       const bm25Hits = deps.keyword.search(variant.query, channelLimit);
       lists.push({
         source: 'bm25',
         items: bm25Hits.map((hit) => ({ id: hit.chunk.id, score: hit.score })),
       });
+      for (const hit of bm25Hits) tracker.note(source, hit.chunk.id, hit.score);
       runs.push({
         variant,
         queryVector,
@@ -452,7 +428,6 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
 
     const fused = rrfFuse(lists).filter((hit) => current.byId.has(hit.id));
     const fusedById = new Map(fused.map((hit) => [hit.id, hit]));
-    const warnings: string[] = [];
     let ranked: FusedHit[] = fused;
     let fastState: AuxiliaryRankState | null = null;
     let reranked = false;
@@ -577,13 +552,12 @@ export function createRetrievalSearch(deps: RetrievalServiceDeps): RetrievalSear
       abstain_reason: decision.reason,
       warnings,
       elapsedMs,
-      trace: context.hits.map((hit) => ({
-        chunk_id: hit.chunk_id,
-        doc: hit.doc,
-        score: hit.score ?? 0,
-        sources: hit.sources ?? [],
-        elapsedMs,
+      trace: buildHitTrace(context.hits, elapsedMs, tracker),
+      variants: variants.map((variant, index) => ({
+        query: variant.query,
+        source: plan.sources[index]!,
       })),
+      ...(plan.translateMs !== undefined ? { translateMs: plan.translateMs } : {}),
     };
   }
 

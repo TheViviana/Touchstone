@@ -143,6 +143,7 @@ test('Tauri 分支：读取配置与工作区根目录，注入 Rust 桥与原�
     ragMinScore: 0,
     ragRerank: false,
     ragRerankModel: 'bge-reranker-v2-m3',
+    ragCrossLingual: false,
     ragContextual: 'off',
     privacyRedact: false,
     assistantMemory: 'keyword',

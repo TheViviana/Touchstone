@@ -34,6 +34,7 @@ test('配置值优先于 Vite 变量，四项各自独立生效', () => {
     ragMinScore: 0,
     ragRerank: false,
     ragRerankModel: 'bge-reranker-v2-m3',
+    ragCrossLingual: false,
     ragContextual: 'off',
     privacyRedact: false,
     assistantMemory: 'keyword',
@@ -80,6 +81,7 @@ test('配置与 Vite 变量都缺省时回落到审计前的旧默认值', () =>
     ragMinScore: 0,
     ragRerank: false,
     ragRerankModel: 'bge-reranker-v2-m3',
+    ragCrossLingual: false,
     ragContextual: 'off',
     privacyRedact: false,
     assistantMemory: 'keyword',
@@ -101,6 +103,13 @@ test('空白串与非法类型视为未配置，继续往下一层回落', () =>
   expect(endpoints.llmUrl).toBe(LEGACY_ENDPOINTS.llmUrl);
   expect(endpoints.ragToolsDir).toBe('');
   expect(endpoints.ragPython).toBe(LEGACY_ENDPOINTS.ragPython);
+});
+
+test('跨语言检索开关只认布尔 true，缺省关闭', () => {
+  expect(resolveServiceEndpoints(null, {}).ragCrossLingual).toBe(false);
+  expect(resolveServiceEndpoints({ rag_cross_lingual: true }).ragCrossLingual).toBe(true);
+  expect(resolveServiceEndpoints({ rag_cross_lingual: 'true' }).ragCrossLingual).toBe(false);
+  expect(resolveServiceEndpoints({ rag_cross_lingual: 1 }).ragCrossLingual).toBe(false);
 });
 
 test('值两侧空白被裁掉，避免拼进 argv 时变成非法路径', () => {

@@ -6,6 +6,7 @@ import type { EmbeddingPort, RetrievalSettings } from '@ports';
 import { DEFAULT_CHAT_PREFERENCES } from './chat-preferences';
 import { resolveChatSystemPrompt } from './model-chat';
 import { createBuiltinCitationSource, createRetrievalService } from './retrieval-service';
+import type { RetrievalService } from './retrieval-service';
 
 const HANS_DEFAULT_PROMPT = [
   '你是砚（Touchstone）的知识库助手，严格遵守以下规则：',
@@ -252,4 +253,34 @@ test('abstain 拒答文案按 locale 返回，不追加输出语言指令', asyn
   const hant = await source.streamAsk!('任意問題', { locale: 'zh-Hant', onDelta: vi.fn() });
   expect(hant.answer).toBe('檢索引擎已關閉，未檢索知識庫。');
   expect(chat.chat).not.toHaveBeenCalled();
+});
+
+test('内置引用源把 locale 透传给检索 search 选项（缺省 zh-Hans）', async () => {
+  const calls: Array<{ query: string; options?: { topK?: number; locale?: string } }> = [];
+  const retrieval = {
+    search: vi.fn(async (query: string, options?: { topK?: number; locale?: string }) => {
+      calls.push({ query, ...(options ? { options } : {}) });
+      return {
+        query,
+        hits: [],
+        no_evidence: true,
+        abstain_reason: 'no-hit' as const,
+        warnings: [],
+        elapsedMs: 0,
+        trace: [],
+      };
+    }),
+    verifyAnswer: vi.fn(),
+  } as unknown as RetrievalService;
+  const chat = chatFake();
+  const source = createBuiltinCitationSource({
+    retrieval,
+    chat: { chat: chat.chat, stream: chat.stream },
+  });
+  await source.ask('What is a backup?', { locale: 'en' });
+  await source.ask('备份策略');
+  expect(calls).toEqual([
+    { query: 'What is a backup?', options: { locale: 'en' } },
+    { query: '备份策略', options: { locale: 'zh-Hans' } },
+  ]);
 });

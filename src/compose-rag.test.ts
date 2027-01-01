@@ -27,6 +27,7 @@ const endpoints: ServiceEndpoints = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'test-rerank',
+  ragCrossLingual: false,
   ragContextual: 'off',
   privacyRedact: false,
   assistantMemory: 'keyword',

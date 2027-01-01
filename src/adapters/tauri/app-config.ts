@@ -21,6 +21,7 @@ export interface AppConfigPayload {
   rag_min_score?: unknown;
   rag_rerank?: unknown;
   rag_rerank_model?: unknown;
+  rag_cross_lingual?: unknown;
   rag_contextual?: unknown;
   privacy_redact?: unknown;
   assistant_memory?: unknown;
@@ -67,6 +68,8 @@ export interface ServiceEndpoints {
   ragMinScore: number;
   ragRerank: boolean;
   ragRerankModel: string;
+  /** 跨语言检索：非中文问句并跑一条中文子查询（英文实验期开关，出厂关闭）。 */
+  ragCrossLingual: boolean;
   ragContextual: 'off' | 'deterministic' | 'model';
   privacyRedact: boolean;
   assistantMemory: 'off' | 'keyword' | 'vector';
@@ -97,6 +100,7 @@ export const LEGACY_ENDPOINTS: Readonly<ServiceEndpoints> = {
   ragMinScore: 0,
   ragRerank: false,
   ragRerankModel: 'bge-reranker-v2-m3',
+  ragCrossLingual: false,
   ragContextual: 'off',
   privacyRedact: false,
   assistantMemory: 'keyword',
@@ -160,6 +164,7 @@ export function resolveServiceEndpoints(
     ragMinScore: pickNonNegative(config?.rag_min_score, LEGACY_ENDPOINTS.ragMinScore),
     ragRerank: config?.rag_rerank === true,
     ragRerankModel: pick(config?.rag_rerank_model) ?? LEGACY_ENDPOINTS.ragRerankModel,
+    ragCrossLingual: config?.rag_cross_lingual === true,
     ragContextual: pickThree(config?.rag_contextual, ['off', 'deterministic', 'model'], 'off'),
     privacyRedact: config?.privacy_redact === true,
     assistantMemory: pickThree(config?.assistant_memory, ['off', 'keyword', 'vector'], 'keyword'),
