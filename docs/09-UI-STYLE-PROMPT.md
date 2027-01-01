@@ -609,18 +609,18 @@ body {
 
 ---
 
-## 8. 液态玻璃：可选开关（默认关；开启后 3px 边带 + 5px 内部磨砂）
+## 8. 液态玻璃：可选开关（默认关；开启后 3px 边带 + 12px 内部磨砂；面无框、只留控件描边；中性冷雾背景）
 
-令牌保留，不删除；默认关时必须与普通卡片完全一致（实色、无模糊、无动态背景）。开启 `html[data-material='on']` 时，整页所有界面窗口、卡片与浮层统一变为液态玻璃，而不是只作用于浮层。
+令牌保留，不删除；默认关时必须与普通卡片完全一致（实色、无模糊、无动态背景、保留常规描边）。开启 `html[data-material='on']` 时，整页所有界面窗口、卡片与浮层统一变为液态玻璃，而不是只作用于浮层；玻璃模式下**面板/卡片/浮层/分隔线/徽章一律不描边，只有按钮、输入框、分段控件等控件保留描边，固定分组按钮共用一条外框**（ADR 0097）；**动态背景为低饱和中性冷灰/雾蓝，持续提高冷光对比、累计下调透光约 10% 并把内部磨砂收到 10px 让质感更通透，浅色为高明度冷雾白底上的冰蓝冷光，橙色只留给界面强调色**（ADR 0098/0099/0100/0101）；**液态玻璃开启时所有浮窗去掉外投影**（ADR 0100）。
 
-**四参数（ADR 0095，浅深两色共用）**
+**四参数（ADR 0096 修订 ADR 0095，浅深两色共用）**
 
-| 参数          | 值  | 作用                                 |
-| ------------- | --- | ------------------------------------ |
-| `--band`      | 3px | 最外清晰边带宽度（内缩量）           |
-| `--lens-blur` | 5px | 内部磨砂模糊半径                     |
-| `--ring-blur` | 1px | 边缘带采样位移（边缘见光的唯一来源） |
-| `--chroma`    | 0   | 色散/彩边/顶光/内影全部归零          |
+| 参数          | 值   | 作用                                             |
+| ------------- | ---- | ------------------------------------------------ |
+| `--band`      | 3px  | 最外清晰边带宽度（内缩量，沿用 v2）              |
+| `--lens-blur` | 10px | 内部磨砂模糊半径（ADR 0101 由 12px 收到 10px）   |
+| `--ring-blur` | 2px  | 边缘带采样位移（边缘见光的折射采样）             |
+| `--chroma`    | 0.35 | 左右 1px 冷色色散边强度（冰蓝/冷紫，0 即无色散） |
 
 **几何冻结（材质开关不得改布局）**
 
@@ -631,14 +631,27 @@ body {
 
 **三层实现（全部是容器内部的绝对定位覆盖层，不改 DOM、不改状态判定区）**
 
-- `::before`：`inset: var(--band)`，铺 `--glass-tint` 底色 + `var(--glass-panel-blur)`，于是最外 3px 保持清晰、内部是 5px 磨砂。底色因此从容器搬到覆盖层，容器自身 `background-color: transparent`。
-- `::after`：`inset: 0`、`border: var(--band) solid transparent`，用 `linear-gradient(#000 0 0) content-box` 与 `border-box` 两层 mask 加 `mask-composite: exclude` 挖出 band 环，只在该环上做 `var(--glass-ring-blur)` 的 1px 采样。
-- 容器自身：只留 `border: 1px solid var(--line)` 的发丝边；`--glass-border` 不得为 `transparent`，收口阴影（顶光 / 内影 / 接触影 / 短影）全部 `none` / `transparent`。
-- 面板与浮层用负层级（`z-index: -1`），文档顺序让环压在底色之上；面板内嵌卡片不是层叠上下文，环用 `z-index: 0` 画在内容之上、只覆盖内边距最外 3px 一圈，不进入文字区。
+- `::before`：`inset: var(--band)`，铺 `--glass-tint` 底色 + `var(--glass-panel-blur)`，于是最外 3px 保持清晰、内部是 10px 磨砂（ADR 0101）。底色因此从容器搬到覆盖层，容器自身 `background-color: transparent`。
+- `::after`：`inset: 0`、`border: var(--band) solid transparent`，用 `linear-gradient(#000 0 0) content-box` 与 `border-box` 两层 mask 加 `mask-composite: exclude` 挖出 band 环，只在该环上做 `var(--glass-ring-blur)` 的 2px 纯模糊采样（不加 `saturate`/`brightness`，避免暗色热区被放大成霓虹边）。
+- 容器自身：`border` 只保留 1px 宽度占位、颜色透明（`--glass-border: transparent`，ADR 0097）；面板方向光用 1px `inset` 阴影表达（上缘镜面高光 + 顶部柔和内发光 + 下缘内阴影 + 左右 1px 冷色色散边：冰蓝/冷紫），不铺 `background-image` 渐变。静态面板、内嵌卡与浮窗均无外投影（浮窗 `--glass-pop-shadow: none`，ADR 0100）。
+- 面板与浮层用负层级（`z-index: -1`），文档顺序让环压在底色之上。面板内嵌卡与列表行（`.stat`、`.rail-link`、`.coverage-card` 等）**关闭 `::after` 边缘环**，内阴影只留顶部 1px 柔光 + 顶部内发光（去掉下缘/左右 1px 内边），避免小卡片四周的 1px 线或 3px 提亮带看起来仍像描边。
+
+**面无框与控件描边（ADR 0097）**
+
+- 面：面板/卡片/浮层/标题栏/状态栏/侧栏去掉描边，分块靠 3px 缝隙、玻璃底色厚度与顶部柔光；`.note-header__row--sub`、`.tag-filter`、`.verdict-filter`、`.rail-sec`、`.chat-head`、`.settings-nav`、`.chat-header-menu__section + .chat-header-menu__section` 等结构分隔线在玻璃模式下透明；只读徽章 `.publish-pill`、`.status-pill:not(.status-pill--editable)`、`.note-tools__status` 只留底色不描边。Markdown 正文表格/代码/引用与告警条（error banner、advisory）保留边框。
+- 控件：默认 `.button`、输入框/下拉、`.status-pill--editable` 等继续用 `--glass-edge: var(--line)` 描边；悬停只换底色与顶部内高光，不再给面加描边。
+- 分组按钮：`.seg` 天然共用一条外框；侧栏 `.verdict-filter` 用 `::before` 绝对定位画共用外框（`inset: 3px 8px`、1px `--glass-edge`、`--r-ctl`、`--glass-control` 底），内部 `.chip` 无边框、选中 `--accent-soft`、悬停 `--glass-state`，不改变任何元素 rect。标签筛选 `.tag-filter__chips` 可能换行，采用无描边浅底胶囊（`--glass-control`，选中 `--accent-soft`），不套整组大外框。
+
+**控件与玻璃小格（ADR 0102）**
+
+- 新增明暗令牌（只写 `inset` 1px 高光/内影，不铺渐变、不加外投影）：浅色 `--glass-control-highlight: rgb(255 255 255 / 82%)`、`--glass-control-shade: rgb(23 33 48 / 6%)`、`--glass-control-active-bg: rgb(255 255 255 / 92%)`、`--glass-tile-bg: rgb(255 255 255 / 68%)`；深色高光 16%、内影 22%、选中底 16%、`--glass-tile-bg: rgb(255 255 255 / 7%)`。派生 `--glass-control-shadow`（上下各 1px）、`--glass-control-active-shadow`、`--glass-pressed-shadow`（顶部内凹+底部反光）、`--glass-recessed-shadow`、`--glass-tile-shadow`、`--glass-accent-shadow`；降透明回落时全部置 `none`/实色。
+- 按钮/状态：默认 `.button` 用控件内影，active 用按下内影；主/危险按钮用 `--glass-accent-shadow`；软按钮用 `--glass-control-shadow`；`.status-pill--editable`、`.rail-article__back`、`.rail-tag`、`.rail-tag-add` 用 `--glass-control` 底 + 控件内影；`.seg` 外层改用 `--glass-control` 底、`--glass-edge` 边与控件内影，当前段用 `--glass-control-active-bg` + 选中内影（不置 `none`），非当前段 hover 用 `--glass-state`。
+- 共用外框与输入槽：`.verdict-filter::before` 加控件内影；`.tag-filter__chips .chip` 用 `--glass-control` 底+控件内影，选中用 `--accent-soft` + `--glass-state-shadow`；`.input`、`.chat-composer`、`.settings-nav__search` 未聚焦时用 `--glass-recessed-shadow` 表达凹槽。
+- 玻璃小格：`.stat`、`.knowledge-stat`、`.rail-link`、`.concept` 用 `--glass-tile-bg` + `--glass-tile-shadow`（上下各 1px 内高光/内影），让无框面板上的小格有清晰边界与薄玻璃厚度；`.rail-link:hover`、`.concept[data-open='true']` 等既有状态规则保持更高优先级。所有控件和小格仍无外投影、无边框（控件保留 `--glass-edge` 描边）。
 
 **可读性下限**
 
-磨砂从 24px 降到 5px 后正文会明显透过来，`--pop-bg` 与 `--surface-1` 的混合比例不得低于 72%：浅色面板 72%、卡片 78%、内嵌槽 84%、rail 72%、chrome 76%、正文面板 82%、浮层 96%；深色同档，且只 `blur()`，不叠 `saturate` / `brightness`。
+磨砂调整为 10px 后底色按主题分层（ADR 0096 第 4 条，ADR 0099 下调约 6%，ADR 0101 再下调约 4% 提升通透度）：浅色 `surface-1` 58%、`surface-2` 63%、`surface-3` 70%、rail 54%、chrome 57%、正文面板 69%、浮层 94%、控件 78%；深色 `surface-1` 62%、`surface-2` 66%、`surface-3` 73%、rail 60%、chrome 63%、正文面板 72%、浮层 94%、控件 12%。浅深内部磨砂都只 `blur()`，不叠 `saturate` / `brightness`（ADR 0098）；边缘环同样纯模糊，只有背景画布保留 `blur(1px) saturate(1.02) contrast(1.12)` 的冷雾对比滤镜（ADR 0101）。
 
 ```css
 html[data-material='off'],
@@ -651,53 +664,68 @@ html:not([data-material]) {
   --glass-inner-blur: none;
   --glass-border: var(--line);
   --glass-panel-shadow: var(--specular);
+  --glass-inner-shadow: none;
   --glass-pop-shadow: var(--shadow-pop);
+  --glass-state-shadow: none;
 }
 
-/* 四参数只管几何与模糊，浅深两色共用。 */
+/* v3 四参数：边带宽不变，磨砂 10px（ADR 0101）、边缘采样 2px、色散 0.35，浅深共用。 */
 html[data-material='on'] {
   --band: 3px;
-  --lens-blur: 5px;
-  --ring-blur: 1px;
-  --chroma: 0;
-  --glass-ring-blur: blur(var(--ring-blur)) saturate(1.6) brightness(1.22) contrast(1.06);
+  --lens-blur: 10px;
+  --ring-blur: 2px;
+  --chroma: 0.35;
+  --glass-ring-blur: blur(var(--ring-blur));
+  /* 冷雾配色：色散两侧都走冷色（冰蓝/冷紫），橙色只留给界面强调色。 */
+  --glass-chroma-cool: rgb(150 195 255 / calc(var(--chroma) * 0.42));
+  --glass-chroma-warm: rgb(178 170 255 / calc(var(--chroma) * 0.34));
 }
 
-/* 浅色：厚度 面板 72% < 卡片 78% < 内嵌槽 84% < 浮层 96%，正面平整。 */
+/* 浅色：面板 58% < 卡片 63% < 内嵌槽 70% < 浮层 94%，正文面板 69%。 */
 html[data-theme='light'][data-material='on'] {
-  --surface-1: color-mix(in srgb, var(--surface-1-solid) 72%, transparent);
-  --surface-2: color-mix(in srgb, var(--surface-2-solid) 78%, transparent);
-  --surface-3: color-mix(in srgb, var(--surface-3-solid) 84%, transparent);
-  --pop-bg: color-mix(in srgb, var(--surface-1-solid) 96%, transparent);
-  --pop-blur: var(--glass-panel-blur);
-  --glass-panel-blur: blur(var(--lens-blur)) saturate(1.08) brightness(1.01);
-  --glass-inner-blur: blur(var(--lens-blur)) saturate(1.04) brightness(1.01);
-  --glass-border: var(--line);
-  --glass-panel-shadow: none;
-  --glass-inner-shadow: none;
-  --glass-pop-shadow: none;
-}
-
-/* 深色：材质基准，只模糊不提色。 */
-html[data-theme='dark'][data-material='on'] {
-  --surface-1: color-mix(in srgb, var(--surface-1-solid) 72%, transparent);
-  --surface-2: color-mix(in srgb, var(--surface-2-solid) 78%, transparent);
-  --surface-3: color-mix(in srgb, var(--surface-3-solid) 84%, transparent);
-  --pop-bg: color-mix(in srgb, var(--surface-1-solid) 96%, transparent);
+  --surface-1: color-mix(in srgb, var(--surface-1-solid) 58%, transparent);
+  --surface-2: color-mix(in srgb, var(--surface-2-solid) 63%, transparent);
+  --surface-3: color-mix(in srgb, var(--surface-3-solid) 70%, transparent);
+  --pop-bg: color-mix(in srgb, var(--surface-1-solid) 94%, transparent);
   --pop-blur: var(--glass-panel-blur);
   --glass-panel-blur: blur(var(--lens-blur));
   --glass-inner-blur: blur(var(--lens-blur));
-  --glass-border: var(--line);
-  --glass-panel-shadow: none;
-  --glass-inner-shadow: none;
+  --glass-border: transparent;
+  --glass-panel-shadow:
+    inset 0 1px 0 var(--glass-specular-top), inset 0 2px 14px rgb(255 255 255 / 24%),
+    inset 0 -1px 0 var(--glass-specular-bottom), inset 1px 0 0 var(--glass-chroma-cool),
+    inset -1px 0 0 var(--glass-chroma-warm);
+  --glass-inner-shadow:
+    inset 0 1px 0 var(--glass-inner-top), inset 0 1px 10px rgb(255 255 255 / 18%);
   --glass-pop-shadow: none;
+  --glass-state-shadow: inset 0 1px 0 var(--glass-inner-top);
+}
+
+/* 深色：材质基准，只模糊不提色；内部磨砂不叠 saturate/brightness。 */
+html[data-theme='dark'][data-material='on'] {
+  --surface-1: color-mix(in srgb, var(--surface-1-solid) 62%, transparent);
+  --surface-2: color-mix(in srgb, var(--surface-2-solid) 66%, transparent);
+  --surface-3: color-mix(in srgb, var(--surface-3-solid) 73%, transparent);
+  --pop-bg: color-mix(in srgb, var(--surface-1-solid) 94%, transparent);
+  --pop-blur: var(--glass-panel-blur);
+  --glass-panel-blur: blur(var(--lens-blur));
+  --glass-inner-blur: blur(var(--lens-blur));
+  --glass-border: transparent;
+  --glass-panel-shadow:
+    inset 0 1px 0 var(--glass-specular-top), inset 0 2px 16px rgb(255 255 255 / 6%),
+    inset 0 -1px 0 var(--glass-specular-bottom), inset 1px 0 0 var(--glass-chroma-cool),
+    inset -1px 0 0 var(--glass-chroma-warm);
+  --glass-inner-shadow:
+    inset 0 1px 0 var(--glass-inner-top), inset 0 1px 10px rgb(255 255 255 / 5%);
+  --glass-pop-shadow: none;
+  --glass-state-shadow: inset 0 1px 0 var(--glass-inner-top);
 }
 ```
 
-- 一个状态：`--glass-state` / `--glass-state-edge` 统一悬停、选中、展开的薄玻璃；主色只表达当前选中，不再各自造高光或投影。输入框与默认按钮是浅玻璃槽（`--glass-control` + 发丝边），焦点仍由主色边承担。
+- 一个状态：`--glass-state` / `--glass-state-shadow`（顶部内高光）统一悬停、选中、展开的薄玻璃；悬停不再给面加描边（`border-color: transparent`），主色只表达当前选中，不再各自造高光或投影。输入框是凹入的浅玻璃槽（`--glass-control` + `--glass-edge` 发丝边 + `--glass-recessed-shadow`）；嵌套在玻璃槽外壳内的 `.input`（如设置左栏「搜索设置」）只由外层壳承担玻璃，内层输入保持透明、无框、无内影（CL-410）。按钮/分段/小格的凸起明暗由 ADR 0102 令牌承担，焦点仍由主色边承担。
 - 打开方式：设置中心「外观与窗口」开关，只认 `<html data-material>`；默认必须是 `off`。关闭时 `--band` / `--lens-blur` / `--ring-blur` / `--chroma` 全部归零、不挂动态背景、零 GPU 开销，圆角缝隙为 12/10/3px 且与开启时完全一致。
-- `prefers-reduced-transparency: reduce` 时同样把四参数归零、`--surface-*` 回落 `--*-solid` 实色。
-- 动态背景组件、配色与运动不换：只把 `.liquid-backdrop .fluid-backdrop` 的 CSS 模糊降到 `filter: blur(1px) saturate(1.18); transform: scale(1.03)`。
+- `prefers-reduced-transparency: reduce` 时同样把四参数归零、`--surface-*` 回落 `--*-solid` 实色，方向光/内阴影/状态内高光一并回落，浮窗保持无外投影（ADR 0100），并恢复 `--glass-border: var(--line)` 常规描边。
+- 动态背景：组件与运动不变，配色为低饱和中性冷灰/雾蓝（`PALETTES` 深色石墨蓝灰底上的冷蓝微光、浅色高明度冷雾白底上的冰蓝冷光，橙色只留给界面强调色），两侧均拉开底与冷光的明暗对比、浅色控制饱和避免大块蓝雾（ADR 0099/0100/0101）；`MOTION.page.power` 从原始 0.82 压到 0.70、回调 0.76、再到 0.80 平衡压暗与通透；画布滤镜 `.liquid-backdrop .fluid-backdrop { filter: blur(1px) saturate(1.02) contrast(1.12); transform: scale(1.03); }`；30fps 节流、`prefers-reduced-motion` 停帧与像素上限不变。
 
 ## 9. 细节打磨 20 条（「效果不好」多半差在这些地方）
 
@@ -752,7 +780,7 @@ html[data-theme='dark'][data-material='on'] {
 - [ ] 左导航 52px 卡、36×36 圆角 9、18px 线性 SVG、无文字、无 Unicode 字符。
 - [ ] 点击「收起知识库」后：知识库列消失、编辑卡补位、没有任何 44px 竖条或竖排字；「展开知识库」按钮仍在编辑卡工具栏左端；审核台同理在右端。
 - [ ] 视图切换、结论检验、审核台页签都是 seg（无边框按钮排）。
-- [ ] 所有卡片 `box-shadow` 只有 `--specular` 或 none；浮层为 `--shadow-pop`，命令面板/弹窗为 `--shadow-window`。
+- [ ] 所有卡片 `box-shadow` 只有 `--specular` 或 none；默认模式浮层为 `--shadow-pop`，命令面板/弹窗为 `--shadow-window`；液态玻璃开启后浮窗一律无外投影（ADR 0100）。
 - [ ] `data-material="off"` 下任何元素都没有 `backdrop-filter`，卡片全为实色；改成 `on` 后所有窗口真实磨砂（`backdrop-filter` + 渐变 `::after` 高光边 + 20px 圆角/8px 缝隙）、内嵌卡片轻模糊并透出流体背景，画布仅 `blur(1px)`，设置/暂存/灯箱弹层挂在 `document.body` 且不被裁剪；`prefers-reduced-transparency` 下回落实色与原圆角。
 - [ ] 编辑器贴满编辑卡，无独立边框、无聚焦变色；`panel-label`、`sidebar--collapsed`、`rail--collapsed`、`rail__toggle`、`button--chip` 相关 CSS 已删。
 - [ ] 1440×900 浅 / 深 + 1024×768 截图核对：无溢出、无截断、无错位；三栏标题基线齐平。
