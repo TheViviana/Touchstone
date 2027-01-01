@@ -7,6 +7,7 @@ export * from './chunk';
 export * from './bm25';
 export * from './fusion';
 export * from './context';
+export * from './crosslingual';
 export * from './aux-select';
 export * from './sections';
 export * from './manifest';
