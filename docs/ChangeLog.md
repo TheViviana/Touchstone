@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-433 · 2027-01-02 · 设置界面 · 修复 Linux 英文一级页签横向溢出与桌面 E2E 模型发现断言
+
+- 依据：推送 7ac0edd 后 CI 运行 53175334780：e2e job 在 `e2e/layout-en.spec.ts` 英文 1280×720 / 1024×680 断言 `.settings-primary-tabs 931/898` 横向溢出（Linux 字体比 macOS 宽）；e2e-desktop job 在 RB-13 等待 `model-options-status` 包含旧文案 `mock-chat` 超时（实际已是 CL-432 的短状态「已发现 2 个模型」）。
+- 改动文件：`src/styles/features/settings-page.css`（新增 `html[lang='en']` 下 `.settings-primary-tabs` 横向内边距 20→12、gap 2→0 与 `.settings-primary-tabs__tab` gap 5→4、内边距 8→6，减少约 56px 宽度；281→292 行）、`scripts/e2e-desktop/flows.mjs`（RB-13 等待并断言 `model-options-status` 显示「已发现 2 个模型」）、`e2e/visual.spec.ts-snapshots/settings-general-en.png`、`settings-general-en-1024.png`、`settings-models-en.png`（英文页签收紧后重生成）、`docs/baselines/css-lines.json`（`settings-page.css` 281→292）、`docs/09-UI-STYLE-PROMPT.md`（英文页签策略与行数同步）、本条目。
+- 验证命令与结果：`pnpm exec playwright test e2e/layout-en.spec.ts` → 18 passed；`pnpm exec playwright test e2e/visual.spec.ts -g "设置通用面板英文快照|设置通用面板英文 1024 快照|设置模型面板英文快照" --update-snapshots=all` → 3 passed（重生成 `settings-general-en-darwin.png`、`settings-general-en-1024-darwin.png`、`settings-models-en-darwin.png`）；`pnpm build` 成功；`pnpm gate:bundle-size` ok（js gzip 1536490 B、css gzip 32091 B）；`pnpm gate:file-size` ok；`pnpm gate:changelog` ok（CL-001..CL-433）；`pnpm gate:docs` ok；`pnpm test:gates` → 268/268 通过；`pnpm test:e2e` → 63 passed；`pnpm check` → `[check] all steps passed`（Rust 362 passed）。
+- 结论：通过。Linux 英文一级页签不再横向溢出，桌面 E2E 模型发现断言与精简后的短状态一致；本地布局、视觉快照、门禁与全量检查通过，待重新推送后由 GitHub Actions 复验。
+- 遗留项：Linux 真实桌面 E2E 结果以重新推送后的 GitHub Actions 为准；Linux 真实桌面 E2E 由重新推送后的 GitHub Actions 复验。
+
 ### CL-432 · 2027-01-02 · 设置界面 · 模型提示去长列表、回答与生成数值 2×2、知识与导入减少空白
 
 - 依据：用户附两张截图与说明——截图1模型选择框下方「可用模型：…」长文本用不上，要求去掉；截图2「回答与生成」列中温度、最大输出 tokens、AI 回答召回条数（topK）、AI 回答相似度阈值四项纵排，要求改为该列内两列显示节省空间；「知识与导入」界面空白区域偏多，要求优化显示。保持配置键、持久化格式、保存流程、搜索/深链与三语键位不变。

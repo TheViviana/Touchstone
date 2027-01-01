@@ -278,3 +278,14 @@
   gap: 8px;
   margin-top: 6px;
 }
+
+/* 英文分区名较长：收紧页签间距，保证 6 个一级分区在 900px 弹窗内一屏排下。 */
+html[lang='en'] .settings-primary-tabs {
+  gap: 0;
+  padding-inline: 12px;
+}
+
+html[lang='en'] .settings-primary-tabs__tab {
+  gap: 4px;
+  padding: 0 6px;
+}

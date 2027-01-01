@@ -221,8 +221,8 @@ export async function runSession4(driver, envPaths, ctx) {
   await ctx.check('RB-13', async () => {
     await openSettingsPage(driver, 'models');
     await waitVisible(driver, 'settings-panel-models', 15_000);
-    const options = await driver.waitForText('model-options-status', 'mock-chat', 30_000);
-    assert(options.includes('mock-chat'), `模型发现文案未列出 mock-chat：${options}`);
+    const options = await driver.waitForText('model-options-status', '已发现 2 个模型', 30_000);
+    assert(options.includes('已发现 2 个模型'), `模型发现状态不符：${options}`);
     await waitVisible(driver, 'llm-key-status', 15_000);
     await driver.waitForText('llm-key-status', '已配置', 15_000);
   });
