@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-400 · 2027-01-01 · RAG 检索 · 跨语言检索四项决策落定，P0 纯函数落地，候选② 实测排除
+
+- 依据：CL-399 遗留项①（4 项待拍板）与用户 2027-01-01 的拍板——①进 P0；②中文子查询「模型为主 + 超时降级」；③英文界面给可见开关、先只留设置字段；④并行评估候选②（中文文档补英文摘要块）。
+- 改动文件：`src/kernel/rag/crosslingual.ts`（新增纯函数 `countScriptChars` / `needsCrossLingualVariant` / `mergeCrossLingualVariant`：CJK 占比 < 0.2 且拉丁字母 ≥ 3 判为外语问句；译文空 / 无中文 / 归一化后重复则计划不变；超 `maxSubQueries` 时先丢末尾 secondary、primary 永不挤掉）、`src/kernel/rag/crosslingual.test.ts`（新增 8 条用例，覆盖中英混排、过短输入、去重、上限腾位、不修改入参）、`src/kernel/rag/index.ts`（导出新模块）、`Prompt.md`（用例规格 2229→2237、运行时 2239→2247、335→336 文件）、`docs/proposals/2027-01-01-en-crosslingual-retrieval.md`（状态改已定案、新增第 9 节决策记录与第 10 节候选②实测评估、3.3 节补实测结论）、`docs/08-RAG-REGRESSION.md`（诊断小节补「已定案」与「候选② 已实测排除」两条）、`docs/ChangeLog.md` 本条目。`config/quality-gates.json`、语料锁与语料、中英金样、两套历史 jsonl、产品默认模型与 `locale` 缺省、版本号均未动；检出层（ports / services / 装配）本轮未接线，问句判定与合并函数尚无调用方。
+- 验证命令与结果：`pnpm vitest run src/kernel/rag` → 78 passed（含新增 8 条）、`pnpm vitest run src/kernel/rag/crosslingual.test.ts` → 8 passed；`pnpm gate:baseline` ok（用例 2237）、`gate:test-count` ok（2247/2237/336）、`gate:file-size` ok、`gate:i18n` ok（ui 134 / messages 44）、`pnpm test:gates` 通过；pre-commit 的 format:check / eslint / tsc / gate:versions / gate:file-size 全过。候选② 评估实测（未建索引，直接调 `http://127.0.0.1:8000` 的 `bge-m3-mlx-4bit` 与 `Qwen3.5-9B-OptiQ-4bit`，温度 0）：英文问句 ↔ 中文 `export-ignore` 块 `0.6086`、↔ 该块英文转写 `0.6235`（+0.0149）、↔ 整篇 90 词英文摘要 `0.4849`（−0.1237）、↔ 无关块 `0.4276`；译文问句 ↔ 同一块 `0.7055`（+0.0969）；整篇摘要 6.12/6.14 s（113 输出 token）、块级转写 13.61/13.65 s（256 输出 token）、120 条 760 字摘要嵌入 2.06 s、问句翻译 1.57/1.71 s。
+- 结论：通过（决策落档 + P0 零行为变化落地）。代码提交 `05cc6e3`，文档提交见本条所在提交。① 的查询侧收益有实测支撑（译成中文后与目标块相似度 +0.0969），② 在 `B05` 上为负收益且索引 / 历史代价最大，正式排除，方向若要用只能是「按需块级转写」。当前无 live 读数需求：P0 不改变 `search()` 行为，英文基线仍以 en-s11（0.9333 / citation 1.0000）为最新正式口径。
+- 遗留项：①P1 接线未做（`RetrievalSettings.crossLingual`、`RetrievalServiceDeps.translateQuery`、`search()` 取变体、`retrieval-service` 传 `locale`、`compose-rag` 装配 8 s 超时降级、gold 桥诊断字段），落地后按评审稿第 4 节跑 en-s12 / en-s13 与中文 zh-xl-p1、`perf:rag` 前后对照，未达标即按第 5 节回退；②③ 项「可见开关」的界面落地等英文界面正式上线；③设置项字段本身属 P1，尚未进配置；④`F05`、`F14`、`F27`、`M13`、`B04` 模型侧漏答与 `F08` 目录页引用口径项未动。
+
 ### CL-399 · 2027-01-01 · RAG 评测 · 新增英文跨语言检索增强（方案①）评审稿，不改代码
 
 - 依据：CL-398 遗留项①——英文跨语言检索增强须「先定方案再改代码」；用户明确要求「按方案①（英文问句并跑中文子查询再合并排序）先出一份方案文档，含改动点、验收口径、回退方式，不直接改代码」。
