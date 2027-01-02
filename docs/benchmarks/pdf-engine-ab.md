@@ -157,3 +157,24 @@ pnpm bench:pdf --set real --engine mineru --out docs/benchmarks/results/2026-12-
 - 2026-12-29（CL-303，表格结构化重建）：`pdf-table.ts` 接入 `pdf-layout.ts` 后，同一 120 页真实样本 `pnpm bench:pdf --engine builtin` 实测：`verdict=reference`、`chars source/output=89084/89059`（ratio 0.9997）、`tables 32/32`、`tableRows 186/186`、`tableCells 642/642`、`headings 184/184`、`paragraphReflow {intraPairs:1076, brokenPairs:30, rate:0.0279}`；归一化内容字符比对相对表格化前 `missing=0, added=14`（转义符）；样本验收输出 99236 字符、页标记 120、T1 0、T2 54、T4 0、T3 5/8。
 
 - 2026-12-29（CL-304，表格遗留收口）：跨列溢出行按物理片段拆回两列、跨页续表去重表头并并回页首部分行、横向合并单元格输出 HTML `colspan`、表内链接还原为行内链接、表后紧邻正文按字号与列起点偏差移出表格。同一 120 页真实样本 `pnpm bench:pdf --engine builtin` 实测：`verdict=reference`、`chars source/output=89084/89036`（ratio 0.9995，较上一波少的 23 字符为两处重复表头去重）、`tables 31/31`、`tableRows 185/185`、`tableCells 626/626`、`headings 184/184`、`paragraphReflow {intraPairs:1076, brokenPairs:30, rate:0.0279}`；样本验收输出 99213 字符、页标记 120、T1 0、T2 54、T4 0、T3 5/8。
+
+## 十一、2027-01-02 解析预检与整书路由（P1-1，CL-451，ADR 0104）
+
+- 口径：`pnpm bench:pdf --engine preflight --samples <临时样本目录> --out docs/benchmarks/results/2027-01-02-preflight.json`。样本为本机 `.touchstone-bench/holdout/src/` 的 4 份真实 PDF（长书 465/294 页、图表报告 63 页、表格报告 184 页）、`fixtures/import/real/` 的 3 份 AJP 事实表与 `fixtures/import/pdf/` 的 3 份夹具（文本层/两栏/空白扫描件），共 10 份；结果 JSON 已归档，样本本体不入库。
+- 路由判定见 ADR 0104：文本层页 ≥20 字、平均 <40 字/页判过稀、扫描页占比 ≥10% 或复杂版面（多栏/规则线表格）占文本页 >50% 整本交给 MinerU；选项 A 不拆页、不改 MinerU argv。
+
+| 样本                            | 页数 | 文本页 | 扫描/空页 | 平均字/页 | 多栏页 | 复杂占比 | 预检耗时 | 路由                     |
+| ------------------------------- | ---- | ------ | --------- | --------- | ------ | -------- | -------- | ------------------------ |
+| ajp-delaware-fact-sheet.pdf     | 2    | 2      | 0 / 0     | 1963.5    | 0      | 0%       | 132 ms   | builtin（text-layer）    |
+| ajp-ga-fact-sheet.pdf           | 2    | 2      | 0 / 0     | 1897.5    | 0      | 0%       | 19 ms    | builtin（text-layer）    |
+| ajp-pa-fact-sheet.pdf           | 2    | 2      | 0 / 0     | 2033.0    | 0      | 0%       | 16 ms    | builtin（text-layer）    |
+| figure-caict-computing-2026.pdf | 63   | 62     | 1 / 0     | 534.3     | 0      | 0%       | 374 ms   | builtin（text-layer）    |
+| longbook-shushuo-2026.pdf       | 294  | 292    | 0 / 2     | 686.0     | 49     | 16.8%    | 1093 ms  | builtin（text-layer）    |
+| longbook-wstg-v42.pdf           | 465  | 462    | 3 / 0     | 1728.0    | 14     | 3.0%     | 1989 ms  | builtin（text-layer）    |
+| table-cda-talent-2026.pdf       | 184  | 184    | 0 / 0     | 652.2     | 96     | 52.2%    | 2253 ms  | mineru（complex-layout） |
+| two-column.pdf                  | 1    | 1      | 0 / 0     | 385.0     | 1      | 100%     | 1 ms     | mineru（complex-layout） |
+| text-layer.pdf                  | 2    | 2      | 0 / 0     | 58.0      | 0      | 0%       | 3 ms     | builtin（text-layer）    |
+| scanned.pdf（2 页空白夹具）     | 2    | 0      | 0 / 2     | 0         | 0      | 0%       | 3 ms     | mineru（empty-document） |
+
+- 结论：294/465 页真实长书预检 1.1s/2.0s 且走内置，避免整本送 MinerU 的 118s–979s 级耗时；184 页表格报告与两栏夹具走 MinerU；空白扫描夹具走 MinerU 并报 `empty-document`。`figure` 与 `longbook-wstg` 的少量扫描页低于 10% 阈值，`auto` 走内置并写“内置将跳过 N 页”warning，用户可切 `mineru` 覆盖。
+- 未运行：本机 MinerU 整书重跑（本机 `mineru-kit` 4.4.6 在 120 页 OCR 档已耗时 979s，本轮只验证路由决策与预检耗时，不重跑大书 MinerU）；历史 A/B 硬门槛与默认 `builtin` 不变。

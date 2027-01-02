@@ -41,8 +41,8 @@ function parseArgs(argv) {
     else throw new Error(`未知参数：${flag}`);
     index += 1;
   }
-  if (!['builtin', 'mineru', 'both'].includes(options.engine)) {
-    throw new Error(`--engine 只接受 builtin / mineru / both：${options.engine}`);
+  if (!['builtin', 'mineru', 'both', 'preflight'].includes(options.engine)) {
+    throw new Error(`--engine 只接受 builtin / mineru / both / preflight：${options.engine}`);
   }
   if (!['real', 'distributable'].includes(options.set)) {
     throw new Error(`--set 只接受 real / distributable：${options.set}`);
@@ -52,7 +52,7 @@ function parseArgs(argv) {
 
 function usage() {
   return [
-    '用法：pnpm bench:pdf [--set real|distributable] [--engine builtin|mineru|both]',
+    '用法：pnpm bench:pdf [--set real|distributable] [--engine builtin|mineru|both|preflight]',
     '                     [--samples <目录>] [--sample <文件名>] [--out <结果路径>]',
     '',
     '样本只从 --samples 读取，默认 .touchstone-bench/raw（本机真实样本，不入库）。',
@@ -424,6 +424,14 @@ async function measureBuiltin(modules, pdfPath) {
   return { result, durationMs: Date.now() - startedAt };
 }
 
+async function measurePreflight(modules, pdfPath) {
+  const importer = modules.pdf.createPdfImporter({ readBytes: readPdfBytes });
+  const engine = modules.builtin.createBuiltinPdfEngine(importer);
+  const startedAt = Date.now();
+  const result = await engine.preflight({ path: pdfPath, sha256: await sha256(pdfPath) });
+  return { result, durationMs: Date.now() - startedAt };
+}
+
 async function measureMineru(modules, pdfPath) {
   const workspace = join(tmpdir(), `touchstone-bench-${process.pid}-${Date.now()}`);
   const originals = join(workspace, 'inbox/originals');
@@ -505,8 +513,9 @@ async function main() {
         set: options.set,
         engine: {
           id: engineId,
-          version: 'unknown',
-          mode: engineId === 'mineru' ? 'pipeline' : 'layout',
+          version: engineId === 'preflight' ? '2.0.0' : 'unknown',
+          mode:
+            engineId === 'mineru' ? 'pipeline' : engineId === 'preflight' ? 'preflight' : 'layout',
         },
         files: [],
         failures: [],
@@ -515,6 +524,20 @@ async function main() {
       for (const pdfPath of samples) {
         const name = basename(pdfPath);
         try {
+          if (engineId === 'preflight') {
+            const measured = await measurePreflight(modules, pdfPath);
+            payload.files.push({
+              name,
+              sha256: await sha256(pdfPath),
+              preflight: { ...measured.result, durationMs: measured.durationMs },
+              verdict: measured.result.recommended,
+              durationMs: measured.durationMs,
+            });
+            process.stdout.write(
+              `bench: preflight ${name} ${measured.durationMs}ms pages=${measured.result.pages} route=${measured.result.recommended} reason=${measured.result.reason}\n`,
+            );
+            continue;
+          }
           const measured =
             engineId === 'builtin'
               ? await measureBuiltin(modules, pdfPath)
