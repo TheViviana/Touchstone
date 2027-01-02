@@ -550,7 +550,7 @@ export function writeBaseline({ gold, lock, freeze, importMetrics, liveReport })
     thresholds: null,
     notes: [
       '60 题 v3 dev 集保持不动，仅作开发迭代；holdout 不用于调参。',
-      'ocr 与 TXT 题因当前产品导入器不支持标 corpus-missing，单列 unavailable 不混入准确率分母。',
+      'ocr 题因当前产品导入器不支持图片且无 OCR 引擎标 corpus-missing，单列 unavailable 不混入准确率分母；TXT 样本已在 CL-437 激活。',
       'P0-1 不设阈值；阈值待基线后由 P0-4 写入 Prompt.md 第七节与 docs/baselines。',
     ],
     freeze: { ok: freeze.ok, notes: freeze.notes },

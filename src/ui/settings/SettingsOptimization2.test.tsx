@@ -329,6 +329,7 @@ test('提示词作用域支持方向键切换，回忆删除可取消', async ()
 
   await userEvent.click(screen.getByTestId('prompts-tab-memories'));
   await userEvent.type(screen.getByTestId('memory-input'), '回答保持三段以内');
+  await waitFor(() => expect(screen.getByTestId('memory-input')).toHaveValue('回答保持三段以内'));
   await userEvent.click(screen.getByTestId('memory-add'));
   const item = await screen.findByTestId('memory-item');
   await userEvent.click(within(item).getByRole('button', { name: '删除' }));

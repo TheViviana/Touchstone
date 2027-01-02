@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2027-01-02T00:28:55.617Z",
-  "status": "not_run",
-  "reason": "本机未运行 oMLX live 评测（无生成端点或未执行 --run/--score）",
+  "generatedAt": "2027-01-02T01:49:18.729Z",
+  "status": "recorded",
+  "reason": null,
   "holdout": {
     "version": "holdout-v1",
     "path": ".touchstone-bench/holdout/holdout-v1.json",
@@ -31,13 +31,105 @@
   "corpus": {
     "docs": 12,
     "chars": 1812417,
-    "lockSha256": "667a4be1bb895922306997313029c92c0e14c4500a38572c981533ada089d14c"
+    "lockSha256": "27b31a9c39b427b46be80602e364afb66454cc1132b16518db018cffc8721376"
   },
-  "environment": null,
+  "environment": {
+    "engine": "builtin",
+    "rankMode": "fast",
+    "rerank": false,
+    "crossLingual": false,
+    "temperature": 0,
+    "runs": 3
+  },
   "metrics": {
     "live": {
-      "value": null,
-      "reason": "not_run"
+      "runs": 3,
+      "stability": {
+        "runs": 3,
+        "unstable": ["H-33"],
+        "unstableRate": 0.0167
+      },
+      "overall": {
+        "items": 52,
+        "unavailable": 8,
+        "accuracy": 0.7885,
+        "meanAccuracy": 0.7949,
+        "citationHitRate": 0.9545,
+        "byContentType": {
+          "text": {
+            "items": 12,
+            "unavailable": 0,
+            "worstAccuracy": 1,
+            "lastAccuracy": 1,
+            "worstCitationHitRate": 1,
+            "latency": {
+              "p50": 6061,
+              "p95": 23616,
+              "samples": 12
+            }
+          },
+          "ocr": {
+            "items": 0,
+            "unavailable": 8,
+            "worstAccuracy": 0,
+            "lastAccuracy": null,
+            "worstCitationHitRate": 0,
+            "latency": {
+              "p50": null,
+              "p95": null,
+              "samples": 0
+            }
+          },
+          "formula": {
+            "items": 10,
+            "unavailable": 0,
+            "worstAccuracy": 1,
+            "lastAccuracy": 1,
+            "worstCitationHitRate": 1,
+            "latency": {
+              "p50": 10189,
+              "p95": 42865,
+              "samples": 10
+            }
+          },
+          "table": {
+            "items": 10,
+            "unavailable": 0,
+            "worstAccuracy": 0.5,
+            "lastAccuracy": 0.5,
+            "worstCitationHitRate": 1,
+            "latency": {
+              "p50": 4959,
+              "p95": 16157,
+              "samples": 10
+            }
+          },
+          "figure": {
+            "items": 8,
+            "unavailable": 0,
+            "worstAccuracy": 0.375,
+            "lastAccuracy": 0.375,
+            "worstCitationHitRate": 0.7143,
+            "latency": {
+              "p50": 4442,
+              "p95": 6450,
+              "samples": 8
+            }
+          },
+          "long-book": {
+            "items": 12,
+            "unavailable": 0,
+            "worstAccuracy": 0.9167,
+            "lastAccuracy": 0.9167,
+            "worstCitationHitRate": 1,
+            "latency": {
+              "p50": 7349,
+              "p95": 24223,
+              "samples": 12
+            }
+          }
+        }
+      }
     },
     "import": {
       "formulaFidelity": {
@@ -73,7 +165,7 @@
   "thresholds": null,
   "notes": [
     "60 题 v3 dev 集保持不动，仅作开发迭代；holdout 不用于调参。",
-    "ocr 与 TXT 题因当前产品导入器不支持标 corpus-missing，单列 unavailable 不混入准确率分母。",
+    "ocr 题因当前产品导入器不支持图片且无 OCR 引擎标 corpus-missing，单列 unavailable 不混入准确率分母；TXT 样本已在 CL-437 激活。",
     "P0-1 不设阈值；阈值待基线后由 P0-4 写入 Prompt.md 第七节与 docs/baselines。"
   ],
   "freeze": {

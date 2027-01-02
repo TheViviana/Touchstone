@@ -33,6 +33,22 @@
 
 ## 四、记录（倒序）
 
+### CL-442 · 2027-01-02 · 测试 · 稳定设置回忆新增用例的输入回填时序
+
+- 依据：全量 `pnpm check` 并行负载下 `SettingsOptimization2.test.tsx > 提示词作用域支持方向键切换，回忆删除可取消` 偶发在受控输入状态提交前点击添加，触发「回忆内容不能为空」错误横幅；单跑与复跑通过，属测试时序抖动，未改产品逻辑。
+- 改动文件：`src/ui/settings/SettingsOptimization2.test.tsx`（输入后等待 `memory-input` 的值回填为「回答保持三段以内」再点击 `memory-add`）；本条目。
+- 验证命令与结果：`pnpm exec vitest run src/ui/settings/SettingsOptimization2.test.tsx` → 12 passed；`pnpm check` → `[check] all steps passed`（355 文件 / 2363 用例、Rust 362 passed）。
+- 结论：消除该用例在并行负载下的偶发失败，不改变设置面板行为与断言覆盖。
+- 遗留项：无。
+
+### CL-441 · 2027-01-02 · 评测 · 记录本机 oMLX 3 轮 live holdout 基线（status=recorded）
+
+- 依据：P0-1/P0-3 遗留项「真实 oMLX live holdout 基线仍为 not_run」；`docs/08-RAG-REGRESSION.md` 第十一节 holdout 口径；`reports/optimization-plan-2027-01-01.md` P0-1 验收（live 仅在本地 oMLX 可用时执行并如实记录）。
+- 改动文件：`docs/baselines/holdout-baseline.json`（由 `holdout-eval.mjs --baseline` 从真实 raw 结果生成，`status=recorded`，3 轮、52 题可测、8 个 OCR 题 `corpus-missing` 单列）；`docs/baselines/holdout-history.jsonl`（追加真实 `recorded` 行，绑定有效代码提交 `4e77ae1`）；`scripts/holdout-core.mjs`（修正基线 note 中过时的 TXT `corpus-missing` 描述）；`docs/08-RAG-REGRESSION.md`（第十一节当前基线更新为 live 实测）；`Plan.md`（M7 留出集条目更新为 live 已记录及弱项）；本条目。另本机 `reports/holdout/holdout-baseline.jsonl` 为 3 轮 × 52 题原始回答（`reports/` gitignored，不入库）。
+- 验证命令与结果：`TOUCHSTONE_LLM_API_KEY=<本机 oMLX 密钥> node scripts/holdout-eval.mjs --run <1|2|3> --chat-model "轻量常驻主力-可辅助其他模型" --embed-model bge-m3-mlx-4bit --tag holdout-baseline` → 三轮各 52 题完成（累计 156 行，无 error）；`node scripts/holdout-eval.mjs --score --tag holdout-baseline --baseline` → `runs=3 worst accuracy=0.7885 citation=0.9545`；`node scripts/holdout-eval.mjs --baseline` → `baseline status=recorded`；`pnpm test:holdout` → `holdout-eval: ok items=60 scenarios=3`。实测：3 轮最差答案准确率 `0.7885`（41/52，均值 `0.7949`）、引用命中 `0.9545`、块级支撑 `0.8409`、拒答 `1.0`、可答题误拒答 `0`、`unstable=[H-33]`（`unstableRate=0.0167`）；分内容类型最差：text `1.0`、formula `1.0`、long-book `0.9167`、table `0.5`、figure `0.375`、ocr 不可测；3 轮 miss 集中在 H-01（long-book 许可表述）、H-23/H-25/H-26/H-27/H-30（table）、H-33/H-34/H-35/H-36/H-39（figure），未改金样/阈值/默认档。
+- 结论：holdout live 基线首次真实记录（`status=recorded`），不再以 `not_run` 对外表述；`table`/`figure` 与 H-01 为当前主要弱项，`ocr` 因无图片/OCR 导入路径不可测；本基线不设阈值（P0-1 口径），仅作后续 P1/P2 改进对照。
+- 遗留项：真实手机拍摄书页照片仍缺原件（未伪造）；`ocr` 8 题需 ADR 0083 B3 图片/OCR 导入落地后激活；table/figure 低分与 H-01 属后续精度工作，不在 P0 范围内调参或改金样。
+
 ### CL-440 · 2027-01-02 · 评测 · 补齐 fixtures/import/real 首份可分发真实 PDF 三件套
 
 - 依据：P0-1 遗留项 `fixtures/import/real` 未写入真实样本；`fixtures/import/real/README.md` 与 `docs/benchmarks/pdf-engine-ab.md` 的样本三件套契约。
