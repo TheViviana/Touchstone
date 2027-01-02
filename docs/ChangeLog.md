@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-449 · 2027-01-02 · 测试 · 修复联网翻译 E2E 双线路竞态导致的偶发失败
+
+- 依据：CI run `53242687790` 的 e2e 失败：`e2e/reading.spec.ts:65` 期望「谷歌译文」实际收到「备选译文」；`src/adapters/translate/online.ts` 的 `raceProviders` 对 Google 与 MyMemory 双线路取首个成功者，CI 上两路 mock 都成功时 MyMemory 可能先返回，原用例同时放行两路却断言固定文案。
+- 改动文件：`e2e/reading.spec.ts`（MyMemory mock 路由改为 `route.abort()`，只保留 Google 线路成功，断言确定）；本条目。
+- 验证命令与结果：`pnpm exec playwright test e2e/reading.spec.ts --grep "联网翻译" --repeat-each=3` → 3 passed，退出码 0。
+- 结论：通过，消除测试对双线路竞速胜者的隐含假设，不改变产品逻辑。
+- 遗留项：无。
+
 ### CL-448 · 2027-01-02 · 导入 · P1-6 B3 原生 Vision OCR 与单张图片导入
 
 - 依据：ADR 0083 与 `docs/proposals/2026-12-30-image-illustration-import.md` 第 4.2/4.3 节及 B3 段；`Prompt.md` §6.2/§6.3/§6.6。

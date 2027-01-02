@@ -77,13 +77,7 @@ test('联网翻译逐段显示带外框的译文卡片，可关闭恢复原文',
       body: JSON.stringify([[['谷歌译文', '', null, null, 1]], null, 'en']),
     }),
   );
-  await page.route('https://api.mymemory.translated.net/**', (route) =>
-    route.fulfill({
-      status: 200,
-      headers,
-      body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: '备选译文' } }),
-    }),
-  );
+  await page.route('https://api.mymemory.translated.net/**', (route) => route.abort());
 
   await page.goto('/');
   await createNote(page, '翻译验证', '# 备份\n\n每周一次。');
