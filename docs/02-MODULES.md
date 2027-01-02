@@ -4,14 +4,14 @@
 
 ## 一、六层清单
 
-| 层       | 路径            | 职责                                                                                                                                                                                                                | 唯一公开出口            |
-| -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| kernel   | `src/kernel/`   | 领域模型与纯函数：笔记类型、状态机、覆盖判定、发布身份、引用定位、Markdown 解析与知识索引、模板、统计。零 IO、无副作用；允许无副作用的纯解析依赖（ADR 0013）。                                                      | `src/kernel/index.ts`   |
-| ports    | `src/ports/`    | 端口契约：应用需要外部世界提供什么。只有类型与接口（`NoteRepository`、`FileWatcher`、`FileDropSubscribe`、`Importer`、`Cleaner` 等）。                                                                              | `src/ports/index.ts`    |
-| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/本地凭据、内置 RAG（嵌入/重排/索引/检索适配）、媒体生成/语音合成/语音转写（oMLX 与 OpenAI 兼容 HTTP，Rust 出口）、过渡期外部 RAG2/oMLX HTTP、PDF/HTML/EPUB 导入器、发布写入、内存实现。 | `src/adapters/index.ts` |
-| services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。                                                                                                                            | `src/services/index.ts` |
-| ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。                                                                                                                                  | `src/ui/index.ts`       |
-| theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）的预留出口；当前仍是占位层（仅 `export {};`），外观偏好与令牌实际在 `src/ui/settings/preferences.ts` 实现，后续应收敛回本层。                                                           | `src/theme/index.ts`    |
+| 层       | 路径            | 职责                                                                                                                                                                                                                                                        | 唯一公开出口            |
+| -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| kernel   | `src/kernel/`   | 领域模型与纯函数：笔记类型、状态机、覆盖判定、发布身份、引用定位、Markdown 解析与知识索引、模板、统计。零 IO、无副作用；允许无副作用的纯解析依赖（ADR 0013）。                                                                                              | `src/kernel/index.ts`   |
+| ports    | `src/ports/`    | 端口契约：应用需要外部世界提供什么。只有类型与接口（`NoteRepository`、`FileWatcher`、`FileDropSubscribe`、`Importer`、`Cleaner` 等）。                                                                                                                      | `src/ports/index.ts`    |
+| adapters | `src/adapters/` | 端口实现：Tauri 文件/数据库/本地凭据、内置 RAG（嵌入/重排/索引/检索适配）、媒体生成/语音合成/语音转写（oMLX 与 OpenAI 兼容 HTTP，Rust 出口）、过渡期外部 RAG2/oMLX HTTP、PDF/HTML/EPUB/Markdown 导入器与图片/OCR/插图模块（ADR 0083）、发布写入、内存实现。 | `src/adapters/index.ts` |
+| services | `src/services/` | 用例编排：工作区、导入、清洗、审核、发布、问答、翻译、写作、全景、任务。状态唯一写入口。                                                                                                                                                                    | `src/services/index.ts` |
+| ui       | `src/ui/`       | React 组件与样式消费方：三栏、编辑器、列表、覆盖报告、发布面板、问答与引用、设置。                                                                                                                                                                          | `src/ui/index.ts`       |
+| theme    | `src/theme/`    | 主题令牌（以 Crucible 为源）的预留出口；当前仍是占位层（仅 `export {};`），外观偏好与令牌实际在 `src/ui/settings/preferences.ts` 实现，后续应收敛回本层。                                                                                                   | `src/theme/index.ts`    |
 
 非层位置：
 
@@ -110,5 +110,6 @@ RAG 交互：默认 `rag_engine='builtin'`：kernel 切块（非空零块回退�
 - T4 新增公开纯函数模块：`src/kernel/health-report.ts`（诊断页体检总览模型）、`src/kernel/onboarding.ts`（首次配置向导判定）；浏览器预览内存设置适配器 `src/adapters/memory/{config,secrets}.ts` 仅在显式开启 `memorySettings` 时由组合根注入，默认预览不注入设置服务。
 - PDF 内置导入器模块拆分：`src/adapters/importers/pdf-paragraph.ts`（段落续接几何判定、页眉页脚识别与句末标点判断的纯函数，供 `pdf-reflow.ts` 与 `pdf-layout.ts` 复用；ADR 0081）与 `src/adapters/importers/pdf-code.ts`（等宽代码行判定、连续代码块聚类与围栏生成纯函数，供 `pdf-layout.ts` 与 `pdf-reflow.ts` 复用）、`src/adapters/importers/pdf-table.ts`（无规则线逐字排版表格的列聚类、记录切分、单元格折行合并、跨列溢出行片段拆分与横向合并检测纯函数）、`src/adapters/importers/pdf-table-block.ts`（表格块跨页续表合并、表内链接还原、HTML `colspan`/GFM 渲染纯函数），两者供 `pdf-layout.ts` 调用；ADR 0082）。四者仍属 adapters 层，不新增跨层依赖；`pdf-layout.ts` 与 `pdf-reflow.ts` 保持单文件 ≤ 600 行。
 - 跨来源软换行合并：`src/kernel/markdown/soft-wrap.ts`（`mergeSoftWraps` 纯函数，保留硬换行、列表/引用/标题/表格/围栏/缩进块与代码块；Markdown 原生导入与 HTML/EPUB 经 `markdown-convert.ts` 共用，经 `src/kernel/markdown/index.ts` 导出，kernel 零 IO）。
+- 图片与插图契约（ADR 0083，CL-444）：`Importer.kind` 增加 `image` 与可选 `importMany`；`ImportResult` 增加 `ocr`；`ImportRecord` 增加 `pages`/`sourcePaths`；`ImportStore` 增加 `hashInputs` 与可选 `readRelated`；`CoverageReport` 增加 `ocr` 与 `brokenRefs`，`CoverageSourceKind` 与 `Note.source.kind` 增加 `image`；配置新增 `image_engine`（`builtin`/`mineru`/`auto`，默认 `builtin`）。图片导入器与 OCR 适配器在 B3–B7 落地。
 - 适配器测试优先使用临时目录与假 HTTP 服务，不访问真实端口。
 - 新增不可逆决策时，在 `docs/adr/` 补一份 ADR，并更新本文的依赖矩阵或禁令。

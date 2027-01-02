@@ -1,6 +1,6 @@
 # ADR 0083 · 图片文件与插图类文档导入：原生 OCR 引擎、插图结构与保真口径
 
-- 状态：提议中
+- 状态：已接受（B1–B2 已落地；B3–B7 实施并通过全量门禁后转「已实施」）
 - 日期：2026-12-30
 - 关联：ADR 0008（解析栈）、ADR 0011（导入闸门）、ADR 0012 / 0038（MinerU 外部引擎）、ADR 0081 / 0082（PDF 重排与表格）；方案全文见 `docs/proposals/2026-12-30-image-illustration-import.md`
 
@@ -33,4 +33,4 @@
 
 ## 5. 第 8 节决策记录
 
-2027-01-02 用户确认：方案第 8 节 7 项全部按推荐意见批准——macOS Vision 为 `builtin` 默认、MinerU 可选 `auto/mineru`；修订 `Prompt.md` §4.1 第 5 条为不做第三方 OCR 模型、图片/扫描页默认系统原生 OCR；`Note.source.kind` 新增 `image` 并写入发布说明；同批多图按文件名自然序合为一篇；新增仅 macOS 目标门控的 `objc2`/`objc2-foundation`/`objc2-vision` 依赖；带 OCR 结果或断图的导入必须人工填写理由确认后才能进入审核；图片文档每页默认在正文嵌入整页原图（alt 为“第 N 页原图”、路径指向 `attachments/…`）。B1 已在 CL-436 完成；B2–B7 在 P1-6 按批准口径推进，B2 落地并复审前状态保持“提议中”。
+2027-01-02 用户确认：方案第 8 节 7 项全部按推荐意见批准——macOS Vision 为 `builtin` 默认、MinerU 可选 `auto/mineru`；修订 `Prompt.md` §4.1 第 5 条为不做第三方 OCR 模型、图片/扫描页默认系统原生 OCR；`Note.source.kind` 新增 `image` 并写入发布说明；同批多图按文件名自然序合为一篇；新增仅 macOS 目标门控的 `objc2`/`objc2-foundation`/`objc2-vision` 依赖；带 OCR 结果或断图的导入必须人工填写理由确认后才能进入审核；图片文档每页默认在正文嵌入整页原图（alt 为“第 N 页原图”、路径指向 `attachments/…`）。B1 已在 CL-436 完成；B2 契约与配置同步在 CL-444 完成并通过全量门禁，状态转「已接受」；B3–B7 在 P1-6 按批准口径推进。

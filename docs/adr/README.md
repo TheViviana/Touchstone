@@ -86,7 +86,7 @@
 | [ADR 0080](./0080-rag-citation-support-and-opening-window.md)             | RAG 引用块支撑度校准与方式追问章节开头窗口（S8）                                   | 已实施                                   |
 | [ADR 0081](./0081-pdf-import-reflow-and-cross-page-continuation.md)       | PDF 导入折行右缘容差与跨页段落续接                                                 | 已实施                                   |
 | [ADR 0082](./0082-pdf-column-aligned-table-reconstruction.md)             | PDF 无规则线表格重建（列聚类、续表合并、合并单元格与链接）                         | 已实施                                   |
-| [ADR 0083](./0083-image-and-illustration-import.md)                       | 图片文件与插图类文档导入：原生 OCR 引擎、插图结构与保真口径                        | 提议中                                   |
+| [ADR 0083](./0083-image-and-illustration-import.md)                       | 图片文件与插图类文档导入：原生 OCR 引擎、插图结构与保真口径                        | 已接受                                   |
 | [ADR 0084](./0084-verdict-records-workspace-persistence.md)               | 结论检验记录落工作区文件：删除联动清理与正文指纹过期提示                           | 已实施                                   |
 | [ADR 0085](./0085-verdict-phase-one-decisions-and-structured-evidence.md) | 结论检验阶段一：三态语义、非阻断门禁、证据条目结构化与待验证队列                   | 已实施                                   |
 | [ADR 0086](./0086-verdict-evidence-jump.md)                               | 结论检验阶段二：证据条目回跳与双链标题解析                                         | 已实施                                   |
