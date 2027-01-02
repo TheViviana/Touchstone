@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-439 · 2027-01-02 · 评测 · 处理遗留项：holdout 语料根修复、ADR 0083 决策记录与 HTML 真实长文样本
+
+- 依据：P0-3 遗留项收口；`docs/adr/0083-image-and-illustration-import.md` 第 8 节 7 项决策待拍板；`docs/proposals/2026-12-30-image-illustration-import.md` 第 8 节与附录 A；`reports/optimization-plan-2027-01-01.md` P0-1 真实样本缺口。
+- 改动文件：`scripts/holdout-eval.mjs`（新增 `resolveCorpusRoot`，兼容传样本根、传 `corpus/` 目录与纯 Markdown 目录，修复 live 物化语料时拼出 `corpus/corpus/manifest.json` 的缺陷）；`tests/contract/holdout-eval.test.mjs`（新增 1 个回归用例，契约测试 10→11）；`docs/adr/0083-image-and-illustration-import.md`（第 5 节记录 2027-01-02 用户全部按推荐批准 7 项决策，状态保持提议中待 B2）；`docs/proposals/2026-12-30-image-illustration-import.md`（第 8 节记录决策结果）；`tests/fixtures/holdout/holdout.lock.json`（样本清单登记 HTML 真实长文样本，samples 13→14，重算样本清单哈希；题集 60 题与 12 篇语料保持不变）；本条目。另本机 `.touchstone-bench/holdout`（gitignored）：`src/text/text-gutenberg-modest-proposal.html`（Project Gutenberg #1080 公有领域真实 HTML 长文，16,046 可见字符）、`expected/text-gutenberg-modest-proposal.md` 与 `.json`（独立解析标题层级与段落生成金样，非产品导入器产物）、`manifest.json` 与 `README.md`（登记样本并说明未新增题目/未纳入 live 语料）。
+- 验证命令与结果：`node --test tests/contract/holdout-eval.test.mjs` → 11 passed；`pnpm test:holdout` → `holdout-eval: ok items=60 scenarios=3`；`pnpm format` / `pnpm lint` / `pnpm typecheck` 通过；`pnpm check` → `[check] all steps passed`（355 文件 / 2363 用例、Rust 362 passed）。
+- 结论：holdout live 语料根路径缺陷修复并有回归覆盖；ADR 0083 第 8 节 7 项决策已由用户全部按推荐批准并留痕；真实 HTML 长文样本已补齐并登记冻结锁；未改动 60 题冻结题集与 12 篇 live 语料。
+- 遗留项：真实手机拍摄书页照片与 `fixtures/import/real` 可分发真实 PDF 三件套仍缺原件，未用生成式演示页/合成内容伪造；需用户提供真实文件或后续补充公开许可原件后再入样。真实 oMLX live holdout 基线在后续条目记录。
+
 ### CL-438 · 2027-01-02 · 常青 · P0-3 常青 Markdown 最小闭环（同步状态派生、一键保存并更新知识库）
 
 - 依据：`reports/optimization-plan-2027-01-01.md` §4 Phase P0 P0-3（常青 Markdown 最小闭环）；ADR 0103（同步状态派生与一键保存并更新知识库）；`Prompt.md` 五·5.3 同步状态、六·6.1 同步服务与内核契约、九·9.7 界面信息架构；ADR 0003（发布记录为唯一真源）、ADR 0074（Markdown 唯一真相）。

@@ -252,15 +252,21 @@ function materializeCorpus(sampleRoot, targetDir) {
   return targetDir;
 }
 
+/** 解析 holdout 语料目录：兼容传样本根、传 corpus 目录与已物化的纯 Markdown 目录。 */
+export function resolveCorpusRoot(corpusPath) {
+  if (existsSync(join(corpusPath, 'corpus', 'manifest.json'))) return corpusPath;
+  if (existsSync(join(corpusPath, 'manifest.json'))) return dirname(corpusPath);
+  return null;
+}
+
 async function runLive(args, gold) {
   const sampleRoot = resolve(args['sample-root'] ?? DEFAULT_SAMPLE_ROOT);
   const corpusArg =
     args.corpus ?? process.env.TOUCHSTONE_HOLDOUT_CORPUS ?? join(sampleRoot, 'corpus');
   const corpusPath = resolve(corpusArg);
   const tempDir = mkdtempSync(join(tmpdir(), 'touchstone-holdout-'));
-  const corpus = existsSync(join(corpusPath, 'manifest.json'))
-    ? materializeCorpus(corpusPath, tempDir)
-    : corpusPath;
+  const corpusRoot = resolveCorpusRoot(corpusPath);
+  const corpus = corpusRoot ? materializeCorpus(corpusRoot, tempDir) : corpusPath;
   const options = {
     corpus,
     llmUrl: args['llm-url'] ?? process.env.TOUCHSTONE_LLM_URL ?? 'http://127.0.0.1:8000',

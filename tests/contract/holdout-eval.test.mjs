@@ -10,7 +10,7 @@ import {
   validateHistory,
   validateHoldout,
 } from '../../scripts/holdout-core.mjs';
-import { summarizeHoldout, summarizeRun } from '../../scripts/holdout-eval.mjs';
+import { resolveCorpusRoot, summarizeHoldout, summarizeRun } from '../../scripts/holdout-eval.mjs';
 
 const LOCAL_SAMPLE_ROOT = join(process.cwd(), '.touchstone-bench/holdout');
 const LOCK_PATH = join(process.cwd(), 'tests/fixtures/holdout/holdout.lock.json');
@@ -65,6 +65,21 @@ function makeGold(overrides = {}) {
 function makeTempRoot() {
   return mkdtempSync(join(tmpdir(), 'touchstone-holdout-test-'));
 }
+
+test('holdout live 语料根解析兼容样本根、corpus 目录与纯 Markdown 目录', () => {
+  const root = makeTempRoot();
+  try {
+    mkdirSync(join(root, 'corpus'), { recursive: true });
+    writeFileSync(join(root, 'corpus', 'manifest.json'), JSON.stringify({ entries: [] }));
+    assert.equal(resolveCorpusRoot(root), root);
+    assert.equal(resolveCorpusRoot(join(root, 'corpus')), root);
+    const raw = join(root, 'raw');
+    mkdirSync(raw);
+    assert.equal(resolveCorpusRoot(raw), null);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('合法 holdout 结构通过校验；冻结标记、阈值、重复 id、缺 evidence 与计数不符均失败', () => {
   const valid = makeGold();
