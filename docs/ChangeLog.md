@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-447 · 2027-01-02 · 测试 · 设置回忆输入改用 fireEvent.change 消除受控输入竞态
+
+- 依据：CL-445 放宽等待后全量单测仍偶发失败（3 次全量中 1 次在 `waitFor` 5s 后仍收到空串 `""`），说明并非等待时间不足，而是 jsdom 下 `userEvent.type` 逐字输入中文与 React 19 受控输入的异步提交竞态；真实浏览器 E2E 输入正常。
+- 改动文件：`src/ui/settings/SettingsOptimization2.test.tsx`（回忆输入改为 `fireEvent.change` 设置受控输入值并同步断言，移除 15s 用例超时与 5s `waitFor` 覆盖；方向键切换、回忆新增、删除确认/取消断言保持不变）；本条目。
+- 验证命令与结果：`pnpm test:unit` 连续 3 次 → 3 次全绿（2373 passed / 357 files）；`pnpm test:coverage` → 行 98.64% / 语句 96.96% / 函数 97.26% / 分支 90.75%；`pnpm check` → `[check] all steps passed`；`pnpm test:e2e` → 64 passed。
+- 结论：通过，不再依赖逐字输入时序，消除并行负载下的偶发空值。
+- 遗留项：无。
+
 ### CL-445 · 2027-01-02 · 测试 · 稳定设置回忆输入回填时序
 
 - 依据：CL-444 首轮并行单测中既有 `SettingsOptimization2.test.tsx`「提示词作用域支持方向键切换，回忆删除可取消」在等待 `memory-input` 回填时超时，单文件重跑与全量重跑均通过，属并行负载下的等待窗口不足。
