@@ -1,0 +1,83 @@
+{
+  "generatedAt": "2027-01-02T00:31:13.865Z",
+  "status": "not_run",
+  "reason": "本机未运行 oMLX live 评测（无生成端点或未执行 --run/--score）",
+  "holdout": {
+    "version": "holdout-v1",
+    "path": ".touchstone-bench/holdout/holdout-v1.json",
+    "sha256": "73d4f1507105c4c5e6f49dd92699dc673de18d09ee9e3970ae658f095b28a537",
+    "items": 60,
+    "scenarios": 3,
+    "counts": {
+      "items": 60,
+      "scenarios": 3,
+      "byType": {
+        "fact": 30,
+        "multi": 12,
+        "bait": 8,
+        "refuse": 10
+      },
+      "byContentType": {
+        "long-book": 12,
+        "formula": 10,
+        "table": 10,
+        "figure": 8,
+        "text": 12,
+        "ocr": 8
+      },
+      "unavailable": 10
+    }
+  },
+  "corpus": {
+    "docs": 11,
+    "chars": 1744139,
+    "lockSha256": "8300d4a2cc537bd386d39115046ae98aeda1d4908075e2b9c0ce7f75a2d7ab0c"
+  },
+  "environment": null,
+  "metrics": {
+    "live": {
+      "value": null,
+      "reason": "not_run"
+    },
+    "import": {
+      "formulaFidelity": {
+        "value": 1,
+        "matched": 181,
+        "total": 181,
+        "method": "selected formulas LaTeX 归一化后出现在发布语料"
+      },
+      "figureCaptionFidelity": {
+        "value": 1,
+        "captionsMatched": 14,
+        "sourcesMatched": 14,
+        "total": 14,
+        "method": "图注/来源归一化后出现在发布语料"
+      },
+      "tableFidelity": {
+        "value": 0.8596,
+        "matched": 153,
+        "total": 178,
+        "method": "期望表格单元格归一化后出现在发布语料"
+      },
+      "ocrCer": {
+        "value": null,
+        "reason": "当前产品无 OCR 导入产物（corpus 缺少 ocr-ccid-2026）"
+      }
+    },
+    "freshness": {
+      "scenarios": 3,
+      "status": "offline-validated",
+      "note": "编辑与 mustContain 已离线校验；live 新鲜度问答随 P0-3 常青闭环运行"
+    }
+  },
+  "thresholds": null,
+  "notes": [
+    "60 题 v3 dev 集保持不动，仅作开发迭代；holdout 不用于调参。",
+    "ocr 与 TXT 题因当前产品导入器不支持标 corpus-missing，单列 unavailable 不混入准确率分母。",
+    "P0-1 不设阈值；阈值待基线后由 P0-4 写入 Prompt.md 第七节与 docs/baselines。"
+  ],
+  "freeze": {
+    "ok": true,
+    "notes": []
+  }
+}

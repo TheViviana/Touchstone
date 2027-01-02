@@ -75,7 +75,10 @@
     "test:rag-gold": "node scripts/rag-gold-check.mjs",
     "test:rag-gold:live": "node scripts/rag-gold-run.mjs",
     "test:rag-gold:score": "node scripts/rag-gold-score.mjs",
-    "test:rag-gold:retrieval": "node scripts/rag-gold-retrieval.mjs"
+    "test:rag-gold:retrieval": "node scripts/rag-gold-retrieval.mjs",
+    "test:holdout": "node scripts/holdout-eval.mjs --check",
+    "test:holdout:live": "node scripts/holdout-eval.mjs --run 1",
+    "test:holdout:score": "node scripts/holdout-eval.mjs --score"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

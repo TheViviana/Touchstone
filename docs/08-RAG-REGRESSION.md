@@ -712,3 +712,24 @@ TOUCHSTONE_RAG_URL=http://127.0.0.1:8011 pnpm perf:rag
 - 10 万块基准按 `docs/benchmarks/rag-builtin.md` 的口径在同一个桥上量：块数用 `/health` 的 `chunks` 核对，加载与写入耗时取自应用内诊断页（`rag_index_status`），检索 p95 取自步骤 3。
 - 失败处理：嵌入不可达时桥会直接退出并提示，不要用 `--no-embed` 的结果冒充向量证据；`retCov` 不达标先查切块与文档标题是否与 gold 集一致，再查 `custom-documents` 是否有正文为空的文档（桥会在 stderr 列出被跳过的文件）。
 - Tauri WebView ↔ IPC 真实磁盘端到端：Linux 已由 `ci.yml` 的 `e2e-desktop` 必需 job（`tauri-driver` + WebKitWebDriver + xvfb，ADR 0064）覆盖真实二进制三条链路（导入→审核保存、发布→检索命中→撤回、重启持久化）；macOS WKWebView 无 WebDriver，交互仍由启动探针 `probe:launch` 承担，**不得把 Linux 结果外推为 macOS 交互已验证**。
+
+## 十一、多形态独立留出集（holdout v1，P0-1）
+
+- 定位：`tests/fixtures/rag2/gold_set_v3.json` 仍是 60 题 dev 集（迭代调参用），**不得用于宣称跨语料泛化**；独立 holdout 仅用于测量与回归，不得用于调参。
+- 冻结题集：`.touchstone-bench/holdout/holdout-v1.json`（60 题静态题 + 3 个 freshness 场景；`fact 30 / multi 12 / bait 8 / refuse 10`；内容类型 `long-book 12 / text 12 / formula 10 / table 10 / figure 8 / ocr 8`；另有 `freshness` 场景 3 个）。题集本体含非授权样本题目与短引文，按 `.touchstone-bench/holdout/README.md` 许可仅存本机（gitignored）；仓库只提交冻结锁 `tests/fixtures/holdout/holdout.lock.json`、评测脚本与基线，不含题目/引文。
+- 冻结机制：锁文件固定题集 sha256/字节数/分型计数、语料逐篇 sha256/字符数、样本清单哈希与 dev 金样哈希；`holdout-eval.mjs --check` 校验，改题集必须显式 `--refreeze` 并记 ChangeLog。`meta.frozen=true`、`meta.notForTuning=true`、`meta.thresholds=null`（P0-1 不设阈值）。
+- 可用性标注：`ocr` 与 TXT 题因当前产品导入器不支持标 `availability=corpus-missing`，评测时单列 `unavailable`，不混入准确率分母；`docs/proposals/2026-12-30-image-illustration-import.md` 的图片 OCR 属 ADR 0083 B2+，未拍板前不偷跑。
+- 指标口径：复用 `scripts/rag-answer-eval.mjs` 的 `scoreAnswerItem`/`summarizeByType`（答案准确率、引用命中、块级支撑、拒答/无证据）；按内容类型拆分准确率、引用命中、块级支撑、拒答准确率、可答题误拒率与延迟 p50/p95；导入保真为 OCR CER（无 OCR 产物时如实 null）、表格单元格命中率、公式与图注/来源保真。
+- 命令：
+
+```bash
+pnpm test:holdout                        # 离线：schema + 冻结锁 + 语料锁 + dev 金样哈希 + 场景编辑 + 基线/历史结构
+node scripts/holdout-eval.mjs --import   # 导入保真指标（实际发布语料 vs 人工金样）
+# live 仅在本机 oMLX 可用时执行；不可用时基线 status=not_run，不得伪造
+TOUCHSTONE_HOLDOUT_CORPUS=.touchstone-bench/holdout/corpus \
+  node scripts/holdout-eval.mjs --run 1 --chat-model "<model>" --tag holdout-baseline
+node scripts/holdout-eval.mjs --score --tag holdout-baseline   # 计分、写报告并追加 docs/baselines/holdout-history.jsonl
+node scripts/holdout-eval.mjs --baseline                       # 写 docs/baselines/holdout-baseline.json
+```
+
+- 当前基线（CL-435）：`docs/baselines/holdout-baseline.json` `status=not_run`（本机未启动 oMLX，live 未运行）；离线导入保真：公式 181/181=1.0、图注/来源 14/14=1.0、表格单元格 153/178=0.8596、OCR CER=null（无 OCR 产物）；freshness 3 个场景编辑与 `mustContain` 离线校验通过，live 新鲜度问答随 P0-3 常青闭环运行。历史行保持追加式并绑定 `evidenceCommit()` 有效代码提交；未提交代码时 live 行绑定上一有效提交，提交后需重跑 live 才能作为发布证据。

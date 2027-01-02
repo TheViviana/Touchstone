@@ -365,7 +365,7 @@ export function checkDocReferences(root) {
   return missing;
 }
 
-function collectMarkdown(root) {
+export function collectMarkdown(root) {
   const results = [];
   walk(root, root, results, 0);
   return results;
@@ -381,7 +381,7 @@ function walk(dir, root, results, depth) {
   }
   if (!stat.isDirectory()) return;
   for (const name of readdirSync(dir)) {
-    if (['node_modules', '.git', 'dist', 'coverage'].includes(name)) continue;
+    if (['node_modules', '.git', 'dist', 'coverage', '.touchstone-bench'].includes(name)) continue;
     const full = join(dir, name);
     const entry = statSync(full);
     if (entry.isDirectory()) {

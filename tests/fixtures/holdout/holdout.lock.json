@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "frozen": true,
+  "notForTuning": true,
+  "frozenAt": "2027-01-02",
+  "holdout": {
+    "path": ".touchstone-bench/holdout/holdout-v1.json",
+    "sha256": "73d4f1507105c4c5e6f49dd92699dc673de18d09ee9e3970ae658f095b28a537",
+    "bytes": 57059,
+    "items": 60,
+    "scenarios": 3,
+    "counts": {
+      "items": 60,
+      "scenarios": 3,
+      "byType": {
+        "fact": 30,
+        "multi": 12,
+        "bait": 8,
+        "refuse": 10
+      },
+      "byContentType": {
+        "long-book": 12,
+        "formula": 10,
+        "table": 10,
+        "figure": 8,
+        "text": 12,
+        "ocr": 8
+      },
+      "unavailable": 10
+    }
+  },
+  "corpus": {
+    "source": ".touchstone-bench/holdout/corpus",
+    "manifest": "corpus/manifest.json",
+    "manifestSha256": "35615711db1b62d6d6eb452f5d3babf8ffa5aab98688962bd32bdce1f52bd9a2",
+    "docs": 11,
+    "chars": 1744139,
+    "files": [
+      {
+        "doc": "kb-73e1c8ac.md",
+        "path": "corpus/kb-73e1c8ac.json",
+        "sha256": "0f2c066a4aa4287bd79619cd1c05c3f86ead93e305defdb0dd46b6dbd1e14dc3",
+        "chars": 992019
+      },
+      {
+        "doc": "kb-6dd6bc82.md",
+        "path": "corpus/kb-6dd6bc82.json",
+        "sha256": "fc5946c9737f560599d24f592d41e285225e27d4a016daeb2aff3f5686bbed5b",
+        "chars": 199331
+      },
+      {
+        "doc": "kb-e5f49cd4.md",
+        "path": "corpus/kb-e5f49cd4.json",
+        "sha256": "657238a47fa78fade5c26f0efdd62f3deb1b8795265a4d07009978ae4a872736",
+        "chars": 252235
+      },
+      {
+        "doc": "kb-32bdea52.md",
+        "path": "corpus/kb-32bdea52.json",
+        "sha256": "2a1593cb200168d02826c6474e63e984d9a84b49bba9df8ea34c9fc959866db1",
+        "chars": 139610
+      },
+      {
+        "doc": "kb-bcc1b68d.md",
+        "path": "corpus/kb-bcc1b68d.json",
+        "sha256": "4e7f208b9d9943455731645693de0d287d5d2292bfe12a75a955eaf84cc5110f",
+        "chars": 31510
+      },
+      {
+        "doc": "kb-46d0a252.md",
+        "path": "corpus/kb-46d0a252.json",
+        "sha256": "a6b4e58dcf43f14f61f2a7f33e743b5827a0f7a76c967fbefdb7a763f389d6fc",
+        "chars": 50551
+      },
+      {
+        "doc": "kb-b76ac523.md",
+        "path": "corpus/kb-b76ac523.json",
+        "sha256": "e5e1c5ac8c04ded6c7b9f20e0337c902631a44e81519471b1b5f6cb6472e13f6",
+        "chars": 40539
+      },
+      {
+        "doc": "kb-6833dbec.md",
+        "path": "corpus/kb-6833dbec.json",
+        "sha256": "bf778d7e25c91b2401d57b257720e4acae4740553dfd89ac0c3320f821ca426c",
+        "chars": 13266
+      },
+      {
+        "doc": "kb-239170c3.md",
+        "path": "corpus/kb-239170c3.json",
+        "sha256": "f09c2ef9882edd0d3a37fc222857dd10dbf797d9cd94695abbcd1754b83ab912",
+        "chars": 4786
+      },
+      {
+        "doc": "kb-8b35f2b6.md",
+        "path": "corpus/kb-8b35f2b6.json",
+        "sha256": "c7e26bdc09fd5effc8059ea803d5f4644ac235c783de4209b502f0d12d90544f",
+        "chars": 7237
+      },
+      {
+        "doc": "kb-86bcdd1d.md",
+        "path": "corpus/kb-86bcdd1d.json",
+        "sha256": "956d708d401baa29f4a51b0f69c15e48f20708c076f66876565fb670155246bd",
+        "chars": 13055
+      }
+    ]
+  },
+  "samples": {
+    "manifest": ".touchstone-bench/holdout/manifest.json",
+    "sha256": "f803976158a77d7ef4f9d49c58f55ea4ac450dd9f31d084c1c86e8057a43fb1b",
+    "count": 13
+  },
+  "devGold": {
+    "gold": "tests/fixtures/rag2/gold_set_v3.json",
+    "sha256": "315b4c5162206318bb2edb0ce07cd6ea1b726e747133f0e36f5a010da88ef763",
+    "lockSha256": "3fded2c47f298d45d7f91ae255b9914e25b9d85984a1e659c5dbbd0be93c066a",
+    "enSha256": "255c00424b9955ef4a2b7931e40142566f19c2eb733fa09b84a8842802231041"
+  },
+  "note": "holdout 题集本体含非授权样本题目与短引文，仅存本机 .touchstone-bench/holdout（gitignored）；仓库只提交本冻结锁、评测脚本与基线，不含题目/引文。"
+}
