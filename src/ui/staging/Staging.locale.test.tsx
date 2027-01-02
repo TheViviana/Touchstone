@@ -123,7 +123,12 @@ test('English：ImportDropZone 默认文案、aria 与浏览器预览提示', as
   );
 
   expect(screen.getByRole('button', { name: 'Choose or drop files to import' })).toBeVisible();
-  expect(screen.getByText('Click to choose, or drop PDF / HTML / EPUB / Markdown')).toBeVisible();
+  expect(
+    screen.getByText('Click to choose, or drop PDF / HTML / EPUB / Markdown / TXT'),
+  ).toBeVisible();
+  expect(
+    screen.getByText('Image import (PNG / JPG / WebP, etc.) is coming in a later version.'),
+  ).toBeVisible();
   expect(
     screen.getByText(
       'Originals are kept by SHA-256 and imports go to the review queue first; dragging works too.',

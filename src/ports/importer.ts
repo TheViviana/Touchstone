@@ -43,6 +43,8 @@ export interface ImportResult {
   blockTypes?: Partial<Record<CoverageBlockType, number>>;
   /** 该来源测不到的指标；不得用 0 冒充"测得没丢"。 */
   unmeasured?: UnmeasuredMetric[];
+  /** 导入器无法映射到落盘资产的本地引用；服务并入 brokenRefs 门禁。 */
+  unresolvedRefs?: string[];
   /** 导入器自知的转换能力缺口；确认前必须先展示。 */
   limitations?: CoverageLimitation[];
   /** `mode` 记录外部引擎的解析档位（如 `pipeline`）；内置解析器不填。 */

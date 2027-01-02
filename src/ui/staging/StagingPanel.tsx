@@ -174,6 +174,16 @@ export function StagingPanel({
         tone: 'warn',
       });
     }
+    if ((report.brokenRefs ?? []).length > 0) {
+      list.push({
+        key: 'brokenRefs',
+        label: t('staging.panel.summary.brokenRefs'),
+        value: t('staging.panel.summary.brokenRefsValue', {
+          count: report.brokenRefs?.length ?? 0,
+        }),
+        tone: 'warn',
+      });
+    }
     if (report.warnings.length > 0) {
       list.push({
         key: 'warnings',

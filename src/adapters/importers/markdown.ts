@@ -74,6 +74,28 @@ export function normalizeMarkdown(raw: string): string {
   return output.join('\n');
 }
 
+const INLINE_ESCAPE = /([\\`*_[\]<>|~])/g;
+
+function escapePlainLine(line: string): string {
+  let escaped = line.replace(INLINE_ESCAPE, '\\$1');
+  if (/^\s{0,3}#{1,6}(\s|$)/.test(escaped)) escaped = escaped.replace(/^(\s*)(#+)/, '$1\\$2');
+  if (/^\s{0,3}>/.test(escaped)) escaped = escaped.replace(/^(\s*)>/, '$1\\>');
+  if (/^\s{0,3}[-+]\s/.test(escaped)) escaped = escaped.replace(/^(\s*)([-+])/, '$1\\$2');
+  if (/^\s{0,3}\d{1,9}[.)]\s/.test(escaped)) escaped = escaped.replace(/^(\s*\d+)([.)])/, '$1\\$2');
+  if (/^\s{0,3}[=-]+\s*$/.test(escaped)) escaped = escaped.replace(/^(\s*)([=-])/, '$1\\$2');
+  return escaped;
+}
+
+/** 纯文本（.txt）不做 Markdown 结构归一化，只合并软换行并转义可能被误读的 Markdown 语法。 */
+export function normalizePlainText(raw: string): string {
+  const escaped = raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => escapePlainLine(line))
+    .join('\n');
+  return mergeSoftWraps(escaped);
+}
+
 function fallbackTitle(path: string): string {
   const name = path.split(/[\\/]/).pop() ?? '';
   const dot = name.lastIndexOf('.');
@@ -95,7 +117,7 @@ export function createMarkdownImporter(deps: {
     kind: 'markdown',
 
     supports(path) {
-      return /\.(md|markdown)$/i.test(path);
+      return /\.(md|markdown|txt)$/i.test(path);
     },
 
     async import(input) {
@@ -110,11 +132,13 @@ export function createMarkdownImporter(deps: {
       if (!raw.trim()) {
         throw new TouchstoneError('IMPORT_NO_TEXT', `Markdown content is empty: ${input.path}`);
       }
-      const markdown = mergeSoftWraps(normalizeMarkdown(raw));
+      const original = input.originalPath || input.path;
+      const plainText = /\.txt$/i.test(original);
+      const markdown = plainText ? normalizePlainText(raw) : mergeSoftWraps(normalizeMarkdown(raw));
       return {
-        title: markdownTitle(markdown, fallbackTitle(input.originalPath || input.path)),
+        title: markdownTitle(markdown, fallbackTitle(original)),
         markdown,
-        source: countMarkdown(raw),
+        source: countMarkdown(plainText ? markdown : raw),
         assets: [],
         warnings: [],
         parser: { ...MARKDOWN_PARSER },

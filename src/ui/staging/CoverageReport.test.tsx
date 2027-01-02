@@ -279,6 +279,35 @@ test('阻断原因覆盖不同分支：无失败项细节、指标未确认与�
   expect(enterReviewBlocked(report(), { blockedHint: '有未保存修改' })).toContain('有未保存修改');
 });
 
+test('断图引用逐条展示引用与原因，未确认 images 时阻断进入审核', async () => {
+  const onAcknowledge = vi.fn();
+  const broken = report({
+    brokenRefs: [
+      { kind: 'image', ref: 'images/missing.png', reason: '引用的图片不在本次落盘资产中' },
+      { kind: 'link', ref: 'missing.md', reason: '引用的附件不存在' },
+    ],
+    verdict: 'needs-confirmation',
+  });
+  render(<CoverageReportView report={broken} onAcknowledge={onAcknowledge} />);
+
+  const section = screen.getByTestId('coverage-broken-refs');
+  expect(section).toHaveTextContent('断图/失效引用 2 处');
+  expect(screen.getAllByTestId('broken-ref')[0]).toHaveTextContent(
+    '图片 images/missing.png：引用的图片不在本次落盘资产中',
+  );
+  expect(screen.getAllByTestId('broken-ref')[1]).toHaveTextContent(
+    '链接 missing.md：引用的附件不存在',
+  );
+  expect(enterReviewBlocked(broken)).toContain('断图/失效引用');
+  expect(enterReviewBlocked(broken)).toContain('覆盖指标未确认');
+
+  const acknowledged = report({
+    brokenRefs: broken.brokenRefs,
+    acknowledged: [{ metric: 'images', reason: '确认断图', confirmedAt: '2027-01-02' }],
+  });
+  expect(enterReviewBlocked(acknowledged)).toBe('');
+});
+
 test('覆盖报告展示按块类型计数小节（含未知类型）', () => {
   render(
     <CoverageReportView

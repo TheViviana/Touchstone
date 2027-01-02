@@ -4,6 +4,7 @@ import type { ImportAsset, PdfEngineResult, PdfParseEngine } from '@ports';
 import type { MineruProbeResult, MineruRunner } from './probe';
 import { probeMineru } from './probe';
 import { blocksFromMiddleJson, hasUnstructuredTable, imageBlockCount } from './middle-json';
+import { normalizeMineruImageRefs } from '../markdown-images';
 
 /** 子进程、解压与临时目录都由调用方注入：适配器本身不直接碰系统调用。 */
 export interface MineruIo {
@@ -204,6 +205,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
     blocks: PdfEngineResult['blocks'];
     assets: ImportAsset[];
     warnings: string[];
+    unresolvedRefs: string[];
   }> {
     const outer = await deps.io.listFiles(dir);
     const archive = outer.find((file) => ARCHIVE_EXT.test(file));
@@ -246,7 +248,17 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
         mediaType: mediaTypeOf(file),
       });
     }
-    return { markdown: await deps.io.readText(markdownFile), blocks, assets, warnings };
+    const normalized = normalizeMineruImageRefs(
+      await deps.io.readText(markdownFile),
+      assets.map((asset) => asset.name),
+    );
+    return {
+      markdown: normalized.markdown,
+      blocks,
+      assets,
+      warnings,
+      unresolvedRefs: normalized.unresolvedRefs,
+    };
   }
 
   function collectGaps(
@@ -364,6 +376,7 @@ export function createMineruPdfEngine(deps: MineruEngineDeps): PdfParseEngine {
           warnings: [...output.warnings, ...audit.warnings],
           limitations: [...audit.limitations, ...gaps.limitations],
           unmeasured: gaps.unmeasured,
+          ...(output.unresolvedRefs.length > 0 ? { unresolvedRefs: output.unresolvedRefs } : {}),
           engine: {
             id: 'mineru',
             version: probe.version ?? deps.version ?? MINERU_FALLBACK_VERSION,

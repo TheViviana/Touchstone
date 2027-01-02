@@ -1,8 +1,11 @@
 import { TouchstoneError } from './errors';
 import { countMarkdown } from './markdown-count';
 import type { CoverageCounts } from './markdown-count';
+import { normalizeBrokenRefs } from './markdown-images';
+import type { BrokenRef } from './markdown-images';
 
 export type { CoverageCounts } from './markdown-count';
+export type { BrokenRef } from './markdown-images';
 
 export type CoverageMode = 'fidelity' | 'clean';
 export type CoverageVerdict = 'pass' | 'fail' | 'needs-confirmation';
@@ -76,6 +79,8 @@ export interface CoverageReport {
   /** 导入器自知的转换能力缺口；确认时必须先看到它，避免"盲点确认"。 */
   limitations: CoverageLimitation[];
   removedBlocks: RemovedBlock[];
+  /** 断图/失效引用：非空且未确认 images 时不得放行；旧报告没有这一项。 */
+  brokenRefs?: BrokenRef[];
   /** 外部引擎的按块类型计数（含未知类型）；旧报告或内置解析器没有这一项。 */
   blockTypes?: Partial<Record<CoverageBlockType, number>>;
   warnings: string[];
@@ -85,7 +90,14 @@ export interface CoverageReport {
 /** 判定所需的最小报告面：确认与未测登记都参与判定。 */
 export type CoverageJudgeInput = Pick<
   CoverageReport,
-  'output' | 'ratios' | 'removedBlocks' | 'unmeasured' | 'acknowledged' | 'limitations' | 'warnings'
+  | 'output'
+  | 'ratios'
+  | 'removedBlocks'
+  | 'brokenRefs'
+  | 'unmeasured'
+  | 'acknowledged'
+  | 'limitations'
+  | 'warnings'
 >;
 
 /** 与 `Prompt.md` 6.3.3 阈值表一一对应；改这里必须先改规格。 */
@@ -235,6 +247,9 @@ export function judgeCoverage(
   }
 
   let needsConfirmation = input.removedBlocks.some((block) => !block.confirmed);
+  if ((input.brokenRefs ?? []).length > 0 && !acknowledged(input, 'images')) {
+    needsConfirmation = true;
+  }
 
   for (const metric of STRUCTURE_METRICS) {
     if (absent.has(metric) || unmeasurable.has(metric)) continue;
@@ -552,6 +567,7 @@ export function normalizeCoverage(
     : [];
   const engine = normalizeEngine(value.engine);
   const blockTypes = normalizeBlockTypes(value.blockTypes);
+  const brokenRefs = normalizeBrokenRefs(value.brokenRefs);
 
   const report: CoverageReport = {
     noteId: value.noteId,
@@ -566,6 +582,7 @@ export function normalizeCoverage(
     acknowledged,
     limitations,
     removedBlocks,
+    ...(brokenRefs.length > 0 ? { brokenRefs } : {}),
     warnings,
     verdict: 'pass',
   };

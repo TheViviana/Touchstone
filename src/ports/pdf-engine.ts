@@ -25,6 +25,8 @@ export interface PdfEngineResult {
   warnings: string[];
   limitations: CoverageLimitation[];
   unmeasured: UnmeasuredMetric[];
+  /** 引擎无法映射到落盘资产的本地图片引用。 */
+  unresolvedRefs?: string[];
   engine: { id: PdfEngineId; version: string; mode?: string };
 }
 

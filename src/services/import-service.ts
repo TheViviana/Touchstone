@@ -1,4 +1,5 @@
 import type {
+  BrokenRef,
   CoverageCounts,
   CoverageEngine,
   CoverageLimitation,
@@ -6,7 +7,14 @@ import type {
   Note,
   UnmeasuredMetric,
 } from '@kernel';
-import { buildRatios, countMarkdown, judgeCoverage, toTouchstoneError } from '@kernel';
+import {
+  buildRatios,
+  countMarkdown,
+  judgeCoverage,
+  mergeBrokenRefs,
+  toTouchstoneError,
+  validateImageRefs,
+} from '@kernel';
 import type {
   Clock,
   IdGenerator,
@@ -102,13 +110,15 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
   async function persistAttachments(
     assets: readonly ImportAsset[],
     markdown: string,
-  ): Promise<string> {
+  ): Promise<{ markdown: string; written: Set<string> }> {
     let body = markdown;
+    const written = new Set<string>();
     for (const asset of assets) {
-      const written = await deps.store.writeAttachment(asset);
-      body = body.split(`](${asset.name}`).join(`](${written.path}`);
+      const stored = await deps.store.writeAttachment(asset);
+      written.add(stored.path);
+      body = body.split(`](${asset.name}`).join(`](${stored.path}`);
     }
-    return body;
+    return { markdown: body, written };
   }
 
   /**
@@ -122,6 +132,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     markdown: string;
     warnings: string[];
     removedBlocks?: CoverageReport['removedBlocks'];
+    brokenRefs?: BrokenRef[];
     unmeasured?: UnmeasuredMetric[];
     limitations?: CoverageLimitation[];
     blockTypes?: CoverageReport['blockTypes'];
@@ -130,6 +141,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     const output = countMarkdown(input.markdown);
     const ratios = buildRatios(input.source, output);
     const removedBlocks = input.removedBlocks ?? [];
+    const brokenRefs = input.brokenRefs ?? [];
     const report: CoverageReport = {
       noteId: input.noteId,
       mode: 'fidelity',
@@ -143,12 +155,14 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       acknowledged: [],
       limitations: input.limitations ?? [],
       removedBlocks,
+      ...(brokenRefs.length > 0 ? { brokenRefs } : {}),
       warnings: input.warnings,
       verdict: judgeCoverage(
         {
           output,
           ratios,
           removedBlocks,
+          brokenRefs,
           unmeasured: input.unmeasured ?? [],
           acknowledged: [],
           limitations: input.limitations ?? [],
@@ -207,7 +221,16 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       originalPath: sourcePath,
     };
     const result = await runTransform(importer, input, sourcePath);
-    const markdown = await persistAttachments(result.assets, result.markdown);
+    const persisted = await persistAttachments(result.assets, result.markdown);
+    const markdown = persisted.markdown;
+    const brokenRefs = mergeBrokenRefs(
+      (result.unresolvedRefs ?? []).map((ref) => ({
+        kind: 'image' as const,
+        ref,
+        reason: '导入器无法将该引用映射到落盘资产',
+      })),
+      validateImageRefs(markdown, persisted.written),
+    );
     const now = deps.clock.now();
     const noteId = existing?.noteId ?? deps.ids.next('note');
     const measured = await measure({
@@ -217,6 +240,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       markdown,
       warnings: result.warnings,
       removedBlocks: result.removedBlocks,
+      brokenRefs,
       unmeasured: result.unmeasured,
       limitations: result.limitations,
       ...(result.blockTypes ? { blockTypes: result.blockTypes } : {}),

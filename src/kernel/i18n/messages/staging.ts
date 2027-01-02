@@ -163,11 +163,45 @@ export const stagingMessages = {
     '手寫筆記需先勾選「我已核對保真基線」，才能進入審核',
     'Manual notes require checking "I have verified the fidelity baseline" before entering review',
   ],
+  'staging.coverage.brokenRefsTitle': [
+    '断图/失效引用 {count} 处',
+    '斷圖/失效引用 {count} 處',
+    '{count} broken reference|{count} broken references',
+  ],
+  'staging.coverage.brokenRefsAria': ['断图/失效引用', '斷圖/失效引用', 'Broken references'],
+  'staging.coverage.brokenRefKind.image': ['图片', '圖片', 'Image'],
+  'staging.coverage.brokenRefKind.link': ['链接', '連結', 'Link'],
+  'staging.coverage.brokenRefItem': [
+    '{kind} {ref}：{reason}',
+    '{kind} {ref}：{reason}',
+    '{kind} {ref}: {reason}',
+  ],
+  'staging.coverage.blocked.brokenRefs': [
+    '还有 {count} 处断图/失效引用未确认，不能进入审核',
+    '還有 {count} 處斷圖/失效引用未確認，不能進入審核',
+    '{count} broken reference is still unconfirmed; cannot enter review|{count} broken references are still unconfirmed; cannot enter review',
+  ],
 
   'staging.dropzone.default': [
-    '点击选择，或拖入 PDF / HTML / EPUB / Markdown',
-    '點擊選擇，或拖入 PDF / HTML / EPUB / Markdown',
-    'Click to choose, or drop PDF / HTML / EPUB / Markdown',
+    '点击选择，或拖入 PDF / HTML / EPUB / Markdown / TXT',
+    '點擊選擇，或拖入 PDF / HTML / EPUB / Markdown / TXT',
+    'Click to choose, or drop PDF / HTML / EPUB / Markdown / TXT',
+  ],
+  'staging.dropzone.unsupported': [
+    '不支持 {ext} 格式；当前仅支持 PDF / HTML / EPUB / Markdown / TXT',
+    '不支援 {ext} 格式；目前僅支援 PDF / HTML / EPUB / Markdown / TXT',
+    'Unsupported {ext} file; currently supported: PDF / HTML / EPUB / Markdown / TXT',
+  ],
+  'staging.dropzone.imageUnsupported': [
+    '不支持 {ext} 图片格式；图片导入将在后续版本支持',
+    '不支援 {ext} 圖片格式；圖片匯入將在後續版本支援',
+    'Unsupported {ext} image; image import is coming in a later version',
+  ],
+  'staging.dropzone.unknownExt': ['无扩展名', '無副檔名', 'no extension'],
+  'staging.dropzone.imagesHint': [
+    '图片（PNG / JPG / WebP 等）导入将在后续版本支持。',
+    '圖片（PNG / JPG / WebP 等）匯入將在後續版本支援。',
+    'Image import (PNG / JPG / WebP, etc.) is coming in a later version.',
   ],
   'staging.dropzone.busy': [
     '正在导入，请等当前文件处理完成',
@@ -308,6 +342,12 @@ export const stagingMessages = {
   'staging.panel.summary.gapsValue': ['{count} 项', '{count} 項', '{count} item|{count} items'],
   'staging.panel.summary.warnings': ['告警', '警告', 'Warnings'],
   'staging.panel.summary.warningsValue': ['{count} 条', '{count} 條', '{count} item|{count} items'],
+  'staging.panel.summary.brokenRefs': ['断图/失效引用', '斷圖/失效引用', 'Broken references'],
+  'staging.panel.summary.brokenRefsValue': [
+    '{count} 处',
+    '{count} 處',
+    '{count} item|{count} items',
+  ],
   'staging.panel.importFailed': ['导入失败', '匯入失敗', 'Import failed'],
   'staging.panel.enterReviewFailed': ['进入审核失败', '進入審核失敗', 'Failed to enter review'],
   'staging.panel.actionFailed': ['操作失败', '操作失敗', 'Operation failed'],

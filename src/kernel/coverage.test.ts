@@ -335,6 +335,24 @@ test('重测正文只更新输出计数与比例，未测登记与确认保持�
   expect(remeasured.verdict).toBe('fail');
 });
 
+test('断图 brokenRefs 门禁：未确认 images 停在 needs-confirmation，确认后放行', () => {
+  const broken = report('fidelity');
+  broken.brokenRefs = [
+    { kind: 'image', ref: 'images/missing.png', reason: '引用目标不在落盘资产中' },
+  ];
+  expect(judge(broken)).toBe('needs-confirmation');
+
+  const acknowledged = acknowledgeMetric(
+    broken,
+    'images',
+    '确认断图，保留占位',
+    '2026-12-22T10:00:00+08:00',
+  );
+  expect(acknowledged.acknowledged.map((item) => item.metric)).toContain('images');
+  expect(acknowledged.verdict).toBe('pass');
+  expect(judge({ ...broken, acknowledged: [ack('images')] })).toBe('pass');
+});
+
 test('旧版覆盖报告缺新字段时补齐并重算判定，不让界面因 undefined 崩溃', () => {
   const legacy = {
     noteId: 'note-1',
@@ -416,6 +434,18 @@ test('MinerU 报告的删除块用页号 + 坐标，引擎标识随报告回读'
 
   const broken = normalizeCoverage({ ...(raw as Record<string, unknown>), engine: { id: 'x' } })!;
   expect(broken.engine).toBeUndefined();
+
+  const withRefs = normalizeCoverage({
+    ...(raw as Record<string, unknown>),
+    brokenRefs: [
+      { kind: 'image', ref: 'images/missing.png', reason: '引用缺失' },
+      { kind: 'bad', ref: 'x', reason: '非法' },
+    ],
+  })!;
+  expect(withRefs.brokenRefs).toEqual([
+    { kind: 'image', ref: 'images/missing.png', reason: '引用缺失' },
+  ]);
+  expect(withRefs.verdict).toBe('needs-confirmation');
 });
 
 test('恢复块标记按锚点写：页号 + 坐标优先，缺位置时如实写明', () => {

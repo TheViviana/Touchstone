@@ -31,12 +31,38 @@ test('导入 Markdown 与 expected/markdown.md 逐字一致', async () => {
   expect(buildRatios(result.source, countMarkdown(result.markdown)).chars).toBe(1);
 });
 
-test('只认 Markdown 扩展名', () => {
+test('只认 Markdown 与 TXT 扩展名', () => {
   expect(importer.supports('note.md')).toBe(true);
   expect(importer.supports('NOTE.MD')).toBe(true);
   expect(importer.supports('note.markdown')).toBe(true);
+  expect(importer.supports('note.txt')).toBe(true);
+  expect(importer.supports('NOTE.TXT')).toBe(true);
   expect(importer.supports('note.pdf')).toBe(false);
   expect(importer.supports('note.docx')).toBe(false);
+});
+
+test('TXT 走纯文本规范化：不做 Setext/围栏归一化，合并软换行并转义 Markdown 语法', async () => {
+  const raw =
+    '标题\n====\n第一行\n第二行\n\n# 不是标题\n> 不是引用\n- 不是列表\n+ 不是加号列表\n1. 不是有序列表\n---\n* 不是强调*\n\n```js\nconst a = 1\n```\n';
+  const result = await createMarkdownImporter({
+    readText: async () => raw,
+  }).import({ path: 'inbox/originals/a.txt', sha256: 'sha', originalPath: '/tmp/plain.txt' });
+
+  expect(result.title).toBe('plain');
+  expect(result.markdown).not.toMatch(/^# /m);
+  expect(result.markdown).not.toMatch(/^```/m);
+  expect(result.markdown).not.toContain('\n- 不是列表');
+  expect(result.markdown).toContain('\\# 不是标题');
+  expect(result.markdown).toContain('\\> 不是引用');
+  expect(result.markdown).toContain('\\- 不是列表');
+  expect(result.markdown).toContain('\\+ 不是加号列表');
+  expect(result.markdown).toContain('1\\. 不是有序列表');
+  expect(result.markdown).toContain('\\---');
+  expect(result.markdown).toContain('\\* 不是强调\\*');
+  expect(result.markdown).toContain('\\====');
+  expect(result.markdown).toContain('第一行第二行');
+  expect(countMarkdown(result.markdown)).toMatchObject({ headings: 0, links: 0, images: 0 });
+  expect(buildRatios(result.source, countMarkdown(result.markdown)).chars).toBe(1);
 });
 
 test('正文只做规范化，不改写内容', async () => {

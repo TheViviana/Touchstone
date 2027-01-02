@@ -61,6 +61,61 @@ test('暂存稿被丢弃后重新导入同一文件会重建暂存稿，不再�
   expect(store.originals).toHaveLength(1);
 });
 
+test('断图引用写入 brokenRefs 并停在 needs-confirmation，确认 images 后放行', async () => {
+  const { store, service } = setup({
+    '/Users/reader/Downloads/note.md': '正文\n\n![图](images/missing.png)\n',
+  });
+
+  const outcome = (await service.start(['/Users/reader/Downloads/note.md']))[0]!;
+  const report = store.coverage(outcome.noteId)!;
+
+  expect(report.brokenRefs).toEqual([
+    { kind: 'image', ref: 'images/missing.png', reason: '导入产物中没有可用的图片资产' },
+  ]);
+  expect(report.verdict).toBe('needs-confirmation');
+});
+
+test('导入器 unresolvedRefs 并入 brokenRefs，且与落盘校验去重', async () => {
+  const store = createMemoryImportStore({ sources: { '/tmp/a.md': '正文\n' } });
+  const importer: Importer = {
+    kind: 'markdown',
+    supports: (path) => path.endsWith('.md'),
+    import: async () => ({
+      title: '标题',
+      markdown: '正文\n\n![图](images/missing.png)\n',
+      source: {
+        chars: 2,
+        headings: 0,
+        links: 0,
+        images: 1,
+        tables: 0,
+        tableRows: 0,
+        tableCells: 0,
+        footnotes: 0,
+      },
+      assets: [],
+      warnings: [],
+      unresolvedRefs: ['images/missing.png'],
+      parser: { id: 'markdown', version: '1' },
+    }),
+  };
+  let seq = 0;
+  const service = createImportService({
+    store,
+    registry: createImporterRegistry([importer]),
+    clock,
+    ids: { next: (prefix) => `${prefix}-${++seq}` },
+    jobs: createMemoryJobQueue({ clock }),
+  });
+
+  const outcome = (await service.start(['/tmp/a.md']))[0]!;
+  const report = store.coverage(outcome.noteId)!;
+  expect(report.brokenRefs).toEqual([
+    { kind: 'image', ref: 'images/missing.png', reason: '导入器无法将该引用映射到落盘资产' },
+  ]);
+  expect(report.verdict).toBe('needs-confirmation');
+});
+
 test('导入器记下的删除块按原样进覆盖报告', async () => {
   const store = createMemoryImportStore({
     sources: {

@@ -424,3 +424,18 @@ test('页数未超上限或 OCR 为文本层时仍正常调用 MinerU', async ()
     engine: { id: 'mineru' },
   });
 });
+
+test('MinerU 图片引用归一化到落盘资产文件名，缺失引用进 unresolvedRefs', async () => {
+  const { engine } = engineWith(zipOnly(), {
+    'markdown.md': '# 报告\n\n![图1](images/figure-1.png)\n\n![缺失](images/missing.png)\n',
+    'middle_json.json': MIDDLE,
+    'images/figure-1.png': new Uint8Array([1, 2, 3]),
+  });
+
+  const result = await engine.parse({ path: SOURCE, sha256: SHA });
+
+  expect(result.assets.map((asset) => asset.name)).toEqual(['figure-1.png']);
+  expect(result.markdown).toContain('![图1](figure-1.png)');
+  expect(result.markdown).toContain('![缺失](images/missing.png)');
+  expect(result.unresolvedRefs).toEqual(['images/missing.png']);
+});

@@ -1,4 +1,5 @@
 import type { MessageKey } from '@kernel';
+import { extensionOf, IMPORT_EXTENSIONS, isImagePath, isSupportedImportPath } from '@kernel';
 import type { FileDropHandlers, FileDropSubscribe, FilePicker } from '@services';
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
@@ -33,8 +34,6 @@ export function pathsFromFiles(files: ArrayLike<unknown> | null | undefined): st
     .filter((path): path is string => typeof path === 'string' && path.trim() !== '');
 }
 
-const IMPORT_EXTENSIONS = ['pdf', 'html', 'htm', 'epub', 'md', 'markdown', 'txt'];
-
 /**
  * 导入入口：点击走系统文件选择框（Tauri dialog 插件，macOS 打开访达、Windows 打开资源管理器），
  * 同时保留整窗拖入。两条路径最终都交出真实文件路径，导入服务不需要多一套字节入口。
@@ -61,6 +60,21 @@ export function ImportDropZone({
     }
     if (paths.length === 0) {
       setNotice({ key: 'staging.dropzone.noPaths' });
+      return;
+    }
+    const unsupported = paths.filter((path) => !isSupportedImportPath(path));
+    if (unsupported.length > 0) {
+      const ext = unsupported
+        .map((path) => {
+          const extension = extensionOf(path);
+          return extension ? `.${extension}` : t('staging.dropzone.unknownExt');
+        })
+        .join(' / ');
+      const imageOnly = unsupported.every((path) => isImagePath(path));
+      setNotice({
+        key: imageOnly ? 'staging.dropzone.imageUnsupported' : 'staging.dropzone.unsupported',
+        params: { ext },
+      });
       return;
     }
     setNotice({ key: 'staging.dropzone.received', params: { count: paths.length } });
@@ -121,7 +135,7 @@ export function ImportDropZone({
       return;
     }
     try {
-      const paths = await picker.pick({ extensions: IMPORT_EXTENSIONS });
+      const paths = await picker.pick({ extensions: [...IMPORT_EXTENSIONS] });
       if (paths.length === 0) return;
       await deliver(paths);
     } catch {
@@ -155,6 +169,9 @@ export function ImportDropZone({
     >
       <p className="import-dropzone__title">{t(notice.key, notice.params)}</p>
       <p className="import-dropzone__hint">{t('staging.dropzone.hint')}</p>
+      <p className="import-dropzone__hint" data-testid="import-images-hint">
+        {t('staging.dropzone.imagesHint')}
+      </p>
     </div>
   );
 }

@@ -74,6 +74,7 @@ export function enterReviewBlocked(
   const threshold = CLEANING_THRESHOLDS[report.mode] ?? CLEANING_THRESHOLDS.fidelity;
   const gaps = report.limitations ?? [];
   const removedBlocks = report.removedBlocks ?? [];
+  const brokenRefs = report.brokenRefs ?? [];
   const acknowledged = new Set((report.acknowledged ?? []).map((item) => item.metric));
   const gapMetrics = new Set(gaps.map((item) => item.metric));
   const hasGap = (metric: CoverageMetric) =>
@@ -86,6 +87,7 @@ export function enterReviewBlocked(
   const pendingMetrics = METRICS.filter((metric) => {
     if (acknowledged.has(metric)) return false;
     if (unmeasuredPending.some((item) => item.metric === metric)) return true;
+    if (metric === 'images' && brokenRefs.length > 0) return true;
     if (!STRUCTURE_METRICS.includes(metric)) return false;
     const ratio = report.ratios[metric];
     return ratio >= STRUCTURE_CONFIRM_MIN_RATIO && ratio < 1 && hasGap(metric);
@@ -107,6 +109,11 @@ export function enterReviewBlocked(
     if (unconfirmed > 0) {
       reasons.push(
         translate(locale, 'staging.coverage.blocked.unconfirmedBlocks', { count: unconfirmed }),
+      );
+    }
+    if (brokenRefs.length > 0 && !acknowledged.has('images')) {
+      reasons.push(
+        translate(locale, 'staging.coverage.blocked.brokenRefs', { count: brokenRefs.length }),
       );
     }
     if (pendingMetrics.length > 0) {
@@ -197,6 +204,7 @@ export function CoverageReportView({
   const ackList = report.acknowledged ?? [];
   const gaps = report.limitations ?? [];
   const warnings = report.warnings ?? [];
+  const brokenRefs = report.brokenRefs ?? [];
   const failures = METRICS.filter((metric) => (report.ratios[metric] ?? 0) < threshold[metric]);
 
   const acknowledged = new Set(ackList.map((item) => item.metric));
@@ -210,6 +218,7 @@ export function CoverageReportView({
   const pendingMetrics = METRICS.filter((metric) => {
     if (acknowledged.has(metric)) return false;
     if (unmeasuredPending.some((item) => item.metric === metric)) return true;
+    if (metric === 'images' && brokenRefs.length > 0) return true;
     if (!STRUCTURE_METRICS.includes(metric)) return false;
     const ratio = report.ratios[metric];
     // 低于 0.5 或报告没写能力缺口时不可确认；确认只覆盖"转换器已尽力"的缺口。
@@ -322,6 +331,31 @@ export function CoverageReportView({
             </li>
           ))}
         </ul>
+      )}
+      {brokenRefs.length > 0 && (
+        <div className="coverage-broken-refs" data-testid="coverage-broken-refs">
+          <h4 className="coverage-broken-refs__title">
+            {t('staging.coverage.brokenRefsTitle', { count: brokenRefs.length })}
+          </h4>
+          <ul
+            className="coverage-broken-refs__list"
+            aria-label={t('staging.coverage.brokenRefsAria')}
+          >
+            {brokenRefs.map((item) => (
+              <li key={`${item.kind}-${item.ref}`} data-testid="broken-ref">
+                {t('staging.coverage.brokenRefItem', {
+                  kind: t(
+                    item.kind === 'image'
+                      ? 'staging.coverage.brokenRefKind.image'
+                      : 'staging.coverage.brokenRefKind.link',
+                  ),
+                  ref: item.ref,
+                  reason: item.reason,
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {pendingMetrics.length > 0 && (
         <div className="coverage-ack" data-testid="coverage-ack">

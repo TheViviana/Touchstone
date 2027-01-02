@@ -61,6 +61,9 @@ export function importResultFromEngine(
       translate(locale, 'service.staging.pdf.removedReason'),
     ),
     unmeasured: result.unmeasured,
+    ...(result.unresolvedRefs && result.unresolvedRefs.length > 0
+      ? { unresolvedRefs: result.unresolvedRefs }
+      : {}),
     ...(result.blockTypes ? { blockTypes: result.blockTypes } : {}),
     limitations: result.limitations,
     parser: {

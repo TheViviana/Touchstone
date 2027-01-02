@@ -43,6 +43,17 @@ function engine(
   return { id, isAvailable: async () => availability, parse };
 }
 
+test('引擎 unresolvedRefs 原样带入导入结果；为空时不写字段', async () => {
+  const input = { originalPath: '/Users/reader/原件.pdf' };
+  const withRefs = importResultFromEngine(
+    engineResult({ unresolvedRefs: ['images/missing.png'] }),
+    input,
+  );
+  expect(withRefs.unresolvedRefs).toEqual(['images/missing.png']);
+  const without = importResultFromEngine(engineResult(), input);
+  expect('unresolvedRefs' in without).toBe(false);
+});
+
 test('builtin 档只调内置引擎，解析器记 pdf', async () => {
   const builtin = engine('builtin', async () => engineResult());
   const mineru = engine('mineru', async () => {

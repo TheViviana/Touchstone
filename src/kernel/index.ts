@@ -17,6 +17,8 @@ export * from './job';
 export * from './knowledge';
 export * from './markdown';
 export * from './markdown-count';
+export * from './markdown-images';
+export * from './import-formats';
 export * from './note';
 export * from './note-meta';
 export * from './verdict-evidence';

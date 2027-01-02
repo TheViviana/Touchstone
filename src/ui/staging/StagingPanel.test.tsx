@@ -161,6 +161,27 @@ test('报告不达标时进入审核按钮禁用并写明失败项', async () =>
   expect(screen.getByTestId('staging-diff-summary')).toHaveTextContent('40 → 39');
 });
 
+test('断图引用在摘要与覆盖报告逐条展示并阻断进入审核', async () => {
+  const staging = fakeStaging([
+    {
+      note: note(),
+      report: report({
+        brokenRefs: [
+          { kind: 'image', ref: 'images/missing.png', reason: '引用的图片不在本次落盘资产中' },
+        ],
+        verdict: 'needs-confirmation',
+      }),
+    },
+  ]);
+  render(<StagingPanel staging={staging} />);
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
+  await screen.findByTestId('staging-title');
+
+  expect(screen.getByTestId('staging-diff-summary')).toHaveTextContent('断图/失效引用');
+  expect(screen.getByTestId('coverage-broken-refs')).toHaveTextContent('images/missing.png');
+  expect(screen.getByRole('button', { name: '进入审核' })).toBeDisabled();
+});
+
 test('进入审核被服务拒绝时显示错误且保留条目', async () => {
   const staging = fakeStaging([{ note: note(), report: report() }], {
     enterReview: vi
@@ -208,7 +229,7 @@ test('导入失败时在面板内显示原因，不留下空条目', async () =>
   });
   render(<StagingPanel staging={staging} />);
 
-  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.docx']));
+  fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.md']));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('不支持的文件类型');
   expect(await screen.findByTestId('error-code')).toHaveTextContent('IMPORT_UNSUPPORTED');
