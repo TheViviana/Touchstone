@@ -1,6 +1,11 @@
 import type { Locale, Note } from '@kernel';
 import { describeError, isErrorCode, toTouchstoneError, translate } from '@kernel';
-import type { PublishOutcome, PublishPipeline, PublishRecordView } from '@services';
+import type {
+  NoteSyncService,
+  PublishOutcome,
+  PublishPipeline,
+  PublishRecordView,
+} from '@services';
 import { canPublish, publishStatusLabel } from '@services';
 import { useEffect, useState } from 'react';
 import { ErrorBanner } from '../shell/ErrorBanner';
@@ -10,6 +15,10 @@ import { useLocale, useT } from '../i18n/locale-context';
 export interface PublishPanelProps {
   pipeline: PublishPipeline;
   note: Note;
+  /** 常青同步服务：先保存再发布；未注入时退化为直接发布（测试/旧装配）。 */
+  sync?: NoteSyncService;
+  /** 同步暂态变化（同步中/失败/结束），供头部与列表显示。 */
+  onSyncStateChange?(phase: 'syncing' | 'failed' | null): void;
   /** 发布状态变化后通知上级刷新列表标记。 */
   onChanged?(): void;
   /** 外链打开（查看帮助）；未注入时不渲染「查看帮助」按钮。 */
@@ -26,6 +35,9 @@ interface FailureView {
 function guidanceOf(code: string, cause: unknown, locale: Locale): string {
   if (code === 'RAG_PUBLISH_FAILED' && cause === 'LLM_UNAVAILABLE') {
     return translate(locale, 'staging.publish.guidance.llmUnavailable');
+  }
+  if (code === 'RAG_PUBLISH_FAILED' && cause === 'SAVE_FAILED') {
+    return translate(locale, 'staging.publish.guidance.saveFailed');
   }
   switch (code) {
     case 'LLM_UNAVAILABLE':
@@ -89,11 +101,18 @@ function successSummary(outcome: PublishOutcome, locale: Locale): string {
  * 发布/撤回入口（R15）：进行中、成功（重建/重载/drift/文档命中）与失败码 + 可操作文案。
  * 只经 `PublishPipeline` 说话，不直接接触 RAG 桥或文件系统；状态以 publish-log 为准。
  */
-export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: PublishPanelProps) {
+export function PublishPanel({
+  pipeline,
+  note,
+  sync,
+  onSyncStateChange,
+  onChanged,
+  onOpenExternal,
+}: PublishPanelProps) {
   const t = useT();
   const locale = useLocale();
   const [record, setRecord] = useState<PublishRecordView | null>(null);
-  const [busy, setBusy] = useState<'publish' | 'withdraw' | null>(null);
+  const [busy, setBusy] = useState<'publish' | 'withdraw' | 'sync' | null>(null);
   const [outcome, setOutcome] = useState<PublishOutcome | null>(null);
   const [failure, setFailure] = useState<FailureView | null>(null);
 
@@ -114,14 +133,17 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
     };
   }, [pipeline, note.id]);
 
-  async function run(action: 'publish' | 'withdraw') {
+  async function run(action: 'publish' | 'withdraw' | 'sync') {
     setBusy(action);
     setFailure(null);
+    if (action !== 'withdraw') onSyncStateChange?.('syncing');
     try {
       const result =
-        action === 'publish'
-          ? await pipeline.publish(note, locale)
-          : await pipeline.withdraw(note.id, locale);
+        action === 'withdraw'
+          ? await pipeline.withdraw(note.id, locale)
+          : sync
+            ? (await sync.saveAndPublish(note.id, locale)).outcome
+            : await pipeline.publish(note, locale);
       setOutcome(result);
       setRecord({
         noteId: result.record.noteId,
@@ -134,10 +156,12 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
         publishedAt: result.record.publishedAt,
         status: result.record.status,
       });
+      if (action !== 'withdraw') onSyncStateChange?.(null);
       onChanged?.();
     } catch (error) {
       const mapped = toTouchstoneError(error);
       setFailure({ code: mapped.code, message: mapped.message, cause: mapped.cause });
+      if (action !== 'withdraw') onSyncStateChange?.('failed');
     } finally {
       setBusy(null);
     }
@@ -188,6 +212,18 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
             {t('staging.publish.publish')}
           </button>
         )}
+        {(publishable || withdrawable) && (
+          <button
+            type="button"
+            className="button"
+            data-testid="sync-action"
+            disabled={busy !== null || !publishable}
+            title={!publishable ? t('staging.publish.needReview') : undefined}
+            onClick={() => void run('sync')}
+          >
+            {t('staging.publish.saveAndUpdate')}
+          </button>
+        )}
         {!publishable && !withdrawable && (
           <span className="publish-panel__hint" title={t('staging.publish.needReview')}>
             {t('staging.publish.needReview')}
@@ -196,9 +232,11 @@ export function PublishPanel({ pipeline, note, onChanged, onOpenExternal }: Publ
       </div>
       {busy && (
         <p className="publish-panel__progress" data-testid="publish-progress" role="status">
-          {busy === 'publish'
-            ? t('staging.publish.progress.publish')
-            : t('staging.publish.progress.withdraw')}
+          {busy === 'withdraw'
+            ? t('staging.publish.progress.withdraw')
+            : busy === 'sync'
+              ? t('staging.publish.progress.sync')
+              : t('staging.publish.progress.publish')}
         </p>
       )}
       {!busy && outcome && (

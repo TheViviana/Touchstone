@@ -184,6 +184,7 @@ test('未审核笔记禁用发布并给出可操作提示', () => {
   render(<PublishPanel pipeline={pipeline} note={note({ status: 'draft' })} />);
 
   expect(screen.getByTestId('publish-action')).toBeDisabled();
+  expect(screen.queryByTestId('sync-action')).not.toBeInTheDocument();
   expect(screen.getByText('需先审核通过才能发布')).toBeInTheDocument();
 });
 
@@ -264,6 +265,7 @@ test('已发布只显示撤回；撤回后切回发布按钮，摘要覆盖 drif
   render(<PublishPanel pipeline={pipeline} note={note()} />);
   await screen.findByText(/已发布/);
   expect(screen.queryByTestId('publish-action')).not.toBeInTheDocument();
+  expect(screen.getByTestId('sync-action')).toBeEnabled();
 
   await userEvent.click(screen.getByTestId('withdraw-action'));
   const first = await screen.findByTestId('publish-success');
@@ -323,4 +325,59 @@ test('待验证未记录时仍可发布；结论提示已移交 VerdictBar，面
   render(<PublishPanel pipeline={pipeline} note={note({ verdict: 'open' })} />);
   expect(screen.getByTestId('publish-action')).toBeEnabled();
   expect(screen.queryByTestId('publish-verdict-advisory')).not.toBeInTheDocument();
+});
+
+test('保存并更新知识库走同步服务：先保存再发布，并切换同步中/结束暂态', async () => {
+  const publish = vi.fn().mockResolvedValue(outcomeStub());
+  const pipeline = stubPipeline({ publish: publish as never });
+  const sync = {
+    saveAndPublish: vi.fn(async () => ({ note: note(), outcome: outcomeStub() as never })),
+  };
+  const onSyncStateChange = vi.fn();
+  const onChanged = vi.fn();
+
+  render(
+    <PublishPanel
+      pipeline={pipeline}
+      note={note()}
+      sync={sync as never}
+      onSyncStateChange={onSyncStateChange}
+      onChanged={onChanged}
+    />,
+  );
+  await userEvent.click(screen.getByTestId('sync-action'));
+
+  expect(await screen.findByTestId('publish-success')).toHaveTextContent('发布成功');
+  expect(sync.saveAndPublish).toHaveBeenCalledWith('note-01J8', expect.any(String));
+  expect(publish).not.toHaveBeenCalled();
+  expect(onSyncStateChange.mock.calls).toEqual([['syncing'], [null]]);
+  expect(onChanged).toHaveBeenCalledTimes(1);
+});
+
+test('保存失败时不更新知识库并标记同步失败，给出保存失败指引', async () => {
+  const publish = vi.fn();
+  const pipeline = stubPipeline({ publish: publish as never });
+  const sync = {
+    saveAndPublish: vi.fn(async () => {
+      throw new TouchstoneError('RAG_PUBLISH_FAILED', '磁盘只读', { cause: 'SAVE_FAILED' });
+    }),
+  };
+  const onSyncStateChange = vi.fn();
+
+  render(
+    <PublishPanel
+      pipeline={pipeline}
+      note={note()}
+      sync={sync as never}
+      onSyncStateChange={onSyncStateChange}
+    />,
+  );
+  await userEvent.click(screen.getByTestId('sync-action'));
+
+  const alert = await screen.findByTestId('publish-error');
+  expect(alert).toHaveTextContent('RAG_PUBLISH_FAILED');
+  expect(alert).toHaveTextContent('保存失败，未更新知识库');
+  expect(alert).toHaveTextContent('磁盘只读');
+  expect(publish).not.toHaveBeenCalled();
+  expect(onSyncStateChange.mock.calls).toEqual([['syncing'], ['failed']]);
 });

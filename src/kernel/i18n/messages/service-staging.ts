@@ -166,4 +166,19 @@ export const serviceStagingMessages = {
   'service.staging.publishStatus.published': ['已发布', '已發布', 'Published'],
   'service.staging.publishStatus.withdrawn': ['已撤回', '已撤回', 'Withdrawn'],
   'service.staging.publishStatus.failed': ['不一致', '不一致', 'Inconsistent'],
+  'service.noteSync.notActive': [
+    '当前没有可同步的活动笔记',
+    '目前沒有可同步的作用中筆記',
+    'No active note is available to sync',
+  ],
+  'service.noteSync.saveFailed': [
+    '保存失败，未更新知识库',
+    '儲存失敗，未更新知識庫',
+    'Save failed; the knowledge base was not updated',
+  ],
+  'service.noteSync.notPublishable': [
+    '当前笔记尚未通过审核，不能同步到知识库',
+    '目前筆記尚未通過審核，不能同步到知識庫',
+    'This note has not passed review and cannot be synced to the knowledge base',
+  ],
 } as const satisfies MessageCatalog;

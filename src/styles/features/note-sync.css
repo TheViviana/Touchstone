@@ -1,0 +1,46 @@
+/* 常青 Markdown 同步状态：头部胶囊、过期提示与列表行内状态（ADR 0103）。 */
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sync-pill--synced {
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  color: var(--success);
+}
+
+.sync-pill--stale,
+.sync-pill--failed {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  color: var(--danger);
+}
+
+.sync-hint {
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+.note-item__sync {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.note-item__sync--stale,
+.note-item__sync--failed {
+  color: var(--danger);
+}
+
+.note-item__sync--synced {
+  color: var(--success);
+}

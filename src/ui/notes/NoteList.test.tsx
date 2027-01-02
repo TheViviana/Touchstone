@@ -104,6 +104,57 @@ test('按结论筛选只显示对应状态的笔记，并可恢复全部', async
   expect(screen.getByText('证伪笔记')).toBeInTheDocument();
 });
 
+test('列表显示同步状态并支持只看待同步筛选', async () => {
+  const draft = { ...note('d'), id: 'n-d', title: '草稿笔记' };
+  const stale = { ...note('s'), id: 'n-s', title: '过期笔记' };
+  const pending = { ...note('p'), id: 'n-p', title: '待审核笔记' };
+  const synced = { ...note('y'), id: 'n-y', title: '已同步笔记' };
+  renderList({
+    notes: [draft, stale, pending, synced],
+    syncStates: {
+      'n-d': 'draft',
+      'n-s': 'stale',
+      'n-p': 'pending-review',
+      'n-y': 'synced',
+    },
+  });
+
+  expect(screen.getAllByTestId('note-sync').map((item) => item.textContent)).toEqual([
+    '草稿',
+    '已过期',
+    '待审核',
+    '已同步',
+  ]);
+  const filter = screen.getByTestId('sync-filter');
+  expect(filter).toHaveAttribute('aria-pressed', 'false');
+
+  await userEvent.click(filter);
+  expect(filter).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('过期笔记')).toBeInTheDocument();
+  expect(screen.getByText('待审核笔记')).toBeInTheDocument();
+  expect(screen.queryByText('草稿笔记')).not.toBeInTheDocument();
+  expect(screen.queryByText('已同步笔记')).not.toBeInTheDocument();
+
+  await userEvent.click(filter);
+  expect(screen.getByText('草稿笔记')).toBeInTheDocument();
+  expect(screen.getByText('已同步笔记')).toBeInTheDocument();
+});
+
+test('只看待同步无结果时显示专门空态', async () => {
+  renderList({
+    notes: [{ ...note('a'), id: 'n-a', title: '已同步笔记' }],
+    syncStates: { 'n-a': 'synced' },
+  });
+  await userEvent.click(screen.getByTestId('sync-filter'));
+  expect(screen.getByText('没有待同步的笔记。')).toBeInTheDocument();
+});
+
+test('未注入同步状态时隐藏筛选与同步标记', () => {
+  renderList({ notes: [{ ...note('b'), id: 'n-b', title: '普通笔记' }] });
+  expect(screen.queryByTestId('sync-filter')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('note-sync')).not.toBeInTheDocument();
+});
+
 test('待验证筛选按等待最久排序，并显示理由记录状态与等待天数', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-30T00:00:00.000Z'));
   const oldNote = {

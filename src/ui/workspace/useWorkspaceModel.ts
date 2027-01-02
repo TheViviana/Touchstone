@@ -16,6 +16,7 @@ import { useTranslation } from '../reading/useTranslation';
 import { writePref } from '../settings/prefs';
 import { VIEW_KEY } from '../workspace-meta';
 import { usePublishStatus } from './usePublishStatus';
+import { useSyncStatus } from './useSyncStatus';
 
 export interface WorkspaceModelInput {
   store: WorkspaceStore;
@@ -116,10 +117,17 @@ export function useWorkspaceModel({
     // 视图偏好不持久化也能继续使用。
     writePref(VIEW_KEY, viewMode);
   }, [viewMode]);
-  const { status: publishStatus, refresh: refreshPublishStatus } = usePublishStatus(
-    publish,
-    snapshot.notes.length,
-  );
+  const {
+    status: publishStatus,
+    records: publishRecords,
+    refresh: refreshPublishStatus,
+  } = usePublishStatus(publish, snapshot.notes.length);
+  const sync = useSyncStatus({
+    ...(publish ? { publish } : {}),
+    records: publishRecords,
+    notes: snapshot.notes,
+    active,
+  });
   const activePublished = active ? publishStatus[active.id] === 'published' : false;
   const metaText =
     autosave.status === 'saving'
@@ -144,6 +152,9 @@ export function useWorkspaceModel({
     publishStatus,
     refreshPublishStatus,
     activePublished,
+    syncStates: sync.states,
+    activeSyncState: sync.active,
+    markSync: sync.mark,
     metaText,
   };
 }

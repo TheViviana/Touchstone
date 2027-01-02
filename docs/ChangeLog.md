@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-438 · 2027-01-02 · 常青 · P0-3 常青 Markdown 最小闭环（同步状态派生、一键保存并更新知识库）
+
+- 依据：`reports/optimization-plan-2027-01-01.md` §4 Phase P0 P0-3（常青 Markdown 最小闭环）；ADR 0103（同步状态派生与一键保存并更新知识库）；`Prompt.md` 五·5.3 同步状态、六·6.1 同步服务与内核契约、九·9.7 界面信息架构；ADR 0003（发布记录为唯一真源）、ADR 0074（Markdown 唯一真相）。
+- 改动文件：`docs/adr/0103-evergreen-markdown-sync.md`（新增）与 `docs/adr/README.md`（索引）；`Prompt.md`（5.3/6.1/9.7 契约与 §7 测试/覆盖率/E2E 数字）；`src/kernel/sync-status.ts`（新增：`deriveSyncState`/`isPendingSync`）与 `.test.ts`、`src/kernel/index.ts`（导出）；`src/services/note-sync-service.ts`（新增：`createNoteSyncService.saveAndPublish` 先保存再复用发布事务）与 `.test.ts`、`src/services/note-sync-flow.test.ts`（真实内存装配闭环：新建→审核→发布→命中旧事实→编辑已过期→一键更新命中新事实→重建失败旧索引仍可用）、`src/services/index.ts`；`src/kernel/i18n/messages/workspace.ts`、`staging.ts`、`service-staging.ts`（三语同步状态/过期提示/筛选/保存并更新/保存失败指引/服务错误）；`src/ui/workspace-meta.ts`（同步标签）、`src/ui/workspace/usePublishStatus.ts`（返回完整发布记录）、`src/ui/workspace/useSyncStatus.ts`（新增：异步正文哈希缓存与暂态覆盖）与 `.test.tsx`、`src/ui/workspace/useWorkspaceModel.ts`、`src/ui/WorkspaceView.tsx`（注入同步服务与状态）与 `.test.tsx`、`src/ui/workspace/NoteHeader.tsx`（同步状态胶囊、过期提示、同步暂态回调）、`src/ui/notes/NoteList.tsx`（每行同步状态与「只看待同步」筛选）与 `.test.tsx`、`src/ui/publish/PublishPanel.tsx`（「保存并更新知识库」一键动作、同步中/失败暂态、保存失败指引）与 `.test.tsx`、`src/ui/WorkspaceView.filters.test.tsx`（由 `WorkspaceView.test.tsx` 拆出的筛选与命令面板用例，守 600 行门禁）、`src/styles/features/note-sync.css`（新增同步样式）与 `src/styles/app.css`（引入）、`docs/baselines/css-lines.json`（登记新样式文件基线）；`e2e/builtin-host.ts`（上下文回答规则与嵌入失败标记）与 `e2e/evergreen.spec.ts`（新增 UI-E2E-17）；`docs/08-RAG-REGRESSION.md`（登记 UI-E2E-17）；`Plan.md`（M6 常青闭环条目）；本条目。
+- 验证命令与结果：`pnpm test:unit` → 355 文件 / 2363 用例全通过；`pnpm test:coverage` → 98.64% 行 / 96.96% 语句 / 97.25% 函数 / 90.75% 分支；`pnpm gate:coverage-delta` → ok（lines 98.64%，baseline 98.64%）；`pnpm gate:test-count` → ok（runtime 2363, source 2353, files 355, each 5）；`pnpm gate:baseline` → ok；`pnpm exec playwright test e2e/evergreen.spec.ts` → 1 passed（新建→审核→一键同步→提问命中 42→修改 99 显示已过期/旧版提示→一键更新→提问命中 99 且新回答不含 42→嵌入失败标记 777 同步失败旧索引仍答 99→改 100 重试成功）；`pnpm check` → `[check] all steps passed`（含 format:check、lint 0 error/0 warning、typecheck、全部门禁、test:gates、test:unit、test:import、test:contract、test:rag-regression、test:answer-eval:en、build、bundle-size、baseline、release:check、check:rust，Rust 362 passed）。
+- 结论：通过。同步状态为只读派生不落盘，头部与列表可见；已发布笔记编辑后显示「已过期」与「内容已修改，知识库仍是旧版」，列表可按待同步筛选；已审核/已发布笔记可一键「保存并更新知识库」，先保存再复用发布锁/预检/重建/重载/校验/失败回滚事务；保存本身不自动发布，未审核笔记仍被审核闸门拦截；重建失败旧索引仍可用。
+- 遗留项：真实 oMLX live holdout 基线仍为 `status=not_run`（本机不可达）；ADR 0083 B2+ 待第 8 节拍板；真实样本缺口（手机拍摄页、HTML 真实长文、`fixtures/import/real`）不伪造；本轮改动未提交 Git。
+
 ### CL-437 · 2027-01-02 · 评测 · P0-1 遗留收口：TXT 样本激活（H-51/H-52）与 holdout 重冻
 
 - 依据：P0-1 遗留项（`text-hermes-agent-guide` 因产品不支持 TXT 未入发布语料，H-51/H-52 标 `corpus-missing`）；P0-2（CL-436）已支持 `.txt` 纯文本导入；需求方确认处理遗留项。

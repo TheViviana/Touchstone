@@ -360,6 +360,21 @@ export const stagingMessages = {
   ],
   'staging.publish.unpublished': ['未发布', '未發布', 'Not published'],
   'staging.publish.publish': ['发布', '發布', 'Publish'],
+  'staging.publish.saveAndUpdate': [
+    '保存并更新知识库',
+    '儲存並更新知識庫',
+    'Save and update knowledge base',
+  ],
+  'staging.publish.progress.sync': [
+    '正在保存并更新知识库…',
+    '正在儲存並更新知識庫…',
+    'Saving and updating the knowledge base…',
+  ],
+  'staging.publish.guidance.saveFailed': [
+    '保存失败，未更新知识库；请先解决保存问题后重试',
+    '儲存失敗，未更新知識庫；請先解決儲存問題後重試',
+    'Save failed; the knowledge base was not updated. Fix the save issue and try again',
+  ],
   'staging.publish.withdraw': ['撤回', '撤回', 'Withdraw'],
   'staging.publish.needReview': ['需先审核通过才能发布', '需先審核通過才能發布', 'Needs review'],
   'staging.publish.progress.publish': [

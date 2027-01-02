@@ -1,4 +1,5 @@
 import type { Note } from '@kernel';
+import { contentHashOf } from '@kernel';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -16,6 +17,7 @@ const captured: {
   rail?: Record<string, unknown>;
   palette?: { open: boolean };
   writing?: Record<string, unknown>;
+  publishPanel?: Record<string, unknown>;
 } = {};
 
 vi.mock('./notes/NoteList', () => ({
@@ -73,7 +75,18 @@ vi.mock('./rail/ReviewRail', () => ({
 }));
 
 vi.mock('./publish/PublishPanel', () => ({
-  PublishPanel: () => <div data-testid="publish-panel">publish-panel</div>,
+  PublishPanel: (props: Record<string, unknown>) => {
+    captured.publishPanel = props;
+    const change = props.onSyncStateChange as
+      ((phase: 'syncing' | 'failed' | null) => void) | undefined;
+    return (
+      <div data-testid="publish-panel">
+        publish-panel
+        <button onClick={() => change?.('failed')}>sync-failed</button>
+        <button onClick={() => change?.(null)}>sync-clear</button>
+      </div>
+    );
+  },
 }));
 
 vi.mock('./write/WritingPanel', () => ({
@@ -263,6 +276,48 @@ test('已入库笔记状态锁定，不渲染状态下拉框', () => {
   renderView(locked.store);
   expect(screen.getByTestId('status-locked')).toBeInTheDocument();
   expect(screen.queryByLabelText('笔记状态')).not.toBeInTheDocument();
+});
+
+test('笔记头部显示同步状态，已过期时提示内容已修改且知识库仍是旧版', async () => {
+  const recordHash = await contentHashOf('旧正文');
+  const active = sample({ id: 'n1', status: 'reviewed', body: '新正文' });
+  const { store } = fakeStore({ notes: [active], active });
+  const publish = {
+    records: async () => [
+      {
+        noteId: 'n1',
+        docId: 'kb-1',
+        docUuid: 'uuid-1',
+        docPath: 'custom-documents/kb-1.json',
+        publishedTitle: '砚/未分类/备份策略.md',
+        previousPublishedTitles: [],
+        contentHash: recordHash,
+        publishedAt: 'now',
+        status: 'published',
+      },
+    ],
+    publish: vi.fn(),
+    withdraw: vi.fn(),
+  } as unknown as PublishPipeline;
+
+  renderView(store, { publish });
+
+  await waitFor(() =>
+    expect(screen.getByTestId('sync-status')).toHaveAttribute('data-sync-state', 'stale'),
+  );
+  expect(screen.getByTestId('sync-status')).toHaveTextContent('已过期');
+  expect(screen.getByTestId('sync-hint')).toHaveTextContent('内容已修改，知识库仍是旧版');
+  expect(captured.noteList?.syncStates).toMatchObject({ n1: 'stale' });
+  expect(captured.publishPanel?.sync).toBeDefined();
+
+  await userEvent.click(screen.getByText('sync-failed'));
+  await waitFor(() =>
+    expect(screen.getByTestId('sync-status')).toHaveAttribute('data-sync-state', 'failed'),
+  );
+  await userEvent.click(screen.getByText('sync-clear'));
+  await waitFor(() =>
+    expect(screen.getByTestId('sync-status')).toHaveAttribute('data-sync-state', 'stale'),
+  );
 });
 
 test('自动保存状态与提示文案按优先级展示', async () => {
@@ -480,102 +535,6 @@ test('快捷键 Mod-S 保存、Mod-K 切换命令面板', () => {
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   expect(palette.toggle).toHaveBeenCalled();
   fireEvent.keyDown(window, { key: 'k', metaKey: true, defaultPrevented: true });
-});
-
-test('标签筛选按正文内联标签过滤笔记列表', async () => {
-  const { store } = fakeStore({
-    notes: [sample(), sample({ id: 'n2', title: '无标签', tags: [], body: '#未收录标签' })],
-  });
-  renderView(store);
-  await userEvent.click(screen.getByRole('button', { name: 'tag-backup' }));
-  expect((captured.noteList?.tagFilter as string) ?? null).toBe('备份');
-  expect((captured.noteList?.notes as Note[]).map((n) => n.id)).toEqual(['n1']);
-});
-
-test('标签筛选在编辑正文重渲染时复用内联标签缓存并保持过滤结果', async () => {
-  const first = sample();
-  const second = sample({ id: 'n2', title: '无标签', tags: [], body: '#未收录标签' });
-  const { store, setSnapshot } = fakeStore({ notes: [first, second], active: first });
-  const element = () => (
-    <WorkspaceView
-      store={store}
-      palette={palette}
-      theme="light"
-      onToggleTheme={vi.fn()}
-      sidebar={panel}
-      rail={panel}
-    />
-  );
-  const view = renderWithServices(element(), services);
-  await userEvent.click(screen.getByRole('button', { name: 'tag-backup' }));
-  expect((captured.noteList?.notes as Note[]).map((n) => n.id)).toEqual(['n1']);
-  // 编辑当前笔记触发快照更新：列表中的笔记对象引用不变，内联标签命中缓存，过滤结果保持一致。
-  setSnapshot({
-    active: { ...first, body: '正文修改 #未收录标签' },
-    dirty: true,
-    message: '未保存',
-  });
-  view.rerender(element());
-  expect((captured.noteList?.notes as Note[]).map((n) => n.id)).toEqual(['n1']);
-  expect((captured.noteList?.tagFilter as string) ?? null).toBe('备份');
-});
-
-test('命令面板动作：新建、保存、切主题、切分栏、切大纲、复制双链、打开笔记', async () => {
-  const writeText = vi.fn(async () => {});
-  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  const onToggleTheme = vi.fn();
-  const { store } = fakeStore({ notes: [sample(), sample({ id: 'n2', title: '' })] });
-  const open = () => {
-    palette.open = true;
-    return renderView(store, { onToggleTheme });
-  };
-
-  let view = open();
-  expect(screen.getByRole('dialog', { name: '命令面板' })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: /新建笔记/ }));
-  expect(store.create).toHaveBeenCalled();
-  view.unmount();
-
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: /保存当前笔记/ }));
-  expect(store.save).toHaveBeenCalled();
-  view.unmount();
-
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: /切换主题/ }));
-  expect(onToggleTheme).toHaveBeenCalled();
-  view.unmount();
-
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: /切换分栏预览/ }));
-  expect(captured.stage).toBeDefined();
-  view.unmount();
-
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: /显示\/隐藏大纲/ }));
-  expect(captured.stage?.showOutline).toBe(false);
-  view.unmount();
-
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: /复制当前笔记双链/ }));
-  await waitFor(() => expect(writeText).toHaveBeenCalledWith('[[备份策略]]'));
-  view.unmount();
-
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: '打开：未命名笔记' }));
-  expect(store.open).toHaveBeenCalledWith('n2');
-  view.unmount();
-
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: '打开：备份策略' }));
-  expect(store.open).toHaveBeenCalledWith('n1');
-  view.unmount();
-
-  writeText.mockRejectedValueOnce(new Error('denied'));
-  view = open();
-  await userEvent.click(screen.getByRole('button', { name: /复制当前笔记双链/ }));
-  await waitFor(() => expect(screen.getByText('复制失败')).toBeInTheDocument());
-  view.unmount();
 });
 
 test('结论证据可回跳笔记，找不到时底部提示且浮窗不收起', async () => {

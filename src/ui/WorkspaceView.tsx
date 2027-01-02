@@ -11,6 +11,7 @@ import type {
   WorkspaceStore,
   WritingService,
 } from '@services';
+import { createNoteSyncService } from '@services';
 import { WelcomeHeading } from './assistant/WelcomeHeading';
 import { useVerdictRecords } from './assistant/useAssistantLibrary';
 import { CommandPalette, type PaletteAction } from './editor/CommandPalette';
@@ -116,6 +117,9 @@ export function WorkspaceView({
     publishStatus,
     refreshPublishStatus,
     activePublished,
+    syncStates,
+    activeSyncState,
+    markSync,
     metaText,
   } = useWorkspaceModel({
     store,
@@ -128,6 +132,10 @@ export function WorkspaceView({
   });
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
+  const syncService = useMemo(
+    () => (publish ? createNoteSyncService({ store, publish }) : undefined),
+    [store, publish],
+  );
   useWorkspaceShortcuts(store, palette);
 
   useEffect(() => {
@@ -245,6 +253,7 @@ export function WorkspaceView({
         status={snapshot.status}
         stats={stats}
         publishStatus={publish ? publishStatus : undefined}
+        syncStates={publish ? syncStates : undefined}
         verdictRecords={verdictRecords}
         hidden={sidebar.collapsed}
         onOpen={openFresh}
@@ -290,6 +299,13 @@ export function WorkspaceView({
                 onTranslateDismiss: translation.dismiss,
                 ...(writing ? { writing } : {}),
                 ...(publish ? { publish } : {}),
+                ...(publish
+                  ? {
+                      sync: syncService,
+                      syncState: activeSyncState,
+                      onSyncStateChange: markSync,
+                    }
+                  : {}),
               }}
               actions={{
                 onDelete: () => setPendingDelete(true),

@@ -12,6 +12,10 @@ export interface ScriptedToolCall {
 export interface BuiltinHostOptions {
   sources?: Record<string, string>;
   answer?: string;
+  /** 按消息上下文命中的回答规则（常青更新后验证新事实生效）。 */
+  answerRules?: Array<{ contains: string; answer: string }>;
+  /** 嵌入请求文本包含该标记时返回 500，用于模拟重建失败且旧索引仍可用。 */
+  embeddingFailureMarker?: string;
   models?: string[];
   /** 在浏览器预览无 Tauri 配置存储时开启工具循环（测试入口）。 */
   agentTools?: boolean;
@@ -32,7 +36,17 @@ export interface BuiltinHostOptions {
  */
 export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = {}): Promise<void> {
   await page.addInitScript(
-    ({ sources, answer, models, agentTools, toolCalls, firstRun, memorySettings }) => {
+    ({
+      sources,
+      answer,
+      answerRules,
+      embeddingFailureMarker,
+      models,
+      agentTools,
+      toolCalls,
+      firstRun,
+      memorySettings,
+    }) => {
       const holder = window as unknown as {
         __TOUCHSTONE_SOURCES__?: Record<string, string>;
         __TOUCHSTONE_AGENT_TOOLS__?: boolean;
@@ -82,6 +96,12 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
           }
           const raw = payload.input;
           const texts = Array.isArray(raw) ? raw.map((item) => String(item)) : [String(raw ?? '')];
+          if (
+            embeddingFailureMarker &&
+            texts.some((text) => text.includes(embeddingFailureMarker))
+          ) {
+            return json({ error: 'simulated embedding failure' }, 500);
+          }
           return json({
             object: 'list',
             model: payload.model ?? 'e2e-embed',
@@ -93,7 +113,7 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
             model?: string;
             stream?: boolean;
             tools?: unknown[];
-            messages?: Array<{ role?: string }>;
+            messages?: Array<{ role?: string; content?: unknown }>;
           } = {};
           try {
             payload = JSON.parse(String(init?.body ?? '{}')) as typeof payload;
@@ -101,6 +121,15 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
             return json({ error: 'invalid chat payload' }, 400);
           }
           const model = payload.model ?? models[0] ?? 'e2e-chat';
+          const messageText = (payload.messages ?? [])
+            .map((message) =>
+              typeof message.content === 'string'
+                ? message.content
+                : JSON.stringify(message.content ?? ''),
+            )
+            .join('\n');
+          const reply =
+            answerRules?.find((rule) => messageText.includes(rule.contains))?.answer ?? answer;
           const hasToolResult = (payload.messages ?? []).some((message) => message.role === 'tool');
           if (
             Array.isArray(payload.tools) &&
@@ -127,10 +156,10 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
             });
           }
           if (payload.stream !== true) {
-            return json({ model, choices: [{ message: { content: answer } }] });
+            return json({ model, choices: [{ message: { content: reply } }] });
           }
-          const head = answer.slice(0, 5);
-          const tail = answer.slice(5);
+          const head = reply.slice(0, 5);
+          const tail = reply.slice(5);
           const chunks = [head, ...(tail === '' ? [] : [tail])].filter((text) => text !== '');
           const frames = chunks
             .map(
@@ -149,6 +178,8 @@ export async function stubBuiltinHost(page: Page, options: BuiltinHostOptions = 
     {
       sources: options.sources ?? {},
       answer: options.answer ?? DEFAULT_E2E_ANSWER,
+      answerRules: options.answerRules ?? [],
+      embeddingFailureMarker: options.embeddingFailureMarker ?? '',
       models: options.models ?? ['e2e-chat'],
       agentTools: options.agentTools ?? false,
       toolCalls: options.toolCalls ?? [],

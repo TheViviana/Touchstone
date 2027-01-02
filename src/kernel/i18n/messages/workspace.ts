@@ -209,4 +209,23 @@ export const workspaceMessages = {
     '還沒有筆記，點「新建」開始。',
     'No notes yet. Click "New" to get started.',
   ],
+  'workspace.noteList.syncFilterAria': ['按同步状态筛选', '按同步狀態篩選', 'Filter by sync state'],
+  'workspace.noteList.syncFilter': ['只看待同步', '只看待同步', 'Pending sync only'],
+  'workspace.noteList.empty.sync': [
+    '没有待同步的笔记。',
+    '沒有待同步的筆記。',
+    'No notes are pending sync.',
+  ],
+  'workspace.sync.aria': ['知识库同步状态', '知識庫同步狀態', 'Knowledge base sync status'],
+  'workspace.sync.status.draft': ['草稿', '草稿', 'Draft'],
+  'workspace.sync.status.pendingReview': ['待审核', '待審核', 'Needs review'],
+  'workspace.sync.status.synced': ['已同步', '已同步', 'Synced'],
+  'workspace.sync.status.stale': ['已过期', '已過期', 'Outdated'],
+  'workspace.sync.status.syncing': ['同步中', '同步中', 'Syncing'],
+  'workspace.sync.status.failed': ['同步失败', '同步失敗', 'Sync failed'],
+  'workspace.sync.staleHint': [
+    '内容已修改，知识库仍是旧版',
+    '內容已修改，知識庫仍是舊版',
+    'Content changed; the knowledge base still has the old version',
+  ],
 } as const satisfies MessageCatalog;

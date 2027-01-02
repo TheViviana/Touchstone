@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { fnv1a64 } from '@kernel';
-import type { MessageKey, Note, Verdict } from '@kernel';
+import { fnv1a64, isPendingSync } from '@kernel';
+import type { MessageKey, Note, SyncState, Verdict } from '@kernel';
 import type { PublishStatus, VerdictRecord } from '@services';
 import { useLocale, useT } from '../i18n/locale-context';
 import { Icon } from '../shell/Icon';
-import { statusLabel, verdictLabel } from '../workspace-meta';
+import { statusLabel, syncLabel, verdictLabel } from '../workspace-meta';
 
 interface NoteListTag {
   tag: string;
@@ -22,6 +22,8 @@ export interface NoteListProps {
   stats: { notes: number; tags: number; verified: number; open: number };
   /** 发布记录状态（publish-log），与详情区的发布入口同源。 */
   publishStatus?: Record<string, PublishStatus>;
+  /** 派生同步状态（ADR 0103）；注入时显示同步标记与「只看待同步」筛选。 */
+  syncStates?: Record<string, SyncState>;
   /** 结论记录（verdicts/records.json），「待验证」筛选下显示理由记录状态与等待时长。 */
   verdictRecords?: Record<string, VerdictRecord>;
   /** 折叠时整体 hidden 但保持挂载，保住滚动位置与筛选状态。 */
@@ -174,6 +176,7 @@ export function NoteList({
   status,
   stats,
   publishStatus,
+  syncStates,
   verdictRecords,
   hidden,
   onOpen,
@@ -184,9 +187,17 @@ export function NoteList({
   const t = useT();
   const locale = useLocale();
   const [verdictFilter, setVerdictFilter] = useState<Verdict | null>(null);
-  const filteredNotes = verdictFilter
+  const [syncOnly, setSyncOnly] = useState(false);
+  const verdictFiltered = verdictFilter
     ? notes.filter((note) => note.verdict === verdictFilter)
     : notes;
+  const filteredNotes =
+    syncOnly && syncStates
+      ? verdictFiltered.filter((note) => {
+          const state = syncStates[note.id];
+          return state ? isPendingSync(state) : false;
+        })
+      : verdictFiltered;
   // 「待验证」筛选即处理队列：等待最久（记录/更新时间最早）排最前，未记录理由的也一并可见。
   const visibleNotes =
     verdictFilter === 'open'
@@ -260,6 +271,17 @@ export function NoteList({
             </button>
           );
         })}
+        {syncStates && (
+          <button
+            type="button"
+            className="chip"
+            data-testid="sync-filter"
+            aria-pressed={syncOnly}
+            onClick={() => setSyncOnly((value) => !value)}
+          >
+            {t('workspace.noteList.syncFilter')}
+          </button>
+        )}
       </div>
       <div className="sidebar-scroll">
         {tags.length > 0 && <TagFilter tags={tags} tagFilter={tagFilter} onTag={onTag} />}
@@ -281,6 +303,7 @@ export function NoteList({
         <div className="note-list">
           {visibleNotes.map((note) => {
             const publish = publishStatus?.[note.id];
+            const sync = syncStates?.[note.id];
             const queue =
               verdictFilter === 'open'
                 ? openQueueLabel(note, verdictRecords?.[note.id], now, t)
@@ -318,6 +341,16 @@ export function NoteList({
                     <span className="sr-only">RAG {publishLabel}</span>
                   </span>
                 )}
+                {sync && (
+                  <span
+                    className={`note-item__sync note-item__sync--${sync}`}
+                    data-testid="note-sync"
+                    data-sync-state={sync}
+                    title={`${t('workspace.sync.aria')} · ${syncLabel(sync, locale)}`}
+                  >
+                    {syncLabel(sync, locale)}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -330,13 +363,15 @@ export function NoteList({
             <p className="empty-card__hint">
               {query
                 ? t('workspace.noteList.empty.query')
-                : tagFilter && notes.length > 0 && verdictFilter
-                  ? t('workspace.noteList.empty.combined')
-                  : tagFilter
-                    ? t('workspace.noteList.empty.tag')
-                    : verdictFilter
-                      ? t('workspace.noteList.empty.verdict')
-                      : t('workspace.noteList.empty.none')}
+                : syncOnly && syncStates
+                  ? t('workspace.noteList.empty.sync')
+                  : tagFilter && notes.length > 0 && verdictFilter
+                    ? t('workspace.noteList.empty.combined')
+                    : tagFilter
+                      ? t('workspace.noteList.empty.tag')
+                      : verdictFilter
+                        ? t('workspace.noteList.empty.verdict')
+                        : t('workspace.noteList.empty.none')}
             </p>
           </div>
         )}

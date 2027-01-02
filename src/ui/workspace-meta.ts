@@ -1,5 +1,5 @@
 import { translate } from '@kernel';
-import type { Locale, MessageKey } from '@kernel';
+import type { Locale, MessageKey, SyncState } from '@kernel';
 import type { ViewMode } from './reading/ArticleStage';
 import { readPref } from './settings/prefs';
 import { getEditorPreferences } from './settings/preferences';
@@ -46,4 +46,17 @@ export function statusLabel(status: string, locale: Locale = 'zh-Hans'): string 
 export function verdictLabel(verdict: string, locale: Locale = 'zh-Hans'): string {
   const key = VERDICT_KEYS[verdict];
   return key ? translate(locale, key) : verdict;
+}
+
+const SYNC_KEYS: Record<SyncState, MessageKey> = {
+  draft: 'workspace.sync.status.draft',
+  'pending-review': 'workspace.sync.status.pendingReview',
+  synced: 'workspace.sync.status.synced',
+  stale: 'workspace.sync.status.stale',
+  syncing: 'workspace.sync.status.syncing',
+  failed: 'workspace.sync.status.failed',
+};
+
+export function syncLabel(state: SyncState, locale: Locale = 'zh-Hans'): string {
+  return translate(locale, SYNC_KEYS[state]);
 }

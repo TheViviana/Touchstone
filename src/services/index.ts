@@ -36,6 +36,8 @@ export {
   verifyIndex,
 } from './publish-verifier';
 export { canPublish, createPublishPipeline, publishStatusLabel } from './publish-pipeline';
+export { createNoteSyncService } from './note-sync-service';
+export type { NoteSyncResult, NoteSyncService } from './note-sync-service';
 export type {
   PublishOutcome,
   PublishPipeline,

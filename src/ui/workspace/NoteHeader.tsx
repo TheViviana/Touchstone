@@ -1,6 +1,7 @@
-import type { MessageKey, Note } from '@kernel';
+import type { MessageKey, Note, SyncState } from '@kernel';
 import type {
   ImageService,
+  NoteSyncService,
   PublishPipeline,
   TranslateService,
   VerdictSuggestionArgs,
@@ -17,7 +18,7 @@ import { Icon } from '../shell/Icon';
 import { SentencePanel } from '../verdict/SentencePanel';
 import { VerdictBar } from '../verdict/VerdictBar';
 import { WritingTool } from '../write/WritingDock';
-import { statusLabel } from '../workspace-meta';
+import { statusLabel, syncLabel } from '../workspace-meta';
 
 export interface NoteHeaderDocument {
   store: WorkspaceStore;
@@ -40,6 +41,9 @@ export interface NoteHeaderTools {
   onTranslateDismiss(): void;
   writing?: WritingService;
   publish?: PublishPipeline;
+  sync?: NoteSyncService;
+  syncState?: SyncState | null;
+  onSyncStateChange?(noteId: string, phase: 'syncing' | 'failed' | null): void;
 }
 
 export interface NoteHeaderActions {
@@ -84,6 +88,9 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
     onTranslateDismiss,
     writing,
     publish,
+    sync,
+    syncState,
+    onSyncStateChange,
   } = tools;
   const { onDelete, onNotice, onPublishChanged, onOpenExternal, onOpenNoteRef } = actions;
   const statusEditable = active.status === 'draft' || active.status === 'cleaned';
@@ -111,6 +118,17 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
         ) : (
           <span className="status-pill" data-testid="status-locked">
             {statusLabel(active.status, locale)}
+          </span>
+        )}
+        {syncState && (
+          <span
+            className={`sync-pill sync-pill--${syncState}`}
+            data-testid="sync-status"
+            data-sync-state={syncState}
+            aria-label={t('workspace.sync.aria')}
+            title={syncLabel(syncState, locale)}
+          >
+            {syncLabel(syncState, locale)}
           </span>
         )}
         <div className="seg" role="group" aria-label={t('workspace.noteHeader.viewModeGroupAria')}>
@@ -154,9 +172,16 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
           <PublishPanel
             pipeline={publish}
             note={active}
+            {...(sync ? { sync } : {})}
+            onSyncStateChange={(phase) => onSyncStateChange?.(active.id, phase)}
             onChanged={onPublishChanged}
             onOpenExternal={onOpenExternal}
           />
+        )}
+        {syncState === 'stale' && (
+          <span className="sync-hint" data-testid="sync-hint">
+            {t('workspace.sync.staleHint')}
+          </span>
         )}
         {publish && <span className="toolbar__sep" aria-hidden="true" />}
         <div className="note-header__tail">

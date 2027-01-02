@@ -19,6 +19,7 @@ export * from './markdown';
 export * from './markdown-count';
 export * from './markdown-images';
 export * from './import-formats';
+export * from './sync-status';
 export * from './note';
 export * from './note-meta';
 export * from './verdict-evidence';

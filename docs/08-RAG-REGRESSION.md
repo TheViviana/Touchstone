@@ -625,6 +625,7 @@ A/B（fact 30 题，默认档 fast）：
 | UI-E2E-14 | 首次配置向导：跳过记住偏好、检测连接并保存配置完成                                                            | `e2e/onboarding.spec.ts`            |
 | UI-E2E-15 | 三语切换、刷新持久化、异常 locale 回落与英文界面走查                                                          | `e2e/i18n.spec.ts`                  |
 | UI-E2E-16 | 英文与简体 1280×720 / 1024×680 布局无溢出、控件不裁切、英文已审核头条与简体同为两行、三语头条字号一致（11px） | `e2e/layout-en.spec.ts`             |
+| UI-E2E-17 | 常青 Markdown 闭环：新建→审核→同步→更新命中新事实→重建失败旧索引仍可用（ADR 0103）                            | `e2e/evergreen.spec.ts`             |
 | UI-VIS-01 | 工作台浅色 / 深色视觉快照（本机维护）                                                                         | `e2e/visual.spec.ts`                |
 | UI-VIS-02 | 阅读与点阵大纲视觉快照                                                                                        | `e2e/visual.spec.ts`                |
 | UI-VIS-03 | 审核态发布面板视觉快照                                                                                        | `e2e/visual.spec.ts`                |
