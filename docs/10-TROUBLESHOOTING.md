@@ -186,6 +186,7 @@
 | `IMPORT_UNSUPPORTED`  | 暂不支持导入该格式             | 当前仅支持受支持格式；换成 Markdown/HTML/PDF/EPUB 源文件               |
 | `IMPORT_NO_TEXT`      | 该文件没有可提取的文本         | 扫描件或空文件；换用含文本层的源文件，或检查 PDF 引擎设置              |
 | `IMPORT_PARSE_FAILED` | 文件解析失败，未能提取有效内容 | 文件损坏或结构异常；确认文件能正常打开，必要时换用其他格式             |
+| `OCR_UNAVAILABLE`     | 原生文字识别不可用或识别失败   | 仅 macOS 提供原生 Vision OCR；在设置中改用 MinerU，或导入含文本层文件  |
 | `COVERAGE_FAILED`     | 导入转换保真度未达标           | 查看审核卡片里的覆盖报告；确认表格等结构未丢失，必要时手动修正后再确认 |
 
 ### 数据库

@@ -35,6 +35,12 @@ specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSError", "NSIndexSet", "NSObject", "NSString", "NSURL"] }
+objc2-vision = { version = "0.3", features = ["std", "VNRecognizeTextRequest", "VNRequestHandler", "VNRequest", "VNObservation", "objc2-core-graphics"] }
+objc2-core-graphics = { version = "0.3", features = ["CGImage"] }
+
 [dev-dependencies]
 # 仅在测试构建启用 tauri mock runtime（不进入发布产物），用于覆盖命令层薄封装。
 tauri = { version = "2", features = ["test"] }

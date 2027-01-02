@@ -44,4 +44,5 @@ export const ERROR_CODES = [
   'INVALID_INPUT',
   'INTERNAL',
   'DB_RESTORE_FAILED',
+  'OCR_UNAVAILABLE',
 ] as const;

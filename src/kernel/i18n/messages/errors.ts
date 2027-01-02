@@ -1,6 +1,6 @@
 import type { MessageCatalog } from '../types';
 
-/** 41 个错误码的人话主文案与建议动作（`errors.<CODE>.message` / `errors.<CODE>.action`）。 */
+/** 42 个错误码的人话主文案与建议动作（`errors.<CODE>.message` / `errors.<CODE>.action`）。 */
 export const errorsMessages = {
   'errors.STATE_INVALID.message': [
     '操作状态已变化，请刷新后重试',
@@ -214,6 +214,16 @@ export const errorsMessages = {
     '从 Markdown 重建数据库',
     '從 Markdown 重建資料庫',
     'Rebuild database from Markdown',
+  ],
+  'errors.OCR_UNAVAILABLE.message': [
+    '原生文字识别不可用或识别失败',
+    '原生文字辨識不可用或辨識失敗',
+    'Native text recognition is unavailable or failed.',
+  ],
+  'errors.OCR_UNAVAILABLE.action': [
+    '在设置中改用 MinerU 引擎，或导入含文本层的文件',
+    '在設定中改用 MinerU 引擎，或匯入含文字層的檔案',
+    'Switch to the MinerU engine in settings, or import a file with a text layer',
   ],
   'errors.DB_RESTORE_FAILED.message': [
     '数据库备份恢复失败，当前数据库未被替换',

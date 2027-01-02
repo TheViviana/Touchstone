@@ -38,6 +38,9 @@ const ANCHORS: Record<ErrorCode, { docAnchor: string }> = {
   IMPORT_PARSE_FAILED: {
     docAnchor: '导入与解析',
   },
+  OCR_UNAVAILABLE: {
+    docAnchor: '导入与解析',
+  },
   COVERAGE_FAILED: {
     docAnchor: '导入与解析',
   },
@@ -150,6 +153,7 @@ const ACTION_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   'IMPORT_UNSUPPORTED',
   'IMPORT_NO_TEXT',
   'IMPORT_PARSE_FAILED',
+  'OCR_UNAVAILABLE',
   'COVERAGE_FAILED',
   'RAG_UNAVAILABLE',
   'RAG_PUBLISH_FAILED',

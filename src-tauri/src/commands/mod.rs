@@ -8,6 +8,7 @@ pub mod jobs;
 pub mod maintenance;
 pub mod media;
 pub mod mineru;
+pub mod ocr;
 pub mod rag;
 pub mod secrets;
 pub mod trash;

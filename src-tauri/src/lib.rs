@@ -15,6 +15,7 @@ mod ipc_bindings;
 mod job_guard;
 mod jobs;
 mod mineru;
+mod ocr;
 mod publish_lock;
 mod rag_index;
 mod rollback;
@@ -158,6 +159,7 @@ pub fn run() {
             commands::fs::publish_lock_acquire,
             commands::fs::publish_lock_release,
             commands::imports::import_store_original,
+            commands::ocr::ocr_image,
             commands::jobs::job_enqueue,
             commands::jobs::job_finish,
             commands::jobs::job_status,

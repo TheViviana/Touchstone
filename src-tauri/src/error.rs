@@ -71,6 +71,8 @@ error_codes! {
     Internal => "INTERNAL",
     // T2 新增（ADR 0074）：数据库备份恢复失败（校验失败/回滚等）
     DbRestoreFailed => "DB_RESTORE_FAILED",
+    // P1-6 B3（ADR 0083）：原生 Vision OCR 不可用/失败
+    OcrUnavailable => "OCR_UNAVAILABLE",
 }
 
 /// 便于测试断言线上字符串；不参与生产序列化（生产始终走 serde 枚举输出）。
@@ -366,7 +368,7 @@ mod tests {
 
     #[test]
     fn error_code_all_is_unique_and_round_trips() {
-        assert_eq!(ErrorCode::ALL.len(), 41);
+        assert_eq!(ErrorCode::ALL.len(), 42);
         let mut names: Vec<&str> = ErrorCode::ALL.iter().map(|code| code.as_str()).collect();
         names.sort_unstable();
         names.dedup();
