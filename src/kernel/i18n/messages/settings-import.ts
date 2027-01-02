@@ -16,6 +16,16 @@ export const settingsImportMessages = {
     '自動（探測通過才用 MinerU）',
     'Auto (use MinerU only if the probe passes)',
   ],
+  'settings.import.pdfEngineAuto': [
+    '自动（按预检路由）',
+    '自動（依預檢路由）',
+    'Auto (route by preflight)',
+  ],
+  'settings.import.pdfEngineHint': [
+    '自动档先预检文本层、扫描页与多栏/表格占比：文本层充足用内置解析，扫描或复杂版面整本交给 MinerU；强制内置或 MinerU 可覆盖预检结果。',
+    '自動檔先預檢文字層、掃描頁與多欄/表格佔比：文字層充足用內建解析，掃描或複雜版面整本交給 MinerU；強制內建或 MinerU 可覆蓋預檢結果。',
+    'Auto preflights the text layer, scanned pages, and multi-column/table ratio: text-rich PDFs use the built-in parser, while scanned or complex layouts go to MinerU as a whole; forcing Built-in or MinerU overrides the preflight.',
+  ],
   'settings.import.engineMineru': ['强制 MinerU', '強制 MinerU', 'Force MinerU'],
   'settings.import.imageEngineLabel': ['图片文档引擎', '圖片文件引擎', 'Image document engine'],
   'settings.import.imageEngineAria': ['图片文档引擎', '圖片文件引擎', 'Image document engine'],

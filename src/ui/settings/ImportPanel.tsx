@@ -94,9 +94,10 @@ export function ImportPanel({
                 }
               >
                 <option value="builtin">{t('settings.import.engineBuiltin')}</option>
-                <option value="auto">{t('settings.import.engineAuto')}</option>
+                <option value="auto">{t('settings.import.pdfEngineAuto')}</option>
                 <option value="mineru">{t('settings.import.engineMineru')}</option>
               </select>
+              <small className="settings-hint">{t('settings.import.pdfEngineHint')}</small>
             </label>
             <label className="settings-field">
               <span>{t('settings.import.imageEngineLabel')}</span>
