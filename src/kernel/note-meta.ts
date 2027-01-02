@@ -3,7 +3,7 @@ import { TouchstoneError } from './errors';
 
 const NOTE_STATUSES = ['draft', 'cleaned', 'reviewed', 'published', 'withdrawn'] as const;
 const VERDICTS = ['supported', 'refuted', 'open'] as const;
-const SOURCE_KINDS = ['pdf', 'html', 'epub', 'markdown', 'manual'] as const;
+const SOURCE_KINDS = ['pdf', 'html', 'epub', 'markdown', 'image', 'manual'] as const;
 const CLEANING_MODES = ['fidelity', 'clean'] as const;
 
 export type NoteStatus = (typeof NOTE_STATUSES)[number];

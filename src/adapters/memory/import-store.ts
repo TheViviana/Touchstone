@@ -109,6 +109,10 @@ export function createMemoryImportStore(options: MemoryImportStoreOptions = {}):
       return { path, sha256: hash };
     },
 
+    async hashInputs(shas) {
+      return sha256Hex(encoder.encode(shas.join('\n')));
+    },
+
     async findRecordByHash(hash) {
       return records.find((record) => record.sha256 === hash) ?? null;
     },

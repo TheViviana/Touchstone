@@ -517,3 +517,73 @@ test('normalizeCoverage 读取 blockTypes：只保留已知类型与非负整数
   })!;
   expect(notObject.blockTypes).toBeUndefined();
 });
+
+test('OCR 摘要存在时未确认 chars 停在 needs-confirmation，填写理由后放行', () => {
+  const ocr = {
+    engine: 'vision',
+    pages: 2,
+    meanConfidence: 0.91,
+    lowConfidenceCount: 1,
+    lowConfidenceSamples: ['低置信片段'],
+  };
+  const item: CoverageReport = { ...report('fidelity'), ocr };
+  expect(judge(item, 'image')).toBe('needs-confirmation');
+  const acked = acknowledgeMetric(
+    item,
+    'chars',
+    '已对照原图核对识别文本',
+    '2027-01-02T10:00:00+08:00',
+    'image',
+  );
+  expect(acked.verdict).toBe('pass');
+  expect(() =>
+    acknowledgeMetric(item, 'chars', '   ', '2027-01-02T10:00:00+08:00', 'image'),
+  ).toThrowError(/Confirmation reason/);
+});
+
+test('image 来源沿用 0.999 字符阈值，不享受 PDF 的 0.995 放宽', () => {
+  const item = report('fidelity', { chars: 1000 }, { chars: 996 });
+  expect(judge(item, 'image')).toBe('fail');
+  expect(judge(item, 'pdf')).toBe('pass');
+});
+
+test('normalizeCoverage 收敛 ocr：合法字段保留并截断样本，非法字段忽略', () => {
+  const normalized = normalizeCoverage({
+    noteId: 'note-1',
+    mode: 'fidelity',
+    source: { chars: 1000 },
+    output: { chars: 1000 },
+    ocr: {
+      engine: 'vision',
+      pages: 2.9,
+      meanConfidence: 0.88,
+      lowConfidenceCount: 1.8,
+      lowConfidenceSamples: ['a', 'b', 'c', 'd', 'e', 'f'],
+    },
+  })!;
+  expect(normalized.ocr).toEqual({
+    engine: 'vision',
+    pages: 2,
+    meanConfidence: 0.88,
+    lowConfidenceCount: 1,
+    lowConfidenceSamples: ['a', 'b', 'c', 'd', 'e'],
+  });
+  expect(normalized.verdict).toBe('needs-confirmation');
+  for (const bad of [
+    null,
+    [],
+    { engine: '', pages: 1, meanConfidence: 0.9, lowConfidenceCount: 0 },
+    { engine: 'vision', pages: -1, meanConfidence: 0.9, lowConfidenceCount: 0 },
+    { engine: 'vision', pages: 1, meanConfidence: 1.5, lowConfidenceCount: 0 },
+    { engine: 'vision', pages: 'x', meanConfidence: 0.9, lowConfidenceCount: 0 },
+  ]) {
+    const result = normalizeCoverage({
+      noteId: 'note-1',
+      mode: 'fidelity',
+      source: {},
+      output: {},
+      ocr: bad,
+    })!;
+    expect(result.ocr).toBeUndefined();
+  }
+});

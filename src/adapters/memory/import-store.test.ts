@@ -1,6 +1,7 @@
 import type { CoverageReport, Note } from '@kernel';
 import { expect, test } from 'vitest';
 import { createMemoryImportStore } from './import-store';
+import { sha256Hex } from '../sha256';
 
 const BYTES = new Uint8Array([0, 1, 2, 3]);
 // sha256([0, 1, 2, 3])
@@ -162,4 +163,11 @@ test('staging 笔记可回读，未写入的 id 返回 null', async () => {
 
   expect(await store.readStaging('note-2')).toEqual(note);
   expect(await store.readStaging('note-missing')).toBeNull();
+});
+
+test('hashInputs 按阅读顺序拼接各页哈希后取 SHA-256，与磁盘实现同口径', async () => {
+  const store = createMemoryImportStore();
+  const expected = await sha256Hex(new TextEncoder().encode('a\nb'));
+  await expect(store.hashInputs(['a', 'b'])).resolves.toBe(expected);
+  await expect(store.hashInputs(['b', 'a'])).resolves.not.toBe(expected);
 });

@@ -4,6 +4,7 @@ import type {
   CoverageLimitation,
   CoverageReport,
   Note,
+  OcrSummary,
   RemovedBlock,
   UnmeasuredMetric,
 } from '@kernel';
@@ -45,6 +46,8 @@ export interface ImportResult {
   unmeasured?: UnmeasuredMetric[];
   /** 导入器无法映射到落盘资产的本地引用；服务并入 brokenRefs 门禁。 */
   unresolvedRefs?: string[];
+  /** OCR 摘要（ADR 0083）；服务透传到覆盖报告并参与确认闸门。 */
+  ocr?: OcrSummary;
   /** 导入器自知的转换能力缺口；确认前必须先展示。 */
   limitations?: CoverageLimitation[];
   /** `mode` 记录外部引擎的解析档位（如 `pipeline`）；内置解析器不填。 */
@@ -52,9 +55,11 @@ export interface ImportResult {
 }
 
 export interface Importer {
-  readonly kind: 'pdf' | 'html' | 'epub' | 'markdown';
+  readonly kind: 'pdf' | 'html' | 'epub' | 'markdown' | 'image';
   supports(path: string): boolean;
   import(input: ImportInput): Promise<ImportResult>;
+  /** 仅图片导入器实现：同批多张按文件名自然序合并为一篇（ADR 0083）。 */
+  importMany?(inputs: readonly ImportInput[]): Promise<ImportResult>;
 }
 
 export interface ImporterRegistry {
@@ -72,6 +77,10 @@ export interface ImportRecord {
   sourcePath: string;
   parser: { id: string; version: string; mode?: string };
   createdAt: string;
+  /** 多图合批的逐页原件（工作区相对路径与哈希，ADR 0083）；单文件导入缺省。 */
+  pages?: Array<{ path: string; sha256: string }>;
+  /** 用户原始路径（供"重转"重建整批）；单文件导入缺省。 */
+  sourcePaths?: string[];
 }
 
 export interface RetainedOriginal {
@@ -85,6 +94,10 @@ export interface ImportStore {
   readText(path: string): Promise<string>;
   readBytes(path: string): Promise<Uint8Array>;
   writeAttachment(asset: ImportAsset): Promise<WrittenAttachment>;
+  /** 批次去重键：按阅读顺序以换行拼接各页哈希后取 SHA-256（ADR 0083）。 */
+  hashInputs(shas: readonly string[]): Promise<string>;
+  /** 读取原始文档同目录/子目录内的本地资源（HTML/Markdown 相对图片，ADR 0083）；实现见 B6。 */
+  readRelated?(sourcePath: string, relative: string): Promise<Uint8Array | null>;
   findRecordByHash(sha256: string): Promise<ImportRecord | null>;
   writeRecord(record: ImportRecord): Promise<void>;
   /** 覆盖报告写到 `.touchstone/coverage/<note-id>.json`，返回工作区相对路径。 */

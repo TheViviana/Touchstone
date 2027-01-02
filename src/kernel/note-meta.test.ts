@@ -72,3 +72,15 @@ test('summary 可选：旧笔记缺省仍可解析，写入后随 frontmatter �
   const withSummary = parseNoteMeta({ ...VALID, summary: '手写简介' });
   expect(withSummary.summary).toBe('手写简介');
 });
+
+test('source.kind 接受新值 image（ADR 0083），既有枚举仍可解析', () => {
+  const imageNote = {
+    ...VALID,
+    source: { ...VALID.source, kind: 'image' as const, path: 'inbox/originals/p1.jpg' },
+  };
+  expect(parseNoteMeta(imageNote).source.kind).toBe('image');
+  expect(parseNoteMeta(VALID).source.kind).toBe('pdf');
+  expect(() =>
+    parseNoteMeta({ ...VALID, source: { ...VALID.source, kind: 'audio' } }),
+  ).toThrowError(/source\.kind/);
+});

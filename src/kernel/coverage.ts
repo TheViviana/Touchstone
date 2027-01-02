@@ -3,9 +3,13 @@ import { countMarkdown } from './markdown-count';
 import type { CoverageCounts } from './markdown-count';
 import { normalizeBrokenRefs } from './markdown-images';
 import type { BrokenRef } from './markdown-images';
+import { normalizeOcrSummary } from './coverage-ocr';
+import type { OcrSummary } from './coverage-ocr';
+import { normalizeBlockTypes, normalizeEngine } from './coverage-normalize';
 
 export type { CoverageCounts } from './markdown-count';
 export type { BrokenRef } from './markdown-images';
+export type { OcrSummary } from './coverage-ocr';
 
 export type CoverageMode = 'fidelity' | 'clean';
 export type CoverageVerdict = 'pass' | 'fail' | 'needs-confirmation';
@@ -15,7 +19,7 @@ export type CoverageMetric =
 export type CoverageBlockType =
   'text' | 'heading' | 'table' | 'image' | 'formula' | 'header' | 'footer' | 'unknown';
 /** 来源决定字符阈值分档：PDF 文本层有连字符与字距的固有误差。 */
-export type CoverageSourceKind = 'pdf' | 'html' | 'epub' | 'markdown' | 'manual';
+export type CoverageSourceKind = 'pdf' | 'html' | 'epub' | 'markdown' | 'image' | 'manual';
 
 export interface UnmeasuredMetric {
   metric: CoverageMetric;
@@ -83,6 +87,8 @@ export interface CoverageReport {
   brokenRefs?: BrokenRef[];
   /** 外部引擎的按块类型计数（含未知类型）；旧报告或内置解析器没有这一项。 */
   blockTypes?: Partial<Record<CoverageBlockType, number>>;
+  /** OCR 摘要（ADR 0083）；存在且未对 chars 填写确认理由时最高为 needs-confirmation。 */
+  ocr?: OcrSummary;
   warnings: string[];
   verdict: CoverageVerdict;
 }
@@ -94,6 +100,7 @@ export type CoverageJudgeInput = Pick<
   | 'ratios'
   | 'removedBlocks'
   | 'brokenRefs'
+  | 'ocr'
   | 'unmeasured'
   | 'acknowledged'
   | 'limitations'
@@ -248,6 +255,9 @@ export function judgeCoverage(
 
   let needsConfirmation = input.removedBlocks.some((block) => !block.confirmed);
   if ((input.brokenRefs ?? []).length > 0 && !acknowledged(input, 'images')) {
+    needsConfirmation = true;
+  }
+  if (input.ocr && !acknowledged(input, 'chars')) {
     needsConfirmation = true;
   }
 
@@ -461,16 +471,6 @@ function normalizeCounts(value: unknown): CoverageCounts {
   return counts;
 }
 
-function normalizeEngine(value: unknown): CoverageEngine | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const engine = value as Partial<CoverageEngine>;
-  if (engine.id !== 'builtin' && engine.id !== 'mineru') return undefined;
-  if (typeof engine.version !== 'string' || engine.version === '') return undefined;
-  return typeof engine.mode === 'string' && engine.mode !== ''
-    ? { id: engine.id, version: engine.version, mode: engine.mode }
-    : { id: engine.id, version: engine.version };
-}
-
 function isBbox(value: unknown): value is [number, number, number, number] {
   return Array.isArray(value) && value.length === 4 && value.every((item) => Number.isFinite(item));
 }
@@ -502,29 +502,6 @@ function normalizeBlock(block: RemovedBlock): RemovedBlock | null {
  * 与表格两项，直接渲染会让界面在白屏上崩掉。这里按字段补齐并从 source/output 重算比例与判定，
  * 旧数据因此仍可打开、仍按当前口径判定（不静默抬成 pass）。
  */
-const BLOCK_TYPE_KEYS: readonly CoverageBlockType[] = [
-  'text',
-  'heading',
-  'table',
-  'image',
-  'formula',
-  'header',
-  'footer',
-  'unknown',
-];
-
-function normalizeBlockTypes(value: unknown): Partial<Record<CoverageBlockType, number>> | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const output: Partial<Record<CoverageBlockType, number>> = {};
-  for (const key of BLOCK_TYPE_KEYS) {
-    const raw = (value as Record<string, unknown>)[key];
-    if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
-      output[key] = Math.floor(raw);
-    }
-  }
-  return Object.keys(output).length > 0 ? output : null;
-}
-
 export function normalizeCoverage(
   raw: unknown,
   sourceKind: CoverageSourceKind = 'markdown',
@@ -568,6 +545,7 @@ export function normalizeCoverage(
   const engine = normalizeEngine(value.engine);
   const blockTypes = normalizeBlockTypes(value.blockTypes);
   const brokenRefs = normalizeBrokenRefs(value.brokenRefs);
+  const ocr = normalizeOcrSummary(value.ocr);
 
   const report: CoverageReport = {
     noteId: value.noteId,
@@ -575,6 +553,7 @@ export function normalizeCoverage(
     origin: value.origin === 'manual' ? 'manual' : 'import',
     ...(engine ? { engine } : {}),
     ...(blockTypes ? { blockTypes } : {}),
+    ...(ocr ? { ocr } : {}),
     source,
     output,
     ratios: buildRatios(source, output),

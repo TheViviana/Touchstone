@@ -7,6 +7,7 @@ import type { FsPort, InvokeFn } from './fs';
 import { parseNote, serializeNote } from './note-repository';
 
 const RECORD_DIR = 'inbox/imports';
+const encoder = new TextEncoder();
 
 export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }): ImportStore {
   const { fs } = deps;
@@ -60,6 +61,10 @@ export function createTauriImportStore(deps: { fs: FsPort; invoke?: InvokeFn }):
       const path = attachmentPath({ sha256, name: asset.name, mediaType: asset.mediaType });
       await fs.writeBytes(path, asset.bytes);
       return { path, sha256 };
+    },
+
+    async hashInputs(shas) {
+      return sha256Hex(encoder.encode(shas.join('\n')));
     },
 
     async findRecordByHash(hash) {

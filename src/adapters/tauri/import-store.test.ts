@@ -2,6 +2,7 @@ import type { CoverageReport, Note } from '@kernel';
 import { expect, test, vi } from 'vitest';
 import type { FsPort } from './fs';
 import { createTauriImportStore } from './import-store';
+import { sha256Hex } from '../sha256';
 
 const clock = { now: () => '2026-12-20T10:00:00+08:00' };
 
@@ -357,4 +358,12 @@ test('purgeNote 不再删除仍被其他导入记录引用的共享原件', asyn
   expect(files.has('inbox/imports/import-1.json')).toBe(false);
   expect(files.has('inbox/imports/import-2.json')).toBe(true);
   expect(files.has('inbox/originals/abc.md')).toBe(true);
+});
+
+test('hashInputs 按阅读顺序拼接各页哈希后取 SHA-256，顺序不同结果不同', async () => {
+  const { fs } = fakeFs();
+  const store = createTauriImportStore({ fs, invoke: vi.fn() });
+  const expected = await sha256Hex(new TextEncoder().encode('a\nb'));
+  await expect(store.hashInputs(['a', 'b'])).resolves.toBe(expected);
+  await expect(store.hashInputs(['b', 'a'])).resolves.not.toBe(expected);
 });
