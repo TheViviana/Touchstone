@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-448 · 2027-01-02 · 导入 · P1-6 B3 原生 Vision OCR 与单张图片导入
+
+- 依据：ADR 0083 与 `docs/proposals/2026-12-30-image-illustration-import.md` 第 4.2/4.3 节及 B3 段；`Prompt.md` §6.2/§6.3/§6.6。
+- 改动文件：`src-tauri/Cargo.toml`/`Cargo.lock`（macOS target 新增 objc2、objc2-foundation、objc2-vision、objc2-core-graphics）、`src-tauri/src/ocr.rs`（白名单校验/50MB/40MP/60s 超时、ImageIO+CoreGraphics 解码、Vision 识别、归一化坐标排序、非 macOS stub 与单测）、`src-tauri/src/commands/ocr.rs`、`commands/mod.rs`、`lib.rs`（注册 `ocr_image`）、`src-tauri/src/error.rs`（新增 `OCR_UNAVAILABLE`，错误码 41→42）与 `src/kernel/error-codes.generated.ts`/`error-guidance.ts`/`i18n/messages/errors.ts`/`errors.test.ts`、`src/adapters/tauri/ipc-bindings.generated.ts`；TS 新增 `src/ports/ocr.ts`、`src/adapters/ocr/vision.ts`、`src/adapters/importers/image-layout.ts`、`src/adapters/importers/image.ts`、`src/services/image-engine-import.ts`、`src/adapters/tauri/image-engines.ts` 及对应单测；修改 `src/ports/index.ts`、`src/adapters/index.ts`、`src/adapters/tauri/app-config.ts`、`src/services/import-service.ts`（OCR 摘要透传、图片走 `importMany` 与引擎选择）、`src/services/index.ts`、`src/compose-import.ts`、`src/kernel/import-formats.ts`（图片扩展名纳入 `IMPORT_EXTENSIONS`，补 `heif`）、`src/ui/staging/ImportDropZone.tsx` 与 `Staging.locale.test.tsx`/`ImportDropZone.test.tsx`/`import-formats.test.ts`、`src/kernel/i18n/messages/staging.ts`/`service-staging.ts`；夹具新增 `fixtures/import/image/`（清晰中文合成页 CC0、实拍越南语书页 CC BY-SA 4.0 署名 TRẦN ĐỨC SÔNG、纯白空页 CC0、Vision 实跑金样与 manifest/README）与 `tests/import/fixtures.test.mjs`；文档 `Prompt.md`（§6.6 错误码契约、测试计数）、`docs/02-MODULES.md`、本条目。
+- 验证命令与结果：`pnpm test:unit` → 363 files / 2411 passed，退出码 0；`pnpm test:coverage` → 行 98.64% / 语句 96.94% / 函数 97.24% / 分支 90.74%，`pnpm gate:coverage-delta` → ok；`pnpm check:rust` → 376 passed（含 macOS Vision 真实识别中文夹具、手机实拍页、空白页与损坏图用例），退出码 0；`pnpm gate:rust-coverage` → lines 85.7779%（baseline 85.6685%）；`pnpm test:import` → 14 passed（含图片清单哈希与金样校验），退出码 0；`pnpm test:e2e` → 64 passed；`pnpm check` → `[check] all steps passed`；`pnpm gate:ipc`/`gate:deps`/`gate:file-size`/`gate:docs`/`gate:adr`/`gate:baseline`/`gate:test-count` → ok。
+- 结论：通过，B3 完成；原生 Vision OCR 与单张图片导入可用，OCR 摘要进入覆盖报告并触发未确认门禁，非 macOS 明确返回 `OCR_UNAVAILABLE`。
+- 遗留项：MinerU 图片通道（B5）与多图批量/文件名顺序（B4）按计划后续落地。
+
 ### CL-447 · 2027-01-02 · 测试 · 设置回忆输入改用 fireEvent.change 消除受控输入竞态
 
 - 依据：CL-445 放宽等待后全量单测仍偶发失败（3 次全量中 1 次在 `waitFor` 5s 后仍收到空串 `""`），说明并非等待时间不足，而是 jsdom 下 `userEvent.type` 逐字输入中文与 React 19 受控输入的异步提交竞态；真实浏览器 E2E 输入正常。

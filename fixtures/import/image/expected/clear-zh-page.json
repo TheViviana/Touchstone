@@ -1,0 +1,21 @@
+{
+  "markdown": "<!-- page: 1 -->\n\n![第 1 页原图](page-1.png)\n\n# 备份策略\n\n全量与增量\n\n每周执行一次全量备份，保留三份历史副本。每天执行增量备份，只记录发生变化的文件。Full backup weekly: incremental backup daily.\n\n恢复演练每季度进行一次，并记录耗时。",
+  "source": {
+    "chars": 107,
+    "headings": 1,
+    "links": 0,
+    "images": 1,
+    "tables": 0,
+    "tableRows": 0,
+    "tableCells": 0,
+    "footnotes": 0
+  },
+  "title": "备份策略",
+  "lineCount": 6,
+  "meanConfidence": 0.8333333333333334,
+  "lowConfidenceCount": 2,
+  "lowConfidenceSamples": [
+    "全量与增量",
+    "Full backup weekly: incremental backup daily."
+  ]
+}

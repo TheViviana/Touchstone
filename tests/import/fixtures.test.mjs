@@ -97,3 +97,45 @@ test('夹具说明文件说明金样口径', async () => {
   assert.match(readme, /expected\/\*\.md/);
   assert.match(readme, /列表符号/);
 });
+
+test('图片夹具清单哈希一致、金样含页锚点与整页原图、公开许可署名完整', async () => {
+  const imageManifest = JSON.parse(await readFile(join(ROOT, 'image/manifest.json'), 'utf8'));
+  const entries = Object.entries(imageManifest.files);
+  assert.ok(entries.length >= 2, '至少两张图片样本');
+  for (const [name, expected] of entries) {
+    const data = await readFile(join(ROOT, 'image', name));
+    assert.equal(data.length, expected.bytes, `${name} 字节数不一致`);
+    assert.equal(
+      createHash('sha256').update(data).digest('hex'),
+      expected.sha256,
+      `${name} 哈希不一致`,
+    );
+    assert.equal(expected.kind, 'image');
+    assert.ok(expected.license, `${name} 缺少许可`);
+  }
+  const phone = imageManifest.files['phone-perspective-page.jpg'];
+  assert.equal(phone.license, 'CC BY-SA 4.0');
+  assert.match(phone.author, /TRẦN ĐỨC SÔNG/);
+
+  const clearMd = await readFile(join(ROOT, 'image/expected/clear-zh-page.md'), 'utf8');
+  assert.match(clearMd, /^<!-- page: 1 -->\n\n!\[第 1 页原图\]\(page-1\.png\)\n\n# 备份策略/);
+  const clearJson = JSON.parse(
+    await readFile(join(ROOT, 'image/expected/clear-zh-page.json'), 'utf8'),
+  );
+  assert.equal(clearJson.title, '备份策略');
+  assert.equal(clearJson.source.headings, 1);
+  assert.equal(clearJson.source.images, 1);
+  const phoneMd = await readFile(join(ROOT, 'image/expected/phone-perspective-page.md'), 'utf8');
+  assert.match(phoneMd, /^<!-- page: 1 -->\n\n!\[第 1 页原图\]\(page-1\.jpg\)/);
+  for (const [asset, source] of [
+    ['page-1.png', 'clear-zh-page.png'],
+    ['page-1.jpg', 'phone-perspective-page.jpg'],
+  ]) {
+    const assetData = await readFile(join(ROOT, 'image/expected', asset));
+    const sourceData = await readFile(join(ROOT, 'image', source));
+    assert.deepEqual(assetData, sourceData, `${asset} 应为 ${source} 的整页原图副本`);
+  }
+  const readme = await readFile(join(ROOT, 'image/README.md'), 'utf8');
+  assert.match(readme, /CC BY-SA 4\.0/);
+  assert.match(readme, /TRẦN ĐỨC SÔNG/);
+});

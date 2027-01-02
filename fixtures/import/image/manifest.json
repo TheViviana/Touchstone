@@ -1,0 +1,37 @@
+{
+  "files": {
+    "clear-zh-page.png": {
+      "kind": "image",
+      "sha256": "e67a8b269010ebb1a13141279875ccaa9878a8fee1c35c6443b5a03865e2619f",
+      "bytes": 103370,
+      "pages": 1,
+      "width": 1200,
+      "height": 1600,
+      "license": "CC0-1.0",
+      "source": "本项目自制合成清晰中文印刷页（CC0，含标题/中英混排正文）",
+      "expected": "clear-zh-page"
+    },
+    "phone-perspective-page.jpg": {
+      "kind": "image",
+      "sha256": "82fbb4aa92d0951998a6f889a5ecb7168c74bb8c4b3b7a4a42393685ea61529f",
+      "bytes": 288264,
+      "pages": 1,
+      "width": 960,
+      "height": 1280,
+      "license": "CC BY-SA 4.0",
+      "author": "TRẦN ĐỨC SÔNG",
+      "source": "Wikimedia Commons《60 - 70 vong》实拍越南语书页（保留署名，含透视/轻微阴影/红色笔迹划线）",
+      "expected": "phone-perspective-page"
+    },
+    "blank-page.png": {
+      "kind": "image",
+      "sha256": "34ee6b04f4cb5efc936e0f1de421b6f4ca8ffcc758c9f5c7be63723d7eba6ad6",
+      "bytes": 9770,
+      "pages": 1,
+      "width": 800,
+      "height": 600,
+      "license": "CC0-1.0",
+      "source": "本项目自制纯白页（CC0，用于 IMPORT_NO_TEXT 空结果校验）"
+    }
+  }
+}

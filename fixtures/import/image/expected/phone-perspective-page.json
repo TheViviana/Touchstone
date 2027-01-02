@@ -1,0 +1,24 @@
+{
+  "markdown": "<!-- page: 1 -->\n\n![第 1 页原图](page-1.jpg)\n\nNGUYEN KINH\n\nchuyen coi. Phan am la rat thinh. Phan tran cang ngay cang bi sang loc.\n\n\\+ Voi phan am cac Ngai dang cho vong len tran de hoc Dao. B6i vGi cac Ngai thi khong phan biet, tat ca deu la ching sinh, ke ca van vat cac Ngai deu thuong. Thoi nay chuan bi chuyen d6i chu ki, nen cac Ngai ciru ca nguoi tran, Crru ca phan am, tren cung troi （hien nay Ngai Di Lac dang thuyet phap）， tic la 3 coi deu duoe cuu.\n\nNen thoi nay, cac Ngai dang mi cira Dia nguc cho Cac vong len tran hoc Dao, nghe Kinh de tu.\n\nCo 5 nhom Vong len tran：\n\n\\+ Vong gia tien tien to （rat do cho con chau）\n\n\\+ Oan gia trai chi （co nhiing vong len de hoc va sira doi nen neu nguoi tran thay dai tam tinh thi ho cting thay doi duoc）.\n\n\\+ Vong vang lai: ta thuong tho gia tien co 3 doi, con 4 doi tro len ma khong tho thi moi lan gia tien ve ma khong duoe vao thi thanh vong vang lai.\n\n\\+ Vong suc sinh: Vong sic sinh len tran ciing phai tu de chuyen kiep \\+ Vong ma viong, quy vuong （len tran de pha phap va pha ca\n\nnguoi tu）\n\nMai nguoi tran cia ching ta gan voi 60- 70 vong bam theo. Vong Khon hon nguoi tran 70 lan. Vong biet duoc minh dang the nao. → Ching ta can： DM, VONG KHON HON NGUOI 70 LAN, CBAC CAN THAN \\+ Tu chuan; ding tam Ti Bi hoa giai duoc tat ca cho cac vong linn thi Ching ta moi khong bi pha va giip cac vong Linh sieu thoat \\+ Lam phic cho gia tien va cac vong de ho duroe sieu thoat",
+  "source": {
+    "chars": 1053,
+    "headings": 0,
+    "links": 0,
+    "images": 1,
+    "tables": 0,
+    "tableRows": 0,
+    "tableCells": 0,
+    "footnotes": 0
+  },
+  "title": "",
+  "lineCount": 28,
+  "meanConfidence": 0.4571428571428572,
+  "lowConfidenceCount": 28,
+  "lowConfidenceSamples": [
+    "NGUYEN KINH",
+    "chuyen coi. Phan am la rat thinh. Phan tran cang ngay cang bi",
+    "sang loc.",
+    "+ Voi phan am cac Ngai dang cho vong len tran de hoc Dao. B6i",
+    "vGi cac Ngai thi khong phan biet, tat ca deu la ching sinh, ke ca"
+  ]
+}
