@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-443 · 2027-01-02 · 评测 · 用公开许可实拍样本补齐手机拍摄页与 3 份真实 PDF 三件套
+
+- 依据：用户授权用公开许可实拍样本补齐 P0-1 遗留项（2–3 张手机拍摄页、`fixtures/import/real` 真实 PDF 样本）；`fixtures/import/real/README.md` 分层契约。
+- 改动文件：本机 `.touchstone-bench/holdout`（gitignored）新增 `src/ocr/ocr-phone-book-pages-p1.jpg`（Wikimedia Commons《60 - 70 vong》实拍越南语书页，CC BY-SA 4.0，作者 TRẦN ĐỨC SÔNG，960×1280，含透视/轻微阴影/红色笔迹划线）、`src/ocr/ocr-phone-book-pages-p2.jpg`（Wikimedia Commons《POWER》内页实拍英语书页，CC BY-SA 4.0，作者 Book Catalog，485×639，含书脊阴影/透视）、`expected/ocr-phone-book-pages.md` 与 `.json`（人工逐页校对印刷正文，页眉/页码/红色手写批注单列不进入 CER）、`manifest.json`（新增 `ocr-phone-book-pages` 样本，samples 14→15，更新 `ocr-ccid-2026` 缺口说明）、`README.md`（OCR 缺口说明与样本表更新）；`tests/fixtures/holdout/holdout.lock.json`（样本清单哈希与 count 重算，题集 60 题/12 篇语料不变）；`docs/baselines/holdout-baseline.json`（用既有真实 3 轮 raw 结果重生成，仅同步新冻结锁与样本清单哈希，live 指标不变）；`fixtures/import/real/ajp-pa-fact-sheet.pdf` 与 `ajp-ga-fact-sheet.pdf`（The White House 美国政府公有领域 2 页事实清单，Wikimedia Commons 镜像）、`fixtures/import/expected-real/ajp-{pa,ga}-fact-sheet.md` 与 `.json`（`pdfjs-dist` 独立按行/段落提取并核对标题、项目符号与段落顺序）、`fixtures/import/real/manifest.json` 与 `README.md`（登记 3 份 layer A 真实样本）；`Plan.md`（M7 样本与 live 说明）；本条目。
+- 验证命令与结果：`pnpm test:holdout` → `holdout-eval: ok items=60 scenarios=3`；`node scripts/holdout-eval.mjs --baseline` → `baseline status=recorded`；`pnpm gate:docs` / `pnpm gate:paths` / `pnpm gate:file-size` → ok；`pnpm check` → `[check] all steps passed`（355 文件 / 2363 用例、Rust 362 passed）。
+- 结论：公开许可实拍样本补齐 2 张手机拍摄书页（CC BY-SA 4.0，来源/作者/许可留痕），`ocr` 样本不再缺实拍页；`fixtures/import/real` 达到 layer A 3 份真实公有领域 PDF 三件套（DE/PA/GA）；live 基线仍绑定同一 3 轮 raw 结果与 12 篇语料，指标未变；未伪造任何样本。
+- 遗留项：`fixtures/import/real` 层 B–H 真实样本仍待后续补充（本轮完成 layer A 3 份）；OCR 因产品尚无图片导入/OCR 引擎仍标 `corpus-missing`，需 ADR 0083 B3 后激活；table/figure 低分与 H-01 属后续精度工作。
+
 ### CL-442 · 2027-01-02 · 测试 · 稳定设置回忆新增用例的输入回填时序
 
 - 依据：全量 `pnpm check` 并行负载下 `SettingsOptimization2.test.tsx > 提示词作用域支持方向键切换，回忆删除可取消` 偶发在受控输入状态提交前点击添加，触发「回忆内容不能为空」错误横幅；单跑与复跑通过，属测试时序抖动，未改产品逻辑。

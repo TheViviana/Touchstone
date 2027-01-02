@@ -8,6 +8,24 @@
       "layer": "A",
       "source": "The White House, American Jobs Plan State Fact Sheet: Delaware（美国政府公有领域文件，Wikimedia Commons 镜像）",
       "expected": "ajp-delaware-fact-sheet"
+    },
+    "ajp-pa-fact-sheet.pdf": {
+      "kind": "pdf",
+      "sha256": "20805b8a81877be4c82d51195234a1f3bf74e189978d5328e591ebc11ebab236",
+      "bytes": 148930,
+      "pages": 2,
+      "layer": "A",
+      "source": "The White House, American Jobs Plan State Fact Sheet: Pennsylvania（美国政府公有领域文件，Wikimedia Commons 镜像）",
+      "expected": "ajp-pa-fact-sheet"
+    },
+    "ajp-ga-fact-sheet.pdf": {
+      "kind": "pdf",
+      "sha256": "8c33bb29e0144fd6001f330108edd5599d3ce4bcced47afe6c4612bd4e55cf6e",
+      "bytes": 148142,
+      "pages": 2,
+      "layer": "A",
+      "source": "The White House, American Jobs Plan State Fact Sheet: Georgia（美国政府公有领域文件，Wikimedia Commons 镜像）",
+      "expected": "ajp-ga-fact-sheet"
     }
   }
 }

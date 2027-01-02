@@ -36,3 +36,6 @@
 ## 当前样本
 
 - `ajp-delaware-fact-sheet.pdf`：The White House《American Jobs Plan State Fact Sheet: Delaware》，2 页，美国政府公有领域文件，layer A（单栏纯文本/项目符号）；金样 `../expected-real/ajp-delaware-fact-sheet.md` 与 `.json`，由 `pdfjs-dist` 独立按行/段落提取并核对标题、项目符号与段落顺序；登记见 `manifest.json`。
+
+- `ajp-pa-fact-sheet.pdf`：The White House《American Jobs Plan State Fact Sheet: Pennsylvania》，2 页，美国政府公有领域文件，layer A；金样 `../expected-real/ajp-pa-fact-sheet.md` 与 `.json`。
+- `ajp-ga-fact-sheet.pdf`：The White House《American Jobs Plan State Fact Sheet: Georgia》，2 页，美国政府公有领域文件，layer A；金样 `../expected-real/ajp-ga-fact-sheet.md` 与 `.json`。
