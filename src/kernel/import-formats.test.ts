@@ -21,5 +21,7 @@ test('支持格式与图片格式分组判断', () => {
   expect(isSupportedImportPath('/tmp/a.docx')).toBe(false);
   expect(isImagePath('/tmp/a.PNG')).toBe(true);
   expect(IMAGE_EXTENSIONS).toContain('webp');
+  expect(IMAGE_EXTENSIONS).toContain('heif');
+  expect(isSupportedImportPath('/tmp/a.heic')).toBe(true);
   expect(isImagePath('/tmp/a.pdf')).toBe(false);
 });

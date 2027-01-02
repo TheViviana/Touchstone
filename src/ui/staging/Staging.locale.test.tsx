@@ -124,10 +124,12 @@ test('English：ImportDropZone 默认文案、aria 与浏览器预览提示', as
 
   expect(screen.getByRole('button', { name: 'Choose or drop files to import' })).toBeVisible();
   expect(
-    screen.getByText('Click to choose, or drop PDF / HTML / EPUB / Markdown / TXT'),
+    screen.getByText('Click to choose, or drop PDF / HTML / EPUB / Markdown / TXT / images'),
   ).toBeVisible();
   expect(
-    screen.getByText('Image import (PNG / JPG / WebP, etc.) is coming in a later version.'),
+    screen.getByText(
+      'Images (PNG / JPG / WebP / HEIC, etc.) use native OCR; verify recognized text against the original.',
+    ),
   ).toBeVisible();
   expect(
     screen.getByText(

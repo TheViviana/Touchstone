@@ -1,5 +1,5 @@
 import type { MessageKey } from '@kernel';
-import { extensionOf, IMPORT_EXTENSIONS, isImagePath, isSupportedImportPath } from '@kernel';
+import { extensionOf, IMPORT_EXTENSIONS, isSupportedImportPath } from '@kernel';
 import type { FileDropHandlers, FileDropSubscribe, FilePicker } from '@services';
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
@@ -70,11 +70,7 @@ export function ImportDropZone({
           return extension ? `.${extension}` : t('staging.dropzone.unknownExt');
         })
         .join(' / ');
-      const imageOnly = unsupported.every((path) => isImagePath(path));
-      setNotice({
-        key: imageOnly ? 'staging.dropzone.imageUnsupported' : 'staging.dropzone.unsupported',
-        params: { ext },
-      });
+      setNotice({ key: 'staging.dropzone.unsupported', params: { ext } });
       return;
     }
     setNotice({ key: 'staging.dropzone.received', params: { count: paths.length } });

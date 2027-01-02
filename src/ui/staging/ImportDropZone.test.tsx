@@ -149,15 +149,18 @@ test('没有扩展名的文件报不支持并给出无扩展名提示', () => {
   expect(screen.getByText(/不支持 无扩展名 格式/)).toBeInTheDocument();
 });
 
-test('图片格式单独按组提示后续版本支持，不调用导入回调', () => {
-  const onImport = vi.fn();
-  render(<ImportDropZone onImport={onImport} />);
+test('图片格式已纳入支持范围并交给导入回调', async () => {
+  const onImport = vi.fn().mockResolvedValue(undefined);
+  const picker = pickerStub(['/tmp/a.png', '/tmp/b.JPG']);
+  render(<ImportDropZone onImport={onImport} picker={picker} />);
 
   fireEvent.drop(screen.getByTestId('import-dropzone'), drop(['/tmp/a.png', '/tmp/b.JPG']));
 
-  expect(onImport).not.toHaveBeenCalled();
-  expect(screen.getByText(/不支持 \.png \/ \.jpg 图片格式/)).toBeInTheDocument();
-  expect(screen.getByTestId('import-images-hint')).toHaveTextContent('图片');
+  expect(onImport).toHaveBeenCalledWith(['/tmp/a.png', '/tmp/b.JPG']);
+  expect(screen.getByTestId('import-images-hint')).toHaveTextContent('OCR');
+
+  await userEvent.click(screen.getByTestId('import-dropzone'));
+  expect(picker.pick).toHaveBeenCalledWith({ extensions: expect.arrayContaining(['png', 'jpg']) });
 });
 
 test('TXT 已纳入支持格式并进入系统选择框扩展名清单', async () => {

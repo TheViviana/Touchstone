@@ -28,6 +28,7 @@ export interface AppConfigPayload {
   rag_self_check?: unknown;
   agent_tools?: unknown;
   pdf_engine?: unknown;
+  image_engine?: unknown;
   mineru_bin?: unknown;
   mineru_tier?: unknown;
   mineru_ocr_mode?: unknown;

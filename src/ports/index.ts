@@ -54,6 +54,16 @@ export type {
   PdfParseEngine,
 } from './pdf-engine';
 export type {
+  ImageEngineAvailability,
+  ImageEngineId,
+  ImageEngineMode,
+  ImageEngineSelection,
+  ImageParseEngine,
+  OcrEngine,
+  OcrLine,
+  OcrPageResult,
+} from './ocr';
+export type {
   PublishInput,
   PublishLog,
   PublishLogWriter,

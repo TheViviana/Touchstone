@@ -25,6 +25,20 @@ export {
   normalizeMineruTier,
   normalizePdfEngineMode,
 } from './tauri/pdf-engines';
+export { createTauriImageEngines } from './tauri/image-engines';
+export { createVisionOcr, parseOcrPageResult } from './ocr/vision';
+export {
+  createImageImporter,
+  createVisionImageEngine,
+  IMAGE_PARSER,
+  VISION_ENGINE_VERSION,
+} from './importers/image';
+export {
+  embedPageImages,
+  layoutImagePages,
+  LOW_CONFIDENCE_THRESHOLD,
+  VIRTUAL_PAGE_WIDTH,
+} from './importers/image-layout';
 export { LEGACY_ENDPOINTS, resolveServiceEndpoints } from './tauri/app-config';
 export { createMemoryConfigStore } from './memory/config';
 export { createMemorySecretStore } from './memory/secrets';

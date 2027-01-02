@@ -183,25 +183,20 @@ export const stagingMessages = {
   ],
 
   'staging.dropzone.default': [
-    '点击选择，或拖入 PDF / HTML / EPUB / Markdown / TXT',
-    '點擊選擇，或拖入 PDF / HTML / EPUB / Markdown / TXT',
-    'Click to choose, or drop PDF / HTML / EPUB / Markdown / TXT',
+    '点击选择，或拖入 PDF / HTML / EPUB / Markdown / TXT / 图片',
+    '點擊選擇，或拖入 PDF / HTML / EPUB / Markdown / TXT / 圖片',
+    'Click to choose, or drop PDF / HTML / EPUB / Markdown / TXT / images',
   ],
   'staging.dropzone.unsupported': [
-    '不支持 {ext} 格式；当前仅支持 PDF / HTML / EPUB / Markdown / TXT',
-    '不支援 {ext} 格式；目前僅支援 PDF / HTML / EPUB / Markdown / TXT',
-    'Unsupported {ext} file; currently supported: PDF / HTML / EPUB / Markdown / TXT',
-  ],
-  'staging.dropzone.imageUnsupported': [
-    '不支持 {ext} 图片格式；图片导入将在后续版本支持',
-    '不支援 {ext} 圖片格式；圖片匯入將在後續版本支援',
-    'Unsupported {ext} image; image import is coming in a later version',
+    '不支持 {ext} 格式；当前仅支持 PDF / HTML / EPUB / Markdown / TXT / 图片',
+    '不支援 {ext} 格式；目前僅支援 PDF / HTML / EPUB / Markdown / TXT / 圖片',
+    'Unsupported {ext} file; currently supported: PDF / HTML / EPUB / Markdown / TXT / images',
   ],
   'staging.dropzone.unknownExt': ['无扩展名', '無副檔名', 'no extension'],
   'staging.dropzone.imagesHint': [
-    '图片（PNG / JPG / WebP 等）导入将在后续版本支持。',
-    '圖片（PNG / JPG / WebP 等）匯入將在後續版本支援。',
-    'Image import (PNG / JPG / WebP, etc.) is coming in a later version.',
+    '图片（PNG / JPG / WebP / HEIC 等）使用系统原生 OCR，识别文本需人工对照原图确认。',
+    '圖片（PNG / JPG / WebP / HEIC 等）使用系統原生 OCR，辨識文字需人工對照原圖確認。',
+    'Images (PNG / JPG / WebP / HEIC, etc.) use native OCR; verify recognized text against the original.',
   ],
   'staging.dropzone.busy': [
     '正在导入，请等当前文件处理完成',

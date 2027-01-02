@@ -1,7 +1,4 @@
-/** 导入入口与文件选择框共享的扩展名清单；必须与导入 registry 实际支持的格式一致。 */
-export const IMPORT_EXTENSIONS = ['pdf', 'html', 'htm', 'epub', 'md', 'markdown', 'txt'] as const;
-
-/** 图片导入将在后续版本支持（ADR 0083 B3+），入口提前给出分组提示。 */
+/** 图片扩展名（ADR 0083）：PNG/JPEG/WebP/HEIC/HEIF/TIFF/BMP/GIF 首帧。 */
 export const IMAGE_EXTENSIONS = [
   'png',
   'jpg',
@@ -12,6 +9,19 @@ export const IMAGE_EXTENSIONS = [
   'tif',
   'tiff',
   'heic',
+  'heif',
+] as const;
+
+/** 导入入口与文件选择框共享的扩展名清单；必须与导入 registry 实际支持的格式一致。 */
+export const IMPORT_EXTENSIONS = [
+  'pdf',
+  'html',
+  'htm',
+  'epub',
+  'md',
+  'markdown',
+  'txt',
+  ...IMAGE_EXTENSIONS,
 ] as const;
 
 export function extensionOf(path: string): string {

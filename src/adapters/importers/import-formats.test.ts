@@ -2,6 +2,7 @@ import { IMPORT_EXTENSIONS } from '@kernel';
 import { expect, test } from 'vitest';
 import { createEpubImporter } from './epub';
 import { createHtmlImporter } from './html';
+import { createImageImporter } from './image';
 import { createMarkdownImporter } from './markdown';
 import { createPdfImporter } from './pdf';
 import { createImporterRegistry } from './registry';
@@ -11,9 +12,29 @@ const registry = createImporterRegistry([
   createHtmlImporter({ readText: async () => '' }),
   createEpubImporter({ readBytes: async () => new Uint8Array() }),
   createPdfImporter({ readBytes: async () => new Uint8Array() }),
+  createImageImporter({
+    readBytes: async () => new Uint8Array(),
+    ocr: {
+      id: 'fake',
+      recognize: async () => ({ width: 10, height: 10, lines: [] }),
+    },
+  }),
 ]);
 
-const CANDIDATES = ['pdf', 'html', 'htm', 'epub', 'md', 'markdown', 'txt', 'png', 'jpg', 'docx'];
+const CANDIDATES = [
+  'pdf',
+  'html',
+  'htm',
+  'epub',
+  'md',
+  'markdown',
+  'txt',
+  'png',
+  'jpg',
+  'heic',
+  'gif',
+  'docx',
+];
 
 test('导入入口扩展名清单与导入 registry 双向一致', () => {
   for (const ext of IMPORT_EXTENSIONS) {
