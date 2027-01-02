@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-450 · 2027-01-02 · 构建 · 同步初始 JS 体积基线（CL-448 新增图片导入模块后）
+
+- 依据：CI run `53243618112` 的 quality 在 `gate:baseline` 报 `BASELINE_DRIFT BUNDLE_JS 初始 JS 体积：规格 1536490 B ≠ 实测 1553116 B`；CL-448 新增 OCR/图片导入适配器与服务使初始 JS gzip 增至本机实测 1544068 B，仍低于 `config/quality-gates.json` 的 1572864 B 上限。
+- 改动文件：`Prompt.md`（§7 初始 JS 体积证据行同步为 1544068 B / 1507.88 kB，CL-448 实测）；本条目。
+- 验证命令与结果：`pnpm build && node -e` 实测 → local js gzip 1544068 B；`pnpm gate:baseline` → baseline: ok，退出码 0。
+- 结论：通过，规格行与当前构建实测一致；未调整 `config/quality-gates.json` 阈值。
+- 遗留项：无。
+
 ### CL-449 · 2027-01-02 · 测试 · 修复联网翻译 E2E 双线路竞态导致的偶发失败
 
 - 依据：CI run `53242687790` 的 e2e 失败：`e2e/reading.spec.ts:65` 期望「谷歌译文」实际收到「备选译文」；`src/adapters/translate/online.ts` 的 `raceProviders` 对 Google 与 MyMemory 双线路取首个成功者，CI 上两路 mock 都成功时 MyMemory 可能先返回，原用例同时放行两路却断言固定文案。
