@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-440 · 2027-01-02 · 评测 · 补齐 fixtures/import/real 首份可分发真实 PDF 三件套
+
+- 依据：P0-1 遗留项 `fixtures/import/real` 未写入真实样本；`fixtures/import/real/README.md` 与 `docs/benchmarks/pdf-engine-ab.md` 的样本三件套契约。
+- 改动文件：`fixtures/import/real/ajp-delaware-fact-sheet.pdf`（The White House《American Jobs Plan State Fact Sheet: Delaware》，2 页，美国政府公有领域文件，Wikimedia Commons 镜像）；`fixtures/import/expected-real/ajp-delaware-fact-sheet.md`（独立按行/段落提取并核对标题、项目符号与正文的 Markdown 金样）；`fixtures/import/expected-real/ajp-delaware-fact-sheet.json`（结构真值：`tables=0`、`tableRows=0`、`tableCells=0`、`images=0`、`headings` 与 `paragraphOrder`）；`fixtures/import/real/manifest.json`（sha256/bytes/pages/layer/source/expected 登记）；`fixtures/import/real/README.md`（当前样本说明）；本条目。
+- 验证命令与结果：`pnpm gate:docs` → ok；`pnpm gate:paths` → ok；`pnpm gate:file-size` → ok；`pnpm check` → `[check] all steps passed`（355 文件 / 2363 用例、Rust 362 passed）。
+- 结论：`fixtures/import/real` 首次具备可分发真实 PDF 三件套（2 页、layer A、公有领域、来源与许可可追溯），未使用合成 PDF 或裁剪页充数。
+- 遗留项：手机拍摄书页照片仍缺真实原件（未用生成式图片/合成页面伪造），待用户提供或后续补充公开许可实拍样本；`fixtures/import/real` 目前仅 1 份真实样本，其余层（B/C/D/E/F/G/H）仍待补。
+
 ### CL-439 · 2027-01-02 · 评测 · 处理遗留项：holdout 语料根修复、ADR 0083 决策记录与 HTML 真实长文样本
 
 - 依据：P0-3 遗留项收口；`docs/adr/0083-image-and-illustration-import.md` 第 8 节 7 项决策待拍板；`docs/proposals/2026-12-30-image-illustration-import.md` 第 8 节与附录 A；`reports/optimization-plan-2027-01-01.md` P0-1 真实样本缺口。

@@ -32,3 +32,7 @@
 2. 脱敏只改文字内容（姓名、账号、金额、联系方式），不改版面、字号、表格结构。
 3. 改动后的文件视为新样本：重算 `sha256`/`bytes`，旧金样作废并在 `docs/ChangeLog.md` 说明。
 4. 样本与金样一起评审；评测口径见 `docs/benchmarks/pdf-engine-ab.md`。
+
+## 当前样本
+
+- `ajp-delaware-fact-sheet.pdf`：The White House《American Jobs Plan State Fact Sheet: Delaware》，2 页，美国政府公有领域文件，layer A（单栏纯文本/项目符号）；金样 `../expected-real/ajp-delaware-fact-sheet.md` 与 `.json`，由 `pdfjs-dist` 独立按行/段落提取并核对标题、项目符号与段落顺序；登记见 `manifest.json`。

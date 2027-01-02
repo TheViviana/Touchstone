@@ -1,0 +1,13 @@
+{
+  "files": {
+    "ajp-delaware-fact-sheet.pdf": {
+      "kind": "pdf",
+      "sha256": "0932d276f517fba93eaaf2041685b932af3d384bb2a745cab7d028b3e0a5f8a0",
+      "bytes": 147912,
+      "pages": 2,
+      "layer": "A",
+      "source": "The White House, American Jobs Plan State Fact Sheet: Delaware（美国政府公有领域文件，Wikimedia Commons 镜像）",
+      "expected": "ajp-delaware-fact-sheet"
+    }
+  }
+}
