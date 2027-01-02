@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-451 · 2027-01-02 · 导入 · P1-1 PDF 解析预检与整书路由（ADR 0104，选项 A）
+
+- 依据：`reports/optimization-plan-2027-01-01.md` P1-1；ADR 0104；`Prompt.md` §6.7/§7；用户确认选项 A（整书路由，不拆页、不改 MinerU argv）。
+- 改动文件：`src/kernel/pdf-preflight.ts`（新增纯函数 `analyzePdfPreflight` 与阈值/类型）、`src/kernel/pdf-preflight.test.ts`（新增 6 用例）、`src/kernel/index.ts`（导出）；`src/ports/pdf-engine.ts`（`PdfParseEngine.preflight?`）；`src/adapters/importers/pdf.ts`（`PdfImporter.preflight`、逐页信号、密码异常映射、图片算子补全、`parseFailure`/`visibleChars` 复用）、`src/adapters/importers/pdf-builtin-engine.ts`（透出 `preflight`）、`src/adapters/importers/pdf-layout-grid.ts`（预检用 `multiColumnLayout`）、`src/services/pdf-engine-import.ts`（`auto` 预检路由、回退 warning、加密报错）、`src/services/pdf-engine-import.test.ts`/`import-service.test.ts`/`pdf.test.ts`/`pdf-builtin-engine.test.ts`/`pdf-layout.test.ts`（补预检、路由、回退、加密、多栏判定用例）；`src/kernel/i18n/messages/service-staging.ts`/`settings-import.ts`（预检原因/回退/加密文案与 PDF 自动档说明，三语）、`src/ui/settings/ImportPanel.tsx`（PDF 自动档标签与提示）；`scripts/bench-pdf.mjs`（`--engine preflight`）；`docs/benchmarks/pdf-engine-ab.md` 与 `docs/benchmarks/results/2027-01-02-preflight.json`（10 样本实测）；`docs/adr/0104-pdf-parse-preflight-and-whole-book-routing.md`、`docs/adr/README.md`、`docs/02-MODULES.md`、`docs/04-USER-GUIDE.md`、`docs/05-FAQ.md`、`docs/10-TROUBLESHOOTING.md`；`Prompt.md`（§6.7 预检契约、§7 预检阈值行、测试/覆盖率/bundle 基线）、`docs/baselines/coverage.json`；本条目。
+- 验证命令与结果：`pnpm test:unit` → 364 files / 2436 passed，退出码 0；`pnpm test:coverage` → 行 98.64% / 语句 96.95% / 函数 97.25% / 分支 90.76%，`pnpm gate:coverage-delta` → ok；`pnpm check` → `[check] all steps passed`（含 Rust 376 passed），退出码 0；`pnpm test:import` → 14 passed；`pnpm test:gates` → 269 passed；`pnpm test:e2e` → 64 passed；`pnpm bench:pdf --engine preflight --samples /tmp/touchstone-p1-1-samples --out /tmp/touchstone-p1-1-preflight.json` → 10 样本，294/465 页长书 1093ms/1989ms 走 builtin，63 页图表报告 374ms 走 builtin，184 页表格报告 2253ms 走 MinerU，两栏/空白夹具走 MinerU；`pnpm gate:bundle-size` → js gzip 1546551 B / css 32210 B；`pnpm gate:baseline` → ok（覆盖率 98.64%/90.76%、Rust 85.6685%、用例 2421 个）；`pnpm gate:file-size`/`gate:deps`/`gate:docs`/`gate:adr`/`gate:changelog` → ok。
+- 结论：通过，P1-1 选项 A 落地；`auto` 档按预检整书路由内置或 MinerU，文本层充足的长书不再盲目送 MinerU，扫描/复杂版面整本交给 MinerU，回退与预检原因均写 warning。
+- 遗留项：按页拆分到 MinerU（`--pages` argv 白名单与分页合并）、PDF 扫描页栅格化后走 Vision、`auto` 内置失败时自动反投 MinerU 均留待后续单独评审；下一步按顺序进入 P1-2 长书导入队列。
+
 ### CL-450 · 2027-01-02 · 构建 · 同步初始 JS 体积基线（CL-448 新增图片导入模块后）
 
 - 依据：CI run `53243618112` 的 quality 在 `gate:baseline` 报 `BASELINE_DRIFT BUNDLE_JS 初始 JS 体积：规格 1536490 B ≠ 实测 1553116 B`；CL-448 新增 OCR/图片导入适配器与服务使初始 JS gzip 增至本机实测 1544068 B，仍低于 `config/quality-gates.json` 的 1572864 B 上限。
