@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-445 · 2027-01-02 · 测试 · 稳定设置回忆输入回填时序
+
+- 依据：CL-444 首轮并行单测中既有 `SettingsOptimization2.test.tsx`「提示词作用域支持方向键切换，回忆删除可取消」在等待 `memory-input` 回填时超时，单文件重跑与全量重跑均通过，属并行负载下的等待窗口不足。
+- 改动文件：`src/ui/settings/SettingsOptimization2.test.tsx`（该用例 `waitFor` 回填窗口 1s → 5s，并给整条多步交互用例显式 15s 超时；断言与交互步骤不变）；本条目。
+- 验证命令与结果：`pnpm vitest run src/ui/settings/SettingsOptimization2.test.tsx` 连续 8 次 → 12/12 通过；`pnpm format:check` → 通过；`pnpm check` → `[check] all steps passed`。
+- 结论：通过，不改变测试语义与覆盖，只放宽并行负载下的等待与用例超时。
+- 遗留项：无。
+
 ### CL-443 · 2027-01-02 · 评测 · 用公开许可实拍样本补齐手机拍摄页与 3 份真实 PDF 三件套
 
 - 依据：用户授权用公开许可实拍样本补齐 P0-1 遗留项（2–3 张手机拍摄页、`fixtures/import/real` 真实 PDF 样本）；`fixtures/import/real/README.md` 分层契约。
