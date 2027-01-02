@@ -10,6 +10,7 @@ const VALUES: AppConfigValues = {
   anythingllmUrl: 'http://127.0.0.1:3001',
   ragWorkspace: 'rag2',
   pdfEngine: 'mineru',
+  imageEngine: 'auto',
   mineruBin: ' /opt/bin/mineru-kit ',
   mineruTier: 'advanced',
   mineruOcrMode: 'auto',
@@ -58,6 +59,7 @@ test('配置负载双向映射：snake_case ↔ camelCase，缺失字段回退�
     workspace: '/tmp/ws',
     rag_url: 'http://127.0.0.1:8010',
     pdf_engine: 'mineru',
+    image_engine: 'auto',
     mineru_mode: 'official',
     mineru_upload_consent: true,
     rag_tools_dir: '/tools',
@@ -89,6 +91,7 @@ test('配置负载双向映射：snake_case ↔ camelCase，缺失字段回退�
   expect(configFromPayload(null)).toMatchObject({
     ragUrl: 'http://127.0.0.1:8010',
     pdfEngine: 'builtin',
+    imageEngine: 'builtin',
     mineruTier: 'standard',
     mineruOcrMode: 'ocr',
     mineruMode: 'local',
@@ -100,10 +103,11 @@ test('配置负载双向映射：snake_case ↔ camelCase，缺失字段回退�
     ragChunkOverlap: 110,
     ragSectionMaxChars: 1800,
   });
-  expect(configFromPayload('bad')).toMatchObject({ pdfEngine: 'builtin' });
+  expect(configFromPayload('bad')).toMatchObject({ pdfEngine: 'builtin', imageEngine: 'builtin' });
   expect(
     configFromPayload({
       pdf_engine: 'nope',
+      image_engine: 'nope',
       mineru_tier: 'nope',
       mineru_ocr_mode: 'nope',
       mineru_mode: 'nope',
@@ -115,6 +119,7 @@ test('配置负载双向映射：snake_case ↔ camelCase，缺失字段回退�
     }),
   ).toMatchObject({
     pdfEngine: 'builtin',
+    imageEngine: 'builtin',
     mineruTier: 'standard',
     mineruOcrMode: 'ocr',
     mineruMode: 'local',
@@ -138,6 +143,7 @@ test('配置适配器调用 config_load/config_save 并用领域错误包装失�
 
   await expect(store.load()).resolves.toMatchObject({
     pdfEngine: 'mineru',
+    imageEngine: 'auto',
     mineruMode: 'official',
   });
   await expect(store.save(VALUES)).resolves.toMatchObject({ ragUrl: 'http://x' });

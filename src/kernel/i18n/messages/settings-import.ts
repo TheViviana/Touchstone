@@ -17,6 +17,18 @@ export const settingsImportMessages = {
     'Auto (use MinerU only if the probe passes)',
   ],
   'settings.import.engineMineru': ['强制 MinerU', '強制 MinerU', 'Force MinerU'],
+  'settings.import.imageEngineLabel': ['图片文档引擎', '圖片文件引擎', 'Image document engine'],
+  'settings.import.imageEngineAria': ['图片文档引擎', '圖片文件引擎', 'Image document engine'],
+  'settings.import.imageEngineBuiltin': [
+    '系统 OCR（macOS Vision）',
+    '系統 OCR（macOS Vision）',
+    'System OCR (macOS Vision)',
+  ],
+  'settings.import.imageEngineHint': [
+    '图片与扫描页默认使用本机系统 OCR；表格/公式等复杂版面可切换到 MinerU。',
+    '圖片與掃描頁預設使用本機系統 OCR；表格/公式等複雜版面可切換到 MinerU。',
+    'Image and scanned pages use on-device system OCR by default; switch to MinerU for complex tables or formulas.',
+  ],
   'settings.import.binLabel': [
     'MinerU 可执行文件路径',
     'MinerU 執行檔路徑',

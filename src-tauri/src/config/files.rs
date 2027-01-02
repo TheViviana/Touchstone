@@ -1,6 +1,7 @@
 //! 应用配置目录、`config.toml` 定位与首次创建（从 config.rs 拆出，保持单文件 ≤ 600 行）。
 use super::validate::{
-    validate_mineru_mode, validate_mineru_ocr_mode, validate_mineru_tier, validate_pdf_engine,
+    validate_image_engine, validate_mineru_mode, validate_mineru_ocr_mode, validate_mineru_tier,
+    validate_pdf_engine,
 };
 use super::{apply_env_overrides, default_config_text, AppConfig};
 use crate::error::{AppError, ErrorCode};
@@ -45,6 +46,7 @@ pub fn load_or_create() -> Result<(AppConfig, PathBuf), AppError> {
     };
     apply_env_overrides(&mut config, |key| std::env::var(key).ok());
     validate_pdf_engine(&config.pdf_engine)?;
+    validate_image_engine(&config.image_engine)?;
     validate_mineru_tier(&config.mineru_tier)?;
     validate_mineru_ocr_mode(&config.mineru_ocr_mode)?;
     validate_mineru_mode(&config.mineru_mode)?;

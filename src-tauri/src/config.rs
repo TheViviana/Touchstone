@@ -18,6 +18,9 @@ pub struct AppConfig {
     /// PDF 解析引擎：builtin / mineru / auto（ADR 0012）。
     #[serde(default = "default_pdf_engine")]
     pub pdf_engine: String,
+    /// 图片文档引擎：builtin（macOS Vision）/ mineru / auto（ADR 0083）。
+    #[serde(default = "default_image_engine")]
+    pub image_engine: String,
     /// MinerU 可执行文件绝对路径；空串表示按 PATH 探测。
     #[serde(default)]
     pub mineru_bin: String,
@@ -141,6 +144,7 @@ pub struct AppConfig {
 }
 
 pub const PDF_ENGINES: [&str; 3] = ["builtin", "mineru", "auto"];
+pub const IMAGE_ENGINES: [&str; 3] = ["builtin", "mineru", "auto"];
 pub const MINERU_TIERS: [&str; 4] = ["flash", "basic", "standard", "advanced"];
 pub const MINERU_OCR_MODES: [&str; 3] = ["auto", "txt", "ocr"];
 pub const MINERU_MODES: [&str; 2] = ["local", "official"];
@@ -161,6 +165,10 @@ pub const IMAGE_SIZES: [&str; 8] = [
 pub const TTS_FORMATS: [&str; 6] = ["mp3", "wav", "opus", "aac", "flac", "pcm"];
 
 fn default_pdf_engine() -> String {
+    "builtin".to_string()
+}
+
+fn default_image_engine() -> String {
     "builtin".to_string()
 }
 
@@ -264,6 +272,7 @@ impl Default for AppConfig {
             anythingllm_url: "http://127.0.0.1:3001".to_string(),
             rag_workspace: "rag2".to_string(),
             pdf_engine: default_pdf_engine(),
+            image_engine: default_image_engine(),
             mineru_bin: String::new(),
             mineru_tier: default_mineru_tier(),
             mineru_ocr_mode: default_mineru_ocr_mode(),

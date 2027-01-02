@@ -60,6 +60,12 @@ fn merge_config(
         lookup,
     );
     keep_env_overridden(
+        &mut merged.image_engine,
+        "TOUCHSTONE_IMAGE_ENGINE",
+        existing.image_engine.clone(),
+        lookup,
+    );
+    keep_env_overridden(
         &mut merged.mineru_bin,
         "TOUCHSTONE_MINERU_BIN",
         existing.mineru_bin.clone(),

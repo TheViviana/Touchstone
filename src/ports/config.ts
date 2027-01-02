@@ -6,6 +6,8 @@ export type AppConfigValues = {
   anythingllmUrl: string;
   ragWorkspace: string;
   pdfEngine: 'builtin' | 'mineru' | 'auto';
+  /** 图片文档引擎：builtin（macOS Vision，默认）/ auto / mineru（ADR 0083）。 */
+  imageEngine: 'builtin' | 'mineru' | 'auto';
   mineruBin: string;
   mineruTier: 'flash' | 'basic' | 'standard' | 'advanced';
   mineruOcrMode: 'auto' | 'txt' | 'ocr';

@@ -1,7 +1,8 @@
 //! 配置字段校验与归一化（从 config.rs 拆出，保持单文件 ≤ 600 行）。
 use super::{
-    AppConfig, ASSISTANT_MEMORY_MODES, IMAGE_SIZES, MINERU_MODES, MINERU_OCR_MODES, MINERU_TIERS,
-    PDF_ENGINES, RAG_CONTEXTUAL_MODES, RAG_ENGINES, RAG_SELF_CHECK_MODES, TTS_FORMATS,
+    AppConfig, ASSISTANT_MEMORY_MODES, IMAGE_ENGINES, IMAGE_SIZES, MINERU_MODES, MINERU_OCR_MODES,
+    MINERU_TIERS, PDF_ENGINES, RAG_CONTEXTUAL_MODES, RAG_ENGINES, RAG_SELF_CHECK_MODES,
+    TTS_FORMATS,
 };
 use crate::error::{AppError, ErrorCode};
 use std::path::PathBuf;
@@ -13,6 +14,16 @@ pub fn validate_pdf_engine(value: &str) -> Result<(), AppError> {
     Err(AppError::new(
         ErrorCode::ConfigInvalid,
         format!("pdf_engine must be one of builtin/mineru/auto, got {value}"),
+    ))
+}
+
+pub fn validate_image_engine(value: &str) -> Result<(), AppError> {
+    if IMAGE_ENGINES.contains(&value) {
+        return Ok(());
+    }
+    Err(AppError::new(
+        ErrorCode::ConfigInvalid,
+        format!("image_engine must be one of builtin/mineru/auto, got {value}"),
     ))
 }
 
@@ -141,6 +152,7 @@ pub fn normalize_config(config: &mut AppConfig) -> Result<(), AppError> {
         &mut config.anythingllm_url,
         &mut config.rag_workspace,
         &mut config.pdf_engine,
+        &mut config.image_engine,
         &mut config.mineru_bin,
         &mut config.mineru_tier,
         &mut config.mineru_ocr_mode,
@@ -242,6 +254,7 @@ pub fn validate_config(config: &AppConfig) -> Result<(), AppError> {
         ));
     }
     validate_pdf_engine(&config.pdf_engine)?;
+    validate_image_engine(&config.image_engine)?;
     validate_mineru_tier(&config.mineru_tier)?;
     validate_mineru_ocr_mode(&config.mineru_ocr_mode)?;
     validate_mineru_mode(&config.mineru_mode)?;

@@ -374,6 +374,7 @@ test('导入与解析设置：切换引擎/OCR/档位、官方 API 授权、保�
   expect(settings.saveConfig).toHaveBeenCalledWith(
     expect.objectContaining({
       pdfEngine: 'mineru',
+      imageEngine: 'builtin',
       mineruBin: '/opt/bin/mineru-kit',
       mineruTier: 'advanced',
       mineruOcrMode: 'auto',

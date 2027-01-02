@@ -83,6 +83,27 @@ fn pdf_engine_defaults_to_builtin_and_accepts_three_modes() {
 }
 
 #[test]
+fn image_engine_defaults_to_builtin_and_accepts_three_modes() {
+    let config = AppConfig::default();
+    assert_eq!(config.image_engine, "builtin");
+    for mode in IMAGE_ENGINES {
+        assert!(validate_image_engine(mode).is_ok());
+    }
+    assert!(validate_image_engine("cloud").is_err());
+    let legacy = "workspace = \"/tmp/vault\"\n\
+         rag_url = \"http://127.0.0.1:8010\"\n\
+         llm_url = \"http://127.0.0.1:8000\"\n";
+    let parsed: AppConfig = toml::from_str(legacy).unwrap();
+    assert_eq!(parsed.image_engine, "builtin");
+    let mut overridden = AppConfig::default();
+    apply_env_overrides(
+        &mut overridden,
+        lookup(&[("TOUCHSTONE_IMAGE_ENGINE", "mineru")]),
+    );
+    assert_eq!(overridden.image_engine, "mineru");
+}
+
+#[test]
 fn legacy_config_without_pdf_keys_keeps_builtin() {
     let legacy = "workspace = \"/tmp/vault\"\n\
          rag_url = \"http://127.0.0.1:8010\"\n\

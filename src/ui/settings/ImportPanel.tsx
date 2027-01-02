@@ -32,6 +32,9 @@ export function ImportPanel({
   const [probeError, setProbeError] = useState<ErrorDisplay | null>(null);
   const values = config.values;
   const official = values?.mineruMode === 'official';
+  const mineruNeeded = values
+    ? values.pdfEngine !== 'builtin' || values.imageEngine !== 'builtin'
+    : false;
 
   if (!values && hideUnavailable) {
     return <div className="settings-panel" data-testid="settings-panel-import" />;
@@ -95,7 +98,24 @@ export function ImportPanel({
                 <option value="mineru">{t('settings.import.engineMineru')}</option>
               </select>
             </label>
-            {values.pdfEngine !== 'builtin' ? (
+            <label className="settings-field">
+              <span>{t('settings.import.imageEngineLabel')}</span>
+              <select
+                className="input input--select"
+                aria-label={t('settings.import.imageEngineAria')}
+                value={values.imageEngine}
+                disabled={config.saving}
+                onChange={(event) =>
+                  config.update({ imageEngine: event.target.value as typeof values.imageEngine })
+                }
+              >
+                <option value="builtin">{t('settings.import.imageEngineBuiltin')}</option>
+                <option value="auto">{t('settings.import.engineAuto')}</option>
+                <option value="mineru">{t('settings.import.engineMineru')}</option>
+              </select>
+              <small className="settings-hint">{t('settings.import.imageEngineHint')}</small>
+            </label>
+            {mineruNeeded ? (
               <>
                 <label className="settings-field settings-field--wide">
                   <span>{t('settings.import.binLabel')}</span>
@@ -160,7 +180,7 @@ export function ImportPanel({
               : config.error || t('settings.import.noConfig')}
           </p>
         )}
-        {values && values.pdfEngine !== 'builtin' ? (
+        {values && mineruNeeded ? (
           <>
             <p className="settings-hint">{t('settings.import.ocrHint')}</p>
             <p className="settings-hint" data-testid="mineru-version-hint">

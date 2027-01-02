@@ -12,6 +12,7 @@ const VALUES: AppConfigValues = {
   anythingllmUrl: 'http://127.0.0.1:3001',
   ragWorkspace: 'rag2',
   pdfEngine: 'builtin',
+  imageEngine: 'builtin',
   mineruBin: '',
   mineruTier: 'standard',
   mineruOcrMode: 'ocr',

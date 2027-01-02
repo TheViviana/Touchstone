@@ -25,6 +25,8 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
          # PDF 解析引擎：builtin（只用内置解析）/ mineru（强制外部，失败即报错）/ auto（探测通过才用外部）。\n\
          # 外部引擎需自行安装 MinerU，不随应用分发。\n\
          pdf_engine = {}\n\
+         # 图片文档引擎：builtin（macOS Vision 原生 OCR）/ mineru（强制外部）/ auto（探测通过才用外部）。\n\
+         image_engine = {}\n\
          # MinerU 可执行文件绝对路径；留空表示按 PATH 探测 mineru-kit / mineru。\n\
          mineru_bin = {}\n\
          # MinerU 解析档位：flash / basic / standard / advanced；默认 standard。\n\
@@ -91,6 +93,7 @@ pub fn default_config_text(config: &AppConfig) -> Result<String, AppError> {
         text(&config.anythingllm_url),
         text(&config.rag_workspace),
         text(&config.pdf_engine),
+        text(&config.image_engine),
         text(&config.mineru_bin),
         text(&config.mineru_tier),
         text(&config.mineru_ocr_mode),
@@ -152,6 +155,7 @@ pub fn apply_env_overrides(config: &mut AppConfig, lookup: impl Fn(&str) -> Opti
         &lookup,
     );
     override_value(&mut config.pdf_engine, "TOUCHSTONE_PDF_ENGINE", &lookup);
+    override_value(&mut config.image_engine, "TOUCHSTONE_IMAGE_ENGINE", &lookup);
     override_value(&mut config.mineru_bin, "TOUCHSTONE_MINERU_BIN", &lookup);
     override_value(&mut config.mineru_tier, "TOUCHSTONE_MINERU_TIER", &lookup);
     override_value(
