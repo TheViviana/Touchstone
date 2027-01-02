@@ -40,6 +40,7 @@ export * from './privacy';
 export * from './assistant-memory';
 export * from './builtin-skills';
 export * from './pdf-engine';
+export * from './pdf-preflight';
 export {
   DEFAULT_LOCALE,
   LOCALES,
