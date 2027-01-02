@@ -17,6 +17,7 @@ export {
   parsePdfWithEngine,
   titleFromMarkdown,
 } from './pdf-engine-import';
+export { IMAGE_ENGINE_TIMEOUT_MS, parseImageWithEngine } from './image-engine-import';
 export { createStagingService } from './staging-service';
 export type { StagedReview, StagingOriginal, StagingService } from './staging-service';
 export { createCleanService } from './clean-service';

@@ -5,6 +5,7 @@ import type {
   CoverageLimitation,
   CoverageReport,
   Note,
+  OcrSummary,
   UnmeasuredMetric,
 } from '@kernel';
 import {
@@ -25,9 +26,11 @@ import type {
   ImportStore,
   Importer,
   ImporterRegistry,
+  ImageEngineSelection,
   JobQueue,
   PdfEngineSelection,
 } from '@ports';
+import { parseImageWithEngine } from './image-engine-import';
 import { engineOf, parsePdfWithEngine } from './pdf-engine-import';
 
 export interface ImportOutcome {
@@ -50,6 +53,11 @@ export interface ImportServiceDeps {
    * 提供时按 `builtin`/`mineru`/`auto` 选择，并把引擎写进导入记录与覆盖报告。
    */
   pdfEngines?: PdfEngineSelection;
+  /**
+   * 图片引擎三档配置。缺省时直接走 registry 里的图片导入器（内置 Vision 或注入实现）；
+   * 提供时按 `builtin`/`mineru`/`auto` 选择并透传 OCR 摘要与引擎标识。
+   */
+  imageEngines?: ImageEngineSelection;
 }
 
 export interface ImportService {
@@ -137,6 +145,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     limitations?: CoverageLimitation[];
     blockTypes?: CoverageReport['blockTypes'];
     engine?: CoverageEngine;
+    ocr?: OcrSummary;
   }): Promise<{ report: CoverageReport; path: string }> {
     const output = countMarkdown(input.markdown);
     const ratios = buildRatios(input.source, output);
@@ -156,6 +165,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       limitations: input.limitations ?? [],
       removedBlocks,
       ...(brokenRefs.length > 0 ? { brokenRefs } : {}),
+      ...(input.ocr ? { ocr: input.ocr } : {}),
       warnings: input.warnings,
       verdict: judgeCoverage(
         {
@@ -163,6 +173,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
           ratios,
           removedBlocks,
           brokenRefs,
+          ...(input.ocr ? { ocr: input.ocr } : {}),
           unmeasured: input.unmeasured ?? [],
           acknowledged: [],
           limitations: input.limitations ?? [],
@@ -176,12 +187,13 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
     return { report, path };
   }
 
-  /** PDF 走引擎选择（三档配置），其余格式仍直接调导入器。 */
+  /** PDF / 图片走引擎选择（三档配置），其余格式仍直接调导入器。 */
   async function runTransform(
     importer: Importer,
-    input: ImportInput,
+    inputs: readonly ImportInput[],
     sourcePath: string,
   ): Promise<ImportResult> {
+    const input = inputs[0]!;
     if (importer.kind === 'pdf' && deps.pdfEngines) {
       return parsePdfWithEngine({
         path: input.path,
@@ -189,6 +201,12 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
         originalPath: sourcePath,
         selection: deps.pdfEngines,
       });
+    }
+    if (importer.kind === 'image') {
+      if (deps.imageEngines) {
+        return parseImageWithEngine({ pages: inputs, selection: deps.imageEngines });
+      }
+      if (importer.importMany) return importer.importMany(inputs);
     }
     return importer.import(input);
   }
@@ -220,7 +238,7 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       sha256: retained.sha256,
       originalPath: sourcePath,
     };
-    const result = await runTransform(importer, input, sourcePath);
+    const result = await runTransform(importer, [input], sourcePath);
     const persisted = await persistAttachments(result.assets, result.markdown);
     const markdown = persisted.markdown;
     const brokenRefs = mergeBrokenRefs(
@@ -244,7 +262,12 @@ export function createImportService(deps: ImportServiceDeps): ImportService {
       unmeasured: result.unmeasured,
       limitations: result.limitations,
       ...(result.blockTypes ? { blockTypes: result.blockTypes } : {}),
-      engine: importer.kind === 'pdf' && deps.pdfEngines ? engineOf(result.parser) : undefined,
+      ...(result.ocr ? { ocr: result.ocr } : {}),
+      engine:
+        (importer.kind === 'pdf' && deps.pdfEngines) ||
+        (importer.kind === 'image' && (deps.imageEngines || result.parser.id === 'image'))
+          ? engineOf(result.parser)
+          : undefined,
     });
     const note = stagedNote({
       id: noteId,

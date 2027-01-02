@@ -89,6 +89,36 @@ export const serviceStagingMessages = {
     'No external PDF engine (MinerU) is configured; fell back to the built-in parser',
   ],
   'service.staging.pdf.warningSeparator': ['；', '；', '; '],
+  'service.staging.image.mineruTooShort': [
+    'MinerU 正文明显少于原生 OCR（{candidate} 字 < 原生 {reference} 字的 {percent}%），已回退原生 OCR',
+    'MinerU 正文明顯少於原生 OCR（{candidate} 字 < 原生 {reference} 字的 {percent}%），已回退原生 OCR',
+    'MinerU output is significantly shorter than native OCR ({candidate} characters < {percent}% of the native {reference} characters); fell back to native OCR',
+  ],
+  'service.staging.image.mineruParseFailed': [
+    'MinerU 解析失败，已回退原生 OCR：{message}',
+    'MinerU 解析失敗，已回退原生 OCR：{message}',
+    'MinerU parsing failed; fell back to native OCR: {message}',
+  ],
+  'service.staging.image.mineruUnavailableError': [
+    'MinerU 不可用：{reason}',
+    'MinerU 不可用：{reason}',
+    'MinerU is unavailable: {reason}',
+  ],
+  'service.staging.image.mineruUnavailableFallback': [
+    'MinerU 不可用，已回退原生 OCR：{reason}',
+    'MinerU 不可用，已回退原生 OCR：{reason}',
+    'MinerU is unavailable; fell back to native OCR: {reason}',
+  ],
+  'service.staging.image.notConfiguredError': [
+    '未配置外部图片引擎（MinerU），强制模式无法解析',
+    '未設定外部圖片引擎（MinerU），強制模式無法解析',
+    'No external image engine (MinerU) is configured; forced mode cannot parse',
+  ],
+  'service.staging.image.notConfiguredFallback': [
+    '未配置外部图片引擎（MinerU），已回退原生 OCR',
+    '未設定外部圖片引擎（MinerU），已回退原生 OCR',
+    'No external image engine (MinerU) is configured; fell back to native OCR',
+  ],
 
   'service.staging.publish.notPublishable': [
     '状态为 {status} 的笔记不能发布，需先审核通过',

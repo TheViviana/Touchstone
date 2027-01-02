@@ -9,15 +9,19 @@ import {
   createBuiltinPdfEngine,
   createEpubImporter,
   createHtmlImporter,
+  createImageImporter,
   createImporterRegistry,
   createMarkdownCleaner,
   createMarkdownImporter,
   createMemoryImportStore,
   createMemoryJobQueue,
   createPdfImporter,
+  createTauriImageEngines,
   createTauriImportStore,
   createTauriJobQueue,
   createTauriPdfEngines,
+  createVisionImageEngine,
+  createVisionOcr,
 } from '@adapters';
 import type { AppConfigPayload, FsPort, InvokeFn } from '@adapters';
 import type { Clock, IdGenerator, NoteRepository } from '@ports';
@@ -51,6 +55,15 @@ export function buildImportStack(input: ImportStackInput) {
   });
   const htmlImporter = createHtmlImporter({ readText: (path) => importStore.readText(path) });
   const epubImporter = createEpubImporter({ readBytes: (path) => importStore.readBytes(path) });
+  const visionOcr = createVisionOcr({ invoke });
+  const imageImporter = createImageImporter({
+    readBytes: (path) => importStore.readBytes(path),
+    ocr: visionOcr,
+  });
+  const visionImageEngine = createVisionImageEngine({
+    readBytes: (path) => importStore.readBytes(path),
+    ocr: visionOcr,
+  });
   const markdownCleaner = createMarkdownCleaner();
   const builtinPdfEngine = createBuiltinPdfEngine(pdfImporter);
   // 引擎档位来自配置（pdf_engine），复用上面读到的 config，不再二次 invoke；读不到就保持 builtin。
@@ -58,13 +71,23 @@ export function buildImportStack(input: ImportStackInput) {
     ? createTauriPdfEngines({ builtin: builtinPdfEngine, fs, invoke, config: appConfig })
     : null;
   void pdfEngines?.ready;
+  // 图片引擎档位来自配置（image_engine）；原生 Vision 永远保留作兜底。
+  const imageEngines = createTauriImageEngines({ builtin: visionImageEngine, config: appConfig });
+  void imageEngines.ready;
   const imports = createImportService({
     store: importStore,
-    registry: createImporterRegistry([markdownImporter, htmlImporter, epubImporter, pdfImporter]),
+    registry: createImporterRegistry([
+      markdownImporter,
+      htmlImporter,
+      epubImporter,
+      pdfImporter,
+      imageImporter,
+    ]),
     clock,
     ids,
     jobs,
     ...(pdfEngines ? { pdfEngines: pdfEngines.selection } : {}),
+    imageEngines: imageEngines.selection,
   });
   const staging = createStagingService({
     imports,
@@ -87,8 +110,11 @@ export function buildImportStack(input: ImportStackInput) {
     markdownImporter,
     htmlImporter,
     epubImporter,
+    imageImporter,
+    visionOcr,
     markdownCleaner,
     pdfEngines,
+    imageEngines,
     imports,
     staging,
     cleaning,
