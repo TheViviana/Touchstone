@@ -1,5 +1,6 @@
-import { expect, test, vi } from 'vitest';
+import { analyzePdfPreflight } from '@kernel';
 import type { Importer } from '@ports';
+import { expect, test, vi } from 'vitest';
 import { createBuiltinPdfEngine } from './pdf-builtin-engine';
 
 function fakeImporter(): Importer {
@@ -80,4 +81,18 @@ test('导入器缺失版本与缺口字段时回落到解析器版本与空数�
   expect(result.engine).toEqual({ id: 'builtin', version: '2.0.0' });
   expect(result.limitations).toEqual([]);
   expect(result.unmeasured).toEqual([]);
+});
+
+test('导入器提供预检时引擎透出，未提供时不暴露 preflight', async () => {
+  const preflight = analyzePdfPreflight({
+    pages: [{ page: 1, chars: 200, images: 0 }],
+  });
+  const withPreflight = createBuiltinPdfEngine({
+    ...fakeImporter(),
+    preflight: async () => preflight,
+  });
+  expect(await withPreflight.preflight?.({ path: 'a.pdf', sha256: 'sha' })).toEqual(preflight);
+
+  const plain = createBuiltinPdfEngine(fakeImporter());
+  expect('preflight' in plain).toBe(false);
 });

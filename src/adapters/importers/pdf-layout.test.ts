@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { PdfPageInput, PdfTextItem } from './pdf-layout';
 import { buildPdfMarkdown } from './pdf-layout';
+import { multiColumnLayout } from './pdf-layout-grid';
 
 function item(
   text: string,
@@ -379,4 +380,29 @@ test('表头相同但前一页表格下方还有正文时不合并，正文顺�
   expect(result.markdown.indexOf('然后是另一节正文')).toBeLessThan(
     result.markdown.indexOf('| 新表 |'),
   );
+});
+
+test('预检多栏判定：仅同一水平行有分离文本块且达到 3 行/20% 才判为多栏', () => {
+  const singleColumn = page(1, [
+    item('标题', 72, 720, 18),
+    item('正文第一行内容较长一些', 72, 690),
+    item('正文第二行内容较长一些', 90, 668),
+    item('正文第三行内容较长一些', 72, 646),
+    item('正文第四行内容较长一些', 72, 624),
+    item('正文第五行内容较长一些', 72, 602),
+  ]);
+  expect(multiColumnLayout(singleColumn.layout)).toBe(false);
+  expect(multiColumnLayout(page(1, [item('短', 72, 700)]).layout)).toBe(false);
+
+  const twoColumns = page(1, [
+    item('左栏第一行文字', 72, 700),
+    item('右栏第一行文字', 320, 700),
+    item('左栏第二行文字', 72, 680),
+    item('右栏第二行文字', 320, 680),
+    item('左栏第三行文字', 72, 660),
+    item('右栏第三行文字', 320, 660),
+    item('左栏第四行文字', 72, 640),
+    item('右栏第四行文字', 320, 640),
+  ]);
+  expect(multiColumnLayout(twoColumns.layout)).toBe(true);
 });

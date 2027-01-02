@@ -233,3 +233,92 @@ test('无算子编码或算子参数残缺时不抛错', async () => {
   }).import({ path: 'a.pdf', sha256: 's', originalPath: 'a' });
   expect(result.markdown).toContain('Broken ops arguments');
 });
+
+test('预检真实夹具：文本层走内置，空白/扫描件与两栏复杂版面走 MinerU', async () => {
+  const text = await importer.preflight({
+    path: `${fixtures}/pdf/text-layer.pdf`,
+    sha256: 'sha',
+    originalPath: `${fixtures}/pdf/text-layer.pdf`,
+  });
+  expect(text.recommended).toBe('builtin');
+  expect(text.reason).toBe('text-layer');
+  expect(text.textPages).toBeGreaterThan(0);
+
+  const scanned = await importer.preflight({
+    path: `${fixtures}/pdf/scanned.pdf`,
+    sha256: 'sha',
+    originalPath: `${fixtures}/pdf/scanned.pdf`,
+  });
+  expect(scanned.recommended).toBe('mineru');
+  expect(scanned.reason).toBe('empty-document');
+  expect(scanned.emptyPages).toBe(scanned.pages);
+
+  const columns = await importer.preflight({
+    path: `${fixtures}/pdf/two-column.pdf`,
+    sha256: 'sha',
+    originalPath: `${fixtures}/pdf/two-column.pdf`,
+  });
+  expect(columns.multiColumnPages).toBeGreaterThan(0);
+});
+
+test('预检统计图片页、规则线表格，并把读取失败的页记为不可读', async () => {
+  const codes = { constructPath: 1, rectangle: 2, image: 3, jpeg: 4 };
+  const doc: PdfDocument = {
+    numPages: 3,
+    ops: codes,
+    async getPage(pageNumber) {
+      if (pageNumber === 3) throw new Error('page broken');
+      if (pageNumber === 1) {
+        return {
+          async getTextContent() {
+            return { items: [item('Text page long enough to count as text layer.', 12, 0, 700)] };
+          },
+          async getOperatorList() {
+            return { fnArray: [codes.image], argsArray: [[]] };
+          },
+        };
+      }
+      return {
+        async getTextContent() {
+          return { items: [] };
+        },
+        async getOperatorList() {
+          return { fnArray: [codes.jpeg], argsArray: [[]] };
+        },
+      };
+    },
+  };
+  const result = await createPdfImporter({
+    readBytes: async () => new Uint8Array(),
+    getDocument: async () => doc,
+  }).preflight({ path: 'a.pdf', sha256: 's', originalPath: 'a.pdf' });
+
+  expect(result.recommended).toBe('mineru');
+  expect(result.reason).toBe('unreadable');
+  expect(result.unreadablePages).toBe(1);
+  expect(result.imagePages).toBe(2);
+  expect(result.scannedPages).toBe(1);
+  expect(result.pageRoutes).toEqual(['builtin', 'mineru', 'builtin']);
+});
+
+test('加密 PDF 预检标记 encrypted，导入时给出可操作的 IMPORT_PARSE_FAILED', async () => {
+  const passwordError = Object.assign(new Error('Password required'), {
+    name: 'PasswordException',
+  });
+  const locked = createPdfImporter({
+    readBytes: async () => new Uint8Array(),
+    getDocument: async () => {
+      throw passwordError;
+    },
+  });
+
+  await expect(
+    locked.preflight({ path: 'a.pdf', sha256: 's', originalPath: 'a.pdf' }),
+  ).resolves.toMatchObject({ encrypted: true, recommended: 'builtin', reason: 'encrypted' });
+  await expect(
+    locked.import({ path: 'a.pdf', sha256: 's', originalPath: 'a.pdf' }),
+  ).rejects.toMatchObject({
+    code: 'IMPORT_PARSE_FAILED',
+    message: expect.stringContaining('password-protected'),
+  });
+});

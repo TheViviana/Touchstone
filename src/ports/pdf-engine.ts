@@ -3,12 +3,13 @@ import type {
   CoverageBlockType,
   CoverageCounts,
   CoverageLimitation,
+  PdfPreflightResult,
   UnmeasuredMetric,
 } from '@kernel';
 import type { ImportAsset } from './importer';
 
 export type PdfEngineId = 'builtin' | 'mineru';
-/** 三档配置：`auto` 探测通过才用外部引擎，回退必须写 warning（ADR 0012）。 */
+/** 三档配置：`auto` 先预检再整书路由，回退必须写 warning（ADR 0012 / 0104）。 */
 export type PdfEngineMode = 'builtin' | 'mineru' | 'auto';
 
 /** 引擎块与 kernel 的块口径同一份定义，避免两套字段。 */
@@ -40,6 +41,8 @@ export interface PdfEngineAvailability {
 export interface PdfParseEngine {
   readonly id: PdfEngineId;
   isAvailable(): Promise<PdfEngineAvailability>;
+  /** 可选预检：仅内置引擎提供；缺失时 `auto` 保持旧的“探测通过即用 MinerU”策略。 */
+  preflight?(input: { path: string; sha256: string }): Promise<PdfPreflightResult>;
   parse(input: { path: string; sha256: string; timeoutMs?: number }): Promise<PdfEngineResult>;
 }
 

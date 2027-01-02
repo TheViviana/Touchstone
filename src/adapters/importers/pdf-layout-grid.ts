@@ -185,6 +185,31 @@ export function rulesTable(page: PdfPageLayout): PdfTableBlock | null {
   return { bbox: box, grid: built.grid, columns: built.columns, confidence: 'rules' };
 }
 
+/**
+ * 预检用的多栏版面判定：同一水平行上有两段明显分离的文本，且这种行达到 3 行并占全页 20% 以上。
+ * 与 `multiColumnText` 不同：后者把所有左缘聚类都当作列，普通缩进/列表/页眉也会命中，不适合做整书路由。
+ */
+export function multiColumnLayout(page: PdfPageLayout): boolean {
+  const items = page.items.filter((item) => item.text.trim() !== '');
+  if (items.length < 6) return false;
+  const rows: PdfLine[][] = [];
+  for (const line of groupLines(items)) {
+    const current = rows.at(-1);
+    const tolerance = Math.max(2, line.size * 0.5);
+    if (current && Math.abs((current[0]?.y ?? 0) - line.y) <= tolerance) current.push(line);
+    else rows.push([line]);
+  }
+  const multiColumnRows = rows.filter((row) => {
+    if (row.length < 2) return false;
+    const sorted = [...row].sort((left, right) => left.x - right.x);
+    return sorted.some((line, index) => {
+      const previous = sorted[index - 1];
+      return previous !== undefined && line.x - previous.right >= Math.max(12, line.size * 1.5);
+    });
+  });
+  return multiColumnRows.length >= 3 && multiColumnRows.length / rows.length >= 0.2;
+}
+
 /** 多列长文本：没有任何结构证据时不能假装"没有表格"。 */
 export function multiColumnText(page: PdfPageLayout): boolean {
   const items = page.items.filter((item) => item.text.trim() !== '');

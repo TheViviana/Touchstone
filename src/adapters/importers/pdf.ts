@@ -1,7 +1,9 @@
-import { TouchstoneError } from '@kernel';
-import type { Importer } from '@ports';
+import type { PdfPageSignal, PdfPreflightResult } from '@kernel';
+import { PDF_TEXT_PAGE_MIN_CHARS, TouchstoneError, analyzePdfPreflight } from '@kernel';
+import type { ImportInput, Importer } from '@ports';
 import type { PdfLinkAnnotation, PdfPageInput, PdfRule, PdfTextItem } from './pdf-layout';
 import { buildPdfMarkdown } from './pdf-layout';
+import { multiColumnLayout, rulesTable } from './pdf-layout-grid';
 
 interface PdfRawPage {
   getTextContent(): Promise<{
@@ -18,6 +20,8 @@ interface PdfOpCodes {
   rectangle: number;
   image: number;
   jpeg: number;
+  /** 其余图片绘制算子：图片组/重复/蒙版，预检与布局都按图片计数。 */
+  extraImages?: readonly number[];
 }
 
 export interface PdfDocument {
@@ -29,8 +33,6 @@ export interface PdfDocument {
 export type LoadPdfDocument = (data: Uint8Array) => Promise<PdfDocument>;
 
 export const PDF_PARSER = { id: 'pdf', version: '2.0.0' } as const;
-
-const MIN_PAGE_CHARS = 20;
 
 export interface WorkerHost<T> {
   workerPort: T | null;
@@ -67,6 +69,13 @@ async function loadWithPdfjs(data: Uint8Array): Promise<PdfDocument> {
       rectangle: pdfjs.OPS.rectangle,
       image: pdfjs.OPS.paintImageXObject,
       jpeg: pdfjs.OPS.paintInlineImageXObject,
+      extraImages: [
+        pdfjs.OPS.paintInlineImageXObjectGroup,
+        pdfjs.OPS.paintImageXObjectRepeat,
+        pdfjs.OPS.paintImageMaskXObject,
+        pdfjs.OPS.paintImageMaskXObjectGroup,
+        pdfjs.OPS.paintImageMaskXObjectRepeat,
+      ],
     },
     getPage(pageNumber) {
       return document.getPage(pageNumber) as unknown as Promise<PdfRawPage>;
@@ -189,8 +198,9 @@ function summarizeOps(
 ): OpSummary {
   const summary: OpSummary = { rules: [], images: 0 };
   if (!codes) return summary;
+  const imageOps = new Set<number>([codes.image, codes.jpeg, ...(codes.extraImages ?? [])]);
   list.fnArray.forEach((fn, index) => {
-    if (fn === codes.image || fn === codes.jpeg) {
+    if (imageOps.has(fn)) {
       summary.images += 1;
       return;
     }
@@ -237,10 +247,59 @@ function fallbackTitle(path: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+function visibleChars(items: readonly PdfTextItem[]): number {
+  return items.reduce((total, item) => total + item.text.replace(/\s/g, '').length, 0);
+}
+
+function isPasswordError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error as { name?: unknown }).name === 'PasswordException'
+  );
+}
+
+function parseFailure(path: string, error: unknown): TouchstoneError {
+  if (error instanceof TouchstoneError) return error;
+  const message = isPasswordError(error)
+    ? `PDF is password-protected; remove the password before importing: ${path}`
+    : `Failed to parse PDF: ${path}`;
+  return new TouchstoneError('IMPORT_PARSE_FAILED', message, { cause: error });
+}
+
+async function pageSignal(
+  page: PdfRawPage,
+  codes: PdfOpCodes | undefined,
+  pageNumber: number,
+): Promise<PdfPageSignal> {
+  const content = await page.getTextContent();
+  const items = content.items
+    .map((value) => textItem(value, content.styles))
+    .filter((item): item is PdfTextItem => item !== null);
+  const ops = page.getOperatorList
+    ? summarizeOps(await page.getOperatorList(), codes)
+    : { rules: [], images: 0 };
+  const layout = { items, rules: ops.rules, links: [], images: ops.images };
+  return {
+    page: pageNumber,
+    chars: visibleChars(items),
+    images: ops.images,
+    rules: ops.rules.length,
+    multiColumn: multiColumnLayout(layout),
+    table: rulesTable(layout) !== null,
+  };
+}
+
+export interface PdfImporter extends Importer {
+  /** 只读预检：逐页文本层/图片/版面信号 → 整书路由建议（ADR 0104）。 */
+  preflight(input: ImportInput): Promise<PdfPreflightResult>;
+}
+
 export function createPdfImporter(deps: {
   readBytes: (path: string) => Promise<Uint8Array>;
   getDocument?: LoadPdfDocument;
-}): Importer {
+}): PdfImporter {
   const getDocument = deps.getDocument ?? loadWithPdfjs;
 
   return {
@@ -250,15 +309,34 @@ export function createPdfImporter(deps: {
       return /\.pdf$/i.test(path);
     },
 
+    async preflight(input) {
+      let pdf: PdfDocument;
+      try {
+        pdf = await getDocument(await deps.readBytes(input.path));
+      } catch (error) {
+        if (isPasswordError(error)) return analyzePdfPreflight({ pages: [], encrypted: true });
+        throw parseFailure(input.path, error);
+      }
+
+      const signals: PdfPageSignal[] = [];
+      const unreadablePages: number[] = [];
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+        try {
+          signals.push(await pageSignal(await pdf.getPage(pageNumber), pdf.ops, pageNumber));
+        } catch {
+          unreadablePages.push(pageNumber);
+          signals.push({ page: pageNumber, chars: 0, images: 0 });
+        }
+      }
+      return analyzePdfPreflight({ pages: signals, unreadablePages });
+    },
+
     async import(input) {
       let pdf: PdfDocument;
       try {
         pdf = await getDocument(await deps.readBytes(input.path));
       } catch (error) {
-        if (error instanceof TouchstoneError) throw error;
-        throw new TouchstoneError('IMPORT_PARSE_FAILED', `Failed to parse PDF: ${input.path}`, {
-          cause: error,
-        });
+        throw parseFailure(input.path, error);
       }
 
       const pages: PdfPageInput[] = [];
@@ -267,11 +345,7 @@ export function createPdfImporter(deps: {
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
         const page = await pdf.getPage(pageNumber);
         const layout = await pageLayout(page, pdf.ops);
-        const visibleChars = layout.items.reduce(
-          (total, item) => total + item.text.replace(/\s/g, '').length,
-          0,
-        );
-        if (visibleChars < MIN_PAGE_CHARS || layout.items.length === 0) {
+        if (visibleChars(layout.items) < PDF_TEXT_PAGE_MIN_CHARS || layout.items.length === 0) {
           emptyPages.push(pageNumber);
           continue;
         }
