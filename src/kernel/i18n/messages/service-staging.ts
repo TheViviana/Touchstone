@@ -89,6 +89,56 @@ export const serviceStagingMessages = {
     'No external PDF engine (MinerU) is configured; fell back to the built-in parser',
   ],
   'service.staging.pdf.warningSeparator': ['；', '；', '; '],
+  'service.staging.pdf.preflight.routeMineru': [
+    '解析预检：{reason}，整本交给 MinerU',
+    '解析預檢：{reason}，整本交給 MinerU',
+    'Preflight: {reason}; routing the whole document to MinerU',
+  ],
+  'service.staging.pdf.preflight.reasonScanned': [
+    '检测到 {pages}/{total} 页缺少文本层',
+    '偵測到 {pages}/{total} 頁缺少文字層',
+    '{pages}/{total} pages lack a text layer',
+  ],
+  'service.staging.pdf.preflight.reasonSparse': [
+    '文本层过稀（平均 {chars} 字/页）',
+    '文字層過稀（平均 {chars} 字/頁）',
+    'the text layer is sparse (average {chars} characters/page)',
+  ],
+  'service.staging.pdf.preflight.reasonComplex': [
+    '多栏/表格页占 {percent}%',
+    '多欄/表格頁佔 {percent}%',
+    'multi-column/table pages account for {percent}%',
+  ],
+  'service.staging.pdf.preflight.reasonUnreadable': [
+    '{pages} 页无法读取',
+    '{pages} 頁無法讀取',
+    '{pages} pages are unreadable',
+  ],
+  'service.staging.pdf.preflight.reasonEmpty': [
+    '未检测到可提取文本',
+    '未偵測到可擷取文字',
+    'no extractable text was detected',
+  ],
+  'service.staging.pdf.preflight.reasonEncrypted': [
+    'PDF 已加密',
+    'PDF 已加密',
+    'the PDF is encrypted',
+  ],
+  'service.staging.pdf.preflight.skippedPages': [
+    '解析预检：{pages} 页缺少文本层，内置解析将跳过；如需识别这些页请改用 MinerU',
+    '解析預檢：{pages} 頁缺少文字層，內建解析將跳過；如需辨識這些頁請改用 MinerU',
+    'Preflight: {pages} pages lack a text layer and will be skipped by the built-in parser; switch to MinerU to recognize them',
+  ],
+  'service.staging.pdf.preflight.failed': [
+    '解析预检失败，按原策略继续：{message}',
+    '解析預檢失敗，依原策略繼續：{message}',
+    'Preflight failed; continuing with the previous strategy: {message}',
+  ],
+  'service.staging.pdf.preflight.encrypted': [
+    'PDF 已加密，请先解除密码再导入',
+    'PDF 已加密，請先解除密碼再匯入',
+    'The PDF is encrypted; remove the password before importing',
+  ],
   'service.staging.image.mineruTooShort': [
     'MinerU 正文明显少于原生 OCR（{candidate} 字 < 原生 {reference} 字的 {percent}%），已回退原生 OCR',
     'MinerU 正文明顯少於原生 OCR（{candidate} 字 < 原生 {reference} 字的 {percent}%），已回退原生 OCR',

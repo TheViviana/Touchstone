@@ -1,4 +1,4 @@
-import type { CoverageEngine, Locale } from '@kernel';
+import type { CoverageEngine, Locale, PdfPreflightResult } from '@kernel';
 import {
   DEFAULT_LOCALE,
   TouchstoneError,
@@ -121,6 +121,41 @@ function charCountOf(markdown: string): number {
   }
 }
 
+/** 预检原因转成可读文案，供路由 warning 说明为什么整本交给 MinerU。 */
+function preflightReasonOf(preflight: PdfPreflightResult, locale: Locale): string {
+  switch (preflight.reason) {
+    case 'scanned-document':
+    case 'empty-document':
+      return translate(locale, 'service.staging.pdf.preflight.reasonEmpty');
+    case 'mixed-scan':
+    case 'text-layer':
+      return translate(locale, 'service.staging.pdf.preflight.reasonScanned', {
+        pages: preflight.scannedPages,
+        total: preflight.pages,
+      });
+    case 'sparse-text':
+      return translate(locale, 'service.staging.pdf.preflight.reasonSparse', {
+        chars: Math.round(preflight.charsPerPage),
+      });
+    case 'complex-layout':
+      return translate(locale, 'service.staging.pdf.preflight.reasonComplex', {
+        percent: Math.round(preflight.complexRatio * 100),
+      });
+    case 'unreadable':
+      return translate(locale, 'service.staging.pdf.preflight.reasonUnreadable', {
+        pages: preflight.unreadablePages,
+      });
+    case 'encrypted':
+      return translate(locale, 'service.staging.pdf.preflight.reasonEncrypted');
+  }
+}
+
+function withWarnings(result: ImportResult, warnings: readonly string[]): ImportResult {
+  return warnings.length === 0
+    ? result
+    : { ...result, warnings: [...warnings, ...result.warnings] };
+}
+
 /**
  * auto 档的正文质量护栏：MinerU 偶尔会因版面/模型误判只吐少量文字，
  * 此时内置解析通常仍完整。两害相权取其轻，正文明显缩水就回退内置并写明原因；
@@ -130,6 +165,7 @@ async function preferReadableCandidate(
   candidate: ImportResult,
   builtin: PdfParseEngine,
   input: ParsePdfInput,
+  prefixWarnings: readonly string[] = [],
 ): Promise<ImportResult> {
   let reference: PdfEngineResult;
   try {
@@ -146,6 +182,7 @@ async function preferReadableCandidate(
     originalPath: input.originalPath,
     locale,
     fallbackWarnings: [
+      ...prefixWarnings,
       translate(locale, 'service.staging.pdf.mineruTooShort', {
         candidate: candidateChars,
         reference: referenceChars,
@@ -156,60 +193,122 @@ async function preferReadableCandidate(
   return fallback;
 }
 
-/**
- * 三档选择：`builtin` 永不碰外部进程；`mineru` 强制，不可用或失败即报错；
- * `auto` 探测通过才用外部引擎，任何回退都写 warning（含原因），不静默换引擎。
- */
-export async function parsePdfWithEngine(input: ParsePdfInput): Promise<ImportResult> {
-  const { selection } = input;
-  const locale = input.locale ?? DEFAULT_LOCALE;
-  if (selection.mode === 'builtin') return runEngine(selection.builtin, input);
+/** 强制档：不可用、未配置或失败都直接报错，不偷偷换引擎。 */
+async function parseMineruForced(
+  input: ParsePdfInput,
+  selection: PdfEngineSelection,
+  locale: Locale,
+): Promise<ImportResult> {
+  const mineru = selection.mineru;
+  if (!mineru) {
+    throw new TouchstoneError(
+      'IMPORT_PARSE_FAILED',
+      translate(locale, 'service.staging.pdf.notConfiguredError'),
+    );
+  }
+  const availability = await availabilityOf(mineru, locale);
+  if (!availability.available) {
+    const reason =
+      availability.reason ?? translate(locale, 'service.staging.pdf.unavailableDefaultReason');
+    throw new TouchstoneError(
+      'IMPORT_PARSE_FAILED',
+      translate(locale, 'service.staging.pdf.mineruUnavailableError', { reason }),
+    );
+  }
+  try {
+    return await runEngine(mineru, input);
+  } catch (error) {
+    throw toTouchstoneError(error, 'IMPORT_PARSE_FAILED');
+  }
+}
 
+/**
+ * auto 档（ADR 0104）：先预检，文本层充足走内置，扫描/稀疏/复杂版面整本交给 MinerU；
+ * 预检缺失或失败时保持旧策略（探测通过即用 MinerU）；任何回退都写 warning。
+ */
+async function parseAuto(
+  input: ParsePdfInput,
+  selection: PdfEngineSelection,
+  locale: Locale,
+): Promise<ImportResult> {
   const warnings: string[] = [];
+  let preflight: PdfPreflightResult | null = null;
+  if (selection.builtin.preflight) {
+    try {
+      preflight = await selection.builtin.preflight({ path: input.path, sha256: input.sha256 });
+    } catch (error) {
+      warnings.push(
+        translate(locale, 'service.staging.pdf.preflight.failed', { message: messageOf(error) }),
+      );
+    }
+  }
+
+  if (preflight) {
+    if (preflight.encrypted) {
+      throw new TouchstoneError(
+        'IMPORT_PARSE_FAILED',
+        translate(locale, 'service.staging.pdf.preflight.encrypted'),
+      );
+    }
+    if (preflight.recommended === 'builtin') {
+      if (preflight.scannedPages > 0) {
+        warnings.push(
+          translate(locale, 'service.staging.pdf.preflight.skippedPages', {
+            pages: preflight.scannedPages,
+          }),
+        );
+      }
+      const builtin = await parseEngine(selection.builtin, input);
+      return importResultFromEngine(builtin, {
+        originalPath: input.originalPath,
+        locale,
+        fallbackWarnings: warnings,
+      });
+    }
+    warnings.push(
+      translate(locale, 'service.staging.pdf.preflight.routeMineru', {
+        reason: preflightReasonOf(preflight, locale),
+      }),
+    );
+  }
+
   const mineru = selection.mineru;
   if (mineru) {
     const availability = await availabilityOf(mineru, locale);
     if (availability.available) {
       try {
-        const candidate = await runEngine(mineru, input);
-        return selection.mode === 'auto'
-          ? await preferReadableCandidate(candidate, selection.builtin, input)
-          : candidate;
+        const candidate = withWarnings(await runEngine(mineru, input), warnings);
+        return await preferReadableCandidate(candidate, selection.builtin, input, warnings);
       } catch (error) {
-        if (selection.mode === 'mineru') throw toTouchstoneError(error, 'IMPORT_PARSE_FAILED');
         warnings.push(
           translate(locale, 'service.staging.pdf.mineruParseFailed', { message: messageOf(error) }),
         );
       }
-    } else if (selection.mode === 'mineru') {
-      const reason =
-        availability.reason ?? translate(locale, 'service.staging.pdf.unavailableDefaultReason');
-      throw new TouchstoneError(
-        'IMPORT_PARSE_FAILED',
-        translate(locale, 'service.staging.pdf.mineruUnavailableError', { reason }),
-      );
     } else {
       const reason =
         availability.reason ?? translate(locale, 'service.staging.pdf.unavailableDefaultReason');
       warnings.push(translate(locale, 'service.staging.pdf.mineruUnavailableFallback', { reason }));
     }
-  } else if (selection.mode === 'mineru') {
-    throw new TouchstoneError(
-      'IMPORT_PARSE_FAILED',
-      translate(locale, 'service.staging.pdf.notConfiguredError'),
-    );
   } else {
     warnings.push(translate(locale, 'service.staging.pdf.notConfiguredFallback'));
   }
 
-  const builtin = await selection.builtin.parse({
-    path: input.path,
-    sha256: input.sha256,
-    timeoutMs: input.timeoutMs ?? PDF_ENGINE_TIMEOUT_MS,
-  });
+  const builtin = await parseEngine(selection.builtin, input);
   return importResultFromEngine(builtin, {
     originalPath: input.originalPath,
     locale,
     fallbackWarnings: [warnings.join(translate(locale, 'service.staging.pdf.warningSeparator'))],
   });
+}
+
+/**
+ * 三档选择：`builtin` 永不碰外部进程；`mineru` 强制，不可用或失败即报错；
+ * `auto` 预检后整书路由，回退写 warning（含原因），不静默换引擎。
+ */
+export async function parsePdfWithEngine(input: ParsePdfInput): Promise<ImportResult> {
+  const { selection } = input;
+  const locale = input.locale ?? DEFAULT_LOCALE;
+  if (selection.mode === 'builtin') return runEngine(selection.builtin, input);
+  if (selection.mode === 'mineru') return parseMineruForced(input, selection, locale);
+  return parseAuto(input, selection, locale);
 }

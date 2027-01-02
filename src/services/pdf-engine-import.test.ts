@@ -1,5 +1,7 @@
-import { expect, test } from 'vitest';
+import { analyzePdfPreflight } from '@kernel';
+import type { PdfPreflightResult } from '@kernel';
 import type { PdfEngineResult, PdfParseEngine } from '@ports';
+import { expect, test, vi } from 'vitest';
 import {
   engineOf,
   importResultFromEngine,
@@ -283,4 +285,305 @@ test('English：引擎回退提示与删除块原因随 locale 输出', async ()
   expect(removed.removedBlocks?.[0]?.reason).toBe(
     'Headers and footers are excluded from the body (engine blocks)',
   );
+});
+
+function preflight(over: Parameters<typeof analyzePdfPreflight>[0]): PdfPreflightResult {
+  return analyzePdfPreflight(over);
+}
+
+function routedEngine(
+  id: 'builtin' | 'mineru',
+  parse: () => Promise<PdfEngineResult>,
+  options: {
+    availability?: { available: boolean; version?: string; reason?: string };
+    preflight?: PdfPreflightResult | (() => Promise<PdfPreflightResult>);
+  } = {},
+): PdfParseEngine {
+  const availability = options.availability ?? { available: true, version: '2.1.0' };
+  const preflightOption = options.preflight;
+  return {
+    id,
+    isAvailable: async () => availability,
+    ...(preflightOption === undefined
+      ? {}
+      : {
+          preflight: async () =>
+            typeof preflightOption === 'function' ? preflightOption() : preflightOption,
+        }),
+    parse,
+  };
+}
+
+test('auto 档预检推荐内置：直接走内置，不探测或调用 MinerU', async () => {
+  const builtinParse = vi.fn(async () => engineResult());
+  const mineruAvailable = vi.fn(async () => ({ available: true }));
+  const builtin = routedEngine('builtin', builtinParse, {
+    preflight: preflight({ pages: [{ page: 1, chars: 200, images: 0 }] }),
+  });
+  const mineru: PdfParseEngine = {
+    id: 'mineru',
+    isAvailable: mineruAvailable,
+    parse: async () => {
+      throw new Error('不应调用 MinerU');
+    },
+  };
+
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+
+  expect(result.parser).toEqual({ id: 'pdf', version: '2.0.0' });
+  expect(result.warnings).toEqual([]);
+  expect(mineruAvailable).not.toHaveBeenCalled();
+  expect(builtinParse).toHaveBeenCalledTimes(1);
+});
+
+test('auto 档预检推荐内置但存在少量扫描页：写跳过 warning', async () => {
+  const pages = Array.from({ length: 20 }, (_, index) => ({
+    page: index + 1,
+    chars: index === 0 ? 0 : 200,
+    images: index === 0 ? 1 : 0,
+  }));
+  const builtin = routedEngine('builtin', async () => engineResult(), {
+    preflight: preflight({ pages }),
+  });
+
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin },
+  });
+
+  expect(result.parser.id).toBe('pdf');
+  expect(result.warnings.join('\n')).toContain('1 页缺少文本层');
+});
+
+test('auto 档预检推荐 MinerU：写路由原因并用 MinerU', async () => {
+  const builtin = routedEngine('builtin', async () => engineResult(), {
+    preflight: preflight({
+      pages: [
+        { page: 1, chars: 200, images: 0 },
+        { page: 2, chars: 0, images: 1 },
+      ],
+    }),
+  });
+  const mineru = routedEngine('mineru', async () =>
+    engineResult({
+      markdown: '# 扫描书\n\n' + '正文'.repeat(60) + '\n',
+      engine: { id: 'mineru', version: '2.1.0', mode: 'standard/ocr' },
+    }),
+  );
+
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+
+  expect(result.parser.id).toBe('mineru');
+  expect(result.warnings.join('\n')).toContain('解析预检');
+  expect(result.warnings.join('\n')).toContain('1/2 页缺少文本层');
+});
+
+test('auto 档预检推荐 MinerU 但不可用或失败：回退内置并保留预检原因', async () => {
+  const preflightResult = preflight({
+    pages: [
+      { page: 1, chars: 200, images: 0 },
+      { page: 2, chars: 0, images: 1 },
+    ],
+  });
+  const builtin = routedEngine('builtin', async () => engineResult(), {
+    preflight: preflightResult,
+  });
+
+  const unavailable = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: {
+      mode: 'auto',
+      builtin,
+      mineru: routedEngine('mineru', async () => engineResult(), {
+        availability: { available: false, reason: '未找到 mineru-kit' },
+      }),
+    },
+  });
+  expect(unavailable.parser.id).toBe('pdf');
+  expect(unavailable.warnings.join('\n')).toContain('解析预检');
+  expect(unavailable.warnings.join('\n')).toContain('未找到 mineru-kit');
+
+  const crashed = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: {
+      mode: 'auto',
+      builtin,
+      mineru: routedEngine('mineru', async () => {
+        throw new Error('MinerU 崩溃');
+      }),
+    },
+  });
+  expect(crashed.parser.id).toBe('pdf');
+  expect(crashed.warnings.join('\n')).toContain('解析预检');
+  expect(crashed.warnings.join('\n')).toContain('MinerU 崩溃');
+});
+
+test('auto 档预检推荐 MinerU 但正文缩水：回退内置并保留预检与缩水原因', async () => {
+  const builtin = routedEngine(
+    'builtin',
+    async () => engineResult({ markdown: '# 完整报告\n\n' + '正文内容'.repeat(40) + '\n' }),
+    {
+      preflight: preflight({
+        pages: [
+          { page: 1, chars: 200, images: 0 },
+          { page: 2, chars: 0, images: 1 },
+        ],
+      }),
+    },
+  );
+  const mineru = routedEngine('mineru', async () =>
+    engineResult({
+      markdown: '# 残页\n\n只剩一句话\n',
+      engine: { id: 'mineru', version: '2.1.0', mode: 'standard/ocr' },
+    }),
+  );
+
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+
+  expect(result.parser.id).toBe('pdf');
+  expect(result.warnings.join('\n')).toContain('解析预检');
+  expect(result.warnings.join('\n')).toContain('已回退内置解析');
+});
+
+test('auto 档预检失败：写 warning 并按旧策略继续', async () => {
+  const builtin = routedEngine('builtin', async () => engineResult(), {
+    preflight: async () => {
+      throw new Error('预检读页失败');
+    },
+  });
+  const mineru = routedEngine('mineru', async () =>
+    engineResult({
+      markdown: '# MinerU 报告\n\n' + '正文'.repeat(60) + '\n',
+      engine: { id: 'mineru', version: '2.1.0', mode: 'pipeline' },
+    }),
+  );
+
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+
+  expect(result.parser.id).toBe('mineru');
+  expect(result.warnings.join('\n')).toContain('解析预检失败');
+  expect(result.warnings.join('\n')).toContain('预检读页失败');
+});
+
+test('auto 档预检发现加密 PDF：直接报 IMPORT_PARSE_FAILED 且不调用任何引擎', async () => {
+  const builtinParse = vi.fn(async () => engineResult());
+  const builtin = routedEngine('builtin', builtinParse, {
+    preflight: preflight({ pages: [], encrypted: true }),
+  });
+
+  await expect(
+    parsePdfWithEngine({
+      path: SOURCE,
+      sha256: 'sha',
+      originalPath: '/Users/reader/原件.pdf',
+      selection: { mode: 'auto', builtin },
+      locale: 'en',
+    }),
+  ).rejects.toMatchObject({
+    code: 'IMPORT_PARSE_FAILED',
+    message: expect.stringContaining('encrypted'),
+  });
+  expect(builtinParse).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['scanned-document', { pages: [{ page: 1, chars: 0, images: 1 }] }, '未检测到可提取文本'],
+  ['empty-document', { pages: [{ page: 1, chars: 0, images: 0 }] }, '未检测到可提取文本'],
+  [
+    'mixed-scan',
+    {
+      pages: [
+        { page: 1, chars: 200, images: 0 },
+        { page: 2, chars: 0, images: 1 },
+      ],
+    },
+    '1/2 页缺少文本层',
+  ],
+  ['sparse-text', { pages: [{ page: 1, chars: 25, images: 0 }] }, '文本层过稀'],
+  [
+    'complex-layout',
+    {
+      pages: [
+        { page: 1, chars: 200, images: 0, multiColumn: true },
+        { page: 2, chars: 200, images: 0, table: true },
+        { page: 3, chars: 200, images: 0 },
+      ],
+    },
+    '多栏/表格页占 67%',
+  ],
+  [
+    'unreadable',
+    {
+      pages: [
+        { page: 1, chars: 200, images: 0 },
+        { page: 2, chars: 0, images: 0 },
+      ],
+      unreadablePages: [2],
+    },
+    '1 页无法读取',
+  ],
+])('auto 档预检原因 %s 输出对应路由说明', async (_reason, input, expectedText) => {
+  const builtin = routedEngine('builtin', async () => engineResult(), {
+    preflight: preflight(input),
+  });
+  const mineru = routedEngine('mineru', async () =>
+    engineResult({
+      markdown: '# 报告\n\n' + '正文'.repeat(60) + '\n',
+      engine: { id: 'mineru', version: '2.1.0', mode: 'pipeline' },
+    }),
+  );
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+  expect(result.warnings.join('\n')).toContain(expectedText);
+});
+
+test('auto 档预检 reason=text-layer 但推荐 MinerU 时仍能说明路由原因', async () => {
+  const manual: PdfPreflightResult = {
+    ...preflight({ pages: [{ page: 1, chars: 200, images: 0 }] }),
+    recommended: 'mineru',
+  };
+  const builtin = routedEngine('builtin', async () => engineResult(), { preflight: manual });
+  const mineru = routedEngine('mineru', async () =>
+    engineResult({
+      markdown: '# 报告\n\n' + '正文'.repeat(60) + '\n',
+      engine: { id: 'mineru', version: '2.1.0', mode: 'pipeline' },
+    }),
+  );
+  const result = await parsePdfWithEngine({
+    path: SOURCE,
+    sha256: 'sha',
+    originalPath: '/Users/reader/原件.pdf',
+    selection: { mode: 'auto', builtin, mineru },
+  });
+  expect(result.warnings.join('\n')).toContain('0/1 页缺少文本层');
 });

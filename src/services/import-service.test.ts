@@ -350,8 +350,8 @@ test('重复导入去重时也记任务，输出标记 deduped', async () => {
   expect(await jobs.list()).toHaveLength(2);
 });
 
-function pdfSetup(selectionFor: (pdf: Importer) => PdfEngineSelection) {
-  const source = resolve(process.cwd(), 'fixtures/import/pdf/text-layer.pdf');
+function pdfSetup(selectionFor: (pdf: Importer) => PdfEngineSelection, fixture = 'text-layer.pdf') {
+  const source = resolve(process.cwd(), `fixtures/import/pdf/${fixture}`);
   const store = createMemoryImportStore({
     sources: { [source]: new Uint8Array(readFileSync(source)) },
   });
@@ -380,21 +380,25 @@ test('提供 pdfEngines 时 PDF 导入把引擎写进导入记录与覆盖报告
 });
 
 test('auto 档外部引擎不可用时回退内置，回退原因写进覆盖报告', async () => {
-  const { store, service, source } = pdfSetup((pdf) => ({
-    mode: 'auto',
-    builtin: createBuiltinPdfEngine(pdf),
-    mineru: {
-      id: 'mineru',
-      isAvailable: async () => ({ available: false, reason: '未找到 mineru-kit / mineru' }),
-      parse: async () => {
-        throw new Error('auto 档回退时不得调用外部引擎');
+  const { store, service, source } = pdfSetup(
+    (pdf) => ({
+      mode: 'auto',
+      builtin: createBuiltinPdfEngine(pdf),
+      mineru: {
+        id: 'mineru',
+        isAvailable: async () => ({ available: false, reason: '未找到 mineru-kit / mineru' }),
+        parse: async () => {
+          throw new Error('auto 档回退时不得调用外部引擎');
+        },
       },
-    },
-  }));
+    }),
+    'two-column.pdf',
+  );
 
   const outcome = (await service.start([source]))[0]!;
   const report = store.coverage(outcome.noteId)!;
 
+  expect(report.warnings.join('\n')).toContain('解析预检');
   expect(report.warnings.join('\n')).toContain('未找到 mineru-kit');
   expect(report.engine).toEqual({ id: 'builtin', version: '2.0.0' });
 });
