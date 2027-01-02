@@ -208,7 +208,7 @@ test('冻结锁：本机题集存在时与锁一致，篡改哈希会失败；de
   assert.equal(lock.notForTuning, true);
   assert.equal(lock.holdout.items, 60);
   assert.equal(lock.holdout.scenarios, 3);
-  assert.equal(lock.corpus.docs, 11);
+  assert.equal(lock.corpus.docs, 12);
   assert.ok(lock.devGold.sha256);
   assert.equal(checkFreeze({ lockPath: LOCK_PATH }).ok, true);
 

@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2027-01-02T00:31:13.865Z",
+  "generatedAt": "2027-01-02T00:28:55.617Z",
   "status": "not_run",
   "reason": "本机未运行 oMLX live 评测（无生成端点或未执行 --run/--score）",
   "holdout": {
     "version": "holdout-v1",
     "path": ".touchstone-bench/holdout/holdout-v1.json",
-    "sha256": "73d4f1507105c4c5e6f49dd92699dc673de18d09ee9e3970ae658f095b28a537",
+    "sha256": "a8ef4b26df4d674fe5d9db348b349cf3f155a39832c60bde8c8dbbee6425d96f",
     "items": 60,
     "scenarios": 3,
     "counts": {
@@ -25,13 +25,13 @@
         "text": 12,
         "ocr": 8
       },
-      "unavailable": 10
+      "unavailable": 8
     }
   },
   "corpus": {
-    "docs": 11,
-    "chars": 1744139,
-    "lockSha256": "8300d4a2cc537bd386d39115046ae98aeda1d4908075e2b9c0ce7f75a2d7ab0c"
+    "docs": 12,
+    "chars": 1812417,
+    "lockSha256": "667a4be1bb895922306997313029c92c0e14c4500a38572c981533ada089d14c"
   },
   "environment": null,
   "metrics": {

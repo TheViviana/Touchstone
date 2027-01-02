@@ -5,8 +5,8 @@
   "frozenAt": "2027-01-02",
   "holdout": {
     "path": ".touchstone-bench/holdout/holdout-v1.json",
-    "sha256": "73d4f1507105c4c5e6f49dd92699dc673de18d09ee9e3970ae658f095b28a537",
-    "bytes": 57059,
+    "sha256": "a8ef4b26df4d674fe5d9db348b349cf3f155a39832c60bde8c8dbbee6425d96f",
+    "bytes": 56869,
     "items": 60,
     "scenarios": 3,
     "counts": {
@@ -26,15 +26,15 @@
         "text": 12,
         "ocr": 8
       },
-      "unavailable": 10
+      "unavailable": 8
     }
   },
   "corpus": {
     "source": ".touchstone-bench/holdout/corpus",
     "manifest": "corpus/manifest.json",
-    "manifestSha256": "35615711db1b62d6d6eb452f5d3babf8ffa5aab98688962bd32bdce1f52bd9a2",
-    "docs": 11,
-    "chars": 1744139,
+    "manifestSha256": "e99400be45fcd813b936cef5716ac9ca650fd8c9177f4499e231a5e4dbb87bd8",
+    "docs": 12,
+    "chars": 1812417,
     "files": [
       {
         "doc": "kb-73e1c8ac.md",
@@ -101,12 +101,18 @@
         "path": "corpus/kb-86bcdd1d.json",
         "sha256": "956d708d401baa29f4a51b0f69c15e48f20708c076f66876565fb670155246bd",
         "chars": 13055
+      },
+      {
+        "doc": "kb-5c46398d.md",
+        "path": "corpus/kb-5c46398d.json",
+        "sha256": "6a85b066b86e272173075b45e14020289726cf0da49a48c618b0b05caddec9b3",
+        "chars": 68278
       }
     ]
   },
   "samples": {
     "manifest": ".touchstone-bench/holdout/manifest.json",
-    "sha256": "f803976158a77d7ef4f9d49c58f55ea4ac450dd9f31d084c1c86e8057a43fb1b",
+    "sha256": "4428b512974731094918ef1e590c5f6f325454a3bdbbe35bc287966b33dea077",
     "count": 13
   },
   "devGold": {

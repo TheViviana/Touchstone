@@ -33,6 +33,14 @@
 
 ## 四、记录（倒序）
 
+### CL-437 · 2027-01-02 · 评测 · P0-1 遗留收口：TXT 样本激活（H-51/H-52）与 holdout 重冻
+
+- 依据：P0-1 遗留项（`text-hermes-agent-guide` 因产品不支持 TXT 未入发布语料，H-51/H-52 标 `corpus-missing`）；P0-2（CL-436）已支持 `.txt` 纯文本导入；需求方确认处理遗留项。
+- 改动文件：`tests/fixtures/holdout/holdout.lock.json`（语料 11→12 篇，新增 `kb-5c46398d.json`，重算语料 manifest 哈希、逐篇 sha256/字符数与样本清单哈希，题集重冻）；`docs/baselines/holdout-baseline.json`（重生成，`status=not_run` 保持，live 未运行）；`tests/contract/holdout-eval.test.mjs`（语料篇数断言 11→12）；`docs/08-RAG-REGRESSION.md`（可用性说明与基线引用更新）；`Plan.md`（M7 留出集条目记录 CL-437）；本机 `.touchstone-bench/holdout`（gitignored）：`corpus/kb-5c46398d.json`（由 `buildImportStack` 真实导入→审核→`createPublishPipeline` 发布生成，非手工伪造）、`corpus/manifest.json`（12 篇，skipped 仅剩 OCR）、`manifest.json`（TXT 样本说明）、`holdout-v1.json`（H-51/H-52 移除 `availability=corpus-missing`，doc/evidence 指向 `kb-5c46398d.md`，`unavailable` 10→8）、`README.md`；本条目。
+- 验证命令与结果：`node scripts/holdout-eval.mjs --refreeze` 与 `--check` → ok（items=60 scenarios=3）；`pnpm test:holdout` → ok；`pnpm test:contract` → 31/31 通过；`pnpm check` → `[check] all steps passed`（350 文件 / 2343 用例，Rust 362 passed，bundle-size/baseline/release:check 通过）。
+- 结论：通过。TXT 两题已进入可用题集，holdout 现为 60 题中 52 题可用（8 个 OCR 题仍因产品不支持图片导入/OCR 单列 unavailable）；离线导入保真指标与公式/图注/表格口径不变；live 基线仍为 `status=not_run`（本机 oMLX 未运行，未伪造）。
+- 遗留项：ADR 0083 B2+ 待第 8 节拍板；真实图片拖入/粘贴导入属后续批次；真实样本缺口（手机拍摄页 2–3 张、HTML 真实长文、`fixtures/import/real` 三件套）需外部补齐，不伪造；oMLX 可用后需执行 `--run/--score/--baseline` 刷新 live 基线。
+
 ### CL-436 · 2027-01-02 · 导入 · P0-2 格式入口止血（ADR 0083 B1：TXT、断图门禁、MinerU 引用归一、入口提示）
 
 - 依据：`reports/optimization-plan-2027-01-01.md` §4 Phase P0 P0-2（格式入口止血，B1）；ADR 0083 B1（`.txt` 纯文本规范化、MinerU 图片引用归一与 `unresolvedRefs`、`brokenRefs` 门禁与审核 UI 展示、入口不支持格式提示、扩展名清单与 registry 一致性）；`docs/proposals/2026-12-30-image-illustration-import.md` §4 B1（不偷跑 B2+ OCR/合批/VLM 等第 8 节待拍板项）；`Prompt.md` 三·G2/G3/G4 与五·5.2。
