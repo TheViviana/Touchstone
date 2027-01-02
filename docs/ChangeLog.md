@@ -41,6 +41,14 @@
 - 结论：通过，不再依赖逐字输入时序，消除并行负载下的偶发空值。
 - 遗留项：无。
 
+### CL-446 · 2027-01-02 · 界面 · 修复常青同步胶囊与保存并更新按钮在 1280 笔记头条折行（CI e2e 回归）
+
+- 依据：CL-438 新增笔记头部同步状态胶囊与「保存并更新知识库」按钮后，`e2e/layout-en.spec.ts` 在 1280×720（编辑列 651px）下英文与简体笔记头条均折成三行（实测 139px，门禁要求 ≤76px / 两行），CI push 首次暴露该回归。
+- 改动文件：`src/styles/features/note-header.css`（在既有规则内收紧：行内边距 8/6、结论行 gap 3px、分隔线边距 1px、英文行/尾部/动作/发布区间距 2px、控件内距 6px/英文 5px，文件行数保持 293 棘轮内）；`src/styles/features/note-sync.css`（同步胶囊内距 4px、字号 11px）；`src/ui/workspace/NoteHeader.tsx` 与 `src/kernel/i18n/messages/workspace.ts`（头部 `pending-review` 胶囊用紧凑文案 `workspace.sync.compact.pendingReview`，tooltip 仍为完整「Needs review」，列表文案不变）；`src/kernel/i18n/messages/staging.ts`（英文 `staging.publish.saveAndUpdate` 精简为 `Save & sync`，中文/繁体不变）；本条目。
+- 验证命令与结果：`pnpm exec playwright test e2e/layout-en.spec.ts e2e/evergreen.spec.ts` → 19 passed；`pnpm test:e2e` → 64 passed（含视觉快照）；`pnpm check` → `[check] all steps passed`；`pnpm test:coverage` → 行 98.64% / 语句 96.96% / 函数 97.26% / 分支 90.75%。
+- 结论：通过，笔记头条在 1280 英文/简体均为两行（40+35=75px），同步状态与一键更新动作完整保留。
+- 遗留项：无。
+
 ### CL-445 · 2027-01-02 · 测试 · 稳定设置回忆输入回填时序
 
 - 依据：CL-444 首轮并行单测中既有 `SettingsOptimization2.test.tsx`「提示词作用域支持方向键切换，回忆删除可取消」在等待 `memory-input` 回填时超时，单文件重跑与全量重跑均通过，属并行负载下的等待窗口不足。

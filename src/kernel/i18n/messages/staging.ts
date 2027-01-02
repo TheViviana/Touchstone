@@ -360,11 +360,7 @@ export const stagingMessages = {
   ],
   'staging.publish.unpublished': ['未发布', '未發布', 'Not published'],
   'staging.publish.publish': ['发布', '發布', 'Publish'],
-  'staging.publish.saveAndUpdate': [
-    '保存并更新知识库',
-    '儲存並更新知識庫',
-    'Save and update knowledge base',
-  ],
+  'staging.publish.saveAndUpdate': ['保存并更新知识库', '儲存並更新知識庫', 'Save & sync'],
   'staging.publish.progress.sync': [
     '正在保存并更新知识库…',
     '正在儲存並更新知識庫…',

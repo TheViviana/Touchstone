@@ -219,6 +219,7 @@ export const workspaceMessages = {
   'workspace.sync.aria': ['知识库同步状态', '知識庫同步狀態', 'Knowledge base sync status'],
   'workspace.sync.status.draft': ['草稿', '草稿', 'Draft'],
   'workspace.sync.status.pendingReview': ['待审核', '待審核', 'Needs review'],
+  'workspace.sync.compact.pendingReview': ['待审核', '待審核', 'Review'],
   'workspace.sync.status.synced': ['已同步', '已同步', 'Synced'],
   'workspace.sync.status.stale': ['已过期', '已過期', 'Outdated'],
   'workspace.sync.status.syncing': ['同步中', '同步中', 'Syncing'],

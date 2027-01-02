@@ -10,7 +10,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  padding: 4px 8px 4px 12px;
+  padding: 4px 6px 4px 8px;
 }
 
 .note-header__row--main {
@@ -42,6 +42,7 @@
 
 .note-header .verdict-row {
   margin-left: 0;
+  gap: 3px;
 }
 
 .note-header__row--main .button--accent {
@@ -64,7 +65,7 @@
 }
 
 .note-header .toolbar__sep {
-  margin: 0 2px;
+  margin: 0 1px;
 }
 
 .note-header__actions {
@@ -258,34 +259,33 @@
   font-size: var(--fs-11);
   line-height: 1.5;
 }
-
 /* 英文等长文案下动作组可收缩并内部折行，避免整簇溢出被容器裁切。 */
 .note-header__actions {
   flex: 0 1 auto;
   min-width: 0;
 }
-
-/* 英文头条对齐简体的两行结构：收紧列间距、标题最小宽度，并允许控件用 11px 令牌。 */
 html[lang='en'] .note-header__row,
 html[lang='en'] .note-header__tail,
 html[lang='en'] .note-header__actions,
 html[lang='en'] .note-header .publish-panel,
 html[lang='en'] .note-header .publish-panel__row {
-  column-gap: 4px;
+  column-gap: 2px;
 }
-
 html[lang='en'] .note-header .input--title {
   min-width: 80px;
 }
-
 /* 三语笔记头条控件统一使用 11px 令牌：简体与繁体字号一致，英文此前已缩小。 */
 .note-header .button,
 .note-header .seg__btn,
 .note-header .status-pill,
 .note-header .publish-pill {
+  padding: 0 6px;
   font-size: 11px;
 }
-
+html[lang='en'] .note-header .button,
+html[lang='en'] .note-header .publish-pill {
+  padding: 0 5px;
+}
 /* 英文下「Verdict」为单行文字按钮：省略装饰图标，把宽度留给笔记标题。 */
 html[lang='en'] .verdict-record-toggle svg {
   display: none;

@@ -94,6 +94,9 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
   } = tools;
   const { onDelete, onNotice, onPublishChanged, onOpenExternal, onOpenNoteRef } = actions;
   const statusEditable = active.status === 'draft' || active.status === 'cleaned';
+  const syncTitle = syncState ? syncLabel(syncState, locale) : '';
+  const syncText =
+    syncState === 'pending-review' ? t('workspace.sync.compact.pendingReview') : syncTitle;
   return (
     <header className="note-header" data-testid="note-header">
       <div className="note-header__row note-header__row--main">
@@ -126,9 +129,9 @@ export function NoteHeader({ document, tools, actions }: NoteHeaderProps) {
             data-testid="sync-status"
             data-sync-state={syncState}
             aria-label={t('workspace.sync.aria')}
-            title={syncLabel(syncState, locale)}
+            title={syncTitle}
           >
-            {syncLabel(syncState, locale)}
+            {syncText}
           </span>
         )}
         <div className="seg" role="group" aria-label={t('workspace.noteHeader.viewModeGroupAria')}>
